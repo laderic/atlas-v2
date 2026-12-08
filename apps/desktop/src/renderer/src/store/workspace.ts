@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Card, CardType, CardTypeInput, Folder, FolderInput, World } from '@atlas/core'
+import type { Card, CardType, CardTypeInput, Folder, FolderInput, MediaItem, World } from '@atlas/core'
 import { safeCall } from '../lib/safeApi'
 import { useUi } from './ui'
 
@@ -35,6 +35,12 @@ interface WorkspaceState {
   restoreCard: () => Promise<void>
   /** Atualização otimista da cópia local (o autosave do editor grava no banco). */
   patchCardLocal: (id: string, patch: Partial<Card>) => void
+
+  /** Biblioteca de mídia do mundo ativo (0.2.2). */
+  media: MediaItem[]
+  loadMedia: (worldId: string) => Promise<void>
+  removeMediaItem: (id: string) => Promise<void>
+  addMediaItem: (item: MediaItem) => void
 
   selectedCardId: string | null
   selectCard: (id: string | null) => void
@@ -112,6 +118,7 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
         safeCall('Não foi possível carregar as tags', () => window.atlas.cards.tags(worldId)),
       ])
       set({ cardTypes, folders, cards, tags, worldDataLoaded: true })
+      void get().loadMedia(worldId)
     } catch (err) {
       set({ worldDataLoaded: true, worldDataError: err instanceof Error ? err.message : String(err) })
     }
@@ -179,6 +186,23 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
   },
   patchCardLocal: (id, patch) => {
     set({ cards: get().cards.map((c) => (c.id === id ? { ...c, ...patch } : c)) })
+  },
+
+  media: [],
+  loadMedia: async (worldId) => {
+    try {
+      const media = await safeCall('Não foi possível carregar a biblioteca de mídia', () => window.atlas.media.list(worldId))
+      set({ media })
+    } catch {
+      set({ media: [] })
+    }
+  },
+  removeMediaItem: async (id) => {
+    await safeCall('Não foi possível excluir a mídia', () => window.atlas.media.remove(id))
+    set({ media: get().media.filter((m) => m.id !== id) })
+  },
+  addMediaItem: (item) => {
+    set({ media: [item, ...get().media.filter((m) => m.id !== item.id)] })
   },
 
   selectedCardId: null,

@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Card, CardContent } from '@atlas/core'
-import { addMention, docText, extractTags, findTrigger, normalizeTag, removeMention, replaceRange, setBodyText, setTags, type TextTrigger } from '@atlas/core/browser'
+import type { Card, CardContent, MediaItem } from '@atlas/core'
+import { addMention, docText, extractTags, findTrigger, inventoryCandidates, inventoryOf, normalizeTag, removeMention, replaceRange, setBodyText, setTags, type TextTrigger } from '@atlas/core/browser'
 import { useCardAutosave } from '../lib/autosave'
+import { isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { useWorkspace } from '../store/workspace'
 import { ConfirmButton } from './ConfirmDialog'
+import { MediaLibrary } from './MediaLibrary'
 
 const SAVE_LABEL: Record<string, string> = {
   idle: '',
@@ -39,9 +41,17 @@ export function CardEditor({ card, onClose, onOpenCard }: { card: Card; onClose:
   // Sugestão ao digitar @ ou # dentro do texto (0.2.1).
   const [trigger, setTrigger] = useState<TextTrigger | null>(null)
   const [triggerIndex, setTriggerIndex] = useState(0)
+  // Capa do card (0.2.2): imagem, gif ou vídeo da biblioteca de mídia.
+  const [coverItem, setCoverItem] = useState<MediaItem | null>(null)
+  const [showCoverLibrary, setShowCoverLibrary] = useState(false)
+  const coverFileRef = useRef<HTMLInputElement>(null)
+  // Inventário do card (0.2.2): só cards do tipo Item.
+  const [inventoryPickerOpen, setInventoryPickerOpen] = useState(false)
 
   const type = cardTypes.find((t) => t.id === card.typeId) ?? null
   const tags = extractTags(doc)
+  const inventory = inventoryOf({ properties } as Card)
+  const candidates = inventoryCandidates(cards, cardTypes, card.id).filter((c) => !inventory.includes(c.id))
 
   const loadLinks = async () => {
     const [m, b] = await Promise.all([
@@ -56,9 +66,50 @@ export function CardEditor({ card, onClose, onOpenCard }: { card: Card; onClose:
     setTitle(card.title)
     setDoc(card.content)
     setProperties(card.properties)
+    setShowCoverLibrary(false)
+    setInventoryPickerOpen(false)
     void loadLinks()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [card.id])
+
+  // Carrega a mídia da capa quando ela muda (ou some, ao remover).
+  useEffect(() => {
+    let alive = true
+    if (!card.coverMediaId) {
+      setCoverItem(null)
+      return
+    }
+    safeCall('Não foi possível carregar a capa', () => window.atlas.media.get(card.coverMediaId!))
+      .then((item) => {
+        if (alive) setCoverItem(item)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [card.coverMediaId])
+
+  const setCover = (mediaId: string | null) => {
+    stage({ coverMediaId: mediaId })
+    patchCardLocal(card.id, { coverMediaId: mediaId })
+    setShowCoverLibrary(false)
+  }
+
+  const uploadCover = async (file: File) => {
+    const path = window.atlas.media.getPathForFile(file)
+    const item = await safeCall('Não foi possível importar a mídia', () =>
+      window.atlas.media.store({ worldId: card.worldId, filePath: path }),
+    )
+    useWorkspace.getState().addMediaItem(item)
+    setCover(item.id)
+  }
+
+  const setInventory = (next: string[]) => {
+    const props = { ...properties, inventario: next }
+    setProperties(props)
+    stage({ properties: props })
+    patchCardLocal(card.id, { properties: props })
+  }
 
   const stageContent = (next: CardContent) => {
     setDoc(next)
@@ -127,10 +178,20 @@ export function CardEditor({ card, onClose, onOpenCard }: { card: Card; onClose:
 
   const insertTriggerMention = async (target: Card) => {
     if (!trigger) return
-    const clean = replaceRange(docText(doc), trigger.start, trigger.end, '')
-    const next = addMention(setBodyText(doc, clean), target.id, target.title)
+    // A menção entra NO TEXTO como `@Título` (0.2.2): o `setBodyText`
+    // reconhece o `@rótulo` de volta e guarda o nó em linha, então o
+    // textarea mostra `@Mago` e o backlink continua funcionando. Antes, o
+    // nó ia para um parágrafo separado que o `docText` não mostrava — a
+    // menção existia no banco, mas sumia do texto na tela.
+    const body = docText(doc)
+    // Se depois do cursor já há um espaço (a menção está no meio da frase),
+    // não põe outro — senão ficariam dois espaços.
+    const after = body[trigger.end]
+    const replacement = after === ' ' || after === '\n' ? `@${target.title}` : `@${target.title} `
+    const text = replaceRange(body, trigger.start, trigger.end, replacement)
+    const next = setBodyText(addMention(doc, target.id, target.title), text)
     stageContent(next)
-    const pos = trigger.start
+    const pos = trigger.start + target.title.length + 2
     setTrigger(null)
     restoreCursor(pos)
     await loadLinks()
@@ -266,6 +327,52 @@ export function CardEditor({ card, onClose, onOpenCard }: { card: Card; onClose:
             />
           </span>
         </label>
+      </div>
+
+      {/* Capa do card (0.2.2): imagem, gif ou vídeo da biblioteca. */}
+      <div>
+        <span className="text-sm text-muted">Imagem de capa</span>
+        <div className="mt-1 overflow-hidden rounded-lg border border-line bg-panel">
+          {coverItem ? (
+            isVideoMedia(coverItem) ? (
+              <video src={mediaUrl(coverItem.filePath)} className="h-44 w-full object-cover" controls preload="metadata" />
+            ) : (
+              <img src={mediaUrl(coverItem.filePath)} alt={`Capa de ${card.title}`} className="h-44 w-full object-cover" />
+            )
+          ) : (
+            <div className="flex h-24 w-full items-center justify-center text-sm text-muted">Sem capa — o card mostra a letra inicial na galeria.</div>
+          )}
+        </div>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <input
+            ref={coverFileRef}
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp,image/avif,video/mp4,video/webm,video/quicktime,video/x-m4v"
+            className="hidden"
+            aria-label="Enviar imagem ou vídeo de capa"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file) void uploadCover(file)
+              e.target.value = ''
+            }}
+          />
+          <button className="rounded bg-raised px-3 py-1.5 text-sm" onClick={() => coverFileRef.current?.click()}>
+            Enviar imagem ou vídeo
+          </button>
+          <button className="rounded bg-raised px-3 py-1.5 text-sm" onClick={() => setShowCoverLibrary((v) => !v)}>
+            Escolher da biblioteca
+          </button>
+          {coverItem && (
+            <button className="rounded border border-line px-3 py-1.5 text-sm text-muted hover:text-danger" onClick={() => setCover(null)}>
+              Remover capa
+            </button>
+          )}
+        </div>
+        {showCoverLibrary && (
+          <div className="mt-3 max-h-80 overflow-auto rounded-lg border border-line p-3">
+            <MediaLibrary onPick={(item) => setCover(item.id)} />
+          </div>
+        )}
       </div>
 
       {type && type.schema.length > 0 && (
@@ -490,6 +597,62 @@ export function CardEditor({ card, onClose, onOpenCard }: { card: Card; onClose:
           </ul>
         </div>
       )}
+
+      {/* Inventário do card (0.2.2): só entram cards do tipo Item. Um Item
+          único que já está no inventário de outro card não aparece nas
+          opções — item único não pode estar em dois inventários. */}
+      <div>
+        <span className="text-sm text-muted">Inventário</span>
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+          {inventory.length === 0 && <span className="text-sm text-muted">Nenhum item. Adicione itens do tipo Item.</span>}
+          {inventory.map((id) => {
+            const item = cards.find((c) => c.id === id)
+            if (!item) return null
+            return (
+              <span key={id} className="inline-flex items-center gap-1 rounded-full bg-raised px-3 py-1 text-sm">
+                <button className="hover:underline" onClick={() => onOpenCard(id)}>
+                  {item.title}
+                </button>
+                <button
+                  className="text-muted hover:text-danger"
+                  onClick={() => setInventory(inventory.filter((x) => x !== id))}
+                  aria-label={`Remover ${item.title} do inventário`}
+                >
+                  ×
+                </button>
+              </span>
+            )
+          })}
+          <button className="rounded-full border border-line px-3 py-1 text-sm" onClick={() => setInventoryPickerOpen((v) => !v)}>
+            + Adicionar item
+          </button>
+        </div>
+        {inventoryPickerOpen && (
+          <div className="mt-2 rounded-lg border border-line bg-panel p-2">
+            {candidates.length === 0 ? (
+              <p className="px-3 py-2 text-sm text-muted">
+                Nenhum item disponível — crie cards do tipo Item. Itens únicos que já estão no inventário de outro card não aparecem aqui.
+              </p>
+            ) : (
+              <ul className="max-h-40 overflow-auto">
+                {candidates.map((c) => (
+                  <li key={c.id}>
+                    <button
+                      className="w-full rounded px-3 py-2 text-left text-sm hover:bg-raised"
+                      onClick={() => {
+                        setInventory([...inventory, c.id])
+                        setInventoryPickerOpen(false)
+                      }}
+                    >
+                      {c.title}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
 
       <div className="mt-auto border-t border-line pt-4">
         <ConfirmButton

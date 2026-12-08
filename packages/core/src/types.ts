@@ -78,11 +78,13 @@ export interface Card {
   title: string
   content: CardContent
   properties: Record<string, unknown>
+  /** Imagem/vídeo de capa do card (id de mídia) — null usa a letra inicial. */
+  coverMediaId: string | null
   createdAt: number
   updatedAt: number
 }
 
-export type CardPatch = Partial<Pick<Card, 'title' | 'content' | 'properties' | 'typeId' | 'folderId'>>
+export type CardPatch = Partial<Pick<Card, 'title' | 'content' | 'properties' | 'typeId' | 'folderId' | 'coverMediaId'>>
 
 export interface Folder {
   id: string

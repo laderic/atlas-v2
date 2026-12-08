@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { extractTags, plainText } from '@atlas/core/browser'
 import type { Card, Folder } from '@atlas/core'
+import { isVideoMedia, mediaUrl } from '../lib/media'
 import { useWorkspace } from '../store/workspace'
+import { TypePicker } from './TypePicker'
 
 /**
  * Lista de cards do mundo ativo: busca (FTS5), filtros por tipo, pasta e
@@ -26,8 +28,12 @@ export function CardList() {
     selectedCardId,
     selectCard,
     createCard,
+    media,
   } = useWorkspace()
   const timerRef = useRef<number | undefined>(undefined)
+  // Escolha do tipo ao criar um card (0.2.2): grade visual, um cartão por tipo.
+  const [showTypePicker, setShowTypePicker] = useState(false)
+  const mediaById = useMemo(() => new Map(media.map((m) => [m.id, m])), [media])
 
   useEffect(() => {
     window.clearTimeout(timerRef.current)
@@ -103,6 +109,7 @@ export function CardList() {
     const type = typeOf(card)
     const excerpt = plainText(card.content).replace(/\s+/g, ' ').trim()
     const cardTags = extractTags(card.content)
+    const cover = card.coverMediaId ? mediaById.get(card.coverMediaId) : undefined
     return (
       <button
         key={card.id}
@@ -112,6 +119,17 @@ export function CardList() {
         onClick={() => selectCard(card.id)}
       >
         <span className="flex items-center gap-2">
+          {cover ? (
+            isVideoMedia(cover) ? (
+              <video src={mediaUrl(cover.filePath)} className="h-10 w-10 shrink-0 rounded object-cover" preload="metadata" muted />
+            ) : (
+              <img src={mediaUrl(cover.filePath)} alt="" className="h-10 w-10 shrink-0 rounded object-cover" loading="lazy" />
+            )
+          ) : (
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-raised font-serif text-lg text-muted" aria-hidden>
+              {card.title.trim().charAt(0).toUpperCase() || '?'}
+            </span>
+          )}
           <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: type?.color ?? '#9a9cab' }} aria-hidden />
           <span className="min-w-0 flex-1 truncate font-medium">{card.title}</span>
           {type && <span className="shrink-0 text-xs text-muted">{type.name}</span>}
@@ -193,10 +211,7 @@ export function CardList() {
         />
         <button
           className="shrink-0 rounded bg-accent px-4 py-2 font-medium text-accent-ink"
-          onClick={async () => {
-            const card = await createCard({ title: 'Novo card', typeId: typeFilter || undefined, folderId: folderFilter || undefined })
-            selectCard(card.id)
-          }}
+          onClick={() => setShowTypePicker(true)}
         >
           + Card
         </button>
@@ -308,6 +323,17 @@ export function CardList() {
             </li>
           )}
         </ul>
+      )}
+      {showTypePicker && (
+        <TypePicker
+          types={cardTypes}
+          onClose={() => setShowTypePicker(false)}
+          onPick={async (typeId) => {
+            setShowTypePicker(false)
+            const card = await createCard({ title: 'Novo card', typeId: typeId ?? undefined, folderId: folderFilter || undefined })
+            selectCard(card.id)
+          }}
+        />
       )}
     </div>
   )

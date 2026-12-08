@@ -35,7 +35,9 @@ export const CHANNELS = {
   backupImport: 'atlas:backup:import',
   backupVerify: 'atlas:backup:verify',
   mediaGet: 'atlas:media:get',
+  mediaList: 'atlas:media:list',
   mediaStore: 'atlas:media:store',
+  mediaRemove: 'atlas:media:remove',
   /** Canal síncrono (sendSync) para o flush do autosave no beforeunload. */
   cardsUpdateSync: 'atlas:cards:update-sync',
 } as const
@@ -77,10 +79,14 @@ export interface AtlasApi {
   }
   media: {
     get: (id: string) => Promise<IpcResult<MediaItem | null>>
+    /** Todas as mídias de um mundo (biblioteca). */
+    list: (worldId: string) => Promise<IpcResult<MediaItem[]>>
     /** Caminho local do arquivo no computador (via `webUtils`, no preload). */
     getPathForFile: (file: File) => string
     /** Importa um arquivo de imagem para a mídia do mundo (dedup por hash). */
     store: (input: { worldId: string; filePath: string }) => Promise<IpcResult<MediaItem>>
+    /** Exclui uma mídia — falha se ela for capa de um mundo ou de um card. */
+    remove: (id: string) => Promise<IpcResult<void>>
   }
   backup: {
     now: () => Promise<IpcResult<{ path: string; createdAt: number }>>

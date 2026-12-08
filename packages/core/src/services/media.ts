@@ -32,6 +32,29 @@ export function getMedia(db: Database.Database, id: string): MediaItem | null {
   return row ? rowToMedia(row) : null
 }
 
+/** Todas as mídias de um mundo (as mais recentes primeiro). */
+export function listMedia(db: Database.Database, worldId: string): MediaItem[] {
+  const rows = db.prepare(`SELECT * FROM media WHERE world_id = ? ORDER BY rowid DESC`).all(worldId) as Record<string, unknown>[]
+  return rows.map(rowToMedia)
+}
+
+/** `true` quando a mídia é capa de um mundo ou de um card. */
+export function isMediaInUse(db: Database.Database, id: string): boolean {
+  const world = db.prepare(`SELECT id FROM worlds WHERE cover_media_id = ?`).get(id)
+  if (world) return true
+  const card = db.prepare(`SELECT id FROM cards WHERE cover_media_id = ?`).get(id)
+  return Boolean(card)
+}
+
+/**
+ * Exclui uma mídia — só se não estiver em uso (0.2.2): a biblioteca não
+ * deixa apagar a capa de um mundo ou de um card por acidente.
+ */
+export function deleteMedia(db: Database.Database, mediaDir: string, id: string): void {
+  if (isMediaInUse(db, id)) throw new Error('media-in-use: a mídia é capa de um mundo ou de um card')
+  removeMedia(db, mediaDir, id)
+}
+
 export function hashFile(buffer: Buffer): string {
   return createHash('sha256').update(buffer).digest('hex')
 }

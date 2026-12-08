@@ -19,7 +19,6 @@ describe('migrações', () => {
   it('cria o schema v1 e marca a versão', () => {
     const db = openTestDb()
     expect(currentVersion(db)).toBe(LATEST_VERSION)
-    expect(currentVersion(db)).toBe(1)
     const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as { name: string }[]
     const names = tables.map((t) => t.name)
     for (const expected of ['meta', 'worlds', 'media', 'folders', 'card_types', 'cards', 'card_links']) {
@@ -33,14 +32,14 @@ describe('migrações', () => {
     const db = openTestDb()
     runMigrations(db)
     runMigrations(db)
-    expect(currentVersion(db)).toBe(1)
+    expect(currentVersion(db)).toBe(LATEST_VERSION)
     db.close()
   })
 
   it('openDatabase em arquivo aplica migrações e verifica integridade', () => {
     const dir = mkdtempSync(join(tmpdir(), 'atlas-test-'))
     const db = openDatabase(join(dir, 'atlas.db'))
-    expect(currentVersion(db)).toBe(1)
+    expect(currentVersion(db)).toBe(LATEST_VERSION)
     expect(checkIntegrity(db)).toBe(true)
     db.close()
   })

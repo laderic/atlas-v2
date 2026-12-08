@@ -12,6 +12,7 @@ import {
   createWorld,
   exportBackupZip,
   getCard,
+  deleteMedia,
   getMedia,
   getWorld,
   getWorldStats,
@@ -20,6 +21,7 @@ import {
   listCards,
   listCardTypes,
   listFolders,
+  listMedia,
   listMentions,
   listWorldTags,
   listWorlds,
@@ -52,6 +54,7 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif'])
+const VIDEO_EXTS = new Set(['.mp4', '.webm', '.mov', '.m4v'])
 const MAX_MEDIA_BYTES = 20 * 1024 * 1024
 
 const isDev = !app.isPackaged
@@ -264,10 +267,26 @@ function registerIpc(): void {
       return fail(err)
     }
   })
+  ipcMain.handle(CHANNELS.mediaList, (_e, worldId: string) => {
+    try {
+      return ok(listMedia(db, worldId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.mediaRemove, (_e, id: string) => {
+    try {
+      deleteMedia(db, mediaDir(), id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
   ipcMain.handle(CHANNELS.mediaStore, (_e, input: { worldId: string; filePath: string }) => {
     try {
       const ext = extname(input.filePath).toLowerCase()
-      if (!IMAGE_EXTS.has(ext)) throw new Error('media-not-image: só imagens (png, jpg, gif, webp, avif)')
+      const isVideo = VIDEO_EXTS.has(ext)
+      if (!IMAGE_EXTS.has(ext) && !isVideo) throw new Error('media-not-supported: só imagens e vídeos (png, jpg, gif, webp, avif, mp4, webm, mov)')
       if (statSync(input.filePath).size > MAX_MEDIA_BYTES) throw new Error('media-too-large: máximo 20 MB')
       const world = getWorld(db, input.worldId)
       if (!world) throw new Error('world-not-found')
@@ -276,7 +295,7 @@ function registerIpc(): void {
         worldId: input.worldId,
         buffer,
         name: basename(input.filePath),
-        type: 'image',
+        type: isVideo ? 'video' : 'image',
       })
       return ok(item)
     } catch (err) {
@@ -365,6 +384,10 @@ function registerMediaProtocol(): void {
     '.gif': 'image/gif',
     '.webp': 'image/webp',
     '.avif': 'image/avif',
+    '.mp4': 'video/mp4',
+    '.webm': 'video/webm',
+    '.mov': 'video/quicktime',
+    '.m4v': 'video/x-m4v',
   }
   protocol.handle('atlas-media', (req) => {
     try {
@@ -443,7 +466,7 @@ app.on('ready', () => {
       callback({
         responseHeaders: {
           ...details.responseHeaders,
-          'Content-Security-Policy': ["default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: atlas-media:; font-src 'self'"],
+          'Content-Security-Policy': ["default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: atlas-media:; media-src 'self' atlas-media:; font-src 'self'"],
         },
       })
     } else {

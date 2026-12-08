@@ -48,13 +48,19 @@ describe('conteúdo de card (Tiptap JSON)', () => {
     expect(plainText(doc)).toContain('Era uma vez')
   })
 
-  it('docText edita só o texto; setBodyText preserva menções e tags', () => {
-    // O texto entre as menções também é texto digitado — entra no textarea.
-    expect(docText(doc)).toBe('Era uma vez\n encontrou ')
+  it('docText mostra menções em linha; setBodyText as reconhece de volta', () => {
+    // A menção aparece no textarea como @Rótulo, em linha (0.2.2).
+    expect(docText(doc)).toBe('Era uma vez\n@Aria encontrou @Bram')
+    // Trocar o texto inteiro por outro sem os @rótulos tira as menções —
+    // é o comportamento certo: apagar o @ do texto desfaz a menção.
     const next = setBodyText(doc, 'Outro começo\nSegunda linha')
     expect(docText(next)).toBe('Outro começo\nSegunda linha')
-    expect([...extractMentions(next)].sort()).toEqual(['card-1', 'card-2'])
+    expect([...extractMentions(next)]).toEqual([])
     expect(extractTags(next)).toEqual(['magia', 'reino'])
+    // E reescrever o texto mantendo os @rótulos mantém as menções em linha.
+    const kept = setBodyText(doc, 'Era uma vez\n@Aria encontrou @Bram!')
+    expect([...extractMentions(kept)].sort()).toEqual(['card-1', 'card-2'])
+    expect(plainText(kept)).toBe('Era uma vez\n@Aria encontrou @Bram!\n#Magia#magia##Reino\n')
   })
 
   it('setTags substitui as tags e remove o parágrafo quando vazio', () => {
@@ -110,5 +116,52 @@ describe('sugestão ao digitar @ e # (0.2.1)', () => {
     expect(trigger.query).toBe('mag')
     expect(replaceRange('falo de @Aria e #mag', trigger.start, trigger.end, '')).toBe('falo de @Aria e ')
     expect(replaceRange('Olá @Aria', 4, 9, '')).toBe('Olá ')
+  })
+})
+
+describe('menção @ fica no texto ao apertar Enter (0.2.2)', () => {
+  // Reproduz o bug do laderic: ele digitava "O @mago dos .", escolhia
+  // "@Mago" na sugestão e apertava Enter — e a menção não ficava no texto.
+  // O fluxo do editor é: tira o "@mago" digitado, põe "@Mago " no texto e
+  // guarda o nó em linha (é o que `insertTriggerMention` faz).
+  it('Enter na sugestão deixa "@Mago" visível no texto e com backlink', () => {
+    // O cursor estava logo depois de "@mago" (o " dos ." já estava escrito
+    // depois dele, como no print do laderic) — o gatilho cobre só "@mago".
+    const typed = 'O @mago dos .'
+    const cursor = 7
+    const trigger = findTrigger(typed, cursor)!
+    expect(trigger.kind).toBe('mention')
+    expect(trigger.query).toBe('mago')
+    // Depois do cursor já há um espaço (" dos ."), então a inserção não
+    // põe outro — senão ficariam dois espaços.
+    const after = typed[trigger.end]
+    const replacement = after === ' ' || after === '\n' ? '@Mago' : '@Mago '
+    const text = replaceRange(typed, trigger.start, trigger.end, replacement)
+    const next = setBodyText(addMention(docFromText(typed), 'card-mago', 'Mago'), text)
+    // O texto que o textarea mostra tem a menção, em linha, uma só vez.
+    expect(docText(next)).toBe('O @Mago dos .')
+    expect(plainText(next)).toBe('O @Mago dos .\n')
+    // E a menção existe de verdade (backlink): o id está no doc.
+    expect([...extractMentions(next)]).toEqual(['card-mago'])
+    // Ao reabrir o card, continua lá — e digitar mais texto não a perde.
+    const edited = setBodyText(next, 'O @Mago dos . E mais texto')
+    expect(docText(edited)).toBe('O @Mago dos . E mais texto')
+    expect([...extractMentions(edited)]).toEqual(['card-mago'])
+  })
+
+  it('apagar o @rótulo do texto desfaz a menção', () => {
+    const base = setBodyText(addMention(docFromText('Olá'), 'card-9', 'Nove'), 'Olá @Nove')
+    expect(docText(base)).toBe('Olá @Nove')
+    const edited = setBodyText(base, 'Olá')
+    expect([...extractMentions(edited)]).toEqual([])
+  })
+
+  it('rótulo mais longo vence quando um é prefixo do outro', () => {
+    const withBoth = setBodyText(
+      addMention(addMention(docFromText(''), 'card-1', 'Aria'), 'card-2', 'Ariane'),
+      '@Ariane e @Aria',
+    )
+    expect([...extractMentions(withBoth)].sort()).toEqual(['card-1', 'card-2'])
+    expect(docText(withBoth)).toBe('@Ariane e @Aria')
   })
 })

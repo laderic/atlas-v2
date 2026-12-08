@@ -4,6 +4,62 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.2.2 — Correções do segundo teste no Windows
+
+O laderic testou a 0.2.1 no Windows e pediu mais 3 coisas — todas aqui,
+sem mudar a versão dos dados (o banco continua o mesmo; a coluna nova da
+capa é criada sozinha na abertura, até em bancos do Atlas antigo).
+
+### Corrigido
+
+- **A menção @ agora fica no texto ao apertar Enter.** Antes, ao escolher
+  o card na sugestão, a menção ia para um parágrafo separado que o campo
+  de texto não mostrava — ela existia no banco, mas sumia da tela. Agora a
+  menção vive em linha no texto, como `@Mago`, e continua lá ao reabrir o
+  card, com o backlink funcionando. Apagar o `@rótulo` do texto desfaz a
+  menção (que é o comportamento certo).
+- **A quantidade só existe no tipo Item.** Antes, os tipos do Atlas antigo
+  tinham o campo quantidade em todos eles. Agora ele só aparece nos cards
+  do tipo Item (opções Único/Muitos); nos outros tipos ele não aparece nem
+  é pedido. O dado antigo de quantidade continua guardado no banco, só não
+  é mostrado. Mundos novos já nascem assim e os antigos são corrigidos na
+  abertura, sem apagar nada.
+
+### Adicionado
+
+- **Imagem de capa nos cards + biblioteca de mídia.** Todo card pode ter
+  uma capa: imagem, gif ou vídeo (até 20 MB, dedup por hash — arquivos
+  iguais são guardados uma só vez). A capa aparece no editor, na lista e
+  na galeria. A Biblioteca de mídia lista tudo o que já foi enviado, com
+  miniatura, tipo e tamanho — dá para reutilizar uma mídia como capa e
+  excluir as que não estão em uso (a exclusão é bloqueada se a mídia for
+  capa de um mundo ou de um card).
+- **Galeria.** Grade de cards do mundo ativo, como no Atlas antigo: capa
+  ou letra inicial, filtros por tipo com contagem, filtros por #tag, busca
+  por nome e ordenação por nome ou mais recentes. Clicar num card abre o
+  editor dele.
+- **Pomodoro.** Timer funcional dentro do app: 25 min de foco, 5 de pausa
+  curta, 15 de pausa longa, com iniciar/pausar/recomeçar e contagem de
+  ciclos. O timer é só da sessão — fechar o app zera a contagem.
+- **Escolha do tipo ao criar um card.** Em vez de criar direto, abre uma
+  grade visual com um cartão por tipo (símbolo e nome embaixo); clicar
+  cria o card daquele tipo. Tipos customizados aparecem também, com um
+  símbolo genérico. Vale para o botão "+ Card" da lista e para o
+  "+ Novo card" da home do mundo.
+- **Inventário no editor do card.** Uma seção "Inventário" no editor: só
+  entram cards do tipo Item, e um Item único que já está no inventário de
+  outro card não aparece nas opções — item único não pode estar em dois
+  inventários ao mesmo tempo.
+- **Barra lateral ampliada.** Abaixo de um traço fino, depois das áreas do
+  mundo: Pomodoro, Metas (em breve), Rádio (em breve), Galeria, Biblioteca
+  de mídia, Wiki (em breve), Configurações (em breve) e Importar (em
+  breve). Tradução e Oficina não entram na barra, como o laderic pediu.
+
+### Testes
+
+- 16 testes novos (menção em linha + Enter, capa e biblioteca de mídia,
+  quantidade só em Item, inventário e regra do único): 56/56 passando.
+
 ## 0.2.1 — Correções do primeiro teste no Windows
 
 O laderic instalou a 0.2.0 e testou no Windows (build #5). O app abriu,

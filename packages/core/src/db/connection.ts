@@ -2,6 +2,7 @@ import Database from 'better-sqlite3'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { ensureBaseSchema, runMigrations } from './migrations'
+import { normalizeQuantityField } from '../services/store'
 
 export class IntegrityError extends Error {
   constructor() {
@@ -24,6 +25,9 @@ export function openDatabase(dbPath: string): Database.Database {
   // Cria as tabelas da v1 que estiverem faltando (ex.: banco do Atlas
   // antigo, sem `meta` — ver ensureBaseSchema). Antes de qualquer uso.
   ensureBaseSchema(db)
+  // Tira a quantidade dos tipos que não são Item (0.2.2) — corrige os
+  // mundos do Atlas antigo sem apagar dados de cards.
+  normalizeQuantityField(db)
   if (!checkIntegrity(db)) {
     db.close()
     throw new IntegrityError()

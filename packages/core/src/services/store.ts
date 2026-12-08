@@ -1,7 +1,8 @@
 import type Database from 'better-sqlite3'
 import { extractMentions, extractTags, normalizeTag } from './content'
+import { isUniqueItem } from './inventory'
 import { parseJson, toJson } from '../parseJson'
-import type { Card, CardFilters, CardPatch, CardType, CardTypeInput, Folder, FolderInput, World, WorldStats, WorldTheme } from '../types'
+import type { Card, CardField, CardFilters, CardPatch, CardType, CardTypeInput, Folder, FolderInput, World, WorldStats, WorldTheme } from '../types'
 
 export function newId(): string {
   return crypto.randomUUID()
@@ -73,6 +74,45 @@ export function getWorld(db: Database.Database, id: string): World | null {
   return row ? rowToWorld(row) : null
 }
 
+/** Propriedade dos itens: Único (um dono por vez) ou Muitos (podem ser de vários). */
+export const QTY_FIELD: CardField = { key: 'quantidade', label: 'Quantidade', kind: 'select', options: ['Único', 'Muitos'] }
+
+/** `true` quando o nome do tipo é Item (ignora maiúsculas e espaços). */
+export function isItemTypeName(name: string): boolean {
+  return name.trim().toLowerCase() === 'item'
+}
+
+/**
+ * Regra da quantidade (0.2.2): o campo `quantidade` só existe no tipo Item.
+ * Em qualquer outro tipo ele é removido do schema; no Item, é acrescentado
+ * se faltar. O dado antigo de um card que não é Item continua no banco
+ * (ver `cleanProperties`), só não aparece mais no editor.
+ */
+export function applyQuantityRule(name: string, schema: CardType['schema']): CardType['schema'] {
+  const without = schema.filter((f) => f.key !== QTY_FIELD.key)
+  if (!isItemTypeName(name)) return without
+  if (without.some((f) => f.key === QTY_FIELD.key)) return without
+  return [...without, QTY_FIELD]
+}
+
+/**
+ * Normaliza os schemas de todos os tipos de um banco já existente: tira a
+ * quantidade dos tipos que não são Item e põe no Item se faltar. É o que
+ * corrige os mundos do Atlas antigo, cujos tipos ganharam a quantidade em
+ * todos eles. Idempotente e sem apagar dados de cards.
+ */
+export function normalizeQuantityField(db: Database.Database): void {
+  const rows = db.prepare(`SELECT id, name, schema FROM card_types`).all() as Record<string, unknown>[]
+  const update = db.prepare(`UPDATE card_types SET schema = ? WHERE id = ?`)
+  for (const row of rows) {
+    const schema = parseJson<CardType['schema']>(row.schema as string, [])
+    const next = applyQuantityRule(String(row.name), schema)
+    if (JSON.stringify(next) !== JSON.stringify(schema)) {
+      update.run(toJson(next), row.id)
+    }
+  }
+}
+
 /** Tipos padrão de um mundo novo — os mesmos do Atlas antigo. */
 export const DEFAULT_CARD_TYPES: { name: string; icon: string; color: string; schema: CardType['schema'] }[] = [
   { name: 'Personagem', icon: 'user', color: '#e0a96d', schema: [
@@ -91,6 +131,7 @@ export const DEFAULT_CARD_TYPES: { name: string; icon: string; color: string; sc
   { name: 'Item', icon: 'gem', color: '#e0c76d', schema: [
     { key: 'raridade', label: 'Raridade', kind: 'text' },
     { key: 'valor', label: 'Valor', kind: 'number' },
+    QTY_FIELD,
   ] },
   { name: 'Criatura', icon: 'paw-print', color: '#e07a6b', schema: [
     { key: 'habitat', label: 'Habitat', kind: 'text' },
@@ -223,7 +264,8 @@ export function createCardType(db: Database.Database, input: { worldId: string }
     name,
     icon: input.icon ?? null,
     color: input.color ?? null,
-    schema: cleanSchema(input.schema),
+    // A quantidade só existe no tipo Item (0.2.2).
+    schema: applyQuantityRule(name, cleanSchema(input.schema)),
   }
   db.prepare(`INSERT INTO card_types (id, world_id, name, icon, color, schema) VALUES (?, ?, ?, ?, ?, ?)`).run(
     type.id, type.worldId, type.name, type.icon, type.color, toJson(type.schema),
@@ -241,7 +283,8 @@ export function updateCardType(db: Database.Database, id: string, patch: Partial
   }
   if (patch.icon !== undefined) type.icon = patch.icon
   if (patch.color !== undefined) type.color = patch.color
-  if (patch.schema !== undefined) type.schema = cleanSchema(patch.schema)
+  if (patch.schema !== undefined) type.schema = applyQuantityRule(type.name, cleanSchema(patch.schema))
+  else if (patch.name !== undefined) type.schema = applyQuantityRule(type.name, type.schema)
   db.prepare(`UPDATE card_types SET name = ?, icon = ?, color = ?, schema = ? WHERE id = ?`).run(
     type.name, type.icon, type.color, toJson(type.schema), id,
   )
@@ -364,7 +407,7 @@ export function getCard(db: Database.Database, id: string): Card | null {
 
 export function createCard(
   db: Database.Database,
-  input: { worldId: string; title: string; typeId?: string | null; folderId?: string | null; content?: Record<string, unknown>; properties?: Record<string, unknown> },
+  input: { worldId: string; title: string; typeId?: string | null; folderId?: string | null; content?: Record<string, unknown>; properties?: Record<string, unknown>; coverMediaId?: string | null },
 ): Card {
   const card: Card = {
     id: newId(),
@@ -374,17 +417,22 @@ export function createCard(
     title: input.title.trim(),
     content: input.content ?? { type: 'doc', content: [{ type: 'paragraph' }] },
     properties: input.properties ?? {},
+    coverMediaId: input.coverMediaId ?? null,
     createdAt: now(),
     updatedAt: now(),
   }
   if (!card.title) throw new Error('card-title-required')
+  if (card.coverMediaId) {
+    const media = db.prepare(`SELECT id FROM media WHERE id = ?`).get(card.coverMediaId)
+    if (!media) throw new Error('cover-media-not-found')
+  }
   // Validação de `properties` contra o schema do tipo — igual ao update.
   card.properties = cleanProperties(db, card, card.properties)
   db.transaction(() => {
     db.prepare(
-      `INSERT INTO cards (id, world_id, type_id, folder_id, title, content, properties, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(card.id, card.worldId, card.typeId, card.folderId, card.title, toJson(card.content), toJson(card.properties), card.createdAt, card.updatedAt)
+      `INSERT INTO cards (id, world_id, type_id, folder_id, title, content, properties, cover_media_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(card.id, card.worldId, card.typeId, card.folderId, card.title, toJson(card.content), toJson(card.properties), card.coverMediaId, card.createdAt, card.updatedAt)
     indexCard(db, card)
     syncCardLinks(db, card)
   })()
@@ -428,13 +476,18 @@ export function updateCard(db: Database.Database, id: string, patch: CardPatch):
     properties: cleaned,
     typeId: effectiveTypeId,
     folderId: patch.folderId !== undefined ? patch.folderId : existing.folderId,
+    coverMediaId: patch.coverMediaId !== undefined ? patch.coverMediaId : existing.coverMediaId,
     updatedAt: now(),
   }
   if (!updated.title) throw new Error('card-title-required')
+  if (updated.coverMediaId) {
+    const media = db.prepare(`SELECT id FROM media WHERE id = ?`).get(updated.coverMediaId)
+    if (!media) throw new Error('cover-media-not-found')
+  }
   db.transaction(() => {
     db.prepare(
-      `UPDATE cards SET title = ?, content = ?, properties = ?, type_id = ?, folder_id = ?, updated_at = ? WHERE id = ?`,
-    ).run(updated.title, toJson(updated.content), toJson(updated.properties), updated.typeId, updated.folderId, updated.updatedAt, updated.id)
+      `UPDATE cards SET title = ?, content = ?, properties = ?, type_id = ?, folder_id = ?, cover_media_id = ?, updated_at = ? WHERE id = ?`,
+    ).run(updated.title, toJson(updated.content), toJson(updated.properties), updated.typeId, updated.folderId, updated.coverMediaId, updated.updatedAt, updated.id)
     indexCard(db, updated)
     syncCardLinks(db, updated)
   })()
@@ -448,15 +501,53 @@ export function removeCard(db: Database.Database, id: string): void {
   })()
 }
 
+// Reexportado para quem importa do store (o renderer usa o browser.ts).
+export { inventoryCandidates, inventoryOf } from './inventory'
+
+/** Valida um inventário: só ids de cards Item existentes (e a regra do único). */
+function cleanInventory(db: Database.Database, card: Card, ids: unknown): string[] {
+  if (!Array.isArray(ids)) return []
+  const out: string[] = []
+  for (const id of ids) {
+    if (typeof id !== 'string' || out.includes(id)) continue
+    const row = db.prepare(`SELECT c.*, t.name AS type_name FROM cards c LEFT JOIN card_types t ON t.id = c.type_id WHERE c.id = ?`).get(id) as
+      | Record<string, unknown>
+      | undefined
+    if (!row || !isItemTypeName(String(row.type_name ?? ''))) continue
+    // Item único já no inventário de outro card não entra aqui.
+    const owners = db.prepare(`SELECT properties FROM cards WHERE id != ? AND world_id = ?`).all(card.id, card.worldId) as { properties: string }[]
+    let taken = false
+    for (const o of owners) {
+      const props = parseJson<Record<string, unknown>>(o.properties, {})
+      if (Array.isArray(props.inventario) && (props.inventario as unknown[]).includes(id)) {
+        const itemProps = parseJson<Record<string, unknown>>(String(row.properties ?? '{}'), {})
+        if (isUniqueItem(itemProps)) taken = true
+        break
+      }
+    }
+    if (!taken) out.push(id)
+  }
+  return out
+}
+
 /** Descarta chaves fora do schema do tipo e valida valores por tipo. */
 export function cleanProperties(db: Database.Database, card: Card, properties: Record<string, unknown> | undefined, typeIdOverride?: string | null): Record<string, unknown> {
   if (properties === undefined) return card.properties
   const typeId = typeIdOverride !== undefined ? typeIdOverride : card.typeId
-  if (!typeId) return properties
-  const row = db.prepare(`SELECT schema FROM card_types WHERE id = ?`).get(typeId) as { schema: string } | undefined
-  if (!row) return properties
-  const schema = parseJson<CardType['schema']>(row.schema, [])
   const out: Record<string, unknown> = {}
+  // A quantidade antiga de um card que não é Item continua no banco, mesmo
+  // sem aparecer no editor (0.2.2) — não apagar o dado do usuário.
+  if (properties.quantidade !== undefined) out.quantidade = properties.quantidade
+  // Inventário (0.2.2): lista de ids de Itens, validada — só Itens, e Item
+  // único já usado por outro card não entra.
+  if (properties.inventario !== undefined) {
+    const inv = cleanInventory(db, card, properties.inventario)
+    if (inv.length > 0) out.inventario = inv
+  }
+  if (!typeId) return { ...properties, ...out }
+  const row = db.prepare(`SELECT schema FROM card_types WHERE id = ?`).get(typeId) as { schema: string } | undefined
+  if (!row) return { ...properties, ...out }
+  const schema = parseJson<CardType['schema']>(row.schema, [])
   for (const field of schema) {
     const value = properties[field.key]
     if (value === undefined) continue
@@ -493,6 +584,7 @@ export function rowToCard(row: Record<string, unknown>): Card {
     title: String(row.title),
     content: parseJson<Record<string, unknown>>(row.content as string, {}),
     properties: parseJson<Record<string, unknown>>(row.properties as string, {}),
+    coverMediaId: (row.cover_media_id as string | null) ?? null,
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
   }

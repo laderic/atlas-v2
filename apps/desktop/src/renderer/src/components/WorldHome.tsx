@@ -3,6 +3,7 @@ import type { Card, World, WorldStats, WorldTheme } from '@atlas/core'
 import { safeCall } from '../lib/safeApi'
 import { useWorkspace } from '../store/workspace'
 import { ConfirmDialog } from './ConfirmDialog'
+import { TypePicker } from './TypePicker'
 
 const THEMES: { id: WorldTheme; label: string }[] = [
   { id: 'dark', label: 'Escuro' },
@@ -15,12 +16,13 @@ const THEMES: { id: WorldTheme; label: string }[] = [
  * mundo (nome, descrição, tema e exclusão com confirmação + backup).
  */
 export function WorldHome({ world, onOpenCard }: { world: World; onOpenCard: (id: string) => void }) {
-  const { updateWorld, removeWorld, createCard } = useWorkspace()
+  const { updateWorld, removeWorld, createCard, cardTypes } = useWorkspace()
   const [stats, setStats] = useState<WorldStats | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [name, setName] = useState(world.name)
   const [description, setDescription] = useState(world.description ?? '')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [showTypePicker, setShowTypePicker] = useState(false)
 
   useEffect(() => {
     setName(world.name)
@@ -90,13 +92,21 @@ export function WorldHome({ world, onOpenCard }: { world: World; onOpenCard: (id
             )}
             <button
               className="mt-4 rounded bg-accent px-4 py-2 font-medium text-accent-ink"
-              onClick={async () => {
-                const card = await createCard({ title: 'Novo card' })
-                onOpenCard(card.id)
-              }}
+              onClick={() => setShowTypePicker(true)}
             >
               + Novo card
             </button>
+            {showTypePicker && (
+              <TypePicker
+                types={cardTypes}
+                onClose={() => setShowTypePicker(false)}
+                onPick={async (typeId) => {
+                  setShowTypePicker(false)
+                  const card = await createCard({ title: 'Novo card', typeId: typeId ?? undefined })
+                  onOpenCard(card.id)
+                }}
+              />
+            )}
           </>
         )}
       </section>

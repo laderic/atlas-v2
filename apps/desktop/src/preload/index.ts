@@ -48,10 +48,12 @@ const api: AtlasApi = {
   },
   media: {
     get: (id) => ipcRenderer.invoke(CHANNELS.mediaGet, id),
+    list: (worldId) => ipcRenderer.invoke(CHANNELS.mediaList, worldId),
     // `webUtils.getPathForFile` é o caminho sancionado pelo Electron para o
     // renderer obter o caminho de um arquivo escolhido pelo usuário.
     getPathForFile: (file) => webUtils.getPathForFile(file),
     store: (input) => ipcRenderer.invoke(CHANNELS.mediaStore, input),
+    remove: (id) => ipcRenderer.invoke(CHANNELS.mediaRemove, id),
   },
   backup: {
     now: () => ipcRenderer.invoke(CHANNELS.backupNow),

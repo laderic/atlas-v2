@@ -7,9 +7,11 @@
  * sobre menções e tags sai daqui, por funções puras — sem tocar no banco.
  *
  * Tags vivem num parágrafo final que só contém `tagMention`s; menções vivem
- * nos parágrafos de texto (ou num parágrafo próprio, quando inseridas pelo
- * seletor). O editor de texto simples edita só os parágrafos de texto e
- * preserva os demais nós.
+ * EM LINHA nos parágrafos de texto (nó `mention` entre nós de texto, como
+ * no Atlas antigo) — o `docText` as mostra como `@Rótulo` no textarea, e o
+ * `setBodyText` as reconhece de volta pelo rótulo quando o texto é editado.
+ * O editor de texto simples edita só os parágrafos de texto e preserva os
+ * demais nós.
  */
 import type { CardContent } from '../types'
 
@@ -40,15 +42,25 @@ export function plainText(node: TiptapNode | undefined): string {
   return blocks.has(node.type ?? '') ? inner + '\n' : inner
 }
 
-/** Só o texto digitado (sem menções/tags) — é o que o textarea edita. */
+/** Só o texto digitado — é o que o textarea edita.
+ *
+ * Menções e tags aparecem EM LINHA no texto (`@Rótulo`, `#rótulo`): o
+ * textarea mostra exatamente o que o usuário digitou e escolheu, como no
+ * Atlas antigo. O parágrafo final só de tags não entra no texto editável
+ * (as tags têm sua própria área no editor). */
 export function docText(content: CardContent | TiptapNode | null | undefined): string {
   const doc = asDoc(content)
+  const tags = tagParagraph(doc)
   const lines: string[] = []
   for (const p of doc.content ?? []) {
-    if (p.type !== 'paragraph') continue
+    if (p.type !== 'paragraph' || p === tags) continue
     const text = (p.content ?? [])
-      .filter((n) => n.type === 'text')
-      .map((n) => n.text ?? '')
+      .map((n) => {
+        if (n.type === 'text') return n.text ?? ''
+        if (n.type === 'mention') return `@${String(n.attrs?.label ?? '')}`
+        if (n.type === 'tagMention') return `#${String(n.attrs?.label ?? '')}`
+        return ''
+      })
       .join('')
     lines.push(text)
   }
@@ -136,8 +148,60 @@ export function docFromText(text: string): CardContent {
 }
 
 /**
- * Substitui os parágrafos de texto do doc, preservando menções e o parágrafo
- * de tags. É o que o editor de texto simples usa a cada tecla.
+ * Reconstrói os nós de uma linha de texto, devolvendo as menções conhecidas
+ * para dentro do texto como nós `mention` em linha.
+ *
+ * Por quê (0.2.2): o textarea edita texto puro, e o `docText` agora mostra
+ * as menções em linha (`@Rótulo`). Quando o usuário digita, o `setBodyText`
+ * recebe esse texto de volta — e precisa saber que o `@Rótulo` ali é a
+ * menção de verdade, não texto solto, senão o nó se perderia (ou duplicaria
+ * no `plainText`). A regra é simples: `@rótulo` no texto, no início ou
+ * depois de espaço, casa com o nó de mesmo rótulo (rótulo mais longo
+ * primeiro, para não confundir "Aria" com "Ariane"). Se o usuário apagar
+ * o `@rótulo` do texto, a menção some junto — que é o comportamento certo.
+ * Menções que não aparecem no texto novo são descartadas.
+ */
+function lineToNodes(line: string, mentions: TiptapNode[]): TiptapNode[] {
+  const nodes: TiptapNode[] = []
+  const ordered = [...mentions].sort(
+    (a, b) => String(b.attrs?.label ?? '').length - String(a.attrs?.label ?? '').length,
+  )
+  const used = new Set<TiptapNode>()
+  let rest = line
+  // Pedaço de texto antes da primeira menção encontrada, depois o nó, e
+  // assim por diante, até o resto da linha.
+  while (rest.length > 0) {
+    let best: { index: number; node: TiptapNode; label: string } | null = null
+    for (const node of ordered) {
+      if (used.has(node)) continue
+      const label = String(node.attrs?.label ?? '')
+      if (!label) continue
+      const needle = `@${label}`
+      const idx = rest.indexOf(needle)
+      if (idx === -1) continue
+      // O @ precisa estar no início ou depois de espaço/tab…
+      if (idx > 0 && rest[idx - 1] !== ' ' && rest[idx - 1] !== '\t') continue
+      // …e o rótulo não pode ser prefixo de uma palavra maior.
+      const after = rest[idx + needle.length]
+      if (after !== undefined && /[\p{L}\p{N}_]/u.test(after)) continue
+      if (!best || idx < best.index) best = { index: idx, node, label }
+    }
+    if (!best) {
+      nodes.push({ type: 'text', text: rest })
+      break
+    }
+    if (best.index > 0) nodes.push({ type: 'text', text: rest.slice(0, best.index) })
+    nodes.push(best.node)
+    used.add(best.node)
+    rest = rest.slice(best.index + best.label.length + 1)
+  }
+  return nodes
+}
+
+/**
+ * Substitui os parágrafos de texto do doc, preservando o parágrafo de tags
+ * e as menções que continuam escritas no texto (em linha). É o que o editor
+ * de texto simples usa a cada tecla.
  */
 export function setBodyText(content: CardContent | TiptapNode | null | undefined, text: string): CardContent {
   const doc = asDoc(content)
@@ -149,11 +213,9 @@ export function setBodyText(content: CardContent | TiptapNode | null | undefined
       if (n.type === 'mention') mentions.push(n)
     }
   }
-  const next = docFromText(text) as TiptapNode
-  const paragraphs = next.content ?? []
-  if (mentions.length > 0) {
-    paragraphs.push({ type: 'paragraph', content: mentions })
-  }
+  const paragraphs: TiptapNode[] = text
+    .split('\n')
+    .map((line) => ({ type: 'paragraph', content: lineToNodes(line, mentions) }))
   if (tags) paragraphs.push(tags)
   return { type: 'doc', content: paragraphs }
 }
@@ -164,13 +226,16 @@ export function addMention(content: CardContent | TiptapNode | null | undefined,
   if (extractMentions(doc).has(cardId)) return doc as unknown as CardContent
   const paragraphs = [...(doc.content ?? [])]
   const mention: TiptapNode = { type: 'mention', attrs: { id: cardId, label } }
-  // Anexa ao último parágrafo de texto que já tenha menções, ou cria um.
+  // Anexa ao fim do último parágrafo de texto (a menção aparece em linha,
+  // no fim do texto, como `@Rótulo` — e não num parágrafo separado, que o
+  // textarea mostraria numa linha solta). Se não houver parágrafo de texto,
+  // cria um.
   const tags = tagParagraph(doc)
   let target: TiptapNode | null = null
   for (let i = paragraphs.length - 1; i >= 0; i--) {
     const p = paragraphs[i]
     if (p === tags) continue
-    if ((p.content ?? []).some((n) => n.type === 'mention')) {
+    if (p.type === 'paragraph') {
       target = p
       break
     }
@@ -180,7 +245,14 @@ export function addMention(content: CardContent | TiptapNode | null | undefined,
     if (tags) paragraphs.splice(paragraphs.length - 1, 0, target)
     else paragraphs.push(target)
   }
-  target.content = [...(target.content ?? []), mention]
+  target.content = [...(target.content ?? [])]
+  // Separa a menção do texto anterior com um espaço, senão ela grudaria
+  // ("Olá@Nove").
+  const last = target.content[target.content.length - 1]
+  if (last?.type === 'text' && last.text && !/\s$/.test(last.text)) {
+    target.content.push({ type: 'text', text: ' ' })
+  }
+  target.content.push(mention)
   return { type: 'doc', content: paragraphs }
 }
 
@@ -188,10 +260,21 @@ export function addMention(content: CardContent | TiptapNode | null | undefined,
 export function removeMention(content: CardContent | TiptapNode | null | undefined, cardId: string): CardContent {
   const doc = asDoc(content)
   const paragraphs = (doc.content ?? [])
-    .map((p) => ({
-      ...p,
-      content: (p.content ?? []).filter((n) => !(n.type === 'mention' && n.attrs?.id === cardId)),
-    }))
+    .map((p) => {
+      const hadMention = (p.content ?? []).some((n) => n.type === 'mention' && n.attrs?.id === cardId)
+      let children = (p.content ?? []).filter((n) => !(n.type === 'mention' && n.attrs?.id === cardId))
+      // O `addMention` põe um espaço antes da menção para separá-la do
+      // texto; ao tirar a menção, tira o espaço junto, senão sobra um
+      // espaço solto no fim ("Olá " em vez de "Olá").
+      if (hadMention) {
+        while (children.length > 0) {
+          const last = children[children.length - 1]
+          if (last?.type === 'text' && /^\s+$/.test(last.text ?? '')) children = children.slice(0, -1)
+          else break
+        }
+      }
+      return { ...p, content: children }
+    })
     .filter((p) => !(p.type === 'paragraph' && (p.content ?? []).length === 0))
   if (paragraphs.length === 0) paragraphs.push({ type: 'paragraph', content: [] })
   return { type: 'doc', content: paragraphs }

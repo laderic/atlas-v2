@@ -1,10 +1,15 @@
 /**
- * Barra lateral de ícones (0.2.1) — navegação por seção, como no Atlas
- * antigo: uma coluna estreita à esquerda, um ícone por área do app.
- * Só Mundos e Cards existem na 0.2; o resto aparece desabilitado com
- * tooltip "Em breve" e não quebra nada.
+ * Barra lateral de ícones (0.2.1, ampliada na 0.2.2) — navegação por seção,
+ * como no Atlas antigo: uma coluna estreita à esquerda, um ícone por área.
+ *
+ * Acima do traço fino ficam as áreas do mundo (Mundos, Cards, Mapas, Linha
+ * do tempo, Quadro, Escrever livros, Tags, Eventos). Abaixo do traço ficam
+ * as ferramentas (0.2.2): Pomodoro (funciona), Galeria (funciona) e
+ * Biblioteca de mídia (funciona); Metas, Rádio, Wiki, Configurações e
+ * Importar aparecem desabilitados com "Em breve". Tradução e Oficina não
+ * entram na barra — o laderic pediu para ignorá-los.
  */
-export type NavSection = 'mundos' | 'cards'
+export type NavSection = 'mundos' | 'cards' | 'pomodoro' | 'galeria' | 'biblioteca'
 
 interface NavItem {
   id: NavSection | string
@@ -24,7 +29,7 @@ function icon(paths: string, extra?: React.ReactNode) {
   )
 }
 
-const ITEMS: NavItem[] = [
+const WORLD_ITEMS: NavItem[] = [
   {
     id: 'mundos',
     label: 'Mundos',
@@ -75,27 +80,86 @@ const ITEMS: NavItem[] = [
   },
 ]
 
+const TOOL_ITEMS: NavItem[] = [
+  {
+    id: 'pomodoro',
+    label: 'Pomodoro',
+    available: true,
+    icon: icon('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z|M12 7v5l3 2|M9 2h6'),
+  },
+  {
+    id: 'metas',
+    label: 'Metas',
+    available: false,
+    icon: icon('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z|M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z|M12 13h0'),
+  },
+  {
+    id: 'radio',
+    label: 'Rádio',
+    available: false,
+    icon: icon('M4 10a8 8 0 0 1 16 0v4a2 2 0 0 1-2 2h-2v3h-4v-3H6a2 2 0 0 1-2-2v-4Z|M12 2v2'),
+  },
+  {
+    id: 'galeria',
+    label: 'Galeria',
+    available: true,
+    icon: icon('M3 3h7v7H3z|M14 3h7v7h-7z|M3 14h7v7H3z|M14 14h7v7h-7z'),
+  },
+  {
+    id: 'biblioteca',
+    label: 'Biblioteca de mídia',
+    available: true,
+    icon: icon('M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2Z|M4 19a2 2 0 0 0 2 2h13|M9 7h6|M14 10l2 2-2 2'),
+  },
+  {
+    id: 'wiki',
+    label: 'Wiki',
+    available: false,
+    icon: icon('M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2Z|M4 19a2 2 0 0 0 2 2h13'),
+  },
+  {
+    id: 'configuracoes',
+    label: 'Configurações',
+    available: false,
+    icon: icon('M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z|M12 2v3|M12 19v3|M2 12h3|M19 12h3|M4.9 4.9l2.1 2.1|M17 17l2.1 2.1|M19.1 4.9 17 7|M7 17l-2.1 2.1'),
+  },
+  {
+    id: 'importar',
+    label: 'Importar',
+    available: false,
+    icon: icon('M12 3v12|M6 11l6 6 6-6|M4 21h16'),
+  },
+]
+
+function NavButton({ item, section, onSelect }: { item: NavItem; section: NavSection; onSelect: (s: NavSection) => void }) {
+  const active = item.available && item.id === section
+  return (
+    <button
+      key={item.id}
+      className={`flex h-11 w-11 items-center justify-center rounded-lg ${
+        active ? 'bg-raised text-accent' : item.available ? 'text-muted hover:bg-raised hover:text-ink' : 'cursor-not-allowed text-muted opacity-40'
+      }`}
+      title={item.available ? item.label : `${item.label} — Em breve`}
+      aria-label={item.available ? item.label : `${item.label} (em breve)`}
+      aria-current={active ? 'page' : undefined}
+      disabled={!item.available}
+      onClick={() => item.available && onSelect(item.id as NavSection)}
+    >
+      {item.icon}
+    </button>
+  )
+}
+
 export function IconNav({ section, onSelect }: { section: NavSection; onSelect: (s: NavSection) => void }) {
   return (
-    <nav className="flex w-14 shrink-0 flex-col items-center gap-1 border-r border-line bg-panel py-3" aria-label="Seções do Atlas">
-      {ITEMS.map((item) => {
-        const active = item.available && item.id === section
-        return (
-          <button
-            key={item.id}
-            className={`flex h-11 w-11 items-center justify-center rounded-lg ${
-              active ? 'bg-raised text-accent' : item.available ? 'text-muted hover:bg-raised hover:text-ink' : 'cursor-not-allowed text-muted opacity-40'
-            }`}
-            title={item.available ? item.label : `${item.label} — Em breve`}
-            aria-label={item.available ? item.label : `${item.label} (em breve)`}
-            aria-current={active ? 'page' : undefined}
-            disabled={!item.available}
-            onClick={() => item.available && onSelect(item.id as NavSection)}
-          >
-            {item.icon}
-          </button>
-        )
-      })}
+    <nav className="flex w-14 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-line bg-panel py-3" aria-label="Seções do Atlas">
+      {WORLD_ITEMS.map((item) => (
+        <NavButton key={item.id} item={item} section={section} onSelect={onSelect} />
+      ))}
+      <span className="my-1 h-px w-8 shrink-0 bg-line" role="separator" aria-hidden />
+      {TOOL_ITEMS.map((item) => (
+        <NavButton key={item.id} item={item} section={section} onSelect={onSelect} />
+      ))}
     </nav>
   )
 }

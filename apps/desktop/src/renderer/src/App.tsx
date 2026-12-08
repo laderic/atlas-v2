@@ -4,7 +4,10 @@ import { useWorkspace } from './store/workspace'
 import { CardEditor } from './components/CardEditor'
 import { CardList } from './components/CardList'
 import { CommandPalette, useCommandPaletteShortcut } from './components/CommandPalette'
+import { Gallery } from './components/Gallery'
 import { IconNav, type NavSection } from './components/IconNav'
+import { MediaLibrary } from './components/MediaLibrary'
+import { Pomodoro } from './components/Pomodoro'
 import { WorldBanner } from './components/WorldBanner'
 import { WorldHome } from './components/WorldHome'
 import './styles/globals.css'
@@ -16,7 +19,8 @@ export default function App() {
   const setPaletteOpen = useUi((s) => s.setPaletteOpen)
   const [newWorldName, setNewWorldName] = useState('')
   const [newWorldError, setNewWorldError] = useState<string | null>(null)
-  // Seção da barra de ícones (0.2.1): Mundos e Cards existem; o resto é "Em breve".
+  // Seção da barra de ícones (0.2.1, ampliada na 0.2.2): Mundos, Cards,
+  // Pomodoro, Galeria e Biblioteca funcionam; o resto é "Em breve".
   const [section, setSection] = useState<NavSection>('mundos')
 
   useCommandPaletteShortcut()
@@ -65,7 +69,7 @@ export default function App() {
       {section === 'mundos' && (
       <aside className="flex w-64 shrink-0 flex-col gap-3 border-r border-line bg-panel p-4">
         <h1 className="font-serif text-2xl">Atlas</h1>
-        <p className="text-xs text-muted">Fase 1 — mundos e cards (0.2.1)</p>
+        <p className="text-xs text-muted">Fase 1 — mundos e cards (0.2.2)</p>
         <form
           className="flex gap-2"
           onSubmit={async (e) => {
@@ -160,18 +164,31 @@ export default function App() {
                 </button>
               </div>
             )}
-            <div className="flex min-h-0 flex-1 gap-4">
-              <section className="flex w-[380px] shrink-0 flex-col" aria-label="Cards do mundo">
-                <CardList />
-              </section>
-              <section className="flex min-w-0 flex-1 flex-col rounded-xl border border-line bg-panel p-5" aria-label="Detalhes">
-                {selectedCard ? (
-                  <CardEditor key={selectedCard.id} card={selectedCard} onClose={() => selectCard(null)} onOpenCard={(id) => selectCard(id)} />
-                ) : (
-                  <WorldHome world={activeWorld} onOpenCard={(id) => selectCard(id)} />
-                )}
-              </section>
-            </div>
+            {section === 'galeria' ? (
+              <Gallery
+                onOpenCard={(id) => {
+                  selectCard(id)
+                  setSection('cards')
+                }}
+              />
+            ) : section === 'biblioteca' ? (
+              <MediaLibrary />
+            ) : section === 'pomodoro' ? (
+              <Pomodoro />
+            ) : (
+              <div className="flex min-h-0 flex-1 gap-4">
+                <section className="flex w-[380px] shrink-0 flex-col" aria-label="Cards do mundo">
+                  <CardList />
+                </section>
+                <section className="flex min-w-0 flex-1 flex-col rounded-xl border border-line bg-panel p-5" aria-label="Detalhes">
+                  {selectedCard ? (
+                    <CardEditor key={selectedCard.id} card={selectedCard} onClose={() => selectCard(null)} onOpenCard={(id) => selectCard(id)} />
+                  ) : (
+                    <WorldHome world={activeWorld} onOpenCard={(id) => selectCard(id)} />
+                  )}
+                </section>
+              </div>
+            )}
           </>
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
