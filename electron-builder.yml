@@ -1,0 +1,15 @@
+appId: local.atlas.v2
+productName: Atlas
+directories:
+  output: dist
+files:
+  - apps/desktop/out/**/*
+  - package.json
+win:
+  target: nsis
+  # Assinatura de código pendente (ver CHANGELOG 0.1.0): sem certificado, o
+  # SmartScreen do Windows avisa na primeira instalação.
+  signAndEditExecutable: false
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true

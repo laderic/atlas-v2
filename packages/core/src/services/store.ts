@@ -1,0 +1,499 @@
+import type Database from 'better-sqlite3'
+import { extractMentions, extractTags, normalizeTag } from './content'
+import { parseJson, toJson } from '../parseJson'
+import type { Card, CardFilters, CardPatch, CardType, CardTypeInput, Folder, FolderInput, World, WorldStats, WorldTheme } from '../types'
+
+export function newId(): string {
+  return crypto.randomUUID()
+}
+
+function now(): number {
+  return Date.now()
+}
+
+/* ---------------- busca (FTS5) ---------------- */
+
+/**
+ * O índice é mantido DENTRO da mesma transação da escrita do card
+ * (revisão, item 6). Nunca fora dela.
+ */
+/**
+ * Tabelas virtuais FTS5 não suportam UPSERT (`ON CONFLICT`) nem têm UNIQUE
+ * em `entity_id` para o `OR REPLACE` detectar conflito. O padrão é
+ * delete + insert — sempre dentro da mesma transação da escrita do card.
+ */
+export function indexCard(db: Database.Database, card: Card): void {
+  const body = JSON.stringify(card.content) + ' ' + JSON.stringify(card.properties)
+  db.prepare(`DELETE FROM search_index WHERE entity_type = 'card' AND entity_id = ?`).run(card.id)
+  db.prepare(
+    `INSERT INTO search_index (entity_type, entity_id, world_id, title, body)
+     VALUES ('card', ?, ?, ?, ?)`,
+  ).run(card.id, card.worldId, card.title, body)
+}
+
+export function removeFromIndex(db: Database.Database, cardId: string): void {
+  db.prepare(`DELETE FROM search_index WHERE entity_id = ?`).run(cardId)
+}
+
+/** Reconstrói o índice do zero; usado na abertura se órfãos/faltantes forem detectados. */
+export function rebuildSearchIndex(db: Database.Database): void {
+  db.transaction(() => {
+    db.exec(`DELETE FROM search_index`)
+    const rows = db.prepare(`SELECT * FROM cards`).all() as Record<string, unknown>[]
+    for (const row of rows) {
+      indexCard(db, rowToCard(row))
+    }
+  })()
+}
+
+/** Verifica órfãos e faltantes por conteúdo, não só por contagem (revisão, item 6). */
+export function searchIndexIsHealthy(db: Database.Database): boolean {
+  const missing = (
+    db.prepare(
+      `SELECT COUNT(*) AS n FROM cards c LEFT JOIN search_index s ON s.entity_id = c.id WHERE s.entity_id IS NULL`,
+    ).get() as { n: number }
+  ).n
+  const orphan = (
+    db.prepare(
+      `SELECT COUNT(*) AS n FROM search_index s LEFT JOIN cards c ON c.id = s.entity_id WHERE c.id IS NULL`,
+    ).get() as { n: number }
+  ).n
+  return missing === 0 && orphan === 0
+}
+
+/* ---------------- mundos ---------------- */
+
+export function listWorlds(db: Database.Database): World[] {
+  const rows = db.prepare(`SELECT * FROM worlds ORDER BY updated_at DESC`).all() as Record<string, unknown>[]
+  return rows.map(rowToWorld)
+}
+
+export function getWorld(db: Database.Database, id: string): World | null {
+  const row = db.prepare(`SELECT * FROM worlds WHERE id = ?`).get(id) as Record<string, unknown> | undefined
+  return row ? rowToWorld(row) : null
+}
+
+/** Tipos padrão de um mundo novo — os mesmos do Atlas antigo. */
+export const DEFAULT_CARD_TYPES: { name: string; icon: string; color: string; schema: CardType['schema'] }[] = [
+  { name: 'Personagem', icon: 'user', color: '#e0a96d', schema: [
+    { key: 'titulo', label: 'Título', kind: 'text' },
+    { key: 'idade', label: 'Idade', kind: 'number' },
+    { key: 'ocupacao', label: 'Ocupação', kind: 'text' },
+  ] },
+  { name: 'Lugar', icon: 'map-pin', color: '#7fb7a4', schema: [
+    { key: 'regiao', label: 'Região', kind: 'text' },
+    { key: 'populacao', label: 'População', kind: 'number' },
+  ] },
+  { name: 'Facção', icon: 'flag', color: '#b58ad6', schema: [
+    { key: 'lider', label: 'Líder', kind: 'text' },
+    { key: 'sede', label: 'Sede', kind: 'text' },
+  ] },
+  { name: 'Item', icon: 'gem', color: '#e0c76d', schema: [
+    { key: 'raridade', label: 'Raridade', kind: 'text' },
+    { key: 'valor', label: 'Valor', kind: 'number' },
+  ] },
+  { name: 'Criatura', icon: 'paw-print', color: '#e07a6b', schema: [
+    { key: 'habitat', label: 'Habitat', kind: 'text' },
+    { key: 'perigo', label: 'Nível de perigo', kind: 'number' },
+  ] },
+]
+
+export function createWorld(db: Database.Database, input: { name: string; description?: string; theme?: WorldTheme }): World {
+  const world: World = {
+    id: newId(),
+    name: input.name.trim(),
+    description: input.description ?? null,
+    coverMediaId: null,
+    theme: input.theme ?? 'dark',
+    settings: {},
+    createdAt: now(),
+    updatedAt: now(),
+  }
+  if (!world.name) throw new Error('world-name-required')
+  db.transaction(() => {
+    db.prepare(
+      `INSERT INTO worlds (id, name, description, theme, settings, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).run(world.id, world.name, world.description, world.theme, toJson(world.settings), world.createdAt, world.updatedAt)
+    // Mundo novo já nasce com os tipos padrão — sem eles, o criador teria
+    // que configurar tudo antes do primeiro card.
+    const ins = db.prepare(
+      `INSERT INTO card_types (id, world_id, name, icon, color, schema) VALUES (?, ?, ?, ?, ?, ?)`,
+    )
+    for (const t of DEFAULT_CARD_TYPES) {
+      ins.run(newId(), world.id, t.name, t.icon, t.color, toJson(t.schema))
+    }
+  })()
+  return world
+}
+
+export function updateWorld(db: Database.Database, id: string, patch: Partial<Pick<World, 'name' | 'description' | 'theme' | 'coverMediaId'>>): World {
+  const existing = db.prepare(`SELECT * FROM worlds WHERE id = ?`).get(id) as Record<string, unknown> | undefined
+  if (!existing) throw new Error('world-not-found')
+  const world = { ...rowToWorld(existing), ...patch, updatedAt: now() }
+  if (!world.name.trim()) throw new Error('world-name-required')
+  world.name = world.name.trim()
+  // A capa referencia a mídia: recusar um id que não existe, em vez de
+  // deixar o SQLite estourar com "FOREIGN KEY constraint failed".
+  if (world.coverMediaId) {
+    const media = db.prepare(`SELECT id FROM media WHERE id = ?`).get(world.coverMediaId)
+    if (!media) throw new Error('cover-media-not-found')
+  }
+  db.prepare(`UPDATE worlds SET name = ?, description = ?, cover_media_id = ?, theme = ?, updated_at = ? WHERE id = ?`).run(
+    world.name, world.description, world.coverMediaId, world.theme, world.updatedAt, id,
+  )
+  return world
+}
+
+export function removeWorld(db: Database.Database, id: string): void {
+  // Excluir o mundo apaga a mídia junto (FK CASCADE) — sem órfãos.
+  db.prepare(`DELETE FROM worlds WHERE id = ?`).run(id)
+}
+
+/** Contagens por tipo e cards recentes — o painel da home do mundo. */
+export function getWorldStats(db: Database.Database, worldId: string): WorldStats {
+  const world = getWorld(db, worldId)
+  if (!world) throw new Error('world-not-found')
+  const totalCards = (db.prepare(`SELECT COUNT(*) AS n FROM cards WHERE world_id = ?`).get(worldId) as { n: number }).n
+  const totalTypes = (db.prepare(`SELECT COUNT(*) AS n FROM card_types WHERE world_id = ?`).get(worldId) as { n: number }).n
+  const totalFolders = (db.prepare(`SELECT COUNT(*) AS n FROM folders WHERE world_id = ?`).get(worldId) as { n: number }).n
+  const byTypeRows = db
+    .prepare(
+      `SELECT c.type_id AS type_id, t.name AS name, t.color AS color, COUNT(*) AS n
+       FROM cards c LEFT JOIN card_types t ON t.id = c.type_id
+       WHERE c.world_id = ? GROUP BY c.type_id ORDER BY n DESC`,
+    )
+    .all(worldId) as { type_id: string | null; name: string | null; color: string | null; n: number }[]
+  return {
+    worldId,
+    totalCards,
+    totalTypes,
+    totalFolders,
+    byType: byTypeRows.map((r) => ({
+      typeId: r.type_id,
+      name: r.name ?? 'Sem tipo',
+      color: r.color,
+      count: r.n,
+    })),
+    recent: listCards(db, worldId).slice(0, 5),
+  }
+}
+
+/* ---------------- tipos de card ---------------- */
+
+export function rowToCardType(row: Record<string, unknown>): CardType {
+  return {
+    id: String(row.id),
+    worldId: String(row.world_id),
+    name: String(row.name),
+    icon: (row.icon as string | null) ?? null,
+    color: (row.color as string | null) ?? null,
+    schema: parseJson<CardType['schema']>(row.schema as string, []),
+  }
+}
+
+const FIELD_KINDS = new Set(['text', 'number', 'select', 'card', 'chips'])
+
+function cleanSchema(schema: CardType['schema'] | undefined): CardType['schema'] {
+  if (!schema) return []
+  const out: CardType['schema'] = []
+  const seen = new Set<string>()
+  for (const f of schema) {
+    if (!f || typeof f.key !== 'string' || !f.key.trim() || typeof f.label !== 'string' || !f.label.trim()) continue
+    if (!FIELD_KINDS.has(f.kind)) continue
+    if (seen.has(f.key)) continue
+    seen.add(f.key)
+    out.push({ key: f.key.trim(), label: f.label.trim(), kind: f.kind, options: f.kind === 'select' ? (f.options ?? []) : undefined })
+  }
+  return out
+}
+
+export function listCardTypes(db: Database.Database, worldId: string): CardType[] {
+  const rows = db.prepare(`SELECT * FROM card_types WHERE world_id = ? ORDER BY name COLLATE NOCASE`).all(worldId) as Record<string, unknown>[]
+  return rows.map(rowToCardType)
+}
+
+export function createCardType(db: Database.Database, input: { worldId: string } & CardTypeInput): CardType {
+  const name = input.name.trim()
+  if (!name) throw new Error('card-type-name-required')
+  const world = getWorld(db, input.worldId)
+  if (!world) throw new Error('world-not-found')
+  const type: CardType = {
+    id: newId(),
+    worldId: input.worldId,
+    name,
+    icon: input.icon ?? null,
+    color: input.color ?? null,
+    schema: cleanSchema(input.schema),
+  }
+  db.prepare(`INSERT INTO card_types (id, world_id, name, icon, color, schema) VALUES (?, ?, ?, ?, ?, ?)`).run(
+    type.id, type.worldId, type.name, type.icon, type.color, toJson(type.schema),
+  )
+  return type
+}
+
+export function updateCardType(db: Database.Database, id: string, patch: Partial<CardTypeInput>): CardType {
+  const row = db.prepare(`SELECT * FROM card_types WHERE id = ?`).get(id) as Record<string, unknown> | undefined
+  if (!row) throw new Error('card-type-not-found')
+  const type = rowToCardType(row)
+  if (patch.name !== undefined) {
+    type.name = patch.name.trim()
+    if (!type.name) throw new Error('card-type-name-required')
+  }
+  if (patch.icon !== undefined) type.icon = patch.icon
+  if (patch.color !== undefined) type.color = patch.color
+  if (patch.schema !== undefined) type.schema = cleanSchema(patch.schema)
+  db.prepare(`UPDATE card_types SET name = ?, icon = ?, color = ?, schema = ? WHERE id = ?`).run(
+    type.name, type.icon, type.color, toJson(type.schema), id,
+  )
+  return type
+}
+
+export function removeCardType(db: Database.Database, id: string): void {
+  // Cards com esse tipo ficam "Sem tipo" (FK ON DELETE SET NULL).
+  db.prepare(`DELETE FROM card_types WHERE id = ?`).run(id)
+}
+
+/* ---------------- pastas ---------------- */
+
+export function rowToFolder(row: Record<string, unknown>): Folder {
+  return {
+    id: String(row.id),
+    worldId: String(row.world_id),
+    parentId: (row.parent_id as string | null) ?? null,
+    scope: String(row.scope),
+    name: String(row.name),
+    color: (row.color as string | null) ?? null,
+    position: Number(row.position),
+  }
+}
+
+export function listFolders(db: Database.Database, worldId: string, scope = 'cards'): Folder[] {
+  const rows = db.prepare(`SELECT * FROM folders WHERE world_id = ? AND scope = ? ORDER BY position, name COLLATE NOCASE`).all(worldId, scope) as Record<string, unknown>[]
+  return rows.map(rowToFolder)
+}
+
+export function createFolder(db: Database.Database, input: { worldId: string; scope?: string } & FolderInput): Folder {
+  const name = input.name.trim()
+  if (!name) throw new Error('folder-name-required')
+  const world = getWorld(db, input.worldId)
+  if (!world) throw new Error('world-not-found')
+  const scope = input.scope ?? 'cards'
+  if (input.parentId) {
+    const parent = db.prepare(`SELECT * FROM folders WHERE id = ? AND world_id = ?`).get(input.parentId, input.worldId)
+    if (!parent) throw new Error('folder-parent-not-found')
+  }
+  const maxPos = (db.prepare(`SELECT MAX(position) AS m FROM folders WHERE world_id = ? AND scope = ?`).get(input.worldId, scope) as { m: number | null }).m
+  const folder: Folder = {
+    id: newId(),
+    worldId: input.worldId,
+    parentId: input.parentId ?? null,
+    scope,
+    name,
+    color: input.color ?? null,
+    position: (maxPos ?? -1) + 1,
+  }
+  db.prepare(`INSERT INTO folders (id, world_id, parent_id, scope, name, color, position) VALUES (?, ?, ?, ?, ?, ?, ?)`).run(
+    folder.id, folder.worldId, folder.parentId, folder.scope, folder.name, folder.color, folder.position,
+  )
+  return folder
+}
+
+export function updateFolder(db: Database.Database, id: string, patch: Partial<FolderInput & { position?: number }>): Folder {
+  const row = db.prepare(`SELECT * FROM folders WHERE id = ?`).get(id) as Record<string, unknown> | undefined
+  if (!row) throw new Error('folder-not-found')
+  const folder = rowToFolder(row)
+  if (patch.name !== undefined) {
+    folder.name = patch.name.trim()
+    if (!folder.name) throw new Error('folder-name-required')
+  }
+  if (patch.parentId !== undefined) {
+    if (patch.parentId === id) throw new Error('folder-parent-self')
+    if (patch.parentId) {
+      const parent = db.prepare(`SELECT * FROM folders WHERE id = ? AND world_id = ?`).get(patch.parentId, folder.worldId)
+      if (!parent) throw new Error('folder-parent-not-found')
+    }
+    folder.parentId = patch.parentId
+  }
+  if (patch.color !== undefined) folder.color = patch.color
+  if (patch.position !== undefined) folder.position = patch.position
+  db.prepare(`UPDATE folders SET parent_id = ?, name = ?, color = ?, position = ? WHERE id = ?`).run(
+    folder.parentId, folder.name, folder.color, folder.position, id,
+  )
+  return folder
+}
+
+export function removeFolder(db: Database.Database, id: string): void {
+  // Cards na pasta ficam sem pasta (FK ON DELETE SET NULL); subpastas somem junto (CASCADE).
+  db.prepare(`DELETE FROM folders WHERE id = ?`).run(id)
+}
+
+/* ---------------- cards ---------------- */
+
+export function listCards(db: Database.Database, worldId: string, filters?: CardFilters): Card[] {
+  let sql = `SELECT * FROM cards WHERE world_id = ?`
+  const params: unknown[] = [worldId]
+  if (filters?.typeId !== undefined) {
+    if (filters.typeId === null) sql += ` AND type_id IS NULL`
+    else {
+      sql += ` AND type_id = ?`
+      params.push(filters.typeId)
+    }
+  }
+  if (filters?.folderId !== undefined) {
+    if (filters.folderId === null) sql += ` AND folder_id IS NULL`
+    else {
+      sql += ` AND folder_id = ?`
+      params.push(filters.folderId)
+    }
+  }
+  sql += ` ORDER BY updated_at DESC, rowid DESC`
+  const rows = db.prepare(sql).all(...params) as Record<string, unknown>[]
+  let cards = rows.map(rowToCard)
+  // Tag vive no conteúdo (nós `tagMention`): filtrar em JS, após o SQL.
+  if (filters?.tag) {
+    const wanted = normalizeTag(filters.tag)
+    cards = cards.filter((c) => extractTags(c.content).includes(wanted))
+  }
+  return cards
+}
+
+export function getCard(db: Database.Database, id: string): Card | null {
+  const row = db.prepare(`SELECT * FROM cards WHERE id = ?`).get(id) as Record<string, unknown> | undefined
+  return row ? rowToCard(row) : null
+}
+
+export function createCard(
+  db: Database.Database,
+  input: { worldId: string; title: string; typeId?: string | null; folderId?: string | null; content?: Record<string, unknown>; properties?: Record<string, unknown> },
+): Card {
+  const card: Card = {
+    id: newId(),
+    worldId: input.worldId,
+    typeId: input.typeId ?? null,
+    folderId: input.folderId ?? null,
+    title: input.title.trim(),
+    content: input.content ?? { type: 'doc', content: [{ type: 'paragraph' }] },
+    properties: input.properties ?? {},
+    createdAt: now(),
+    updatedAt: now(),
+  }
+  if (!card.title) throw new Error('card-title-required')
+  // Validação de `properties` contra o schema do tipo — igual ao update.
+  card.properties = cleanProperties(db, card, card.properties)
+  db.transaction(() => {
+    db.prepare(
+      `INSERT INTO cards (id, world_id, type_id, folder_id, title, content, properties, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(card.id, card.worldId, card.typeId, card.folderId, card.title, toJson(card.content), toJson(card.properties), card.createdAt, card.updatedAt)
+    indexCard(db, card)
+    syncCardLinks(db, card)
+  })()
+  return card
+}
+
+/**
+ * Sincroniza os links de menção de um card com o conteúdo atual.
+ * Fica aqui (e não em links.ts) para não criar import circular: links.ts
+ * importa o store. Sempre dentro da transação da escrita do card.
+ */
+export function syncCardLinks(db: Database.Database, card: Card): void {
+  const mentioned = extractMentions(card.content)
+  db.prepare(`DELETE FROM card_links WHERE source_card_id = ? AND relation = 'mention'`).run(card.id)
+  const insert = db.prepare(
+    `INSERT OR IGNORE INTO card_links (source_card_id, target_card_id, relation) VALUES (?, ?, 'mention')`,
+  )
+  for (const targetId of mentioned) {
+    if (targetId === card.id) continue
+    const exists = db.prepare(`SELECT id FROM cards WHERE id = ?`).get(targetId)
+    if (!exists) continue
+    insert.run(card.id, targetId)
+  }
+}
+
+/**
+ * Atualiza um card e devolve o resumo. A validação de `properties` contra o
+ * schema do tipo (revisão, item 10) é feita antes da transação.
+ */
+export function updateCard(db: Database.Database, id: string, patch: CardPatch): Card {
+  const existing = getCard(db, id)
+  if (!existing) throw new Error('card-not-found')
+  // O tipo efetivo pode mudar no mesmo patch das properties: validar contra
+  // ele, não contra o tipo antigo (senão o campo novo seria descartado).
+  const effectiveTypeId = patch.typeId !== undefined ? patch.typeId : existing.typeId
+  const cleaned = cleanProperties(db, existing, patch.properties, effectiveTypeId)
+  const updated: Card = {
+    ...existing,
+    title: patch.title !== undefined ? patch.title.trim() : existing.title,
+    content: patch.content !== undefined ? patch.content : existing.content,
+    properties: cleaned,
+    typeId: effectiveTypeId,
+    folderId: patch.folderId !== undefined ? patch.folderId : existing.folderId,
+    updatedAt: now(),
+  }
+  if (!updated.title) throw new Error('card-title-required')
+  db.transaction(() => {
+    db.prepare(
+      `UPDATE cards SET title = ?, content = ?, properties = ?, type_id = ?, folder_id = ?, updated_at = ? WHERE id = ?`,
+    ).run(updated.title, toJson(updated.content), toJson(updated.properties), updated.typeId, updated.folderId, updated.updatedAt, updated.id)
+    indexCard(db, updated)
+    syncCardLinks(db, updated)
+  })()
+  return updated
+}
+
+export function removeCard(db: Database.Database, id: string): void {
+  db.transaction(() => {
+    db.prepare(`DELETE FROM cards WHERE id = ?`).run(id)
+    removeFromIndex(db, id)
+  })()
+}
+
+/** Descarta chaves fora do schema do tipo e valida valores por tipo. */
+export function cleanProperties(db: Database.Database, card: Card, properties: Record<string, unknown> | undefined, typeIdOverride?: string | null): Record<string, unknown> {
+  if (properties === undefined) return card.properties
+  const typeId = typeIdOverride !== undefined ? typeIdOverride : card.typeId
+  if (!typeId) return properties
+  const row = db.prepare(`SELECT schema FROM card_types WHERE id = ?`).get(typeId) as { schema: string } | undefined
+  if (!row) return properties
+  const schema = parseJson<CardType['schema']>(row.schema, [])
+  const out: Record<string, unknown> = {}
+  for (const field of schema) {
+    const value = properties[field.key]
+    if (value === undefined) continue
+    if (field.kind === 'number' && typeof value !== 'number') continue
+    if (field.kind === 'select' && field.options && !field.options.includes(String(value))) continue
+    if (field.kind === 'card' && typeof value === 'string') {
+      const target = db.prepare(`SELECT id FROM cards WHERE id = ?`).get(value)
+      if (!target) continue
+    }
+    out[field.key] = value
+  }
+  return out
+}
+
+export function rowToWorld(row: Record<string, unknown>): World {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    description: (row.description as string | null) ?? null,
+    coverMediaId: (row.cover_media_id as string | null) ?? null,
+    theme: (row.theme as WorldTheme) ?? 'dark',
+    settings: parseJson<Record<string, unknown>>(row.settings as string, {}),
+    createdAt: Number(row.created_at),
+    updatedAt: Number(row.updated_at),
+  }
+}
+
+export function rowToCard(row: Record<string, unknown>): Card {
+  return {
+    id: String(row.id),
+    worldId: String(row.world_id),
+    typeId: (row.type_id as string | null) ?? null,
+    folderId: (row.folder_id as string | null) ?? null,
+    title: String(row.title),
+    content: parseJson<Record<string, unknown>>(row.content as string, {}),
+    properties: parseJson<Record<string, unknown>>(row.properties as string, {}),
+    createdAt: Number(row.created_at),
+    updatedAt: Number(row.updated_at),
+  }
+}

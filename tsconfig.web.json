@@ -1,0 +1,1 @@
+{"compilerOptions":{"lib":["ES2022","DOM","DOM.Iterable"],"noEmit":true},"extends":"./tsconfig.json","include":["packages/core/src/**/*.ts","apps/desktop/src/renderer/**/*.ts","apps/desktop/src/renderer/**/*.tsx"]}

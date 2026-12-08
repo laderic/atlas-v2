@@ -1,0 +1,1 @@
+{"compilerOptions":{"lib":["ES2022"],"noEmit":true,"types":["node"]},"extends":"./tsconfig.json","include":["packages/core/src/**/*.ts","apps/desktop/src/main/**/*.ts","apps/desktop/src/preload/**/*.ts","electron.vite.config.ts","vitest.config.ts"]}

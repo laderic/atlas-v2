@@ -1,0 +1,63 @@
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { CHANNELS, type AtlasApi } from '@atlas/core'
+
+/**
+ * Ponte segura entre renderer e main: `contextBridge`, sem expor Node.
+ * Cada chamada devolve `IpcResult<T>` — o renderer nunca recebe um erro
+ * silencioso (revisão, item 5).
+ */
+const api: AtlasApi = {
+  worlds: {
+    list: () => ipcRenderer.invoke(CHANNELS.worldsList),
+    create: (input) => ipcRenderer.invoke(CHANNELS.worldsCreate, input),
+    get: (id) => ipcRenderer.invoke(CHANNELS.worldsGet, id),
+    stats: (id) => ipcRenderer.invoke(CHANNELS.worldsStats, id),
+    update: (id, patch) => ipcRenderer.invoke(CHANNELS.worldsUpdate, id, patch),
+    remove: (id) => ipcRenderer.invoke(CHANNELS.worldsRemove, id),
+  },
+  cardTypes: {
+    list: (worldId) => ipcRenderer.invoke(CHANNELS.cardTypesList, worldId),
+    create: (input) => ipcRenderer.invoke(CHANNELS.cardTypesCreate, input),
+    update: (id, patch) => ipcRenderer.invoke(CHANNELS.cardTypesUpdate, id, patch),
+    remove: (id) => ipcRenderer.invoke(CHANNELS.cardTypesRemove, id),
+  },
+  folders: {
+    list: (worldId) => ipcRenderer.invoke(CHANNELS.foldersList, worldId),
+    create: (input) => ipcRenderer.invoke(CHANNELS.foldersCreate, input),
+    update: (id, patch) => ipcRenderer.invoke(CHANNELS.foldersUpdate, id, patch),
+    remove: (id) => ipcRenderer.invoke(CHANNELS.foldersRemove, id),
+  },
+  cards: {
+    list: (worldId, filters) => ipcRenderer.invoke(CHANNELS.cardsList, worldId, filters),
+    create: (input) => ipcRenderer.invoke(CHANNELS.cardsCreate, input),
+    update: (id, patch) => ipcRenderer.invoke(CHANNELS.cardsUpdate, id, patch),
+    remove: (id) => ipcRenderer.invoke(CHANNELS.cardsRemove, id),
+    restore: () => ipcRenderer.invoke(CHANNELS.cardsRestore),
+    search: (worldId, query) => ipcRenderer.invoke(CHANNELS.cardsSearch, worldId, query),
+    mentions: (cardId) => ipcRenderer.invoke(CHANNELS.cardsMentions, cardId),
+    backlinks: (cardId) => ipcRenderer.invoke(CHANNELS.cardsBacklinks, cardId),
+    tags: (worldId) => ipcRenderer.invoke(CHANNELS.cardsTags, worldId),
+    updateSync: (id, patch) => ipcRenderer.sendSync(CHANNELS.cardsUpdateSync, id, patch) as boolean,
+  },
+  media: {
+    get: (id) => ipcRenderer.invoke(CHANNELS.mediaGet, id),
+    // `webUtils.getPathForFile` é o caminho sancionado pelo Electron para o
+    // renderer obter o caminho de um arquivo escolhido pelo usuário.
+    getPathForFile: (file) => webUtils.getPathForFile(file),
+    store: (input) => ipcRenderer.invoke(CHANNELS.mediaStore, input),
+  },
+  backup: {
+    now: () => ipcRenderer.invoke(CHANNELS.backupNow),
+    exportZip: (destPath) => ipcRenderer.invoke(CHANNELS.backupExport, destPath),
+    importZip: (zipPath) => ipcRenderer.invoke(CHANNELS.backupImport, zipPath),
+    verify: (zipPath) => ipcRenderer.invoke(CHANNELS.backupVerify, zipPath),
+  },
+}
+
+contextBridge.exposeInMainWorld('atlas', api)
+
+declare global {
+  interface Window {
+    atlas: AtlasApi
+  }
+}

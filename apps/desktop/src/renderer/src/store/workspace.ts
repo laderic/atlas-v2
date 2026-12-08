@@ -1,0 +1,205 @@
+import { create } from 'zustand'
+import type { Card, CardType, CardTypeInput, Folder, FolderInput, World } from '@atlas/core'
+import { safeCall } from '../lib/safeApi'
+import { useUi } from './ui'
+
+interface WorkspaceState {
+  worlds: World[]
+  loaded: boolean
+  /** Erro de carregamento — nunca tela vazia silenciosa (revisão, item 5). */
+  loadError: string | null
+  load: () => Promise<void>
+  createWorld: (name: string) => Promise<World>
+  updateWorld: (id: string, patch: Partial<Pick<World, 'name' | 'description' | 'theme' | 'coverMediaId'>>) => Promise<World>
+  removeWorld: (id: string) => Promise<void>
+
+  activeWorldId: string | null
+  setActiveWorld: (id: string | null) => void
+
+  /** Dados do mundo ativo. */
+  cardTypes: CardType[]
+  folders: Folder[]
+  cards: Card[]
+  tags: { tag: string; count: number }[]
+  worldDataLoaded: boolean
+  worldDataError: string | null
+  loadWorldData: (worldId: string) => Promise<void>
+  createCardType: (input: { name: string; icon?: string | null; color?: string | null; schema?: CardTypeInput['schema'] }) => Promise<CardType>
+  updateCardType: (id: string, patch: Partial<CardTypeInput>) => Promise<CardType>
+  removeCardType: (id: string) => Promise<void>
+  createFolder: (name: string, parentId?: string | null) => Promise<Folder>
+  removeFolder: (id: string) => Promise<void>
+  createCard: (input: { title: string; typeId?: string | null; folderId?: string | null }) => Promise<Card>
+  /** Exclui e oferece desfazer no toast (undo por id estável). */
+  removeCard: (id: string) => Promise<void>
+  restoreCard: () => Promise<void>
+  /** Atualização otimista da cópia local (o autosave do editor grava no banco). */
+  patchCardLocal: (id: string, patch: Partial<Card>) => void
+
+  selectedCardId: string | null
+  selectCard: (id: string | null) => void
+
+  /** Busca e filtros da lista de cards. */
+  searchQuery: string
+  setSearchQuery: (q: string) => void
+  searchResults: Card[] | null
+  runSearch: (query: string) => Promise<void>
+  typeFilter: string | null
+  folderFilter: string | null
+  tagFilter: string | null
+  setTypeFilter: (id: string | null) => void
+  setFolderFilter: (id: string | null) => void
+  setTagFilter: (tag: string | null) => void
+}
+
+export const useWorkspace = create<WorkspaceState>()((set, get) => ({
+  worlds: [],
+  loaded: false,
+  loadError: null,
+  load: async () => {
+    try {
+      const worlds = await safeCall('Não foi possível carregar os mundos', () => window.atlas.worlds.list())
+      set({ worlds, loaded: true, loadError: null })
+    } catch (err) {
+      set({ loaded: true, loadError: err instanceof Error ? err.message : String(err) })
+    }
+  },
+  createWorld: async (name) => {
+    const world = await safeCall('Não foi possível criar o mundo', () => window.atlas.worlds.create({ name }))
+    set({ worlds: [world, ...get().worlds] })
+    return world
+  },
+  updateWorld: async (id, patch) => {
+    const world = await safeCall('Não foi possível atualizar o mundo', () => window.atlas.worlds.update(id, patch))
+    set({ worlds: get().worlds.map((w) => (w.id === id ? world : w)) })
+    return world
+  },
+  removeWorld: async (id) => {
+    await safeCall('Não foi possível excluir o mundo', () => window.atlas.worlds.remove(id))
+    const worlds = get().worlds.filter((w) => w.id !== id)
+    set({
+      worlds,
+      activeWorldId: get().activeWorldId === id ? (worlds[0]?.id ?? null) : get().activeWorldId,
+      selectedCardId: null,
+    })
+  },
+
+  activeWorldId: null,
+  setActiveWorld: (id) => {
+    if (id === get().activeWorldId) return
+    set({ activeWorldId: id, selectedCardId: null, searchQuery: '', searchResults: null, typeFilter: null, folderFilter: null, tagFilter: null })
+    if (id) void get().loadWorldData(id)
+  },
+
+  cardTypes: [],
+  folders: [],
+  cards: [],
+  tags: [],
+  worldDataLoaded: false,
+  worldDataError: null,
+  loadWorldData: async (worldId) => {
+    set({ worldDataLoaded: false, worldDataError: null })
+    try {
+      const [cardTypes, folders, cards, tags] = await Promise.all([
+        safeCall('Não foi possível carregar os tipos de card', () => window.atlas.cardTypes.list(worldId)),
+        safeCall('Não foi possível carregar as pastas', () => window.atlas.folders.list(worldId)),
+        safeCall('Não foi possível carregar os cards', () => window.atlas.cards.list(worldId)),
+        safeCall('Não foi possível carregar as tags', () => window.atlas.cards.tags(worldId)),
+      ])
+      set({ cardTypes, folders, cards, tags, worldDataLoaded: true })
+    } catch (err) {
+      set({ worldDataLoaded: true, worldDataError: err instanceof Error ? err.message : String(err) })
+    }
+  },
+  createCardType: async (input) => {
+    const worldId = get().activeWorldId
+    if (!worldId) throw new Error('nenhum mundo ativo')
+    const type = await safeCall('Não foi possível criar o tipo de card', () => window.atlas.cardTypes.create({ worldId, ...input }))
+    set({ cardTypes: [...get().cardTypes, type].sort((a, b) => a.name.localeCompare(b.name)) })
+    return type
+  },
+  updateCardType: async (id, patch) => {
+    const type = await safeCall('Não foi possível atualizar o tipo de card', () => window.atlas.cardTypes.update(id, patch))
+    set({ cardTypes: get().cardTypes.map((t) => (t.id === id ? type : t)) })
+    return type
+  },
+  removeCardType: async (id) => {
+    await safeCall('Não foi possível excluir o tipo de card', () => window.atlas.cardTypes.remove(id))
+    set({
+      cardTypes: get().cardTypes.filter((t) => t.id !== id),
+      cards: get().cards.map((c) => (c.typeId === id ? { ...c, typeId: null } : c)),
+      typeFilter: get().typeFilter === id ? null : get().typeFilter,
+    })
+  },
+  createFolder: async (name, parentId) => {
+    const worldId = get().activeWorldId
+    if (!worldId) throw new Error('nenhum mundo ativo')
+    const folder = await safeCall('Não foi possível criar a pasta', () => window.atlas.folders.create({ worldId, name, parentId }))
+    set({ folders: [...get().folders, folder] })
+    return folder
+  },
+  removeFolder: async (id) => {
+    await safeCall('Não foi possível excluir a pasta', () => window.atlas.folders.remove(id))
+    set({
+      folders: get().folders.filter((f) => f.id !== id),
+      cards: get().cards.map((c) => (c.folderId === id ? { ...c, folderId: null } : c)),
+      folderFilter: get().folderFilter === id ? null : get().folderFilter,
+    })
+  },
+  createCard: async (input) => {
+    const worldId = get().activeWorldId
+    if (!worldId) throw new Error('nenhum mundo ativo')
+    const card = await safeCall('Não foi possível criar o card', () => window.atlas.cards.create({ worldId, ...input }))
+    set({ cards: [card, ...get().cards] })
+    return card
+  },
+  removeCard: async (id) => {
+    const card = get().cards.find((c) => c.id === id)
+    await safeCall('Não foi possível excluir o card', () => window.atlas.cards.remove(id))
+    set({
+      cards: get().cards.filter((c) => c.id !== id),
+      selectedCardId: get().selectedCardId === id ? null : get().selectedCardId,
+    })
+    useUi.getState().showToast(`Card "${card?.title ?? ''}" excluído`, {
+      label: 'Desfazer',
+      onAction: () => void get().restoreCard(),
+    })
+  },
+  restoreCard: async () => {
+    const card = await safeCall('Não foi possível desfazer a exclusão', () => window.atlas.cards.restore())
+    if (card) {
+      set({ cards: [card, ...get().cards] })
+      get().selectCard(card.id)
+    }
+  },
+  patchCardLocal: (id, patch) => {
+    set({ cards: get().cards.map((c) => (c.id === id ? { ...c, ...patch } : c)) })
+  },
+
+  selectedCardId: null,
+  selectCard: (id) => set({ selectedCardId: id }),
+
+  searchQuery: '',
+  setSearchQuery: (q) => {
+    set({ searchQuery: q })
+    if (!q.trim()) set({ searchResults: null })
+  },
+  searchResults: null,
+  runSearch: async (query) => {
+    const worldId = get().activeWorldId
+    if (!worldId) return
+    if (!query.trim()) {
+      set({ searchResults: null })
+      return
+    }
+    const results = await safeCall('Não foi possível buscar', () => window.atlas.cards.search(worldId, query))
+    // Só aplica se a busca ainda for a atual (evita resultado velho).
+    if (get().searchQuery === query) set({ searchResults: results })
+  },
+  typeFilter: null,
+  folderFilter: null,
+  tagFilter: null,
+  setTypeFilter: (id) => set({ typeFilter: id }),
+  setFolderFilter: (id) => set({ folderFilter: id }),
+  setTagFilter: (tag) => set({ tagFilter: tag }),
+}))

@@ -1,0 +1,51 @@
+{
+  "author": "Laderic",
+  "dependencies": {
+    "@atlas/core": "workspace:*",
+    "adm-zip": "^0.5.16",
+    "better-sqlite3": "^12.11.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "zustand": "^5.0.2"
+  },
+  "description": "Atlas (recomeço) — app offline de worldbuilding para escritores e mestres de RPG",
+  "devDependencies": {
+    "@types/adm-zip": "^0.5.6",
+    "@types/better-sqlite3": "^7.6.11",
+    "@types/node": "^22.9.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.3",
+    "autoprefixer": "^10.4.20",
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "electron-vite": "^2.3.0",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.15",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11",
+    "vitest": "^3.0.0"
+  },
+  "license": "MIT",
+  "main": "./apps/desktop/out/main/index.js",
+  "name": "atlas-v2",
+  "private": true,
+  "productName": "Atlas",
+  "scripts": {
+    "build": "electron-vite build && electron-builder --win --publish never",
+    "build:js": "electron-vite build",
+    "dev": "electron-vite dev",
+    "pack": "electron-vite build && electron-builder --win --dir --publish never",
+    "predev": "electron-rebuild -w better-sqlite3",
+    "pretest": "node scripts/setup-test-sqlite.mjs",
+    "start": "electron-vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json"
+  },
+  "version": "0.2.0",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ]
+}

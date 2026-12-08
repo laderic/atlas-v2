@@ -1,0 +1,455 @@
+import type Database from 'better-sqlite3'
+import { app, BrowserWindow, dialog, ipcMain, protocol } from 'electron'
+import { join, sep, basename, extname } from 'node:path'
+import { mkdirSync, readFileSync, statSync } from 'node:fs'
+import {
+  CHANNELS,
+  autoBackup,
+  checkIntegrity,
+  createCard,
+  createCardType,
+  createFolder,
+  createWorld,
+  exportBackupZip,
+  getCard,
+  getMedia,
+  getWorld,
+  getWorldStats,
+  latestAutoBackup,
+  listBacklinks,
+  listCards,
+  listCardTypes,
+  listFolders,
+  listMentions,
+  listWorldTags,
+  listWorlds,
+  openDatabase,
+  removeCard,
+  removeCardType,
+  removeFolder,
+  removeWorld,
+  restoreBackupZip,
+  restoreCardDelete,
+  searchCards,
+  snapshotCardDelete,
+  storeMedia,
+  updateCard,
+  updateCardType,
+  updateFolder,
+  updateWorld,
+  verifyBackupZip,
+  type CardDeleteSnapshot,
+  type CardPatch,
+  type IpcResult,
+  type MediaItem,
+} from '@atlas/core'
+
+// Protocolo de mídia local: as imagens de capa/banner são servidas da pasta
+// de dados, sem expor o disco inteiro. Precisa ser registrado antes do
+// `app.whenReady` (regra do Electron).
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'atlas-media', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: false } },
+])
+
+const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif'])
+const MAX_MEDIA_BYTES = 20 * 1024 * 1024
+
+const isDev = !app.isPackaged
+
+export function dataDir(): string {
+  return join(app.getPath('userData'), 'dados')
+}
+
+export function dbPath(): string {
+  return join(dataDir(), 'atlas.db')
+}
+
+export function mediaDir(): string {
+  return join(dataDir(), 'media')
+}
+
+let db: Database.Database
+let mainWindow: BrowserWindow | null = null
+/** Snapshot da última exclusão de card — o Ctrl+Z da interface (Fase 1). */
+let lastDeletedCard: CardDeleteSnapshot | null = null
+
+function ok<T>(data: T): IpcResult<T> {
+  return { ok: true, data }
+}
+
+function fail(err: unknown): IpcResult<never> {
+  const message = err instanceof Error ? err.message : String(err)
+  return { ok: false, error: { code: 'atlas-error', message } }
+}
+
+function registerIpc(): void {
+  ipcMain.handle(CHANNELS.worldsList, () => {
+    try {
+      return ok(listWorlds(db))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.worldsCreate, (_e, input: { name: string; description?: string }) => {
+    try {
+      return ok(createWorld(db, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.worldsGet, (_e, id: string) => {
+    try {
+      return ok(getWorld(db, id))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.worldsStats, (_e, id: string) => {
+    try {
+      return ok(getWorldStats(db, id))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.worldsUpdate, (_e, id: string, patch: Parameters<typeof updateWorld>[2]) => {
+    try {
+      return ok(updateWorld(db, id, patch))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.worldsRemove, async (_e, id: string) => {
+    try {
+      // Excluir um mundo é destrutivo: backup automático antes, para o
+      // usuário poder voltar atrás restaurando o backup.
+      await autoBackup(db, dataDir()).catch(() => undefined)
+      removeWorld(db, id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.cardTypesList, (_e, worldId: string) => {
+    try {
+      return ok(listCardTypes(db, worldId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.cardTypesCreate, (_e, input: Parameters<typeof createCardType>[1]) => {
+    try {
+      return ok(createCardType(db, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.cardTypesUpdate, (_e, id: string, patch: Parameters<typeof updateCardType>[2]) => {
+    try {
+      return ok(updateCardType(db, id, patch))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.cardTypesRemove, (_e, id: string) => {
+    try {
+      removeCardType(db, id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.foldersList, (_e, worldId: string) => {
+    try {
+      return ok(listFolders(db, worldId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.foldersCreate, (_e, input: Parameters<typeof createFolder>[1]) => {
+    try {
+      return ok(createFolder(db, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.foldersUpdate, (_e, id: string, patch: Parameters<typeof updateFolder>[2]) => {
+    try {
+      return ok(updateFolder(db, id, patch))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.foldersRemove, (_e, id: string) => {
+    try {
+      removeFolder(db, id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.cardsList, (_e, worldId: string, filters?: Parameters<typeof listCards>[2]) => {
+    try {
+      return ok(listCards(db, worldId, filters))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.cardsCreate, (_e, input: { worldId: string; title: string }) => {
+    try {
+      return ok(createCard(db, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.cardsUpdate, (_e, id: string, patch: CardPatch) => {
+    try {
+      return ok(updateCard(db, id, patch))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.cardsRemove, (_e, id: string) => {
+    try {
+      // Fotografa antes de excluir: o undo usa ids estáveis, nunca rowid.
+      lastDeletedCard = snapshotCardDelete(db, id)
+      removeCard(db, id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.cardsRestore, () => {
+    try {
+      if (!lastDeletedCard) return ok(null)
+      const snapshot = lastDeletedCard
+      lastDeletedCard = null
+      restoreCardDelete(db, snapshot)
+      return ok(snapshot.card)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.cardsSearch, (_e, worldId: string, query: string) => {
+    try {
+      return ok(searchCards(db, worldId, query))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.cardsMentions, (_e, cardId: string) => {
+    try {
+      return ok(listMentions(db, cardId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.cardsBacklinks, (_e, cardId: string) => {
+    try {
+      return ok(listBacklinks(db, cardId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.cardsTags, (_e, worldId: string) => {
+    try {
+      return ok(listWorldTags(db, worldId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.mediaGet, (_e, id: string) => {
+    try {
+      return ok(getMedia(db, id))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.mediaStore, (_e, input: { worldId: string; filePath: string }) => {
+    try {
+      const ext = extname(input.filePath).toLowerCase()
+      if (!IMAGE_EXTS.has(ext)) throw new Error('media-not-image: só imagens (png, jpg, gif, webp, avif)')
+      if (statSync(input.filePath).size > MAX_MEDIA_BYTES) throw new Error('media-too-large: máximo 20 MB')
+      const world = getWorld(db, input.worldId)
+      if (!world) throw new Error('world-not-found')
+      const buffer = readFileSync(input.filePath)
+      const item: MediaItem = storeMedia(db, mediaDir(), {
+        worldId: input.worldId,
+        buffer,
+        name: basename(input.filePath),
+        type: 'image',
+      })
+      return ok(item)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Canal síncrono: última chance do autosave no beforeunload (revisão, item 1).
+  ipcMain.on(CHANNELS.cardsUpdateSync, (event, id: string, patch: CardPatch) => {
+    try {
+      const card = getCard(db, id)
+      if (card) updateCard(db, id, patch)
+      event.returnValue = true
+    } catch {
+      event.returnValue = false
+    }
+  })
+  ipcMain.handle(CHANNELS.backupNow, async () => {
+    try {
+      return ok(await autoBackup(db, dataDir()))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.backupExport, (_e, destPath: string) => {
+    try {
+      return ok(exportBackupZip(db, mediaDir(), destPath))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.backupImport, async (_e, zipPath: string) => {
+    try {
+      return ok(await restoreBackupZip(db, dataDir(), zipPath))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.backupVerify, (_e, zipPath: string) => {
+    try {
+      return ok(verifyBackupZip(zipPath))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+}
+
+async function openDatabaseOrRecover(): Promise<Database.Database> {
+  mkdirSync(mediaDir(), { recursive: true })
+  try {
+    return openDatabase(dbPath())
+  } catch (err) {
+    // Banco corrompido: nunca escrever em silêncio sobre ele (revisão, gap 5).
+    const latest = latestAutoBackup(dataDir())
+    const choice = await dialog.showMessageBox({
+      type: 'warning',
+      buttons: latest ? ['Restaurar o backup mais recente', 'Sair sem abrir'] : ['Sair sem abrir'],
+      defaultId: 0,
+      title: 'Atlas — banco de dados corrompido',
+      message: 'O banco de dados não passou na verificação de integridade.',
+      detail:
+        err instanceof Error ? err.message : 'integrity-check-failed',
+    })
+    if (latest && choice.response === 0) {
+      // O backup automático é um .db válido: ele substitui o arquivo
+      // corrompido (o arquivo corrompido não é apagado em silêncio — o
+      // usuário já foi avisado e escolheu restaurar).
+      const { copyFileSync } = await import('node:fs')
+      copyFileSync(join(latest, 'atlas.db'), dbPath())
+      return openDatabase(dbPath())
+    }
+    app.quit()
+    throw err
+  }
+}
+
+/**
+ * Serve `atlas-media://<filePath>` a partir da pasta de mídia.
+ * O caminho é resolvido e conferido: nada fora de `media/` é servido —
+ * um URL malicioso não lê o resto do disco.
+ */
+function registerMediaProtocol(): void {
+  const MIME: Record<string, string> = {
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.webp': 'image/webp',
+    '.avif': 'image/avif',
+  }
+  protocol.handle('atlas-media', (req) => {
+    try {
+      const url = new URL(req.url)
+      const rel = decodeURIComponent(`${url.host}${url.pathname}`)
+      const abs = join(mediaDir(), rel)
+      const root = mediaDir() + sep
+      if (!abs.startsWith(root)) return new Response('proibido', { status: 403 })
+      const buffer = readFileSync(abs)
+      return new Response(new Uint8Array(buffer), {
+        headers: { 'Content-Type': MIME[extname(abs).toLowerCase()] ?? 'application/octet-stream' },
+      })
+    } catch {
+      return new Response('não encontrado', { status: 404 })
+    }
+  })
+}
+
+function createWindow(): void {
+  mainWindow = new BrowserWindow({
+    width: 1280,
+    height: 800,
+    webPreferences: {
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      preload: join(__dirname, '../preload/index.js'),
+    },
+  })
+  mainWindow.on('closed', () => {
+    mainWindow = null
+  })
+  if (isDev) {
+    mainWindow.loadURL('http://localhost:5173')
+  } else {
+    mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+  }
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    // Links externos sempre fora do app.
+    void import('electron').then(({ shell }) => shell.openExternal(url))
+    return { action: 'deny' }
+  })
+}
+
+app.whenReady().then(async () => {
+  db = await openDatabaseOrRecover()
+  // Backup automático ao abrir.
+  await autoBackup(db, dataDir()).catch(() => undefined)
+  registerIpc()
+  registerMediaProtocol()
+  createWindow()
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+})
+
+app.on('before-quit', () => {
+  // Backup automático ao fechar. O backup é assíncrono; o Electron aguarda
+  // o evento `before-quit` apenas brevemente — por isso o backup de abertura
+  // é o principal e o de fechamento é best-effort.
+  if (db) {
+    void autoBackup(db, dataDir()).catch(() => undefined)
+  }
+})
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit()
+})
+
+// CSP no modo empacotado.
+import { session } from 'electron'
+
+app.on('ready', () => {
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    if (app.isPackaged) {
+      callback({
+        responseHeaders: {
+          ...details.responseHeaders,
+          'Content-Security-Policy': ["default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: atlas-media:; font-src 'self'"],
+        },
+      })
+    } else {
+      callback({ responseHeaders: details.responseHeaders })
+    }
+  })
+})
+
+export { checkIntegrity }

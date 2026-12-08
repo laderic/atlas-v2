@@ -1,0 +1,14 @@
+/**
+ * Entry do núcleo seguro para o navegador (renderer).
+ *
+ * O `index.ts` exporta tudo, inclusive serviços de Node (better-sqlite3,
+ * `node:fs`, adm-zip) — o renderer NÃO pode importar dele, senão o bundle
+ * do Vite tenta empacotar módulos de Node e o build quebra. O renderer
+ * importa tipos de '@atlas/core' (apagados em compilação) e valores
+ * (como `AutosaveBuffer`) só daqui, via '@atlas/core/browser'.
+ */
+export * from './types'
+export * from './parseJson'
+export * from './ipc'
+export * from './services/autosave'
+export * from './services/content'
