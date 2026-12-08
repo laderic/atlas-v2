@@ -1,5 +1,12 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import { CHANNELS, type AtlasApi } from '@atlas/core'
+// Só o contrato IPC (CHANNELS + tipos): `packages/core/src/ipc.ts` não
+// importa nada em runtime — é só um mapa de strings. O preload NÃO pode
+// importar o barril '@atlas/core' (que puxa o better-sqlite3): a janela
+// roda com `sandbox: true` e, no renderer em sandbox, o `require` do
+// preload só carrega 'electron'. Um `require('@atlas/core')` quebra o
+// preload antes do `exposeInMainWorld`, deixando `window.atlas` undefined
+// no app empacotado (o erro "reading 'worlds'").
+import { CHANNELS, type AtlasApi } from '@atlas/core/ipc'
 
 /**
  * Ponte segura entre renderer e main: `contextBridge`, sem expor Node.
