@@ -165,3 +165,55 @@ describe('menção @ fica no texto ao apertar Enter (0.2.2)', () => {
     expect(docText(withBoth)).toBe('@Ariane e @Aria')
   })
 })
+
+describe('tag # fica no texto ao apertar Enter (0.2.2)', () => {
+  // Mesmo bug da menção @: ele digitava "#vivo", escolhia a tag na
+  // sugestão e apertava Enter — e a tag sumia do texto (ia só para o
+  // parágrafo final, que o textarea não mostra). O fluxo do editor é:
+  // tira o "#viv" digitado, põe "#vivo " no texto e guarda o nó em linha.
+  it('Enter na sugestão deixa "#vivo" visível no texto e na lista de tags', () => {
+    const typed = 'Ele é #viv'
+    const cursor = 10
+    const trigger = findTrigger(typed, cursor)!
+    expect(trigger.kind).toBe('tag')
+    expect(trigger.query).toBe('viv')
+    const after = typed[trigger.end]
+    const replacement = after === ' ' || after === '\n' ? '#vivo' : '#vivo '
+    const text = replaceRange(typed, trigger.start, trigger.end, replacement)
+    const next = setBodyText(docFromText(typed), text, ['vivo'])
+    // O texto que o textarea mostra tem a tag, em linha, uma só vez.
+    expect(docText(next)).toBe('Ele é #vivo ')
+    // E a tag existe de verdade (aparece nos chips): está no doc.
+    expect(extractTags(next)).toEqual(['vivo'])
+    // Ao reabrir o card, continua lá — e digitar mais texto não a perde.
+    const edited = setBodyText(next, 'Ele é #vivo e forte')
+    expect(docText(edited)).toBe('Ele é #vivo e forte')
+    expect(extractTags(edited)).toEqual(['vivo'])
+  })
+
+  it('apagar o #rótulo do texto tira a tag', () => {
+    const base = setBodyText(docFromText('Ele é #viv'), 'Ele é #vivo ', ['vivo'])
+    expect(extractTags(base)).toEqual(['vivo'])
+    const edited = setBodyText(base, 'Ele é forte')
+    expect(extractTags(edited)).toEqual([])
+    expect(docText(edited)).not.toContain('#vivo')
+  })
+
+  it('tag que já estava na área de tags não duplica ao ir para o texto', () => {
+    const tagged = setTags(docFromText('Ele é forte'), ['vivo'])
+    expect(extractTags(tagged)).toEqual(['vivo'])
+    const next = setBodyText(tagged, 'Ele é #vivo e forte', ['vivo'])
+    expect(extractTags(next)).toEqual(['vivo'])
+    expect(docText(next)).toBe('Ele é #vivo e forte')
+    // A tag saiu do parágrafo final (fonte única) — aparece uma só vez.
+    expect(plainText(next)).toBe('Ele é #vivo e forte\n')
+  })
+
+  it('tirar a tag pelos chips tira ela do texto também', () => {
+    const base = setBodyText(docFromText('Ele é #viv'), 'Ele é #vivo ', ['vivo'])
+    expect(docText(base)).toContain('#vivo')
+    const cleared = setTags(base, [])
+    expect(extractTags(cleared)).toEqual([])
+    expect(docText(cleared)).not.toContain('#vivo')
+  })
+})

@@ -199,10 +199,23 @@ export function CardEditor({ card, onClose, onOpenCard }: { card: Card; onClose:
 
   const insertTriggerTag = (tag: string) => {
     if (!trigger) return
-    const clean = replaceRange(docText(doc), trigger.start, trigger.end, '')
-    const base = setBodyText(doc, clean)
-    stageContent(setTags(base, [...extractTags(base), normalizeTag(tag)]))
-    const pos = trigger.start
+    const clean = normalizeTag(tag)
+    if (!clean) return
+    // A tag entra NO TEXTO como `#tag` (0.2.2): o `setBodyText` reconhece
+    // o `#rótulo` de volta e guarda o nó em linha, então o textarea mostra
+    // `#vivo` e a tag aparece nos chips sem duplicar. Antes, o `#vivo`
+    // digitado era apagado do texto e a tag ia só para o parágrafo final,
+    // que o textarea não mostra — a tag existia, mas sumia do texto.
+    const body = docText(doc)
+    // Se depois do cursor já há um espaço (a tag está no meio da frase),
+    // não põe outro — senão ficariam dois espaços.
+    const after = body[trigger.end]
+    const addedSpace = after !== ' ' && after !== '\n'
+    const replacement = addedSpace ? `#${clean} ` : `#${clean}`
+    const text = replaceRange(body, trigger.start, trigger.end, replacement)
+    const next = setBodyText(doc, text, [clean])
+    stageContent(next)
+    const pos = trigger.start + clean.length + 1 + (addedSpace ? 1 : 0)
     setTrigger(null)
     restoreCursor(pos)
   }

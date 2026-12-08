@@ -18,6 +18,14 @@ capa é criada sozinha na abertura, até em bancos do Atlas antigo).
   menção vive em linha no texto, como `@Mago`, e continua lá ao reabrir o
   card, com o backlink funcionando. Apagar o `@rótulo` do texto desfaz a
   menção (que é o comportamento certo).
+- **A tag # agora fica no texto também — mesmo bug do @.** Antes, ao
+  escolher a tag na sugestão, o `#tag` digitado era apagado do texto e a
+  tag ia só para a área de tags, que o campo de texto não mostra — ela
+  existia nos chips, mas sumia do texto. Agora a tag vive em linha no
+  texto, como `#vivo`, e continua lá ao reabrir o card; apagar o `#rótulo`
+  do texto tira a tag, e tirar a tag pelos chips tira ela do texto também.
+  Sem duplicar: se a tag já estava na área de tags, ela passa a viver no
+  texto (fonte única).
 - **A quantidade só existe no tipo Item.** Antes, os tipos do Atlas antigo
   tinham o campo quantidade em todos eles. Agora ele só aparece nos cards
   do tipo Item (opções Único/Muitos); nos outros tipos ele não aparece nem

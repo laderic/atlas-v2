@@ -10,8 +10,12 @@
  * EM LINHA nos parágrafos de texto (nó `mention` entre nós de texto, como
  * no Atlas antigo) — o `docText` as mostra como `@Rótulo` no textarea, e o
  * `setBodyText` as reconhece de volta pelo rótulo quando o texto é editado.
- * O editor de texto simples edita só os parágrafos de texto e preserva os
- * demais nós.
+ * Tags digitadas com `#` no texto também vivem EM LINHA (nó `tagMention`
+ * no parágrafo de texto, 0.2.2): o `setBodyText` as reconhece de volta
+ * pelo rótulo, e a tag que passa a viver em linha sai do parágrafo final
+ * (fonte única, sem duplicar). Tags criadas pela área de tags do editor
+ * continuam só no parágrafo final. O editor de texto simples edita só os
+ * parágrafos de texto e preserva os demais nós.
  */
 import type { CardContent } from '../types'
 
@@ -113,11 +117,24 @@ function tagParagraph(doc: TiptapNode): TiptapNode | null {
   return last
 }
 
-/** Devolve o doc com as tags substituídas (parágrafo final gerenciado). */
+/** Devolve o doc com as tags substituídas (parágrafo final gerenciado).
+ * Também tira do texto as tags em linha que saíram da lista — ex.: clicar
+ * no × do chip de uma tag que foi inserida no texto com `#` a remove do
+ * texto junto, senão ela voltaria a aparecer na próxima edição. */
 export function setTags(content: CardContent | TiptapNode | null | undefined, tags: string[]): CardContent {
   const doc = asDoc(content)
   const clean = [...new Set(tags.map(normalizeTag).filter(Boolean))]
-  const paragraphs = (doc.content ?? []).filter((p) => p !== tagParagraph(doc))
+  const cleanSet = new Set(clean)
+  const tagPara = tagParagraph(doc)
+  const paragraphs = (doc.content ?? [])
+    .filter((p) => p !== tagPara)
+    .map((p) => {
+      if (p.type !== 'paragraph') return p
+      const children = (p.content ?? []).filter(
+        (n) => !(n.type === 'tagMention' && !cleanSet.has(normalizeTag(String(n.attrs?.label ?? '')))),
+      )
+      return { ...p, content: children }
+    })
   // Parágrafo vazio final de um doc só com tags não faz falta.
   while (paragraphs.length > 1 && isEmptyParagraph(paragraphs[paragraphs.length - 1])) paragraphs.pop()
   if (clean.length === 0) {
@@ -148,32 +165,38 @@ export function docFromText(text: string): CardContent {
 }
 
 /**
- * Reconstrói os nós de uma linha de texto, devolvendo as menções conhecidas
- * para dentro do texto como nós `mention` em linha.
+ * Reconstrói os nós de uma linha de texto, devolvendo as menções e as tags
+ * conhecidas para dentro do texto como nós em linha.
  *
  * Por quê (0.2.2): o textarea edita texto puro, e o `docText` agora mostra
- * as menções em linha (`@Rótulo`). Quando o usuário digita, o `setBodyText`
- * recebe esse texto de volta — e precisa saber que o `@Rótulo` ali é a
- * menção de verdade, não texto solto, senão o nó se perderia (ou duplicaria
- * no `plainText`). A regra é simples: `@rótulo` no texto, no início ou
- * depois de espaço, casa com o nó de mesmo rótulo (rótulo mais longo
- * primeiro, para não confundir "Aria" com "Ariane"). Se o usuário apagar
- * o `@rótulo` do texto, a menção some junto — que é o comportamento certo.
- * Menções que não aparecem no texto novo são descartadas.
+ * as menções (`@Rótulo`) e as tags (`#rótulo`) em linha. Quando o usuário
+ * digita, o `setBodyText` recebe esse texto de volta — e precisa saber que
+ * o `@Rótulo`/`#rótulo` ali é a menção/tag de verdade, não texto solto,
+ * senão o nó se perderia (ou duplicaria no `plainText`). A regra é simples:
+ * `@rótulo`/`#rótulo` no texto, no início ou depois de espaço, casa com o
+ * nó de mesmo rótulo (rótulo mais longo primeiro, para não confundir "Aria"
+ * com "Ariane"). Se o usuário apagar o `@rótulo`/`#rótulo` do texto, a
+ * menção/tag some junto — que é o comportamento certo. Menções e tags que
+ * não aparecem no texto novo são descartadas (tags que vivem só no
+ * parágrafo final continuam lá, fora do texto).
  */
-function lineToNodes(line: string, mentions: TiptapNode[]): TiptapNode[] {
+function lineToNodes(line: string, mentions: TiptapNode[], tagLabels: string[], tagNodes: TiptapNode[]): TiptapNode[] {
   const nodes: TiptapNode[] = []
-  const ordered = [...mentions].sort(
+  const orderedMentions = [...mentions].sort(
     (a, b) => String(b.attrs?.label ?? '').length - String(a.attrs?.label ?? '').length,
   )
-  const used = new Set<TiptapNode>()
+  const orderedTags = [...new Set(tagLabels.map(normalizeTag).filter(Boolean))].sort((a, b) => b.length - a.length)
+  const usedMentions = new Set<TiptapNode>()
+  const usedTagNodes = new Set<TiptapNode>()
+  const lowerLine = line.toLowerCase()
   let rest = line
-  // Pedaço de texto antes da primeira menção encontrada, depois o nó, e
+  let restLower = lowerLine
+  // Pedaço de texto antes da primeira menção/tag encontrada, depois o nó, e
   // assim por diante, até o resto da linha.
   while (rest.length > 0) {
-    let best: { index: number; node: TiptapNode; label: string } | null = null
-    for (const node of ordered) {
-      if (used.has(node)) continue
+    let best: { index: number; kind: 'mention' | 'tag'; node?: TiptapNode; label: string; needle: string } | null = null
+    for (const node of orderedMentions) {
+      if (usedMentions.has(node)) continue
       const label = String(node.attrs?.label ?? '')
       if (!label) continue
       const needle = `@${label}`
@@ -184,39 +207,88 @@ function lineToNodes(line: string, mentions: TiptapNode[]): TiptapNode[] {
       // …e o rótulo não pode ser prefixo de uma palavra maior.
       const after = rest[idx + needle.length]
       if (after !== undefined && /[\p{L}\p{N}_]/u.test(after)) continue
-      if (!best || idx < best.index) best = { index: idx, node, label }
+      if (!best || idx < best.index) best = { index: idx, kind: 'mention', node, label, needle }
+    }
+    for (const label of orderedTags) {
+      const needle = `#${label}`
+      const idx = restLower.indexOf(needle)
+      if (idx === -1) continue
+      // O # precisa estar no início ou depois de espaço/tab, como o @…
+      if (idx > 0 && rest[idx - 1] !== ' ' && rest[idx - 1] !== '\t') continue
+      // …e o rótulo não pode ser prefixo de uma palavra maior.
+      const after = rest[idx + needle.length]
+      if (after !== undefined && /[\p{L}\p{N}_]/u.test(after)) continue
+      if (!best || idx < best.index || (idx === best.index && needle.length > best.needle.length)) {
+        best = { index: idx, kind: 'tag', label, needle }
+      }
     }
     if (!best) {
       nodes.push({ type: 'text', text: rest })
       break
     }
     if (best.index > 0) nodes.push({ type: 'text', text: rest.slice(0, best.index) })
-    nodes.push(best.node)
-    used.add(best.node)
-    rest = rest.slice(best.index + best.label.length + 1)
+    if (best.kind === 'mention') {
+      nodes.push(best.node!)
+      usedMentions.add(best.node!)
+    } else {
+      const reused = tagNodes.find(
+        (n) => !usedTagNodes.has(n) && normalizeTag(String(n.attrs?.label ?? '')) === best!.label,
+      )
+      if (reused) {
+        nodes.push(reused)
+        usedTagNodes.add(reused)
+      } else {
+        nodes.push({ type: 'tagMention', attrs: { label: best.label } })
+      }
+    }
+    rest = rest.slice(best.index + best.needle.length)
+    restLower = restLower.slice(best.index + best.needle.length)
   }
   return nodes
 }
 
 /**
  * Substitui os parágrafos de texto do doc, preservando o parágrafo de tags
- * e as menções que continuam escritas no texto (em linha). É o que o editor
- * de texto simples usa a cada tecla.
+ * e as menções/tags que continuam escritas no texto (em linha). É o que o
+ * editor de texto simples usa a cada tecla.
+ *
+ * `extraTags` são rótulos que o texto pode conter mas o doc ainda não
+ * conhece — ex.: a tag que acabou de ser escolhida na sugestão do `#`
+ * (o editor insere `#tag` no texto e chama isso aqui para o `#tag` virar
+ * um nó de verdade, em vez de texto solto).
  */
-export function setBodyText(content: CardContent | TiptapNode | null | undefined, text: string): CardContent {
+export function setBodyText(
+  content: CardContent | TiptapNode | null | undefined,
+  text: string,
+  extraTags: string[] = [],
+): CardContent {
   const doc = asDoc(content)
   const tags = tagParagraph(doc)
   const mentions: TiptapNode[] = []
+  const inlineTagNodes: TiptapNode[] = []
   for (const p of doc.content ?? []) {
     if (p === tags) continue
     for (const n of p.content ?? []) {
       if (n.type === 'mention') mentions.push(n)
+      if (n.type === 'tagMention') inlineTagNodes.push(n)
     }
   }
+  const knownTagLabels = [...new Set([...extractTags(doc), ...extraTags.map(normalizeTag)].filter(Boolean))]
   const paragraphs: TiptapNode[] = text
     .split('\n')
-    .map((line) => ({ type: 'paragraph', content: lineToNodes(line, mentions) }))
-  if (tags) paragraphs.push(tags)
+    .map((line) => ({ type: 'paragraph', content: lineToNodes(line, mentions, knownTagLabels, inlineTagNodes) }))
+  // Tags que agora vivem em linha saem do parágrafo final (fonte única, sem
+  // duplicar); as demais tags — só na área de tags — continuam lá.
+  if (tags) {
+    const inlineLabels = new Set<string>()
+    for (const p of paragraphs) {
+      for (const n of p.content ?? []) {
+        if (n.type === 'tagMention') inlineLabels.add(normalizeTag(String(n.attrs?.label ?? '')))
+      }
+    }
+    const kept = (tags.content ?? []).filter((n) => !inlineLabels.has(normalizeTag(String(n.attrs?.label ?? ''))))
+    if (kept.length > 0) paragraphs.push({ type: 'paragraph', content: kept })
+  }
   return { type: 'doc', content: paragraphs }
 }
 
