@@ -196,3 +196,52 @@ export function removeMention(content: CardContent | TiptapNode | null | undefin
   if (paragraphs.length === 0) paragraphs.push({ type: 'paragraph', content: [] })
   return { type: 'doc', content: paragraphs }
 }
+
+/* ---------------- sugestão ao digitar @ e # (0.2.1) ---------------- */
+
+export interface TextTrigger {
+  kind: 'mention' | 'tag'
+  /** Texto já digitado depois do @ ou do # (pode ter espaços, no caso de @). */
+  query: string
+  /** Índice do @ ou do # no texto. */
+  start: number
+  /** Índice do cursor (fim do que foi digitado). */
+  end: number
+}
+
+/**
+ * Detecta um gatilho de sugestão no texto, na posição do cursor.
+ * - `@` abre sugestão de cards: a consulta pode ter espaços (títulos de
+ *   card têm espaços), e termina na quebra de linha ou no cursor.
+ * - `#` abre sugestão/criação de tag: a consulta não pode ter espaços.
+ * O gatilho só vale se o @ ou # estiver no início do texto ou logo depois
+ * de um espaço/quebra de linha (evita disparar em e-mail, por exemplo).
+ */
+export function findTrigger(text: string, cursor: number): TextTrigger | null {
+  const before = text.slice(0, Math.max(0, Math.min(cursor, text.length)))
+  const lineStart = before.lastIndexOf('\n') + 1
+  const line = before.slice(lineStart)
+  // Procura o último @ ou # da linha.
+  let at = -1
+  let hash = -1
+  for (let i = line.length - 1; i >= 0; i--) {
+    if (line[i] === '@' && at === -1) at = i
+    if (line[i] === '#' && hash === -1) hash = i
+    if (at !== -1 && hash !== -1) break
+  }
+  const idx = Math.max(at, hash)
+  if (idx === -1) return null
+  const kind: TextTrigger['kind'] = idx === at ? 'mention' : 'tag'
+  const query = line.slice(idx + 1)
+  // O gatilho precisa começar no início da linha ou depois de espaço.
+  if (idx > 0 && line[idx - 1] !== ' ' && line[idx - 1] !== '\t') return null
+  // Tag não aceita espaço na consulta; menção aceita (título com espaços).
+  if (kind === 'tag' && /[\s]/.test(query)) return null
+  if (query.length > 80) return null
+  return { kind, query, start: lineStart + idx, end: cursor }
+}
+
+/** Substitui o trecho [start, end) do texto por `replacement`. */
+export function replaceRange(text: string, start: number, end: number, replacement: string): string {
+  return text.slice(0, start) + replacement + text.slice(end)
+}

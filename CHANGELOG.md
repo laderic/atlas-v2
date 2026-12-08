@@ -4,6 +4,54 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.2.1 — Correções do primeiro teste no Windows
+
+O laderic instalou a 0.2.0 e testou no Windows (build #5). O app abriu,
+e ele reportou 4 problemas — todos corrigidos aqui, sem mudar a versão
+dos dados (o banco continua o mesmo).
+
+### Corrigido
+
+- **@menções e #tags agora funcionam ao digitar no texto do card.**
+  Antes, digitar `@` ou `#` dentro do texto não abria nada — a menção
+  só existia pelo botão "+ Mencionar card". Agora, ao digitar `@`, abre
+  uma sugestão com os cards do mundo (filtrando pelo que foi digitado);
+  Enter, Tab ou clique insere a menção, que vira link e backlink como já
+  existia. Ao digitar `#`, sugere as tags existentes ou cria a tag nova.
+  Setas navegam na lista, Esc fecha. O editor continua sendo o textarea
+  simples (o editor rico chega na Fase 3).
+- **A lista de cards agora mostra as pastas primeiro, com os cards dentro.**
+  Antes a lista mostrava só os cards, quebrando o uso das pastas. Agora
+  ela é uma árvore expansível: pastas com subpastas aninhadas (cada uma
+  com a contagem de cards), e os cards dentro de cada pasta; cards sem
+  pasta ficam na seção "Sem pasta" no fim. Dá para criar pasta e subpasta
+  direto na lista (botões "+ Pasta" e "+" na pasta). Com busca ou filtro
+  ativo, a lista achata (o filtro manda), como antes.
+- **Backup falhava com "no such table: meta" — corrigido na causa raiz.**
+  O banco do laderic era o do Atlas ANTIGO: ele não tem a tabela `meta`,
+  mas tem `user_version = 10`, e o recomeço abre esse mesmo arquivo
+  (mesmo `productName`, mesmo caminho de dados). A migração v1 era pulada
+  (1 não é > 10) e a `meta` nunca era criada, então o backup quebrava
+  no `setMeta`. Agora a abertura do banco cria as tabelas da v1 que
+  estiverem faltando (`ensureBaseSchema`, sem depender do
+  `user_version`), sem apagar nenhum dado antigo; o backup automático e
+  o export também se auto-curam, e o `readTables` registra vazio em vez
+  de quebrar se uma tabela estiver ausente. O backup automático da
+  abertura/fechamento não pode mais quebrar o app por isso.
+- **Barra lateral de ícones, como no Atlas antigo.** Uma coluna estreita
+  à esquerda, com um ícone por área: globo = Mundos, documento = Cards,
+  mapa = Mapas, relógio = Linha do tempo, os 3 símbolos = Quadro
+  (canvas), livro aberto = Escrever livros, etiqueta = Tags,
+  nota = Eventos. Mundos e Cards funcionam (Cards esconde a lista de
+  mundos e mostra um seletor de mundo no topo, para dar mais espaço à
+  lista); o resto aparece desabilitado com o aviso "Em breve" e chega
+  nas próximas fases.
+
+### Testes
+
+- 7 testes novos (sugestão de @/#, banco antigo sem `meta` + backup):
+  40 no total, todos passando.
+
 ## 0.2.0 — Fase 1: Mundos e cards
 
 O coração do Atlas, completo. Mundos com home e banner, cards com tipos,

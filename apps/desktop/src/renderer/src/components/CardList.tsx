@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { extractTags, plainText } from '@atlas/core/browser'
-import type { Card } from '@atlas/core'
+import type { Card, Folder } from '@atlas/core'
 import { useWorkspace } from '../store/workspace'
 
 /**
@@ -48,6 +48,139 @@ export function CardList() {
 
   const typeOf = (card: Card) => cardTypes.find((t) => t.id === card.typeId)
 
+  /* ---- árvore de pastas (0.2.1): pastas primeiro, cards dentro ---- */
+
+  // Sem busca nem filtro, a lista é a árvore: pastas (com subpastas) e, no
+  // fim, os cards sem pasta. Com busca/filtro, achata a lista (o filtro
+  // manda) — é o comportamento esperado.
+  const filtering = searchQuery.trim() !== '' || searchResults !== null || typeFilter !== null || folderFilter !== null || tagFilter !== null
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
+  const [newFolderParent, setNewFolderParent] = useState<string | null | undefined>(undefined)
+  const [newFolderName, setNewFolderName] = useState('')
+  const { createFolder } = useWorkspace()
+
+  const toggleCollapsed = (id: string) => {
+    setCollapsed((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  interface FolderNode extends Folder {
+    children: FolderNode[]
+  }
+  const folderTree = useMemo(() => {
+    const byParent = new Map<string | null, Folder[]>()
+    for (const f of folders) {
+      const list = byParent.get(f.parentId) ?? []
+      list.push(f)
+      byParent.set(f.parentId, list)
+    }
+    const build = (parentId: string | null): FolderNode[] =>
+      (byParent.get(parentId) ?? []).map((f) => ({ ...f, children: build(f.id) }))
+    return build(null)
+  }, [folders])
+
+  const cardsByFolder = useMemo(() => {
+    const map = new Map<string | null, Card[]>()
+    for (const c of cards) {
+      const list = map.get(c.folderId) ?? []
+      list.push(c)
+      map.set(c.folderId, list)
+    }
+    return map
+  }, [cards])
+
+  const subtreeCount = (node: FolderNode): number => {
+    let n = (cardsByFolder.get(node.id) ?? []).length
+    for (const child of node.children) n += subtreeCount(child)
+    return n
+  }
+
+  const cardRow = (card: Card) => {
+    const type = typeOf(card)
+    const excerpt = plainText(card.content).replace(/\s+/g, ' ').trim()
+    const cardTags = extractTags(card.content)
+    return (
+      <button
+        key={card.id}
+        className={`w-full rounded-lg border p-3 text-left ${
+          card.id === selectedCardId ? 'border-accent bg-raised' : 'border-line bg-panel hover:bg-raised'
+        }`}
+        onClick={() => selectCard(card.id)}
+      >
+        <span className="flex items-center gap-2">
+          <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: type?.color ?? '#9a9cab' }} aria-hidden />
+          <span className="min-w-0 flex-1 truncate font-medium">{card.title}</span>
+          {type && <span className="shrink-0 text-xs text-muted">{type.name}</span>}
+        </span>
+        {excerpt && <span className="mt-1 block truncate text-sm text-muted">{excerpt.slice(0, 120)}</span>}
+        {cardTags.length > 0 && (
+          <span className="mt-1.5 flex flex-wrap gap-1">
+            {cardTags.map((t) => (
+              <span key={t} className="rounded-full bg-bg px-2 py-0.5 text-xs text-muted">
+                #{t}
+              </span>
+            ))}
+          </span>
+        )}
+      </button>
+    )
+  }
+
+  const folderNode = (node: FolderNode, depth: number): ReactNode => {
+    const isCollapsed = collapsed.has(node.id)
+    const direct = cardsByFolder.get(node.id) ?? []
+    const total = subtreeCount(node)
+    return (
+      <li key={node.id}>
+        <div className="flex items-center gap-1">
+          <button
+            className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-1.5 text-left hover:bg-raised"
+            onClick={() => toggleCollapsed(node.id)}
+            aria-expanded={!isCollapsed}
+          >
+            <span className="w-4 shrink-0 text-center text-muted" aria-hidden>
+              {isCollapsed ? '▸' : '▾'}
+            </span>
+            <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: node.color ?? '#c9a86a' }} aria-hidden />
+            <span className="min-w-0 flex-1 truncate font-medium">{node.name}</span>
+            <span className="shrink-0 text-xs text-muted">{total}</span>
+          </button>
+          <button
+            className="shrink-0 rounded px-2 py-1 text-xs text-muted hover:bg-raised hover:text-ink"
+            title={`Criar subpasta em ${node.name}`}
+            aria-label={`Criar subpasta em ${node.name}`}
+            onClick={() => {
+              setNewFolderParent(node.id)
+              setNewFolderName('')
+            }}
+          >
+            +
+          </button>
+        </div>
+        {!isCollapsed && (
+          <ul className="flex flex-col gap-2 py-1" style={{ paddingLeft: depth === 0 ? 20 : 16 }}>
+            {direct.map(cardRow)}
+            {node.children.map((child) => folderNode(child, depth + 1))}
+            {total === 0 && <li className="px-2 py-1 text-xs text-muted">Pasta vazia.</li>}
+          </ul>
+        )}
+      </li>
+    )
+  }
+
+  const noFolderCards = cardsByFolder.get(null) ?? []
+
+  const submitNewFolder = async () => {
+    if (!newFolderName.trim()) return
+    await createFolder(newFolderName.trim(), newFolderParent === '' ? null : newFolderParent)
+    setNewFolderParent(undefined)
+    setNewFolderName('')
+  }
+
   return (
     <div className="flex min-h-0 flex-col gap-3">
       <div className="flex gap-2">
@@ -67,7 +200,37 @@ export function CardList() {
         >
           + Card
         </button>
+        <button
+          className="shrink-0 rounded border border-line px-3 py-2 text-sm"
+          title="Criar pasta"
+          onClick={() => {
+            setNewFolderParent('')
+            setNewFolderName('')
+          }}
+        >
+          + Pasta
+        </button>
       </div>
+
+      {newFolderParent !== undefined && (
+        <div className="flex gap-2">
+          <input
+            className="min-w-0 flex-1 rounded bg-panel px-3 py-2 text-sm outline-none"
+            value={newFolderName}
+            onChange={(e) => setNewFolderName(e.target.value)}
+            placeholder={newFolderParent ? 'Nome da subpasta… (Enter cria)' : 'Nome da pasta… (Enter cria)'}
+            aria-label="Nome da nova pasta"
+            autoFocus
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void submitNewFolder()
+              if (e.key === 'Escape') setNewFolderParent(undefined)
+            }}
+          />
+          <button className="shrink-0 rounded bg-accent px-3 py-2 text-sm text-accent-ink" onClick={() => void submitNewFolder()}>
+            Criar
+          </button>
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-2">
         <select
@@ -113,40 +276,39 @@ export function CardList() {
         </select>
       </div>
 
-      <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto pr-1">
-        {visible.length === 0 && <li className="py-6 text-center text-sm text-muted">Nenhum card encontrado.</li>}
-        {visible.map((card) => {
-          const type = typeOf(card)
-          const excerpt = plainText(card.content).replace(/\s+/g, ' ').trim()
-          const cardTags = extractTags(card.content)
-          return (
-            <li key={card.id}>
-              <button
-                className={`w-full rounded-lg border p-3 text-left ${
-                  card.id === selectedCardId ? 'border-accent bg-raised' : 'border-line bg-panel hover:bg-raised'
-                }`}
-                onClick={() => selectCard(card.id)}
-              >
-                <span className="flex items-center gap-2">
-                  <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: type?.color ?? '#9a9cab' }} aria-hidden />
-                  <span className="min-w-0 flex-1 truncate font-medium">{card.title}</span>
-                  {type && <span className="shrink-0 text-xs text-muted">{type.name}</span>}
-                </span>
-                {excerpt && <span className="mt-1 block truncate text-sm text-muted">{excerpt.slice(0, 120)}</span>}
-                {cardTags.length > 0 && (
-                  <span className="mt-1.5 flex flex-wrap gap-1">
-                    {cardTags.map((t) => (
-                      <span key={t} className="rounded-full bg-bg px-2 py-0.5 text-xs text-muted">
-                        #{t}
-                      </span>
-                    ))}
+      {filtering ? (
+        <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto pr-1">
+          {visible.length === 0 && <li className="py-6 text-center text-sm text-muted">Nenhum card encontrado.</li>}
+          {visible.map((card) => (
+            <li key={card.id}>{cardRow(card)}</li>
+          ))}
+        </ul>
+      ) : (
+        <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto pr-1">
+          {folderTree.length === 0 && noFolderCards.length === 0 && <li className="py-6 text-center text-sm text-muted">Nenhum card ainda. Crie um card ou uma pasta.</li>}
+          {folderTree.map((node) => folderNode(node, 0))}
+          {noFolderCards.length > 0 && (
+            <li>
+              <div className="flex items-center gap-1">
+                <button
+                  className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-1.5 text-left hover:bg-raised"
+                  onClick={() => toggleCollapsed('__none__')}
+                  aria-expanded={!collapsed.has('__none__')}
+                >
+                  <span className="w-4 shrink-0 text-center text-muted" aria-hidden>
+                    {collapsed.has('__none__') ? '▸' : '▾'}
                   </span>
-                )}
-              </button>
+                  <span className="min-w-0 flex-1 truncate font-medium text-muted">Sem pasta</span>
+                  <span className="shrink-0 text-xs text-muted">{noFolderCards.length}</span>
+                </button>
+              </div>
+              {!collapsed.has('__none__') && (
+                <ul className="flex flex-col gap-2 py-1 pl-5">{noFolderCards.map(cardRow)}</ul>
+              )}
             </li>
-          )
-        })}
-      </ul>
+          )}
+        </ul>
+      )}
     </div>
   )
 }

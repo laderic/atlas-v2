@@ -5,8 +5,10 @@ import {
   docText,
   extractMentions,
   extractTags,
+  findTrigger,
   plainText,
   removeMention,
+  replaceRange,
   setBodyText,
   setTags,
 } from '@atlas/core/services/content'
@@ -79,5 +81,34 @@ describe('conteúdo de card (Tiptap JSON)', () => {
     expect(docText({})).toBe('')
     expect(extractTags(null)).toEqual([])
     expect(extractMentions(undefined)).toEqual(new Set())
+  })
+})
+
+describe('sugestão ao digitar @ e # (0.2.1)', () => {
+  it('detecta @ no início da linha e aceita espaços no nome do card', () => {
+    expect(findTrigger('Olá @Aria', 9)).toEqual({ kind: 'mention', query: 'Aria', start: 4, end: 9 })
+    expect(findTrigger('@Cristine Mal', 13)).toEqual({ kind: 'mention', query: 'Cristine Mal', start: 0, end: 13 })
+    expect(findTrigger('linha1\n@Br', 10)).toEqual({ kind: 'mention', query: 'Br', start: 7, end: 10 })
+    expect(findTrigger('@', 1)).toEqual({ kind: 'mention', query: '', start: 0, end: 1 })
+  })
+
+  it('detecta # para tag e não dispara com espaço na consulta', () => {
+    expect(findTrigger('sobre #mag', 10)).toEqual({ kind: 'tag', query: 'mag', start: 6, end: 10 })
+    expect(findTrigger('sobre #magia reino', 17)).toBeNull()
+    expect(findTrigger('#', 1)).toEqual({ kind: 'tag', query: '', start: 0, end: 1 })
+  })
+
+  it('não dispara no meio de palavra nem em e-mail', () => {
+    expect(findTrigger('contato@aria.com', 10)).toBeNull()
+    expect(findTrigger('palavra#tag', 11)).toBeNull()
+    expect(findTrigger('sem gatilho', 11)).toBeNull()
+  })
+
+  it('o último gatilho da linha vence e replaceRange tira o texto digitado', () => {
+    const trigger = findTrigger('falo de @Aria e #mag', 20)!
+    expect(trigger.kind).toBe('tag')
+    expect(trigger.query).toBe('mag')
+    expect(replaceRange('falo de @Aria e #mag', trigger.start, trigger.end, '')).toBe('falo de @Aria e ')
+    expect(replaceRange('Olá @Aria', 4, 9, '')).toBe('Olá ')
   })
 })

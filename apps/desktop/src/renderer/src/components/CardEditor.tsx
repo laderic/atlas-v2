@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Card, CardContent } from '@atlas/core'
-import { addMention, docText, extractTags, removeMention, setBodyText, setTags } from '@atlas/core/browser'
+import { addMention, docText, extractTags, findTrigger, normalizeTag, removeMention, replaceRange, setBodyText, setTags, type TextTrigger } from '@atlas/core/browser'
 import { useCardAutosave } from '../lib/autosave'
 import { safeCall } from '../lib/safeApi'
 import { useWorkspace } from '../store/workspace'
@@ -22,8 +22,9 @@ const SAVE_LABEL: Record<string, string> = {
  * preserva as menções e as tags.
  */
 export function CardEditor({ card, onClose, onOpenCard }: { card: Card; onClose: () => void; onOpenCard: (id: string) => void }) {
-  const { cardTypes, folders, cards, patchCardLocal, removeCard } = useWorkspace()
+  const { cardTypes, folders, cards, tags: worldTags, patchCardLocal, removeCard } = useWorkspace()
   const { stage, status } = useCardAutosave(card.id)
+  const textRef = useRef<HTMLTextAreaElement | null>(null)
 
   const [title, setTitle] = useState(card.title)
   const [doc, setDoc] = useState<CardContent>(card.content)
@@ -35,6 +36,9 @@ export function CardEditor({ card, onClose, onOpenCard }: { card: Card; onClose:
   const [newTag, setNewTag] = useState('')
   const [newFolderName, setNewFolderName] = useState('')
   const [newTypeName, setNewTypeName] = useState('')
+  // Sugestão ao digitar @ ou # dentro do texto (0.2.1).
+  const [trigger, setTrigger] = useState<TextTrigger | null>(null)
+  const [triggerIndex, setTriggerIndex] = useState(0)
 
   const type = cardTypes.find((t) => t.id === card.typeId) ?? null
   const tags = extractTags(doc)
@@ -100,6 +104,73 @@ export function CardEditor({ card, onClose, onOpenCard }: { card: Card; onClose:
   }
 
   const otherCards = cards.filter((c) => c.id !== card.id && c.title.toLowerCase().includes(mentionQuery.toLowerCase()))
+
+  /* ---- sugestão ao digitar @ (card) ou # (tag) dentro do texto ---- */
+
+  // Cards do mundo filtrados pelo que foi digitado depois do @.
+  const triggerCards = trigger?.kind === 'mention' ? cards.filter((c) => c.id !== card.id && c.title.toLowerCase().includes(trigger.query.toLowerCase())).slice(0, 8) : []
+  // Tags existentes filtradas + opção de criar a tag digitada.
+  const knownTags = [...new Set([...worldTags.map((t) => t.tag), ...tags])]
+  const triggerTags = trigger?.kind === 'tag' ? knownTags.filter((t) => t.toLowerCase().includes(trigger.query.toLowerCase())).slice(0, 8) : []
+  const triggerTagCreate = trigger?.kind === 'tag' && normalizeTag(trigger.query) !== '' && !knownTags.includes(normalizeTag(trigger.query))
+  const triggerCount = trigger?.kind === 'mention' ? triggerCards.length : triggerTags.length + (triggerTagCreate ? 1 : 0)
+
+  const restoreCursor = (pos: number) => {
+    requestAnimationFrame(() => {
+      const el = textRef.current
+      if (el) {
+        el.focus()
+        el.setSelectionRange(pos, pos)
+      }
+    })
+  }
+
+  const insertTriggerMention = async (target: Card) => {
+    if (!trigger) return
+    const clean = replaceRange(docText(doc), trigger.start, trigger.end, '')
+    const next = addMention(setBodyText(doc, clean), target.id, target.title)
+    stageContent(next)
+    const pos = trigger.start
+    setTrigger(null)
+    restoreCursor(pos)
+    await loadLinks()
+  }
+
+  const insertTriggerTag = (tag: string) => {
+    if (!trigger) return
+    const clean = replaceRange(docText(doc), trigger.start, trigger.end, '')
+    const base = setBodyText(doc, clean)
+    stageContent(setTags(base, [...extractTags(base), normalizeTag(tag)]))
+    const pos = trigger.start
+    setTrigger(null)
+    restoreCursor(pos)
+  }
+
+  const onTextKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (!trigger) return
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      setTrigger(null)
+      return
+    }
+    if (triggerCount === 0) return
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      setTriggerIndex((i) => (i + 1) % triggerCount)
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      setTriggerIndex((i) => (i - 1 + triggerCount) % triggerCount)
+    } else if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault()
+      if (trigger.kind === 'mention') {
+        const target = triggerCards[triggerIndex]
+        if (target) void insertTriggerMention(target)
+      } else {
+        if (triggerIndex < triggerTags.length) insertTriggerTag(triggerTags[triggerIndex])
+        else if (triggerTagCreate) insertTriggerTag(trigger.query)
+      }
+    }
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto pr-1">
@@ -264,15 +335,77 @@ export function CardEditor({ card, onClose, onOpenCard }: { card: Card; onClose:
         </fieldset>
       )}
 
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="relative flex flex-col gap-1 text-sm">
         <span className="text-muted">Texto</span>
         <textarea
+          ref={textRef}
           className="min-h-40 rounded-lg bg-panel px-4 py-3 font-serif text-base leading-relaxed text-ink outline-none"
           value={docText(doc)}
-          onChange={(e) => onBodyChange(e.target.value)}
-          placeholder="Escreva sobre este card…"
+          onChange={(e) => {
+            onBodyChange(e.target.value)
+            const cursor = e.target.selectionStart ?? e.target.value.length
+            const found = findTrigger(e.target.value, cursor)
+            setTrigger(found)
+            setTriggerIndex(0)
+          }}
+          onKeyDown={onTextKeyDown}
+          onBlur={() => {
+            // Deixa o clique na sugestão acontecer antes de fechar.
+            window.setTimeout(() => setTrigger(null), 150)
+          }}
+          placeholder="Escreva sobre este card… (digite @ para mencionar um card, # para uma tag)"
           aria-label="Texto do card"
         />
+        {trigger && triggerCount > 0 && (
+          <div className="absolute left-0 top-full z-20 mt-1 max-h-48 w-full overflow-auto rounded-lg border border-line bg-raised shadow-lg">
+            {trigger.kind === 'mention' ? (
+              <ul>
+                {triggerCards.map((c, i) => (
+                  <li key={c.id}>
+                    <button
+                      className={`w-full px-3 py-2 text-left text-sm ${i === triggerIndex ? 'bg-accent text-accent-ink' : 'hover:bg-panel'}`}
+                      onMouseDown={(e) => {
+                        e.preventDefault()
+                        void insertTriggerMention(c)
+                      }}
+                    >
+                      @{c.title}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <ul>
+                {triggerTags.map((t, i) => (
+                  <li key={t}>
+                    <button
+                      className={`w-full px-3 py-2 text-left text-sm ${i === triggerIndex ? 'bg-accent text-accent-ink' : 'hover:bg-panel'}`}
+                      onMouseDown={(e) => {
+                        e.preventDefault()
+                        insertTriggerTag(t)
+                      }}
+                    >
+                      #{t}
+                    </button>
+                  </li>
+                ))}
+                {triggerTagCreate && (
+                  <li>
+                    <button
+                      className={`w-full px-3 py-2 text-left text-sm ${triggerTags.length === triggerIndex ? 'bg-accent text-accent-ink' : 'hover:bg-panel'}`}
+                      onMouseDown={(e) => {
+                        e.preventDefault()
+                        insertTriggerTag(trigger.query)
+                      }}
+                    >
+                      Criar tag #{normalizeTag(trigger.query)}
+                    </button>
+                  </li>
+                )}
+              </ul>
+            )}
+          </div>
+        )}
       </label>
 
       <div>

@@ -25,3 +25,28 @@ export function runMigrations(db: Database.Database): void {
     })()
   }
 }
+
+/**
+ * Garante que todas as tabelas da v1 existam, sem depender do
+ * `user_version` — idempotente, pode rodar em qualquer banco.
+ *
+ * Por quê (0.2.1): o Atlas antigo NÃO tem a tabela `meta`, mas tem
+ * `user_version = 10` (dez migrações próprias), e o instalador novo tem o
+ * mesmo `productName` ("Atlas") — ou seja, o mesmo caminho de dados. Quando
+ * o usuário abre o recomeço pela primeira vez, ele abre o banco ANTIGO:
+ * `runMigrations` pula a v1 (1 não é > 10) e a `meta` nunca é criada. O
+ * primeiro backup então quebra com "no such table: meta" (o `setMeta` do
+ * `autoBackup` e o `readTables` do export batem na tabela ausente), mesmo
+ * o app abrindo e mostrando os mundos antigos normalmente.
+ *
+ * A correção é criar o que falta (só o que falta — `IF NOT EXISTS` nunca
+ * apaga dados) na abertura do banco, antes de qualquer backup. Bancos
+ * criados por builds quebradas, sem alguma tabela, ganham a tabela do
+ * mesmo jeito.
+ */
+export function ensureBaseSchema(db: Database.Database): void {
+  const sql = SCHEMA_V1.replace(/CREATE TABLE /g, 'CREATE TABLE IF NOT EXISTS ')
+    .replace(/CREATE VIRTUAL TABLE /g, 'CREATE VIRTUAL TABLE IF NOT EXISTS ')
+    .replace(/CREATE INDEX /g, 'CREATE INDEX IF NOT EXISTS ')
+  db.exec(sql)
+}

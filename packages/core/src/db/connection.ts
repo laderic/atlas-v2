@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { runMigrations } from './migrations'
+import { ensureBaseSchema, runMigrations } from './migrations'
 
 export class IntegrityError extends Error {
   constructor() {
@@ -21,6 +21,9 @@ export function openDatabase(dbPath: string): Database.Database {
   db.pragma('journal_mode = WAL')
   db.pragma('foreign_keys = ON')
   runMigrations(db)
+  // Cria as tabelas da v1 que estiverem faltando (ex.: banco do Atlas
+  // antigo, sem `meta` — ver ensureBaseSchema). Antes de qualquer uso.
+  ensureBaseSchema(db)
   if (!checkIntegrity(db)) {
     db.close()
     throw new IntegrityError()

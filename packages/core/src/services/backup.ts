@@ -14,6 +14,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { checkIntegrity, setMeta } from '../db/connection'
+import { ensureBaseSchema } from '../db/migrations'
 import { copyMediaDir } from './media'
 
 export const BACKUP_FORMAT = 'atlas-backup'
@@ -59,6 +60,9 @@ export async function autoBackup(
   dataDir: string,
   opts: { keep?: number } = {},
 ): Promise<BackupInfo> {
+  // Auto-cura: se o banco veio do Atlas antigo (sem `meta`), cria o que
+  // falta antes de qualquer coisa — o backup nunca pode quebrar o app.
+  ensureBaseSchema(db)
   const backupsDir = join(dataDir, 'backups')
   mkdirSync(backupsDir, { recursive: true })
   // Nome único mesmo com dois backups no mesmo milissegundo: nunca
@@ -93,13 +97,19 @@ export interface BackupManifest {
 export function readTables(db: Database.Database): Record<string, Record<string, unknown>[]> {
   const tables: Record<string, Record<string, unknown>[]> = {}
   for (const table of BACKUP_TABLES) {
-    tables[table] = db.prepare(`SELECT * FROM ${table}`).all() as Record<string, unknown>[]
+    // Tolerante: se a tabela não existir (banco antigo ou incompleto), o
+    // backup registra a tabela vazia em vez de quebrar com "no such table".
+    // O `ensureBaseSchema` já cria o que falta na abertura, então na prática
+    // isto só acontece em bancos abertos por fora do `openDatabase`.
+    const exists = (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type IN ('table', 'virtual table') AND name = ?`).get(table) as { n: number }).n > 0
+    tables[table] = exists ? (db.prepare(`SELECT * FROM ${table}`).all() as Record<string, unknown>[]) : []
   }
   return tables
 }
 
 /** Exporta o banco inteiro para um .zip: `tables.json` + cada mídia como entrada separada. */
 export function exportBackupZip(db: Database.Database, mediaDir: string, destZip: string): string {
+  ensureBaseSchema(db)
   mkdirSync(dirname(destZip), { recursive: true })
   const manifest: BackupManifest = {
     format: BACKUP_FORMAT,

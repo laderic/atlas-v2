@@ -4,6 +4,7 @@ import { useWorkspace } from './store/workspace'
 import { CardEditor } from './components/CardEditor'
 import { CardList } from './components/CardList'
 import { CommandPalette, useCommandPaletteShortcut } from './components/CommandPalette'
+import { IconNav, type NavSection } from './components/IconNav'
 import { WorldBanner } from './components/WorldBanner'
 import { WorldHome } from './components/WorldHome'
 import './styles/globals.css'
@@ -15,6 +16,8 @@ export default function App() {
   const setPaletteOpen = useUi((s) => s.setPaletteOpen)
   const [newWorldName, setNewWorldName] = useState('')
   const [newWorldError, setNewWorldError] = useState<string | null>(null)
+  // Seção da barra de ícones (0.2.1): Mundos e Cards existem; o resto é "Em breve".
+  const [section, setSection] = useState<NavSection>('mundos')
 
   useCommandPaletteShortcut()
 
@@ -58,9 +61,11 @@ export default function App() {
 
   return (
     <div className="flex h-full bg-bg text-ink">
+      <IconNav section={section} onSelect={setSection} />
+      {section === 'mundos' && (
       <aside className="flex w-64 shrink-0 flex-col gap-3 border-r border-line bg-panel p-4">
         <h1 className="font-serif text-2xl">Atlas</h1>
-        <p className="text-xs text-muted">Fase 1 — mundos e cards (0.2.0)</p>
+        <p className="text-xs text-muted">Fase 1 — mundos e cards (0.2.1)</p>
         <form
           className="flex gap-2"
           onSubmit={async (e) => {
@@ -119,8 +124,28 @@ export default function App() {
           </button>
         </div>
       </aside>
+      )}
 
       <main className="flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-6">
+        {section === 'cards' && activeWorld && (
+          <div className="flex items-center gap-2">
+            <label className="text-sm text-muted" htmlFor="world-select">
+              Mundo
+            </label>
+            <select
+              id="world-select"
+              className="rounded bg-panel px-3 py-2 text-sm outline-none"
+              value={activeWorld.id}
+              onChange={(e) => setActiveWorld(e.target.value)}
+            >
+              {worlds.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         {activeWorld ? (
           <>
             <WorldBanner world={activeWorld} />
