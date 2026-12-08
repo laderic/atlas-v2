@@ -58,6 +58,11 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
   loadError: null,
   load: async () => {
     try {
+      // Se o preload não carregou (ex.: quebrou no empacotamento), o erro
+      // seria um `TypeError` críptico "reading 'worlds'" — diga o que é.
+      if (typeof window.atlas === 'undefined') {
+        throw new Error('A ponte com o aplicativo não carregou (window.atlas está ausente). Reinstale o Atlas com o instalador mais recente.')
+      }
       const worlds = await safeCall('Não foi possível carregar os mundos', () => window.atlas.worlds.list())
       set({ worlds, loaded: true, loadError: null })
     } catch (err) {
