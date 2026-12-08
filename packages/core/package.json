@@ -1,1 +1,13 @@
-{"dependencies":{"adm-zip":"^0.5.16","better-sqlite3":"^12.0.0"},"description":"Núcleo compartilhado do Atlas: tipos, banco, backup e regras de negócio. Sem dependência de Electron — o mesmo código serve o desktop e, futuramente, o mobile (Capacitor).","license":"MIT","main":"./src/index.ts","name":"@atlas/core","private":true,"types":"./src/index.ts","version":"0.1.0"}
+{
+  "dependencies": {
+    "adm-zip": "^0.5.16",
+    "better-sqlite3": "^12.0.0"
+  },
+  "description": "Núcleo compartilhado do Atlas: tipos, banco, backup e regras de negócio. Sem dependência de Electron — o mesmo código serve o desktop e, futuramente, o mobile (Capacitor).",
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "name": "@atlas/core",
+  "private": true,
+  "types": "./dist/index.d.ts",
+  "version": "0.1.0"
+}

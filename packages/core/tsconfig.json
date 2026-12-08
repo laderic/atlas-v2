@@ -1,0 +1,33 @@
+{
+  // Compila o núcleo para JavaScript (CommonJS) em dist/.
+  //
+  // POR QUE EXISTE: o package.json do core apontava "main" para
+  // ./src/index.ts (TypeScript cru). No dev isso funcionava porque o
+  // electron-vite resolve @atlas/core por alias para o .ts e transpila;
+  // mas no app empacotado o externalizeDepsPlugin deixa o core de fora do
+  // bundle e o main faz require("@atlas/core") — e o Node tentava ler o
+  // .ts como JavaScript e quebrava no primeiro `export` ("A JavaScript
+  // error occurred in the main process", 0.2.0). Com main/types apontando
+  // para dist/, o app empacotado carrega JavaScript compilado.
+  //
+  // O build do Electron roda `npm run build:core` antes do electron-vite
+  // (ver scripts no package.json da raiz); o dev continua usando o alias
+  // para src/ e não precisa do dist/. Os testes também não usam o dist/
+  // (o Vitest resolve @atlas/core por alias para src/).
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "lib": ["ES2022"],
+    "outDir": "dist",
+    "rootDir": "src",
+    "declaration": true,
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/**/*.test.ts", "src/__tests__"]
+}
