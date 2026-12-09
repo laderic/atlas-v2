@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useUi } from './store/ui'
 import { useWorkspace } from './store/workspace'
+import { BoardView } from './components/BoardView'
 import { CardEditor } from './components/CardEditor'
 import { CardList } from './components/CardList'
 import { CommandPalette, useCommandPaletteShortcut } from './components/CommandPalette'
@@ -8,6 +9,7 @@ import { Gallery } from './components/Gallery'
 import { IconNav, type NavSection } from './components/IconNav'
 import { Import } from './components/Import'
 import { MediaLibrary } from './components/MediaLibrary'
+import { MapsView } from './components/MapsView'
 import { Pomodoro } from './components/Pomodoro'
 import { TagsView } from './components/TagsView'
 import { WorldBanner } from './components/WorldBanner'
@@ -74,7 +76,7 @@ export default function App() {
       {section === 'mundos' && (
       <aside className="flex w-64 shrink-0 flex-col gap-3 border-r border-line bg-panel p-4">
         <h1 className="font-serif text-2xl">Atlas</h1>
-        <p className="text-xs text-muted">Fase 1 — mundos e cards (0.2.6)</p>
+        <p className="text-xs text-muted">Fase 2 — mapas e canvas (0.3.0)</p>
         <form
           className="flex gap-2"
           onSubmit={async (e) => {
@@ -176,6 +178,22 @@ export default function App() {
             )}
             {section === 'galeria' ? (
               <Gallery
+                onOpenCard={(id) => {
+                  selectCard(id)
+                  setSection('cards')
+                }}
+              />
+            ) : section === 'mapas' ? (
+              <MapsView
+                worldId={activeWorld.id}
+                onOpenCard={(id) => {
+                  selectCard(id)
+                  setSection('cards')
+                }}
+              />
+            ) : section === 'quadros' ? (
+              <BoardView
+                worldId={activeWorld.id}
                 onOpenCard={(id) => {
                   selectCard(id)
                   setSection('cards')
