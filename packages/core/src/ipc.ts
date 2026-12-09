@@ -4,7 +4,7 @@
  * usa `safeApi` (toast + estado de erro) e nunca deixa uma falha silenciosa
  * virar tela vazia (revisão, item 5).
  */
-import type { Board, BoardEdge, BoardNode, Card, CardFilters, CardPatch, CardType, CardTypeInput, Folder, FolderInput, IpcResult, MapPin, MapStamp, MapTerrain, MediaItem, TagMeta, TerrainKind, World, WorldMap, WorldStats } from './types'
+import type { Board, BoardEdge, BoardNode, Card, CardFilters, CardPatch, CardType, CardTypeInput, Folder, FolderInput, IpcResult, MapPin, MapStamp, MediaItem, TagMeta, TerrainGridData, World, WorldMap, WorldStats } from './types'
 import type { ImportV1Summary } from './services/importV1'
 import type { SaveImportSummary } from './services/backup'
 
@@ -47,9 +47,8 @@ export const CHANNELS = {
   stampsAdd: 'atlas:maps:stamps-add',
   stampsUpdate: 'atlas:maps:stamps-update',
   stampsRemove: 'atlas:maps:stamps-remove',
-  terrainList: 'atlas:maps:terrain-list',
-  terrainAdd: 'atlas:maps:terrain-add',
-  terrainRemove: 'atlas:maps:terrain-remove',
+  terrainGridGet: 'atlas:maps:terrain-grid-get',
+  terrainGridSave: 'atlas:maps:terrain-grid-save',
   boardsList: 'atlas:boards:list',
   boardsEnsure: 'atlas:boards:ensure',
   boardsCreate: 'atlas:boards:create',
@@ -161,13 +160,16 @@ export interface AtlasApi {
     movePin: (id: string, x: number, y: number) => Promise<IpcResult<MapPin>>
     removePin: (id: string) => Promise<IpcResult<void>>
     stamps: (mapId: string) => Promise<IpcResult<MapStamp[]>>
-    addStamp: (input: { mapId: string; asset: string; x: number; y: number; scale?: number; rotation?: number }) => Promise<IpcResult<MapStamp>>
-    updateStamp: (id: string, patch: Partial<Pick<MapStamp, 'x' | 'y' | 'scale' | 'rotation' | 'asset'>>) => Promise<IpcResult<MapStamp>>
+    addStamp: (input: { mapId: string; asset: string; x: number; y: number; scale?: number; rotation?: number; flip?: boolean }) => Promise<IpcResult<MapStamp>>
+    updateStamp: (id: string, patch: Partial<Pick<MapStamp, 'x' | 'y' | 'scale' | 'rotation' | 'asset' | 'flip'>>) => Promise<IpcResult<MapStamp>>
     removeStamp: (id: string) => Promise<IpcResult<void>>
-    /** Traços de pincel de terreno (0.3.2) — só em mapas desenhados. */
-    terrain: (mapId: string) => Promise<IpcResult<MapTerrain[]>>
-    addTerrain: (input: { mapId: string; kind: TerrainKind; points: { x: number; y: number }[]; size?: number }) => Promise<IpcResult<MapTerrain>>
-    removeTerrain: (id: string) => Promise<IpcResult<void>>
+    /**
+     * Grade de terreno (0.3.3) — só em mapas desenhados. `terrainGrid`
+     * cria a grade na primeira abertura (migrando os traços antigos da
+     * 0.3.2) e `saveTerrainGrid` grava a grade inteira de uma vez.
+     */
+    terrainGrid: (mapId: string) => Promise<IpcResult<TerrainGridData>>
+    saveTerrainGrid: (input: TerrainGridData & { mapId: string }) => Promise<IpcResult<void>>
   }
   /** Quadros (canvas livre, Fase 2, 0.3.0). */
   boards: {

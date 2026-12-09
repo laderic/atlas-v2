@@ -156,6 +156,8 @@ export interface MapStamp {
   /** Escala (1 = tamanho natural) e rotação em graus. */
   scale: number
   rotation: number
+  /** Espelhado horizontalmente (0.3.3, pincel de carimbo). */
+  flip: boolean
 }
 
 /** Tipos de terreno do pincel de mapa desenhado (0.3.2). */
@@ -170,6 +172,8 @@ export interface TerrainPoint {
 /**
  * Um traço de pincel de terreno num mapa desenhado: uma polilinha de
  * pontos relativos, com a espessura como fração da largura do mapa.
+ * (Formato da 0.3.2 — mantido para migrar os traços antigos para a grade
+ * da 0.3.3; a tabela `map_terrain` não recebe mais traços novos.)
  */
 export interface MapTerrain {
   id: string
@@ -178,6 +182,27 @@ export interface MapTerrain {
   points: TerrainPoint[]
   /** Espessura do traço, como fração da largura do mapa (0..1). */
   size: number
+}
+
+/**
+ * Grade de terreno de um mapa desenhado (0.3.3): cada célula tem um
+ * código — 0 nenhum (pergaminho), 1 Terra, 2 Mar, 3 Floresta, 4 Deserto,
+ * 5 Neve. Pintar define o terreno das células; pintar água por cima de
+ * terra SUBSTITUI as células, e a divisão (costa/borda) aparece sozinha
+ * nas fronteiras entre terrenos diferentes.
+ */
+export interface TerrainGrid {
+  cols: number
+  rows: number
+  /** `rows * cols` códigos, linha por linha (`cells[row * cols + col]`). */
+  cells: Uint8Array
+}
+
+/** Grade serializada para o banco/IPC: uma string por linha, chars '0'..'5'. */
+export interface TerrainGridData {
+  cols: number
+  rows: number
+  data: string
 }
 
 /** Um quadro (canvas livre) do mundo. */
