@@ -4,6 +4,53 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.3.0 — Mapas e canvas livre (Fase 2)
+
+### Adicionado
+
+- **Mapas.** O item Mapas da barra agora funciona: dá para ter mais de um
+  mapa por mundo. Mapa de imagem: importa qualquer imagem de fundo (da
+  biblioteca ou por upload) e coloca pins sobre ela — cada pin é ligado a
+  um card do mundo, e clicar no pin abre o card. Mapa desenhado: fundo em
+  pergaminho, sem imagem. Nos dois, dá para dar zoom, arrastar para
+  navegar e arrastar os pins para mover. Os pins são salvos no mundo.
+- **Editor de mapas simples em pergaminho.** Em vez de um Inkarnate
+  completo, um editor simples com a estética de pergaminho que o laderic
+  aprovou (referências Asthalia, Asmaria, Eragae e Avia): 100 carimbos
+  desenhados no mesmo traço, em 10 categorias (montanhas, floresta,
+  cidades, costa, água, construções, terreno, marcadores, estradas,
+  ornamentos), com fundo transparente. Escolhe o carimbo na paleta, clica
+  no mapa para colocar, arrasta para mover, gira e muda o tamanho, apaga.
+  Os carimbos ficam salvos no mundo, e o mapa desenhado pode ser exportado
+  como PNG. Os 100 PNGs (20 MB) vão dentro do app — o instalador cresce
+  de ~81 MB para ~100 MB.
+- **Quadro (canvas livre).** O item Quadro da barra agora funciona: canvas
+  livre em tema pergaminho, com zoom e minimapa. Puxa um card já feito da
+  lista e solta no canvas (arrastar ou clicar), arrasta livremente, e liga
+  um card ao outro — a ligação vira uma relação de verdade no banco
+  (tabela `card_links`, relation 'board'), não só um desenho. Duplo clique
+  abre o card para editar, sem sair do quadro. Posições salvas por mundo.
+
+### Testes
+
+- 8 testes novos em `phase2.test.ts` (mapas de imagem e desenhados, pins,
+  carimbos, quadro, arestas como relações reais, save do mundo com mapas
+  e quadro). 96/96 testes passando.
+
+### Corrigido (na verificação do app empacotado)
+
+- **Exportar PNG saía só com o pergaminho, sem os carimbos.** A
+  exportação carrega as imagens por `blob:` — e a CSP do app empacotado
+  não permitia `blob:` em `img-src`, então o desenho falhava em silêncio
+  (em dev, sem CSP, funcionava). A CSP agora permite `blob:` em `img-src`
+  e `media-src`. Confirmado no app empacotado: o PNG exportado traz o
+  carimbo desenhado no pergaminho.
+- **Carimbos não carregavam no app empacotado.** O manifesto gerava URLs
+  com barra inicial (`/map-stamps/...`), que no renderer carregado por
+  `loadFile` viram `file:///map-stamps/...`, fora do app. Agora o caminho
+  é relativo (`map-stamps/...`), que resolve junto ao `index.html` em dev
+  e no empacotado.
+
 ## 0.2.6 — Nome do card, prévia da biblioteca e Importar/Exportar
 
 O laderic testou a 0.2.5 no Windows e pediu 3 coisas — todas aqui.

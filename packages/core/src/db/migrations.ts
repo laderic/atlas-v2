@@ -28,6 +28,62 @@ export const MIGRATIONS: Migration[] = [
       UNIQUE (world_id, name)
     );`,
   },
+  // v4 (0.3.0, Fase 2): mapas, pins, carimbos de pergaminho e quadros.
+  {
+    version: 4,
+    sql: `
+CREATE TABLE IF NOT EXISTS maps (
+  id TEXT PRIMARY KEY,
+  world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'image',
+  background_media_id TEXT REFERENCES media(id) ON DELETE SET NULL,
+  width INTEGER NOT NULL DEFAULT 1600,
+  height INTEGER NOT NULL DEFAULT 1200,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS map_pins (
+  id TEXT PRIMARY KEY,
+  map_id TEXT NOT NULL REFERENCES maps(id) ON DELETE CASCADE,
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  x REAL NOT NULL,
+  y REAL NOT NULL,
+  UNIQUE (map_id, card_id)
+);
+CREATE TABLE IF NOT EXISTS map_stamps (
+  id TEXT PRIMARY KEY,
+  map_id TEXT NOT NULL REFERENCES maps(id) ON DELETE CASCADE,
+  asset TEXT NOT NULL,
+  x REAL NOT NULL,
+  y REAL NOT NULL,
+  scale REAL NOT NULL DEFAULT 1,
+  rotation REAL NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS boards (
+  id TEXT PRIMARY KEY,
+  world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS board_nodes (
+  id TEXT PRIMARY KEY,
+  board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  x REAL NOT NULL,
+  y REAL NOT NULL,
+  UNIQUE (board_id, card_id)
+);
+CREATE TABLE IF NOT EXISTS board_edges (
+  id TEXT PRIMARY KEY,
+  board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+  source_card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  target_card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  label TEXT,
+  UNIQUE (board_id, source_card_id, target_card_id)
+);`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -113,4 +169,15 @@ export function ensureMediaFolderColumn(db: Database.Database): void {
   if (!cols.some((c) => c.name === 'folder_id')) {
     db.exec(`ALTER TABLE media ADD COLUMN folder_id TEXT`)
   }
+}
+
+/**
+ * Garante as tabelas de mapas e quadros (migração v4, 0.3.0), mesmo em
+ * bancos cujo `user_version` já passou de 4 — é o caso do banco do Atlas
+ * antigo (`user_version = 10`), em que o `runMigrations` pula a v4 como
+ * pulava as anteriores. Idempotente.
+ */
+export function ensureMapsTables(db: Database.Database): void {
+  const v4 = MIGRATIONS.find((m) => m.version === 4)
+  if (v4) db.exec(v4.sql)
 }

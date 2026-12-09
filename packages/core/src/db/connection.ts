@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { ensureBaseSchema, ensureMediaFolderColumn, ensureTagsTable, runMigrations } from './migrations'
+import { ensureBaseSchema, ensureMapsTables, ensureMediaFolderColumn, ensureTagsTable, runMigrations } from './migrations'
 import { ensureDefaultCardTypes, normalizeLegacyTypes, normalizeMentionContent, normalizeQuantityField } from '../services/store'
 
 export class IntegrityError extends Error {
@@ -39,6 +39,8 @@ export function openDatabase(dbPath: string): Database.Database {
   // Tabela de descrições de tags e coluna de pasta da mídia (0.2.3).
   ensureTagsTable(db)
   ensureMediaFolderColumn(db)
+  // Tabelas de mapas e quadros (0.3.0, Fase 2).
+  ensureMapsTables(db)
   if (!checkIntegrity(db)) {
     db.close()
     throw new IntegrityError()

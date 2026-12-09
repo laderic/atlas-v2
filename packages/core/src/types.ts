@@ -116,6 +116,80 @@ export interface TagMeta {
   color: string | null
 }
 
+/* ---------------- mapas e quadros (Fase 2, 0.3.0) ---------------- */
+
+/** Um mapa do mundo: imagem importada ou desenho em pergaminho com carimbos. */
+export interface WorldMap {
+  id: string
+  worldId: string
+  name: string
+  /** 'image' = imagem importada de fundo; 'drawn' = pergaminho com carimbos. */
+  kind: 'image' | 'drawn'
+  /** Imagem de fundo (id de mídia) — só para kind 'image'. */
+  backgroundMediaId: string | null
+  /** Tamanho do desenho, em px (mapas desenhados). */
+  width: number
+  height: number
+  createdAt: number
+  updatedAt: number
+}
+
+/** Pin sobre um mapa, ligado a um card — clicar no pin abre o card. */
+export interface MapPin {
+  id: string
+  mapId: string
+  cardId: string
+  /** Posição relativa ao mapa (0..1). */
+  x: number
+  y: number
+}
+
+/** Carimbo de pergaminho colocado num mapa desenhado. */
+export interface MapStamp {
+  id: string
+  mapId: string
+  /** "categoria/arquivo", ex.: "montanhas/montanha-rochosa". */
+  asset: string
+  /** Posição relativa ao mapa (0..1) — centro do carimbo. */
+  x: number
+  y: number
+  /** Escala (1 = tamanho natural) e rotação em graus. */
+  scale: number
+  rotation: number
+}
+
+/** Um quadro (canvas livre) do mundo. */
+export interface Board {
+  id: string
+  worldId: string
+  name: string
+  createdAt: number
+  updatedAt: number
+}
+
+/** Um card solto no quadro, numa posição livre. */
+export interface BoardNode {
+  id: string
+  boardId: string
+  cardId: string
+  /** Posição em px no canvas (infinito, pode ser negativa). */
+  x: number
+  y: number
+}
+
+/**
+ * Ligação entre dois cards no quadro — é uma relação DE VERDADE no banco:
+ * criar a aresta insere também uma linha em `card_links` (relation
+ * 'board'); apagar a aresta remove o link.
+ */
+export interface BoardEdge {
+  id: string
+  boardId: string
+  sourceCardId: string
+  targetCardId: string
+  label: string | null
+}
+
 export interface CardLink {
   sourceCardId: string
   targetCardId: string

@@ -1,0 +1,230 @@
+import type Database from 'better-sqlite3'
+import type { MapPin, MapStamp, WorldMap } from '../types'
+import { newId } from './store'
+
+/**
+ * Mapas (Fase 2, 0.3.0): importar uma imagem e colocar pins ligados a
+ * cards, ou desenhar um mapa em pergaminho com carimbos.
+ */
+
+function now(): number {
+  return Date.now()
+}
+
+export const DRAWN_MAP_WIDTH = 1600
+export const DRAWN_MAP_HEIGHT = 1200
+
+/** Categorias de carimbos que existem no app (ver scripts/copy-map-stamps.mjs). */
+export const STAMP_CATEGORIES = [
+  'montanhas',
+  'floresta',
+  'cidades',
+  'costa',
+  'agua',
+  'construcoes',
+  'terreno',
+  'marcadores',
+  'estradas',
+  'ornamentos',
+] as const
+
+function assertRel(value: number, field: string): void {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1) {
+    throw new Error(`${field}-fora-do-mapa: a posição tem que estar entre 0 e 1`)
+  }
+}
+
+/** "categoria/arquivo" válido — categoria conhecida, arquivo sem caminho. */
+export function isValidStampAsset(asset: string): boolean {
+  const [category, file] = asset.split('/')
+  if (!category || !file || asset.split('/').length !== 2) return false
+  if (!(STAMP_CATEGORIES as readonly string[]).includes(category)) return false
+  return /^[a-z0-9][a-z0-9-]*$/.test(file)
+}
+
+export function rowToWorldMap(row: Record<string, unknown>): WorldMap {
+  return {
+    id: String(row.id),
+    worldId: String(row.world_id),
+    name: String(row.name),
+    kind: row.kind === 'drawn' ? 'drawn' : 'image',
+    backgroundMediaId: (row.background_media_id as string | null) ?? null,
+    width: Number(row.width),
+    height: Number(row.height),
+    createdAt: Number(row.created_at),
+    updatedAt: Number(row.updated_at),
+  }
+}
+
+export function rowToMapPin(row: Record<string, unknown>): MapPin {
+  return { id: String(row.id), mapId: String(row.map_id), cardId: String(row.card_id), x: Number(row.x), y: Number(row.y) }
+}
+
+export function rowToMapStamp(row: Record<string, unknown>): MapStamp {
+  return {
+    id: String(row.id),
+    mapId: String(row.map_id),
+    asset: String(row.asset),
+    x: Number(row.x),
+    y: Number(row.y),
+    scale: Number(row.scale),
+    rotation: Number(row.rotation),
+  }
+}
+
+export function listMaps(db: Database.Database, worldId: string): WorldMap[] {
+  const rows = db.prepare(`SELECT * FROM maps WHERE world_id = ? ORDER BY created_at, rowid`).all(worldId) as Record<string, unknown>[]
+  return rows.map(rowToWorldMap)
+}
+
+export function getMap(db: Database.Database, id: string): WorldMap | null {
+  const row = db.prepare(`SELECT * FROM maps WHERE id = ?`).get(id) as Record<string, unknown> | undefined
+  return row ? rowToWorldMap(row) : null
+}
+
+export function createMap(
+  db: Database.Database,
+  input: { worldId: string; name: string; kind?: 'image' | 'drawn'; backgroundMediaId?: string | null; width?: number; height?: number },
+): WorldMap {
+  const name = input.name.trim()
+  if (!name) throw new Error('map-name-required')
+  const world = db.prepare(`SELECT id FROM worlds WHERE id = ?`).get(input.worldId)
+  if (!world) throw new Error('world-not-found')
+  const kind = input.kind ?? 'image'
+  if (kind === 'image' && !input.backgroundMediaId) throw new Error('map-background-required: um mapa de imagem precisa de uma imagem de fundo')
+  if (kind === 'drawn' && input.backgroundMediaId) throw new Error('map-drawn-no-background: um mapa desenhado não tem imagem de fundo')
+  if (input.backgroundMediaId) {
+    const media = db.prepare(`SELECT id FROM media WHERE id = ?`).get(input.backgroundMediaId)
+    if (!media) throw new Error('map-background-not-found')
+  }
+  const map: WorldMap = {
+    id: newId(),
+    worldId: input.worldId,
+    name,
+    kind,
+    backgroundMediaId: kind === 'image' ? (input.backgroundMediaId ?? null) : null,
+    width: kind === 'drawn' ? (input.width ?? DRAWN_MAP_WIDTH) : (input.width ?? DRAWN_MAP_WIDTH),
+    height: kind === 'drawn' ? (input.height ?? DRAWN_MAP_HEIGHT) : (input.height ?? DRAWN_MAP_HEIGHT),
+    createdAt: now(),
+    updatedAt: now(),
+  }
+  db.prepare(
+    `INSERT INTO maps (id, world_id, name, kind, background_media_id, width, height, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(map.id, map.worldId, map.name, map.kind, map.backgroundMediaId, map.width, map.height, map.createdAt, map.updatedAt)
+  return map
+}
+
+export function updateMap(db: Database.Database, id: string, patch: Partial<Pick<WorldMap, 'name' | 'backgroundMediaId' | 'width' | 'height'>>): WorldMap {
+  const existing = getMap(db, id)
+  if (!existing) throw new Error('map-not-found')
+  const updated: WorldMap = { ...existing, ...patch, updatedAt: now() }
+  if (patch.name !== undefined) {
+    updated.name = patch.name.trim()
+    if (!updated.name) throw new Error('map-name-required')
+  }
+  if (updated.kind === 'drawn' && updated.backgroundMediaId) throw new Error('map-drawn-no-background')
+  if (updated.backgroundMediaId) {
+    const media = db.prepare(`SELECT id FROM media WHERE id = ?`).get(updated.backgroundMediaId)
+    if (!media) throw new Error('map-background-not-found')
+  }
+  db.prepare(`UPDATE maps SET name = ?, background_media_id = ?, width = ?, height = ?, updated_at = ? WHERE id = ?`).run(
+    updated.name, updated.backgroundMediaId, updated.width, updated.height, updated.updatedAt, id,
+  )
+  return updated
+}
+
+export function removeMap(db: Database.Database, id: string): void {
+  // Pins e carimbos somem junto (FK CASCADE).
+  db.prepare(`DELETE FROM maps WHERE id = ?`).run(id)
+}
+
+/* ---------------- pins ---------------- */
+
+export function listMapPins(db: Database.Database, mapId: string): MapPin[] {
+  const rows = db.prepare(`SELECT * FROM map_pins WHERE map_id = ? ORDER BY rowid`).all(mapId) as Record<string, unknown>[]
+  return rows.map(rowToMapPin)
+}
+
+export function addMapPin(db: Database.Database, input: { mapId: string; cardId: string; x: number; y: number }): MapPin {
+  const map = getMap(db, input.mapId)
+  if (!map) throw new Error('map-not-found')
+  const card = db.prepare(`SELECT id, world_id FROM cards WHERE id = ?`).get(input.cardId) as { id: string; world_id: string } | undefined
+  if (!card) throw new Error('card-not-found')
+  if (card.world_id !== map.worldId) throw new Error('pin-card-outro-mundo: o pin só pode apontar para um card do mesmo mundo')
+  assertRel(input.x, 'pin-x')
+  assertRel(input.y, 'pin-y')
+  const existing = db.prepare(`SELECT * FROM map_pins WHERE map_id = ? AND card_id = ?`).get(input.mapId, input.cardId) as Record<string, unknown> | undefined
+  if (existing) {
+    // Um card tem um pin por mapa: colocar de novo move o pin, não duplica.
+    db.prepare(`UPDATE map_pins SET x = ?, y = ? WHERE id = ?`).run(input.x, input.y, String(existing.id))
+    return { ...rowToMapPin(existing), x: input.x, y: input.y }
+  }
+  const pin: MapPin = { id: newId(), mapId: input.mapId, cardId: input.cardId, x: input.x, y: input.y }
+  db.prepare(`INSERT INTO map_pins (id, map_id, card_id, x, y) VALUES (?, ?, ?, ?, ?)`).run(pin.id, pin.mapId, pin.cardId, pin.x, pin.y)
+  return pin
+}
+
+export function moveMapPin(db: Database.Database, id: string, x: number, y: number): MapPin {
+  assertRel(x, 'pin-x')
+  assertRel(y, 'pin-y')
+  const row = db.prepare(`SELECT * FROM map_pins WHERE id = ?`).get(id) as Record<string, unknown> | undefined
+  if (!row) throw new Error('pin-not-found')
+  db.prepare(`UPDATE map_pins SET x = ?, y = ? WHERE id = ?`).run(x, y, id)
+  return { ...rowToMapPin(row), x, y }
+}
+
+export function removeMapPin(db: Database.Database, id: string): void {
+  db.prepare(`DELETE FROM map_pins WHERE id = ?`).run(id)
+}
+
+/* ---------------- carimbos (mapas desenhados) ---------------- */
+
+export function listMapStamps(db: Database.Database, mapId: string): MapStamp[] {
+  const rows = db.prepare(`SELECT * FROM map_stamps WHERE map_id = ? ORDER BY rowid`).all(mapId) as Record<string, unknown>[]
+  return rows.map(rowToMapStamp)
+}
+
+export function addMapStamp(
+  db: Database.Database,
+  input: { mapId: string; asset: string; x: number; y: number; scale?: number; rotation?: number },
+): MapStamp {
+  const map = getMap(db, input.mapId)
+  if (!map) throw new Error('map-not-found')
+  if (map.kind !== 'drawn') throw new Error('stamp-somente-desenhado: carimbos só vão em mapas desenhados em pergaminho')
+  if (!isValidStampAsset(input.asset)) throw new Error('stamp-asset-invalido')
+  assertRel(input.x, 'stamp-x')
+  assertRel(input.y, 'stamp-y')
+  const scale = input.scale ?? 1
+  const rotation = input.rotation ?? 0
+  if (typeof scale !== 'number' || !Number.isFinite(scale) || scale <= 0 || scale > 5) throw new Error('stamp-scale-invalida: a escala tem que estar entre 0 e 5')
+  if (typeof rotation !== 'number' || !Number.isFinite(rotation) || rotation < -360 || rotation > 360) throw new Error('stamp-rotation-invalida')
+  const stamp: MapStamp = { id: newId(), mapId: input.mapId, asset: input.asset, x: input.x, y: input.y, scale, rotation }
+  db.prepare(`INSERT INTO map_stamps (id, map_id, asset, x, y, scale, rotation) VALUES (?, ?, ?, ?, ?, ?, ?)`).run(
+    stamp.id, stamp.mapId, stamp.asset, stamp.x, stamp.y, stamp.scale, stamp.rotation,
+  )
+  return stamp
+}
+
+export function updateMapStamp(
+  db: Database.Database,
+  id: string,
+  patch: Partial<Pick<MapStamp, 'x' | 'y' | 'scale' | 'rotation' | 'asset'>>,
+): MapStamp {
+  const row = db.prepare(`SELECT * FROM map_stamps WHERE id = ?`).get(id) as Record<string, unknown> | undefined
+  if (!row) throw new Error('stamp-not-found')
+  const updated = { ...rowToMapStamp(row), ...patch }
+  if (patch.asset !== undefined && !isValidStampAsset(updated.asset)) throw new Error('stamp-asset-invalido')
+  if (patch.x !== undefined) assertRel(updated.x, 'stamp-x')
+  if (patch.y !== undefined) assertRel(updated.y, 'stamp-y')
+  if (patch.scale !== undefined && (updated.scale <= 0 || updated.scale > 5)) throw new Error('stamp-scale-invalida')
+  if (patch.rotation !== undefined && (updated.rotation < -360 || updated.rotation > 360)) throw new Error('stamp-rotation-invalida')
+  db.prepare(`UPDATE map_stamps SET asset = ?, x = ?, y = ?, scale = ?, rotation = ? WHERE id = ?`).run(
+    updated.asset, updated.x, updated.y, updated.scale, updated.rotation, id,
+  )
+  return updated
+}
+
+export function removeMapStamp(db: Database.Database, id: string): void {
+  db.prepare(`DELETE FROM map_stamps WHERE id = ?`).run(id)
+}

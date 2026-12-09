@@ -4,7 +4,7 @@
  * usa `safeApi` (toast + estado de erro) e nunca deixa uma falha silenciosa
  * virar tela vazia (revisão, item 5).
  */
-import type { Card, CardFilters, CardPatch, CardType, CardTypeInput, Folder, FolderInput, IpcResult, MediaItem, TagMeta, World, WorldStats } from './types'
+import type { Board, BoardEdge, BoardNode, Card, CardFilters, CardPatch, CardType, CardTypeInput, Folder, FolderInput, IpcResult, MapPin, MapStamp, MediaItem, TagMeta, World, WorldMap, WorldStats } from './types'
 import type { ImportV1Summary } from './services/importV1'
 import type { SaveImportSummary } from './services/backup'
 
@@ -35,6 +35,30 @@ export const CHANNELS = {
   cardsTags: 'atlas:cards:tags',
   tagsMetaList: 'atlas:tags:meta-list',
   tagsMetaSet: 'atlas:tags:meta-set',
+  mapsList: 'atlas:maps:list',
+  mapsCreate: 'atlas:maps:create',
+  mapsUpdate: 'atlas:maps:update',
+  mapsRemove: 'atlas:maps:remove',
+  pinsList: 'atlas:maps:pins-list',
+  pinsAdd: 'atlas:maps:pins-add',
+  pinsMove: 'atlas:maps:pins-move',
+  pinsRemove: 'atlas:maps:pins-remove',
+  stampsList: 'atlas:maps:stamps-list',
+  stampsAdd: 'atlas:maps:stamps-add',
+  stampsUpdate: 'atlas:maps:stamps-update',
+  stampsRemove: 'atlas:maps:stamps-remove',
+  boardsList: 'atlas:boards:list',
+  boardsEnsure: 'atlas:boards:ensure',
+  boardsCreate: 'atlas:boards:create',
+  boardsUpdate: 'atlas:boards:update',
+  boardsRemove: 'atlas:boards:remove',
+  boardNodesList: 'atlas:boards:nodes-list',
+  boardNodesAdd: 'atlas:boards:nodes-add',
+  boardNodesMove: 'atlas:boards:nodes-move',
+  boardNodesRemove: 'atlas:boards:nodes-remove',
+  boardEdgesList: 'atlas:boards:edges-list',
+  boardEdgesAdd: 'atlas:boards:edges-add',
+  boardEdgesRemove: 'atlas:boards:edges-remove',
   backupNow: 'atlas:backup:now',
   backupExport: 'atlas:backup:export',
   backupImport: 'atlas:backup:import',
@@ -122,5 +146,36 @@ export interface AtlasApi {
     importLegacyJson: (raw: string) => Promise<IpcResult<ImportV1Summary>>
     /** Importa direto o atlas.db da v1, sem apagar nada. */
     importLegacyDb: (dbPath: string) => Promise<IpcResult<ImportV1Summary>>
+  }
+  /** Mapas (Fase 2, 0.3.0). */
+  maps: {
+    list: (worldId: string) => Promise<IpcResult<WorldMap[]>>
+    create: (input: { worldId: string; name: string; kind?: 'image' | 'drawn'; backgroundMediaId?: string | null }) => Promise<IpcResult<WorldMap>>
+    update: (id: string, patch: Partial<Pick<WorldMap, 'name' | 'backgroundMediaId'>>) => Promise<IpcResult<WorldMap>>
+    remove: (id: string) => Promise<IpcResult<void>>
+    pins: (mapId: string) => Promise<IpcResult<MapPin[]>>
+    addPin: (input: { mapId: string; cardId: string; x: number; y: number }) => Promise<IpcResult<MapPin>>
+    movePin: (id: string, x: number, y: number) => Promise<IpcResult<MapPin>>
+    removePin: (id: string) => Promise<IpcResult<void>>
+    stamps: (mapId: string) => Promise<IpcResult<MapStamp[]>>
+    addStamp: (input: { mapId: string; asset: string; x: number; y: number; scale?: number; rotation?: number }) => Promise<IpcResult<MapStamp>>
+    updateStamp: (id: string, patch: Partial<Pick<MapStamp, 'x' | 'y' | 'scale' | 'rotation' | 'asset'>>) => Promise<IpcResult<MapStamp>>
+    removeStamp: (id: string) => Promise<IpcResult<void>>
+  }
+  /** Quadros (canvas livre, Fase 2, 0.3.0). */
+  boards: {
+    list: (worldId: string) => Promise<IpcResult<Board[]>>
+    /** Garante o quadro padrão do mundo ("Quadro") e o devolve. */
+    ensure: (worldId: string) => Promise<IpcResult<Board>>
+    create: (input: { worldId: string; name: string }) => Promise<IpcResult<Board>>
+    update: (id: string, patch: Partial<Pick<Board, 'name'>>) => Promise<IpcResult<Board>>
+    remove: (id: string) => Promise<IpcResult<void>>
+    nodes: (boardId: string) => Promise<IpcResult<BoardNode[]>>
+    addNode: (input: { boardId: string; cardId: string; x: number; y: number }) => Promise<IpcResult<BoardNode>>
+    moveNode: (id: string, x: number, y: number) => Promise<IpcResult<BoardNode>>
+    removeNode: (id: string) => Promise<IpcResult<void>>
+    edges: (boardId: string) => Promise<IpcResult<BoardEdge[]>>
+    addEdge: (input: { boardId: string; sourceCardId: string; targetCardId: string; label?: string | null }) => Promise<IpcResult<BoardEdge>>
+    removeEdge: (id: string) => Promise<IpcResult<void>>
   }
 }
