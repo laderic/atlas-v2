@@ -9,10 +9,10 @@ import { terrainBorderStyle } from '@atlas/core/browser'
  * O preenchimento sai de um canvas offscreen do tamanho da grade (uma
  * célula = um pixel), ampliado com suavização + leve blur, para o terreno
  * parecer pintado à mão e não pixelado. Por cima, as fronteiras entre
- * terrenos diferentes ganham borda: costa de areia entre Mar e Terra,
- * borda de mata entre Floresta e Terra, etc. — com leve irregularidade
- * (deslocamento determinístico no meio de cada aresta), seguindo o
- * contorno das células.
+ * terrenos diferentes ganham borda: UMA linha fina de tinta marrom escura
+ * (0.3.4, mesmo tom dos carimbos) — sem faixa colorida — com leve
+ * irregularidade (deslocamento determinístico no meio de cada aresta),
+ * seguindo o contorno das células.
  */
 
 function hexToRgb(hex: string): [number, number, number] {
