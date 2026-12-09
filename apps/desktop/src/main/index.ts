@@ -8,6 +8,7 @@ import {
   addBoardNode,
   addMapPin,
   addMapStamp,
+  addTerrainStroke,
   autoBackup,
   checkIntegrity,
   createBoard,
@@ -44,6 +45,7 @@ import {
   listMedia,
   listMentions,
   listTagMeta,
+  listTerrain,
   listWorldTags,
   listWorlds,
   moveBoardNode,
@@ -60,6 +62,7 @@ import {
   removeMap,
   removeMapPin,
   removeMapStamp,
+  removeTerrainStroke,
   removeWorld,
   restoreCardDelete,
   searchCards,
@@ -546,6 +549,28 @@ function registerIpc(): void {
   ipcMain.handle(CHANNELS.stampsRemove, (_e, id: string) => {
     try {
       removeMapStamp(db, id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.terrainList, (_e, mapId: string) => {
+    try {
+      return ok(listTerrain(db, mapId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.terrainAdd, (_e, input: Parameters<typeof addTerrainStroke>[1]) => {
+    try {
+      return ok(addTerrainStroke(db, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.terrainRemove, (_e, id: string) => {
+    try {
+      removeTerrainStroke(db, id)
       return ok(undefined)
     } catch (err) {
       return fail(err)
