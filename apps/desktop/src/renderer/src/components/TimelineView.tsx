@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { Card, TimelineEvent, WorldCalendar } from '@atlas/core'
-import { formatFantasyDate } from '@atlas/core/browser'
+import type { Card, CardBirthday, TimelineEvent, WorldCalendar } from '@atlas/core'
+import { formatFantasyDate, formatFantasyDateShort } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
 import { useWorkspace } from '../store/workspace'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -14,6 +14,7 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
   const cards = useWorkspace((s) => s.cards)
   const [calendar, setCalendar] = useState<WorldCalendar | null>(null)
   const [events, setEvents] = useState<TimelineEvent[]>([])
+  const [birthdays, setBirthdays] = useState<CardBirthday[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [showCalendar, setShowCalendar] = useState(false)
@@ -27,6 +28,16 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
   const [month, setMonth] = useState(0)
   const [year, setYear] = useState(1)
   const [cardId, setCardId] = useState('')
+
+  const loadBirthdays = useCallback(async () => {
+    try {
+      const list = await safeCall('Não foi possível carregar os aniversários', () => window.atlas.timeline.birthdays(worldId))
+      setBirthdays(list)
+    } catch {
+      // A seção de aniversários fica vazia em vez de quebrar a tela.
+      setBirthdays([])
+    }
+  }, [worldId])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -48,15 +59,32 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
     } catch (err) {
       setLoadError((prev) => prev ?? (err instanceof Error ? err.message : String(err)))
     }
+    await loadBirthdays()
     setLoading(false)
-  }, [worldId])
+  }, [worldId, loadBirthdays])
 
   useEffect(() => {
     void load()
   }, [load])
 
+  // Os aniversários vêm das propriedades dos cards — se um card muda (ex.:
+  // a data de nascimento foi editada no editor), recarrega a lista.
+  useEffect(() => {
+    if (!calendar) return
+    void loadBirthdays()
+  }, [cards, calendar, loadBirthdays])
+
   const monthDays = calendar?.months[month]?.days ?? 30
   const cardsById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards])
+  // O próximo aniversário é o que está a menos dias da data atual do mundo.
+  const nextBirthdayId = useMemo(() => {
+    let best: CardBirthday | null = null
+    for (const b of birthdays) {
+      if (b.daysUntil === null) continue
+      if (best === null || b.daysUntil < (best.daysUntil ?? Infinity)) best = b
+    }
+    return best?.cardId ?? null
+  }, [birthdays])
 
   const saveCalendar = async () => {
     if (!calendarDraft) return
@@ -67,6 +95,8 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
     // A data dos eventos pode ter mudado de validade — recarrega a lista.
     const evts = await safeCall('Não foi possível carregar os eventos', () => window.atlas.timeline.list(worldId))
     setEvents(evts)
+    // O calendário mudou: a ordem e os dias até os aniversários também.
+    await loadBirthdays()
   }
 
   const createEvent = async () => {
@@ -241,6 +271,81 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
             </button>
           </div>
           <div>
+            <span className="text-sm text-muted">Data atual do mundo</span>
+            <p className="text-xs text-muted">
+              O "hoje" do calendário — serve para calcular quantos dias faltam para cada aniversário. Sem ela, a seção de aniversários mostra só a data.
+            </p>
+            {calendarDraft.currentDate ? (
+              <div className="mt-2 flex flex-wrap items-end gap-2">
+                <label className="flex flex-col gap-1 text-sm">
+                  <span className="text-muted">Dia</span>
+                  <input
+                    className="w-20 rounded bg-raised px-3 py-2 outline-none"
+                    type="number"
+                    min={1}
+                    max={calendarDraft.months[calendarDraft.currentDate.month]?.days ?? 30}
+                    value={calendarDraft.currentDate.day}
+                    onChange={(e) => {
+                      const days = calendarDraft.months[calendarDraft.currentDate!.month]?.days ?? 30
+                      const day = Math.max(1, Math.min(days, Number(e.target.value) || 1))
+                      setCalendarDraft({ ...calendarDraft, currentDate: { ...calendarDraft.currentDate!, day } })
+                    }}
+                    aria-label="Dia atual do mundo"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-sm">
+                  <span className="text-muted">Mês</span>
+                  <select
+                    className="rounded bg-raised px-3 py-2 outline-none"
+                    value={calendarDraft.currentDate.month}
+                    onChange={(e) => {
+                      const m = Number(e.target.value)
+                      const days = calendarDraft.months[m]?.days ?? 30
+                      setCalendarDraft({
+                        ...calendarDraft,
+                        currentDate: { ...calendarDraft.currentDate!, month: m, day: Math.min(calendarDraft.currentDate!.day, days) },
+                      })
+                    }}
+                    aria-label="Mês atual do mundo"
+                  >
+                    {calendarDraft.months.map((m, i) => (
+                      <option key={i} value={i}>
+                        {m.name} ({m.days} dias)
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 text-sm">
+                  <span className="text-muted">Ano</span>
+                  <input
+                    className="w-24 rounded bg-raised px-3 py-2 outline-none"
+                    type="number"
+                    min={1}
+                    value={calendarDraft.currentDate.year}
+                    onChange={(e) => {
+                      const year = Math.max(1, Number(e.target.value) || 1)
+                      setCalendarDraft({ ...calendarDraft, currentDate: { ...calendarDraft.currentDate!, year } })
+                    }}
+                    aria-label="Ano atual do mundo"
+                  />
+                </label>
+                <button
+                  className="rounded border border-line px-3 py-2 text-sm text-danger"
+                  onClick={() => setCalendarDraft({ ...calendarDraft, currentDate: null })}
+                >
+                  Limpar data atual
+                </button>
+              </div>
+            ) : (
+              <button
+                className="mt-2 rounded border border-line px-3 py-1.5 text-sm"
+                onClick={() => setCalendarDraft({ ...calendarDraft, currentDate: { day: 1, month: 0, year: 1 } })}
+              >
+                Definir data atual do mundo
+              </button>
+            )}
+          </div>
+          <div>
             <button className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-ink" onClick={() => void saveCalendar()}>
               Salvar calendário
             </button>
@@ -373,6 +478,46 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
               )
             })}
           </ol>
+        )}
+      </section>
+
+      <section aria-label="Aniversários">
+        <h3 className="mb-2 font-serif text-lg">Aniversários ({birthdays.length})</h3>
+        {birthdays.length === 0 ? (
+          <p className="text-sm text-muted">
+            Nenhum aniversário ainda — coloque a data de nascimento no card de um personagem (campo Nascimento).
+          </p>
+        ) : (
+          <ol className="flex flex-col gap-2">
+            {birthdays.map((b) => (
+              <li key={b.cardId} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-line bg-panel p-3">
+                <button className="font-medium text-accent hover:underline" onClick={() => onOpenCard(b.cardId)}>
+                  {b.title}
+                </button>
+                <span className="text-sm text-muted">{formatFantasyDateShort(calendar, b)}</span>
+                {b.daysUntil !== null && (
+                  <span className="text-sm">
+                    {b.daysUntil === 0 ? (
+                      <span className="font-medium text-accent">Hoje!</span>
+                    ) : b.daysUntil === 1 ? (
+                      'falta 1 dia'
+                    ) : (
+                      `faltam ${b.daysUntil} dias`
+                    )}
+                    {b.nextAge !== null && ` · faz ${b.nextAge} anos`}
+                  </span>
+                )}
+                {b.cardId === nextBirthdayId && b.daysUntil !== null && b.daysUntil > 0 && (
+                  <span className="rounded bg-accent px-2 py-0.5 text-xs font-medium text-accent-ink">Próximo aniversário</span>
+                )}
+              </li>
+            ))}
+          </ol>
+        )}
+        {birthdays.length > 0 && !calendar.currentDate && (
+          <p className="mt-2 text-sm text-muted">
+            Defina a data atual do mundo em "Configurar calendário" para ver quantos dias faltam para cada aniversário.
+          </p>
         )}
       </section>
 

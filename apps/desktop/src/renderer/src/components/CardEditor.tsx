@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Card, CardContent, CharacterSheet, MediaItem } from '@atlas/core'
+import type { Card, CardContent, CharacterSheet, MediaItem, WorldCalendar } from '@atlas/core'
 import { addMention, asDoc, docText, extractTags, findTrigger, inventoryCandidates, inventoryOf, normalizeTag, removeMention, replaceRange, setBodyText, setTags, SHEET_TEMPLATES, type TextTrigger, type TiptapNode } from '@atlas/core/browser'
 import { useCardAutosave } from '../lib/autosave'
 import { isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { useWorkspace } from '../store/workspace'
 import { ConfirmButton } from './ConfirmDialog'
+import { DateFieldInput } from './DateFieldInput'
 import { ImportByLink } from './ImportByLink'
 import { MediaLibrary } from './MediaLibrary'
 import { PrintSheet } from './PrintSheet'
@@ -54,6 +55,9 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
   const [cardSheets, setCardSheets] = useState<CharacterSheet[]>([])
   const [sheetPickerOpen, setSheetPickerOpen] = useState(false)
   const [sheetBases, setSheetBases] = useState<CharacterSheet[]>([])
+  // Calendário do mundo (0.4.4): o campo de data (ex.: Nascimento) usa os
+  // meses do calendário; sem ele, o campo vira dia/mês/ano simples.
+  const [calendar, setCalendar] = useState<WorldCalendar | null>(null)
 
   const type = cardTypes.find((t) => t.id === card.typeId) ?? null
   const tags = extractTags(doc)
@@ -120,6 +124,24 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
       alive = false
     }
   }, [card.coverMediaId])
+
+  // Carrega o calendário do mundo quando o tipo tem campo de data (0.4.4).
+  const hasDateField = type?.schema.some((f) => f.kind === 'date') ?? false
+  useEffect(() => {
+    if (!hasDateField) {
+      setCalendar(null)
+      return
+    }
+    let alive = true
+    safeCall('Não foi possível carregar o calendário', () => window.atlas.calendar.get(card.worldId))
+      .then((cal) => {
+        if (alive) setCalendar(cal)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [card.worldId, hasDateField])
 
   const setCover = (mediaId: string | null) => {
     stage({ coverMediaId: mediaId })
@@ -473,6 +495,8 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
                       )
                     }
                   />
+                ) : field.kind === 'date' ? (
+                  <DateFieldInput calendar={calendar} value={properties[field.key]} onChange={(v) => onPropertyChange(field.key, v)} />
                 ) : (
                   <input
                     className="rounded bg-panel px-3 py-2 outline-none"

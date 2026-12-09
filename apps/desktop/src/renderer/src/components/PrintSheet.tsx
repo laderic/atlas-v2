@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Card, MediaItem } from '@atlas/core'
-import { docText, extractTags } from '@atlas/core/browser'
+import { docText, extractTags, isFantasyDateValue } from '@atlas/core/browser'
 import { isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { useWorkspace } from '../store/workspace'
@@ -20,6 +20,12 @@ import { useWorkspace } from '../store/workspace'
 function formatProperty(value: unknown): string {
   if (value === null || value === undefined || value === '') return '—'
   if (Array.isArray(value)) return value.map((v) => String(v)).join(', ')
+  // Data de fantasia (ex.: o Nascimento do Personagem, 0.4.4): sem o
+  // calendário aqui, mostra "dia 15 do mês 3, ano 320" em vez de objeto.
+  if (isFantasyDateValue(value)) {
+    const year = typeof value.year === 'number' ? `, ano ${value.year}` : ''
+    return `dia ${value.day} do mês ${value.month + 1}${year}`
+  }
   return String(value)
 }
 
