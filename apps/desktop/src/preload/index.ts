@@ -59,6 +59,7 @@ const api: AtlasApi = {
     importUrl: (input) => ipcRenderer.invoke(CHANNELS.mediaImportUrl, input),
     remove: (id) => ipcRenderer.invoke(CHANNELS.mediaRemove, id),
     move: (id, folderId) => ipcRenderer.invoke(CHANNELS.mediaMove, id, folderId),
+    rename: (id, name) => ipcRenderer.invoke(CHANNELS.mediaRename, id, name),
   },
   backup: {
     now: () => ipcRenderer.invoke(CHANNELS.backupNow),
@@ -158,6 +159,7 @@ const api: AtlasApi = {
     importPdf: (worldId, input) => ipcRenderer.invoke(CHANNELS.fichasImportPdf, worldId, input),
     pdfFields: (id) => ipcRenderer.invoke(CHANNELS.fichasPdfFields, id),
     fillPdf: (id, values) => ipcRenderer.invoke(CHANNELS.fichasFillPdf, id, values),
+    copy: (sourceId, input) => ipcRenderer.invoke(CHANNELS.fichasCopy, sourceId, input),
   },
 }
 
