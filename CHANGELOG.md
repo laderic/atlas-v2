@@ -4,6 +4,27 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.5.0 — Exportações: livro em PDF e EPUB, bíblia do mundo e pasta de dados (2026-12-09)
+
+### Adicionado
+
+- **Exportar livro em PDF.** Na tela Escrever livros, cada livro tem os botões "Exportar PDF" e "Exportar EPUB". O PDF sai limpo e legível (fonte serifada, A4): capa com o título do livro, o nome do mundo, a imagem de capa do mundo (se houver) e a data; cada capítulo começa numa página nova, com título e parágrafos, e o rodapé marca "Página N de M". Acentos, cedilha, aspas e travessão passam; emoji e outros alfabetos são removidos em vez de quebrar a exportação (limite das fontes padrão do PDF).
+- **Exportar livro em EPUB.** O EPUB é um EPUB 3 válido, montado pelo próprio Atlas: `mimetype` primeiro e sem compressão (como o formato exige), `container.xml`, OPF com os metadados, sumário em NCX e em nav, capítulos em XHTML com o texto escapado — abre em leitores comuns. Livro sem capítulo gera um capítulo de reserva ("Sem capítulos ainda") em vez de um arquivo vazio.
+- **Exportar a wiki em PDF — a "bíblia do mundo".** Na tela Wiki, o botão "Exportar wiki em PDF" gera um PDF com todos os cards do mundo organizados por tipo, cada artigo com título, propriedades (datas de fantasia legíveis, como "dia 15 do mês 3, ano 320"), texto com as @menções resolvidas para o nome (sem o @) e as #tags no fim. A primeira página é a capa ("Bíblia do mundo", nome do mundo e quantidade de artigos) e a segunda é o sumário, com o número da página de cada artigo.
+- **Escolher a pasta de dados.** A seção Configurações, antes "Em breve", agora funciona: mostra a pasta atual (banco, mídia e backups) e o tamanho, com "Escolher pasta de dados…". Ao trocar, o Atlas faz um backup de segurança, fecha o banco, copia tudo para a nova pasta, grava a escolha e reinicia nela — a pasta antiga fica intacta como reserva. Dá para voltar com "Voltar para a pasta padrão". A escolha fica em `atlas-config.json`, fora do banco, para o app ler antes de abrir. Serve para sincronizar por Dropbox ou Google Drive, sem conta e sem servidor: o banco usa WAL, que aguenta a sincronização, mas se a nuvem travar o arquivo no meio de uma escrita o app pode falhar ao abrir — nesse caso, basta pausar a sincronização e reabrir.
+- **Se a pasta escolhida sumir, o app não trava.** Na abertura, se a pasta de dados escolhida não for encontrada (ou não tiver banco), o Atlas volta sozinho para a pasta padrão e avisa com um toast — os dados continuam na pasta escolhida, se ela ainda existir. A nova pasta não pode ser a atual, nem ficar dentro dela, nem contê-la, nem já ter um `atlas.db` (nesse caso, escolha uma pasta vazia que o Atlas copia os dados para ela).
+- **A tela Configurações lista onde fica cada exportação.** Livro (PDF/EPUB) na Escrita, wiki em PDF na Wiki, mapa em PNG nos Mapas e save de mundo (.zip) no Importar/Exportar.
+
+### Confirmado (já existia, testado de novo)
+
+- **Exportar um mundo sozinho em .zip** (desde a 0.2.6) e **exportar mapa em PNG** (desde a 0.3.0) continuam funcionando — o save do mundo inclui os livros e capítulos, e o PNG do mapa sai como imagem válida.
+
+### Testes
+
+- 17 testes novos em `v050.test.ts` (PDF do livro com capa e capítulos, EPUB com `mimetype` primeiro e sem compressão, container/OPF/NCX/nav e texto escapado, zip com CRC válido, bíblia com capa/sumário/artigos por tipo e menções resolvidas, config da pasta de dados, validação do destino, migração com verificação de integridade do banco copiado, save de mundo com livros e capítulos) — 247 testes no total.
+- Verificação com o app empacotado no Linux: 27/27 checks passaram, contra um banco estilo v1 (mundo "Mundo do banco", Vicente Viscond): livro criado com 2 capítulos (acentos, emoji, `<tag>` e `&`); botões de exportar presentes na escrita e na wiki e o clique abre o diálogo "Salvar como" sem travar o app; Configurações mostra a pasta de dados; save completo (.zip) inclui o livro; mapa em PNG gera imagem válida (175 KB); app abre na pasta personalizada do config, `reset()` migra 7 arquivos de volta e o app reinicia na padrão com os dados intactos; pasta sumida volta para a padrão com aviso em toast; livro e capítulos persistem após reiniciar.
+- **Não validado no app empacotado (só por teste unitário):** o arquivo final que o diálogo "Salvar como" grava — o diálogo nativo não pode ser dirigido pelo probe (não há xdotool no Linux de teste). A geração do arquivo (PDF, EPUB e bíblia) é a mesma nos testes unitários, que abrem e releem cada arquivo gerado.
+
 ## 0.4.4 — Aniversários na linha do tempo (2026-12-09)
 
 ### Adicionado
