@@ -4,6 +4,17 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.3.1 — Correções da 0.3.0 (2026-12-09)
+
+### Corrigido
+
+- **Criar mapa desenhado no banco antigo.** Quem abriu o Atlas novo com o banco do Atlas antigo (v1) via o erro "table maps has no column named kind" ao criar um mapa desenhado: a tabela `maps` da v1 não tinha as colunas novas (`kind`, `background_media_id`, `created_at`, `updated_at`). A abertura do banco agora completa as colunas que faltam, sem apagar nada, e os mapas antigos da v1 passam a abrir como mapas de imagem, com o fundo que já tinham.
+- **Fundo do mapa de imagem por miniaturas.** A escolha da imagem de fundo não é mais um dropdown com nomes de arquivo (só hashes): agora é uma grade de miniaturas da biblioteca — clica na imagem para selecionar e cria o mapa. Também dá para fazer upload de uma imagem do PC ou importar por link, que já cria o mapa com a imagem importada.
+- **Vários quadros por mundo.** O Quadro não é mais um só: dá para criar outros quadros (um para as relações, outro para um plano, outro para o que quiser), trocar entre eles na barra ao lado e excluir os que não quiser. Mundos antigos continuam com o quadro "Quadro" de antes.
+- **Ctrl+Z no quadro.** O quadro agora tem desfazer (Ctrl+Z ou o botão Desfazer): desfaz adicionar card, apagar card (volta com as ligações e os rótulos), mover card, criar ligação e remover ligação.
+- **Menu ao clicar no card do quadro.** Clicar num card do quadro agora abre um menu junto dele: Abrir card, Ligar a outro card e Apagar do quadro. Antes, um card errado não tinha como ser apagado. O duplo clique continua abrindo o card, e o modo Ligar continua igual.
+- **Tamanho do mapa desenhado.** Ao criar um mapa desenhado, dá para escolher o tamanho: Pequeno (800×600), Médio (1600×1200), Grande (2400×1800), Enorme (3200×2400) ou Personalizado (largura e altura de 400 a 4000). O tamanho fica salvo no mapa e vale para o canvas e para o PNG exportado.
+
 ## 0.3.0 — Mapas e canvas livre (Fase 2)
 
 ### Adicionado
