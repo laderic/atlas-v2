@@ -15,6 +15,7 @@ quando uma fase é entregue, o que mudou entra aqui — e no espaço
 ### Corrigido
 
 - **Prévia da biblioteca ocupa todo o espaço.** Na Biblioteca de mídia, a prévia da imagem selecionada (canto inferior esquerdo) ficava pequena, com um espaço vazio em cima, e a imagem da grade ao lado parecia maior que ela. Agora as pastas têm só a altura do conteúdo e a prévia cresce para ocupar todo o resto da coluna: a imagem preenche a área sem cortar e sem distorcer, maior que as miniaturas da grade, com nome, tamanho e botões (mover/excluir) embaixo.
+- **Exportar só este mundo não funcionava.** O botão "Exportar só este mundo" sempre falhava com "world-not-found": o id do mundo escolhido não chegava ao processo principal. Agora o mundo escolhido é exportado normalmente para o .zip.
 
 ## 0.3.1 — Correções da 0.3.0 (2026-12-09)
 
