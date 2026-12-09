@@ -3,6 +3,7 @@ import type { Book, Card, Chapter, ChapterRevision, TimelineEvent, WorldCalendar
 import { countWords, findTrigger, formatFantasyDate, normalizeTag, replaceRange, type TextTrigger } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
 import { useChapterAutosave } from '../lib/autosave'
+import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { ConfirmDialog } from './ConfirmDialog'
 
@@ -480,6 +481,7 @@ export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: strin
   const [loading, setLoading] = useState(true)
   const [bookToDelete, setBookToDelete] = useState<Book | null>(null)
   const [chapterToDelete, setChapterToDelete] = useState<Chapter | null>(null)
+  const [exporting, setExporting] = useState(false)
   const [newBookTitle, setNewBookTitle] = useState('')
   const [newChapterTitle, setNewChapterTitle] = useState('')
   // Onde o painel do mundo insere o texto (o cursor do capítulo).
@@ -528,6 +530,24 @@ export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: strin
     setBooks((prev) => prev.filter((b) => b.id !== bookToDelete.id))
     if (selectedBookId === bookToDelete.id) setSelectedBookId(null)
     setBookToDelete(null)
+  }
+
+  // Exportar o livro em PDF ou EPUB (Fase 4, 0.5.0): o main gera o
+  // arquivo e abre o diálogo "Salvar como".
+  const exportBook = async (format: 'pdf' | 'epub') => {
+    if (!selectedBook || exporting) return
+    setExporting(true)
+    try {
+      const result = await safeCall(
+        format === 'pdf' ? 'Não foi possível exportar o livro em PDF' : 'Não foi possível exportar o livro em EPUB',
+        () => (format === 'pdf' ? window.atlas.exports.bookPdf(selectedBook.id) : window.atlas.exports.bookEpub(selectedBook.id)),
+      )
+      if (!result.cancelled && result.path) {
+        useUi.getState().showToast(`Livro exportado em ${format.toUpperCase()}: ${result.path}`)
+      }
+    } finally {
+      setExporting(false)
+    }
   }
 
   const createChapter = async () => {
@@ -596,6 +616,20 @@ export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: strin
             ))}
             {books.length === 0 && <li className="text-sm text-muted">Nenhum livro ainda.</li>}
           </ul>
+          {selectedBook && (
+            <div className="mt-3 flex flex-col gap-2 rounded-lg border border-line bg-raised p-3">
+              <span className="text-xs font-medium text-muted">Exportar “{selectedBook.title}”</span>
+              <div className="flex gap-2">
+                <button className="flex-1 rounded bg-accent px-3 py-2 text-sm font-medium text-accent-ink disabled:opacity-50" onClick={() => void exportBook('pdf')} disabled={exporting}>
+                  Exportar PDF
+                </button>
+                <button className="flex-1 rounded border border-line bg-panel px-3 py-2 text-sm disabled:opacity-50" onClick={() => void exportBook('epub')} disabled={exporting}>
+                  Exportar EPUB
+                </button>
+              </div>
+              <span className="text-xs text-muted">O PDF sai com a capa do mundo, se houver; o EPUB abre em leitores comuns.</span>
+            </div>
+          )}
         </section>
         {selectedBook && (
           <section>

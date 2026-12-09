@@ -3,6 +3,7 @@ import type { Card, MediaItem } from '@atlas/core'
 import { asDoc, docText, extractTags, isFantasyDateValue, normalizeTag, type TiptapNode } from '@atlas/core/browser'
 import { mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
+import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 
 /**
@@ -16,6 +17,24 @@ import { useWorkspace } from '../store/workspace'
 export function WikiView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
   const cards = useWorkspace((s) => s.cards)
   const cardTypes = useWorkspace((s) => s.cardTypes)
+  const worldId = useWorkspace((s) => s.activeWorldId)
+  const [exporting, setExporting] = useState(false)
+
+  // Exportar a wiki em PDF — a "bíblia do mundo" (Fase 4, 0.5.0): todos
+  // os cards por tipo, com sumário. O main gera o arquivo e abre o
+  // diálogo "Salvar como".
+  const exportWiki = async () => {
+    if (!worldId || exporting) return
+    setExporting(true)
+    try {
+      const result = await safeCall('Não foi possível exportar a wiki em PDF', () => window.atlas.exports.wikiPdf(worldId))
+      if (!result.cancelled && result.path) {
+        useUi.getState().showToast(`Wiki exportada em PDF: ${result.path}`)
+      }
+    } finally {
+      setExporting(false)
+    }
+  }
   const [query, setQuery] = useState('')
   const [tagFilter, setTagFilter] = useState<string | null>(null)
   const [openCardId, setOpenCardId] = useState<string | null>(null)
@@ -97,6 +116,9 @@ export function WikiView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
           placeholder="Buscar na wiki…"
           aria-label="Buscar na wiki"
         />
+        <button className="rounded bg-accent px-3 py-2 text-sm font-medium text-accent-ink disabled:opacity-50" onClick={() => void exportWiki()} disabled={exporting || cards.length === 0}>
+          Exportar wiki em PDF
+        </button>
         {filtered.length === 0 ? (
           <p className="text-sm text-muted">Nenhum artigo encontrado.</p>
         ) : (
