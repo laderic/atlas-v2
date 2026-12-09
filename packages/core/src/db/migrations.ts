@@ -219,6 +219,11 @@ CREATE TABLE IF NOT EXISTS character_sheets (
   updated_at INTEGER NOT NULL
 );`,
   },
+  // v10 (0.6.0, Fase 5): card fixado na home do mundo.
+  {
+    version: 10,
+    sql: `ALTER TABLE cards ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -262,6 +267,20 @@ export function ensureBaseSchema(db: Database.Database): void {
     .replace(/CREATE INDEX /g, 'CREATE INDEX IF NOT EXISTS ')
   db.exec(sql)
   ensureCardCoverColumn(db)
+  ensureCardPinnedColumn(db)
+}
+
+/**
+ * Garante a coluna `pinned` em `cards` (migração v10, 0.6.0), mesmo em
+ * bancos cujo `user_version` já passou de 10 — é o caso do banco do Atlas
+ * antigo (`user_version = 10`), em que o `runMigrations` pula a v10 como
+ * pulava as anteriores. Idempotente: só altera quando a coluna não existe.
+ */
+export function ensureCardPinnedColumn(db: Database.Database): void {
+  const cols = db.pragma('table_info(cards)') as { name: string }[]
+  if (!cols.some((c) => c.name === 'pinned')) {
+    db.exec(`ALTER TABLE cards ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0`)
+  }
 }
 
 /**
