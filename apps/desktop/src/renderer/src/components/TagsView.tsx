@@ -1,18 +1,48 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useWorkspace } from '../store/workspace'
 
+type TagsViewMode = 'list' | 'grid'
+
+function loadMode(): TagsViewMode {
+  try {
+    return window.localStorage.getItem('atlas-tags-view') === 'grid' ? 'grid' : 'list'
+  } catch {
+    return 'list'
+  }
+}
+
 /**
- * Tela de Tags (0.2.3): lista as tags do mundo ativo com a quantidade de
- * cards que usam cada uma e um campo para descrever o que a tag significa
- * (pedido 5 — "tags devem ter um espaço para descrever o que é").
- * Clicar numa tag abre a lista de cards filtrada por ela.
+ * Tela de Tags (0.2.3, com grade/lista na 0.2.4): lista as tags do mundo
+ * ativo com a quantidade de cards que usam cada uma e um campo para
+ * descrever o que a tag significa.
+ *
+ * - Clicar numa tag (na lista, na grade ou no texto do card) vem para
+ *   ESTA tela, com a tag selecionada — antes, o clique saía daqui e
+ *   filtrava os cards direto. O botão "Ver cards" é quem filtra.
+ * - Dois modos de ver: lista (como antes) e grade, com as tags como
+ *   pequenos cards quadrados. O botão alterna e o app lembra a escolha.
  */
-export function TagsView({ onOpenTag }: { onOpenTag: (tag: string) => void }) {
+export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) => void; selectedTag?: string | null }) {
   const tags = useWorkspace((s) => s.tags)
   const tagMeta = useWorkspace((s) => s.tagMeta)
   const setTagDescription = useWorkspace((s) => s.setTagDescription)
   const [editing, setEditing] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState<string | null>(null)
+  const [mode, setMode] = useState<TagsViewMode>(loadMode)
+  const [selected, setSelected] = useState<string | null>(selectedTag ?? null)
+
+  useEffect(() => {
+    if (selectedTag) setSelected(selectedTag)
+  }, [selectedTag])
+
+  const setViewMode = (next: TagsViewMode) => {
+    setMode(next)
+    try {
+      window.localStorage.setItem('atlas-tags-view', next)
+    } catch {
+      // Sem localStorage, o modo só vale nesta sessão.
+    }
+  }
 
   const descriptionOf = (tag: string) => tagMeta.find((m) => m.tag === tag)?.description ?? null
 
@@ -31,80 +61,167 @@ export function TagsView({ onOpenTag }: { onOpenTag: (tag: string) => void }) {
     }
   }
 
+  const descriptionEditor = (tag: string) => {
+    const desc = descriptionOf(tag)
+    const draft = editing[tag]
+    if (draft === undefined) {
+      return (
+        <p className="mt-2 text-sm text-muted">
+          {desc ?? 'Sem descrição.'}{' '}
+          <button
+            className="text-accent hover:underline"
+            onClick={() => setEditing((e) => ({ ...e, [tag]: desc ?? '' }))}
+          >
+            {desc ? 'Editar descrição' : 'Adicionar descrição'}
+          </button>
+        </p>
+      )
+    }
+    return (
+      <div className="mt-2 flex flex-col gap-2">
+        <textarea
+          className="min-h-16 w-full rounded bg-raised px-3 py-2 text-sm outline-none"
+          value={draft}
+          onChange={(e) => setEditing((prev) => ({ ...prev, [tag]: e.target.value }))}
+          placeholder="O que esta tag significa?"
+          aria-label={`Descrição da tag ${tag}`}
+        />
+        <div className="flex gap-2">
+          <button
+            className="rounded bg-accent px-3 py-1.5 text-sm font-medium text-accent-ink disabled:opacity-50"
+            disabled={saving === tag}
+            onClick={() => void save(tag)}
+          >
+            Salvar
+          </button>
+          <button
+            className="rounded border border-line px-3 py-1.5 text-sm"
+            onClick={() =>
+              setEditing((e) => {
+                const next = { ...e }
+                delete next[tag]
+                return next
+              })
+            }
+          >
+            Cancelar
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  const selectedInfo = selected ? tags.find((t) => t.tag === selected) : undefined
+
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h2 className="font-serif text-2xl">Tags</h2>
-        <p className="text-sm text-muted">
-          Cada tag pode ter uma descrição — o que ela significa no seu mundo. Clique numa tag para ver os cards que a
-          usam.
-        </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex-1">
+          <h2 className="font-serif text-2xl">Tags</h2>
+          <p className="text-sm text-muted">
+            Cada tag pode ter uma descrição — o que ela significa no seu mundo. Clique numa tag para ver a descrição
+            dela aqui.
+          </p>
+        </div>
+        <div className="flex rounded-lg border border-line p-0.5" role="group" aria-label="Modo de visualização das tags">
+          <button
+            className={`rounded-md px-3 py-1.5 text-sm ${mode === 'list' ? 'bg-accent font-medium text-accent-ink' : 'text-muted hover:text-ink'}`}
+            aria-pressed={mode === 'list'}
+            onClick={() => setViewMode('list')}
+          >
+            Lista
+          </button>
+          <button
+            className={`rounded-md px-3 py-1.5 text-sm ${mode === 'grid' ? 'bg-accent font-medium text-accent-ink' : 'text-muted hover:text-ink'}`}
+            aria-pressed={mode === 'grid'}
+            onClick={() => setViewMode('grid')}
+          >
+            Grade
+          </button>
+        </div>
       </div>
+
+      {selectedInfo && (
+        <div className="rounded-xl border border-accent bg-panel p-4" aria-label={`Tag selecionada #${selectedInfo.tag}`}>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="font-medium text-[#e8a33d]">#{selectedInfo.tag}</span>
+            <span className="text-sm text-muted">
+              {selectedInfo.count} {selectedInfo.count === 1 ? 'card' : 'cards'}
+            </span>
+            <span className="flex-1" />
+            <button
+              className="rounded bg-accent px-3 py-1.5 text-sm font-medium text-accent-ink"
+              onClick={() => onOpenTag(selectedInfo.tag)}
+            >
+              Ver cards com esta tag
+            </button>
+            <button className="rounded border border-line px-3 py-1.5 text-sm" onClick={() => setSelected(null)}>
+              Fechar
+            </button>
+          </div>
+          {descriptionEditor(selectedInfo.tag)}
+        </div>
+      )}
+
       {tags.length === 0 && <p className="text-muted">Nenhuma tag ainda. Use #nome no texto de um card para criar uma.</p>}
-      <ul className="flex flex-col gap-3">
-        {tags.map(({ tag, count }) => {
-          const desc = descriptionOf(tag)
-          const draft = editing[tag]
-          return (
-            <li key={tag} className="rounded-xl border border-line bg-panel p-4">
-              <div className="flex items-center gap-3">
+
+      {mode === 'grid' ? (
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+          {tags.map(({ tag, count }) => {
+            const desc = descriptionOf(tag)
+            const active = selected === tag
+            return (
+              <li key={tag}>
                 <button
-                  className="rounded bg-raised px-2.5 py-1 font-medium text-[#e8a33d] hover:underline"
-                  onClick={() => onOpenTag(tag)}
-                  title="Ver cards com esta tag"
+                  className={`flex aspect-square w-full flex-col items-start gap-1 overflow-hidden rounded-xl border bg-panel p-3 text-left hover:border-accent ${
+                    active ? 'border-accent ring-1 ring-accent' : 'border-line'
+                  }`}
+                  aria-pressed={active}
+                  title={`Tag #${tag} — ${count} ${count === 1 ? 'card' : 'cards'}`}
+                  onClick={() => setSelected(tag)}
                 >
-                  #{tag}
+                  <span className="font-medium text-[#e8a33d]">#{tag}</span>
+                  <span className="text-xs text-muted">
+                    {count} {count === 1 ? 'card' : 'cards'}
+                  </span>
+                  <span className="mt-1 line-clamp-4 text-left text-xs text-muted">{desc ?? 'Sem descrição.'}</span>
                 </button>
-                <span className="text-sm text-muted">
-                  {count} {count === 1 ? 'card' : 'cards'}
-                </span>
-              </div>
-              {draft === undefined ? (
-                <p className="mt-2 text-sm text-muted">
-                  {desc ?? 'Sem descrição.'}{' '}
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {tags.map(({ tag, count }) => {
+            const active = selected === tag
+            return (
+              <li key={tag} className={`rounded-xl border bg-panel p-4 ${active ? 'border-accent ring-1 ring-accent' : 'border-line'}`}>
+                <div className="flex flex-wrap items-center gap-3">
                   <button
-                    className="text-accent hover:underline"
-                    onClick={() => setEditing((e) => ({ ...e, [tag]: desc ?? '' }))}
+                    className="rounded bg-raised px-2.5 py-1 font-medium text-[#e8a33d] hover:underline"
+                    aria-pressed={active}
+                    onClick={() => setSelected(tag)}
+                    title="Ver a descrição desta tag"
                   >
-                    {desc ? 'Editar descrição' : 'Adicionar descrição'}
+                    #{tag}
                   </button>
-                </p>
-              ) : (
-                <div className="mt-2 flex flex-col gap-2">
-                  <textarea
-                    className="min-h-16 w-full rounded bg-raised px-3 py-2 text-sm outline-none"
-                    value={draft}
-                    onChange={(e) => setEditing((prev) => ({ ...prev, [tag]: e.target.value }))}
-                    placeholder="O que esta tag significa?"
-                    aria-label={`Descrição da tag ${tag}`}
-                  />
-                  <div className="flex gap-2">
-                    <button
-                      className="rounded bg-accent px-3 py-1.5 text-sm font-medium text-accent-ink disabled:opacity-50"
-                      disabled={saving === tag}
-                      onClick={() => void save(tag)}
-                    >
-                      Salvar
-                    </button>
-                    <button
-                      className="rounded border border-line px-3 py-1.5 text-sm"
-                      onClick={() =>
-                        setEditing((e) => {
-                          const next = { ...e }
-                          delete next[tag]
-                          return next
-                        })
-                      }
-                    >
-                      Cancelar
-                    </button>
-                  </div>
+                  <span className="text-sm text-muted">
+                    {count} {count === 1 ? 'card' : 'cards'}
+                  </span>
+                  <span className="flex-1" />
+                  <button className="rounded border border-line px-3 py-1 text-sm" onClick={() => onOpenTag(tag)}>
+                    Ver cards
+                  </button>
                 </div>
-              )}
-            </li>
-          )
-        })}
-      </ul>
+                {active && descriptionEditor(tag)}
+                {!active && (
+                  <p className="mt-2 text-sm text-muted">{descriptionOf(tag) ?? 'Sem descrição.'}</p>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </div>
   )
 }

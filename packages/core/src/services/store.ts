@@ -167,6 +167,30 @@ export function normalizeLegacyTypes(db: Database.Database): void {
   }
 }
 
+/**
+ * Garante os tipos padrão atuais em TODOS os mundos (0.2.4): os tipos
+ * padrão só eram criados em mundos novos, então mundos antigos (da v1 ou
+ * de versões anteriores) nunca ganhavam os tipos novos (Magia, Doença,
+ * Idioma, Flora, Artefatos, Profissão, Religião, Lendas e Conhecimentos
+ * separados). Adiciona os que faltam — com ícone, cor e campos — sem
+ * duplicar os que já existem (comparação por nome, sem
+ * maiúsculas/minúsculas) e sem apagar tipos customizados nem cards.
+ * Idempotente: rodar de novo não faz nada.
+ */
+export function ensureDefaultCardTypes(db: Database.Database): void {
+  const worlds = db.prepare(`SELECT id FROM worlds`).all() as { id: string }[]
+  const find = db.prepare(`SELECT id FROM card_types WHERE world_id = ? AND LOWER(TRIM(name)) = ?`)
+  const ins = db.prepare(
+    `INSERT INTO card_types (id, world_id, name, icon, color, schema) VALUES (?, ?, ?, ?, ?, ?)`,
+  )
+  for (const world of worlds) {
+    for (const t of DEFAULT_CARD_TYPES) {
+      if (find.get(world.id, t.name.toLowerCase())) continue
+      ins.run(newId(), world.id, t.name, t.icon, t.color, toJson(applyQuantityRule(t.name, t.schema)))
+    }
+  }
+}
+
 /** Tipos padrão de um mundo novo — os mesmos do Atlas antigo. */
 export const DEFAULT_CARD_TYPES: { name: string; icon: string; color: string; schema: CardType['schema'] }[] = [
   { name: 'Personagem', icon: 'user', color: '#e0a96d', schema: [
@@ -350,6 +374,9 @@ function cleanSchema(schema: CardType['schema'] | undefined): CardType['schema']
 }
 
 export function listCardTypes(db: Database.Database, worldId: string): CardType[] {
+  // Mundos antigos ganham os tipos padrão que faltam (0.2.4) — a lista
+  // se autocura, então a UI sempre mostra os tipos atuais.
+  ensureDefaultCardTypes(db)
   const rows = db.prepare(`SELECT * FROM card_types WHERE world_id = ? ORDER BY name COLLATE NOCASE`).all(worldId) as Record<string, unknown>[]
   return rows.map(rowToCardType)
 }

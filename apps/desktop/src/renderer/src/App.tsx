@@ -24,6 +24,9 @@ export default function App() {
   // Seção da barra de ícones (0.2.1, ampliada na 0.2.2): Mundos, Cards,
   // Pomodoro, Galeria e Biblioteca funcionam; o resto é "Em breve".
   const [section, setSection] = useState<NavSection>('mundos')
+  // Tag selecionada na tela de Tags (0.2.4): clicar numa tag em qualquer
+  // lugar leva para a tela de Tags com ela selecionada.
+  const [selectedTag, setSelectedTag] = useState<string | null>(null)
 
   useCommandPaletteShortcut()
 
@@ -71,7 +74,7 @@ export default function App() {
       {section === 'mundos' && (
       <aside className="flex w-64 shrink-0 flex-col gap-3 border-r border-line bg-panel p-4">
         <h1 className="font-serif text-2xl">Atlas</h1>
-        <p className="text-xs text-muted">Fase 1 — mundos e cards (0.2.3)</p>
+        <p className="text-xs text-muted">Fase 1 — mundos e cards (0.2.4)</p>
         <form
           className="flex gap-2"
           onSubmit={async (e) => {
@@ -179,6 +182,7 @@ export default function App() {
               <Pomodoro />
             ) : section === 'tags' ? (
               <TagsView
+                selectedTag={selectedTag}
                 onOpenTag={(tag) => {
                   setTagFilter(tag)
                   setSection('cards')
@@ -199,8 +203,10 @@ export default function App() {
                       onClose={() => selectCard(null)}
                       onOpenCard={(id) => selectCard(id)}
                       onOpenTag={(tag) => {
-                        setTagFilter(tag)
-                        setSection('cards')
+                        // Clicar numa tag (na leitura ou nos chips) vai
+                        // para a tela de Tags com ela selecionada (0.2.4).
+                        setSelectedTag(tag)
+                        setSection('tags')
                       }}
                     />
                   ) : (

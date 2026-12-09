@@ -18,6 +18,7 @@ import {
   getWorldStats,
   importLegacyV1Db,
   importLegacyV1Json,
+  importMediaFromUrl,
   latestAutoBackup,
   listBacklinks,
   listCards,
@@ -331,6 +332,16 @@ function registerIpc(): void {
         name: basename(input.filePath),
         type: isVideo ? 'video' : 'image',
       })
+      return ok(item)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.mediaImportUrl, async (_e, input: { worldId: string; url: string }) => {
+    try {
+      const world = getWorld(db, input.worldId)
+      if (!world) throw new Error('world-not-found')
+      const item = await importMediaFromUrl(db, mediaDir(), input.worldId, input.url)
       return ok(item)
     } catch (err) {
       return fail(err)

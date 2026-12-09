@@ -56,6 +56,7 @@ const api: AtlasApi = {
     // renderer obter o caminho de um arquivo escolhido pelo usuário.
     getPathForFile: (file) => webUtils.getPathForFile(file),
     store: (input) => ipcRenderer.invoke(CHANNELS.mediaStore, input),
+    importUrl: (input) => ipcRenderer.invoke(CHANNELS.mediaImportUrl, input),
     remove: (id) => ipcRenderer.invoke(CHANNELS.mediaRemove, id),
     move: (id, folderId) => ipcRenderer.invoke(CHANNELS.mediaMove, id, folderId),
   },

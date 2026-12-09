@@ -6,6 +6,7 @@ import { isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { useWorkspace } from '../store/workspace'
 import { ConfirmButton } from './ConfirmDialog'
+import { ImportByLink } from './ImportByLink'
 import { MediaLibrary } from './MediaLibrary'
 
 const SAVE_LABEL: Record<string, string> = {
@@ -322,9 +323,16 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag }: { card: Car
         aria-label="Título do card"
       />
 
-      <div className="flex flex-wrap gap-3">
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-muted">Tipo</span>
+      {/* Informações + capa lado a lado (0.2.4): a capa fica à direita,
+          como uma imagem de verdade, em vez de uma faixa larga em cima.
+          Sem flex-wrap na linha externa: com wrap, a coluna da capa
+          caía para baixo da linha Tipo/Pasta e voltava a ficar à
+          esquerda; a linha interna (Tipo/Pasta) é que pode quebrar. */}
+      <div className="flex items-start gap-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <div className="flex flex-wrap gap-3">
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="text-muted">Tipo</span>
           <span className="flex gap-1">
             <select
               className="rounded bg-panel px-3 py-2 outline-none"
@@ -392,22 +400,23 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag }: { card: Car
             />
           </span>
         </label>
-      </div>
-
-      {/* Capa do card (0.2.2): imagem, gif ou vídeo da biblioteca. */}
-      <div>
-        <span className="text-sm text-muted">Imagem de capa</span>
-        <div className="mt-1 overflow-hidden rounded-lg border border-line bg-panel">
-          {coverItem ? (
-            isVideoMedia(coverItem) ? (
-              <video src={mediaUrl(coverItem.filePath)} className="h-44 w-full object-cover" controls preload="metadata" />
-            ) : (
-              <img src={mediaUrl(coverItem.filePath)} alt={`Capa de ${card.title}`} className="h-44 w-full object-cover" />
-            )
-          ) : (
-            <div className="flex h-24 w-full items-center justify-center text-sm text-muted">Sem capa — o card mostra a letra inicial na galeria.</div>
-          )}
         </div>
+        </div>
+        {/* Capa à direita (0.2.4): imagem de verdade ao lado das
+            informações, não uma faixa larga em cima do editor. */}
+        <div className="w-60 shrink-0">
+          <span className="text-sm text-muted">Imagem de capa</span>
+          <div className="mt-1 overflow-hidden rounded-lg border border-line bg-panel">
+            {coverItem ? (
+              isVideoMedia(coverItem) ? (
+                <video src={mediaUrl(coverItem.filePath)} className="h-40 w-full object-cover" controls preload="metadata" />
+              ) : (
+                <img src={mediaUrl(coverItem.filePath)} alt={`Capa de ${card.title}`} className="h-40 w-full object-cover" />
+              )
+            ) : (
+              <div className="flex h-40 w-full items-center justify-center px-3 text-center text-sm text-muted">Sem capa — o card mostra a letra inicial na galeria.</div>
+            )}
+          </div>
         <div className="mt-2 flex flex-wrap gap-2">
           <input
             ref={coverFileRef}
@@ -433,12 +442,16 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag }: { card: Car
             </button>
           )}
         </div>
-        {showCoverLibrary && (
-          <div className="mt-3 max-h-80 overflow-auto rounded-lg border border-line p-3">
-            <MediaLibrary onPick={(item) => setCover(item.id)} />
-          </div>
-        )}
+        <div className="mt-2">
+          <ImportByLink worldId={card.worldId} onImported={(item) => setCover(item.id)} />
+        </div>
+        </div>
       </div>
+      {showCoverLibrary && (
+        <div className="max-h-80 overflow-auto rounded-lg border border-line p-3">
+          <MediaLibrary onPick={(item) => setCover(item.id)} />
+        </div>
+      )}
 
       {type && type.schema.length > 0 && (
         <fieldset className="rounded-lg border border-line p-4">
@@ -594,7 +607,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag }: { card: Car
             ))
           )}
         </div>
-        <p className="mt-1 text-xs text-muted">Clique numa menção azul para abrir o card, ou numa tag laranja para ver os cards com ela.</p>
+        <p className="mt-1 text-xs text-muted">Clique numa menção azul para abrir o card, ou numa tag laranja para ir para a tela de Tags.</p>
       </div>
 
       <div>
@@ -604,7 +617,9 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag }: { card: Car
             const description = tagMeta.find((m) => m.tag === t)?.description
             return (
               <span key={t} className="inline-flex items-center gap-1 rounded-full bg-raised px-3 py-1 text-sm" title={description ? `#${t} — ${description}` : undefined}>
-                #{t}
+                <button className="font-medium text-[#e8a33d] hover:underline" onClick={() => onOpenTag(t)} title="Ir para a tela de Tags">
+                  #{t}
+                </button>
                 <button className="text-muted hover:text-danger" onClick={() => onTagsChange(tags.filter((x) => x !== t))} aria-label={`Remover tag ${t}`}>
                   ×
                 </button>

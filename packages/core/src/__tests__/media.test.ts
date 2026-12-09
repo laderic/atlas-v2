@@ -1,11 +1,12 @@
 import Database from 'better-sqlite3'
 import { describe, expect, it } from 'vitest'
+import { createServer } from 'node:http'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ensureCardCoverColumn, runMigrations } from '@atlas/core/db/migrations'
 import { SCHEMA_V1 } from '@atlas/core/db/schema'
-import { deleteMedia, isMediaInUse, listMedia, storeMedia } from '@atlas/core/services/media'
+import { deleteMedia, importMediaFromUrl, isMediaInUse, listMedia, storeMedia } from '@atlas/core/services/media'
 import { createCard, createWorld, getCard, updateCard } from '@atlas/core/services/store'
 
 function openTestDb(): Database.Database {
@@ -83,6 +84,86 @@ describe('biblioteca de mídia (0.2.2)', () => {
     const cols = db.pragma('table_info(cards)') as { name: string }[]
     expect(cols.some((c) => c.name === 'cover_media_id')).toBe(true)
     ensureCardCoverColumn(db)
+    db.close()
+  })
+})
+
+describe('importar mídia por link (0.2.4)', () => {
+  // Servidor local fingindo ser a internet: uma imagem, um gif, um vídeo,
+  // um texto (não é mídia) e um 404.
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+  const gif = Buffer.from('R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==', 'base64')
+  const mp4 = Buffer.from('AAAAIGZ0eXBpc29tAAAAAGlzb21pc28yYXZjMQAAAAhmcmVlAAAAGG1kYXQ=', 'base64')
+
+  async function withServer(fn: (base: string) => Promise<void>): Promise<void> {
+    const server = createServer((req, res) => {
+      if (req.url === '/espada.png') {
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': String(png.length) })
+        res.end(png)
+      } else if (req.url === '/danca.gif') {
+        res.writeHead(200, { 'Content-Type': 'image/gif', 'Content-Length': String(gif.length) })
+        res.end(gif)
+      } else if (req.url === '/cena.mp4') {
+        res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': String(mp4.length) })
+        res.end(mp4)
+      } else if (req.url === '/texto.txt') {
+        res.writeHead(200, { 'Content-Type': 'text/plain' })
+        res.end('não sou uma imagem')
+      } else {
+        res.writeHead(404)
+        res.end()
+      }
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    try {
+      const port = (server.address() as { port: number }).port
+      await fn(`http://127.0.0.1:${port}`)
+    } finally {
+      server.close()
+    }
+  }
+
+  it('baixa imagem, GIF e vídeo e salva local com o tipo certo', async () => {
+    const db = openTestDb()
+    const mediaDir = mkdtempSync(join(tmpdir(), 'atlas-media-'))
+    const world = createWorld(db, { name: 'Mundo Link' })
+    await withServer(async (base) => {
+      const img = await importMediaFromUrl(db, mediaDir, world.id, `${base}/espada.png`)
+      expect(img.name).toBe('espada.png')
+      expect(img.filePath.endsWith('.png')).toBe(true)
+      const g = await importMediaFromUrl(db, mediaDir, world.id, `${base}/danca.gif`)
+      expect(g.filePath.endsWith('.gif')).toBe(true)
+      const v = await importMediaFromUrl(db, mediaDir, world.id, `${base}/cena.mp4`)
+      expect(v.type).toBe('video')
+      expect(v.filePath.endsWith('.mp4')).toBe(true)
+      expect(listMedia(db, world.id)).toHaveLength(3)
+    })
+    db.close()
+  })
+
+  it('o mesmo link duas vezes usa o mesmo arquivo (dedup por hash)', async () => {
+    const db = openTestDb()
+    const mediaDir = mkdtempSync(join(tmpdir(), 'atlas-media-'))
+    const world = createWorld(db, { name: 'Mundo Link' })
+    await withServer(async (base) => {
+      const a = await importMediaFromUrl(db, mediaDir, world.id, `${base}/espada.png`)
+      const b = await importMediaFromUrl(db, mediaDir, world.id, `${base}/espada.png`)
+      expect(b.hash).toBe(a.hash)
+      expect(b.filePath).toBe(a.filePath)
+    })
+    db.close()
+  })
+
+  it('erros claros: link inválido, 404, arquivo que não é mídia', async () => {
+    const db = openTestDb()
+    const mediaDir = mkdtempSync(join(tmpdir(), 'atlas-media-'))
+    const world = createWorld(db, { name: 'Mundo Link' })
+    await expect(importMediaFromUrl(db, mediaDir, world.id, 'não é um link')).rejects.toThrow('link-invalido')
+    await expect(importMediaFromUrl(db, mediaDir, world.id, 'ftp://exemplo.com/a.png')).rejects.toThrow('link-invalido')
+    await withServer(async (base) => {
+      await expect(importMediaFromUrl(db, mediaDir, world.id, `${base}/sumiu.png`)).rejects.toThrow('download-falhou')
+      await expect(importMediaFromUrl(db, mediaDir, world.id, `${base}/texto.txt`)).rejects.toThrow('nao-e-midia')
+    })
     db.close()
   })
 })

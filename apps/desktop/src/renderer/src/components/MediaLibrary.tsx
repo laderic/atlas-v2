@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import type { MediaItem } from '@atlas/core'
 import { safeCall } from '../lib/safeApi'
 import { formatMediaSize, isVideoMedia, mediaKind, mediaUrl } from '../lib/media'
+import { ImportByLink } from './ImportByLink'
 import { useWorkspace } from '../store/workspace'
 import { useUi } from '../store/ui'
 
@@ -113,6 +114,13 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
         Imagens, gifs e vídeos (até 20 MB cada). Arquivos iguais são guardados uma só vez. Clique numa mídia para{' '}
         {onPick ? 'usá-la como capa.' : 'ver o nome e o tamanho — e excluí-la, se não estiver em uso.'}
       </p>
+      <ImportByLink
+        worldId={activeWorldId}
+        onImported={(item) => {
+          useWorkspace.getState().addMediaItem(item)
+          if (activeWorldId) void loadMedia(activeWorldId)
+        }}
+      />
 
       {/* Filtro por tipo */}
       <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por tipo de mídia">
@@ -174,7 +182,7 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
             {media.length === 0 ? 'Nenhuma mídia ainda. Envie a primeira imagem ou vídeo do mundo.' : 'Nenhuma mídia neste filtro.'}
           </p>
         ) : (
-          <ul className="grid min-h-0 flex-1 grid-cols-5 content-start gap-3 overflow-auto pr-1">
+          <ul className="grid min-h-0 flex-1 auto-rows-max grid-cols-5 content-start gap-3 overflow-auto pr-1">
             {visible.map((item) => {
               const video = isVideoMedia(item)
               const kind = mediaKind(item)
@@ -186,11 +194,17 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
                     title={onPick ? `Usar "${item.name}" como capa` : item.name}
                     onClick={() => onPick?.(item)}
                   >
-                    <span className="relative block aspect-[4/3] w-full overflow-hidden bg-raised">
+                    {/* Altura FIXA (h-44) em vez de aspect-ratio (0.2.4): com
+                        85 itens a grade rolava e as linhas colapsavam para
+                        ~12px — as miniaturas 4:3 se sobrepunham e só uma
+                        tira de ~25px de cada imagem aparecia. Altura fixa
+                        + auto-rows-max deixa a altura da linha definida,
+                        e a imagem preenche o quadro em posição absoluta. */}
+                    <span className="relative block h-44 w-full overflow-hidden bg-raised">
                       {video ? (
-                        <video src={mediaUrl(item.filePath)} className="h-full w-full object-cover" preload="metadata" muted />
+                        <video src={mediaUrl(item.filePath)} className="absolute inset-0 h-full w-full object-cover" preload="metadata" muted />
                       ) : (
-                        <img src={mediaUrl(item.filePath)} alt={item.name} className="h-full w-full object-cover" loading="lazy" />
+                        <img src={mediaUrl(item.filePath)} alt={item.name} className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
                       )}
                       <span className="absolute left-2 top-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white">
                         {kind === 'video' ? 'Vídeo' : kind === 'gif' ? 'GIF' : 'Imagem'}

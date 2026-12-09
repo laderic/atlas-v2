@@ -2,7 +2,7 @@ import Database from 'better-sqlite3'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { ensureBaseSchema, ensureMediaFolderColumn, ensureTagsTable, runMigrations } from './migrations'
-import { normalizeLegacyTypes, normalizeQuantityField } from '../services/store'
+import { ensureDefaultCardTypes, normalizeLegacyTypes, normalizeQuantityField } from '../services/store'
 
 export class IntegrityError extends Error {
   constructor() {
@@ -31,6 +31,8 @@ export function openDatabase(dbPath: string): Database.Database {
   // Tira o tipo "Desconhecido" (vira "Sem tipo") e separa
   // "Lendas/Conhecimentos" em "Lendas" e "Conhecimentos" (0.2.3).
   normalizeLegacyTypes(db)
+  // Mundos antigos ganham os tipos padrão atuais que faltam (0.2.4).
+  ensureDefaultCardTypes(db)
   // Tabela de descrições de tags e coluna de pasta da mídia (0.2.3).
   ensureTagsTable(db)
   ensureMediaFolderColumn(db)

@@ -4,6 +4,56 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.2.4 — Correções do quarto teste no Windows
+
+O laderic testou a 0.2.3 no Windows e pediu 5 coisas — todas aqui. Nenhuma
+mudança no banco: as correções são de tela e de garantia de tipos.
+
+### Corrigido
+
+- **Biblioteca de mídia: as miniaturas apareciam como tiras finas.**
+  A grade tinha 5 colunas e cada miniatura devia ter proporção 4:3, mas com
+  85 itens as linhas da grade colapsavam para ~12px de altura — as imagens
+  se sobrepunham e só uma tira de ~25px de cada uma aparecia (reproduzido
+  aqui com 85 mídias no app empacotado). Agora a miniatura tem altura fixa
+  (176px), a imagem preenche o quadro em posição absoluta e as linhas da
+  grade têm altura do conteúdo — a miniatura aparece inteira, com o selo
+  do tipo por cima, em qualquer quantidade de itens. A Galeria ganhou o
+  mesmo reforço, porque usava o mesmo padrão.
+- **Capa do card era uma faixa larga em cima do editor.** Agora a capa
+  fica à direita, ao lado das informações do card (tipo, pasta e campos),
+  como uma imagem de verdade (160px de altura) — dá para ver a imagem
+  direito. Os botões (enviar, escolher da biblioteca, remover, importar
+  por link) ficam embaixo dela.
+- **Os 7 tipos novos não apareciam em mundos antigos.** Os tipos padrão
+  só eram criados em mundos novos, então mundos que já existiam (da v1 ou
+  de versões anteriores) ficaram com os tipos antigos. Agora, ao abrir o
+  app — e sempre que a lista de tipos é carregada — os tipos que faltam
+  são adicionados (Magia, Doença, Idioma, Flora, Artefatos, Profissão,
+  Religião, Lendas e Conhecimentos separados, com ícone, cor e campos),
+  sem duplicar os que já existem e sem apagar tipos customizados nem cards.
+
+### Adicionado
+
+- **Tela de Tags com grade e lista.** Clicar numa tag em qualquer lugar
+  (na leitura do card ou nos chips de tag) agora vai para a tela de Tags,
+  com a tag selecionada em destaque — o botão "Ver cards" é quem filtra os
+  cards pela tag. A tela tem dois modos: lista (como antes) e grade, com
+  as tags como pequenos cards quadrados; o botão alterna entre os dois e
+  o app lembra a escolha.
+- **Importar mídia por link.** Na Biblioteca de mídia — e na capa do card
+  — tem um campo "Importar por link": cola a URL da imagem, GIF ou vídeo,
+  o app baixa e salva localmente na biblioteca, com o mesmo dedup por hash
+  e o tipo certo (Imagem/GIF/Vídeo) para o filtro funcionar. Se o link
+  quebrar depois, a mídia continua lá. Erros com mensagem clara: link
+  inválido, falha ao baixar, arquivo que não é imagem/vídeo, acima de
+  20 MB.
+
+### Testes
+
+- 5 testes novos (tipos padrão em mundos antigos, importar por link com
+  servidor local: imagem/GIF/vídeo, dedup e erros).
+
 ## 0.2.3 — Correções do terceiro teste no Windows
 
 O laderic testou a 0.2.2 no Windows e pediu 8 coisas — todas aqui. O banco

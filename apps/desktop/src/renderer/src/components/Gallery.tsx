@@ -106,7 +106,7 @@ export function Gallery({ onOpenCard }: { onOpenCard: (id: string) => void }) {
       {visible.length === 0 ? (
         <p className="py-8 text-center text-sm text-muted">Nenhum card encontrado.</p>
       ) : (
-        <ul className="grid min-h-0 flex-1 grid-cols-[repeat(auto-fill,minmax(180px,1fr))] content-start gap-3 overflow-auto pr-1">
+        <ul className="grid min-h-0 flex-1 auto-rows-max grid-cols-[repeat(auto-fill,minmax(180px,1fr))] content-start gap-3 overflow-auto pr-1">
           {visible.map((card) => {
             const type = typeOf(card)
             const cover = card.coverMediaId ? mediaById.get(card.coverMediaId) : undefined
@@ -117,12 +117,14 @@ export function Gallery({ onOpenCard }: { onOpenCard: (id: string) => void }) {
                   className="block w-full overflow-hidden rounded-xl border border-line bg-panel text-left hover:border-accent"
                   onClick={() => onOpenCard(card.id)}
                 >
-                  <span className="relative block aspect-[4/3] w-full overflow-hidden bg-raised">
+                  {/* Altura fixa (0.2.4): o mesmo colapso de linhas da
+                      biblioteca podia acontecer aqui com muitos cards. */}
+                  <span className="relative block h-44 w-full overflow-hidden bg-raised">
                     {cover ? (
                       isVideoMedia(cover) ? (
-                        <video src={mediaUrl(cover.filePath)} className="h-full w-full object-cover" preload="metadata" muted />
+                        <video src={mediaUrl(cover.filePath)} className="absolute inset-0 h-full w-full object-cover" preload="metadata" muted />
                       ) : (
-                        <img src={mediaUrl(cover.filePath)} alt="" className="h-full w-full object-cover" loading="lazy" />
+                        <img src={mediaUrl(cover.filePath)} alt="" className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
                       )
                     ) : (
                       <span className="flex h-full w-full items-center justify-center font-serif text-6xl text-muted" aria-hidden>

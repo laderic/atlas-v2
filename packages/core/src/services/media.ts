@@ -110,6 +110,90 @@ export function storeMedia(
   return item
 }
 
+/** Tamanho máximo de uma mídia (o mesmo do upload por arquivo, 20 MB). */
+export const MAX_MEDIA_BYTES = 20 * 1024 * 1024
+
+const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif'])
+const VIDEO_EXTS = new Set(['.mp4', '.webm', '.mov', '.m4v'])
+
+const EXT_BY_CONTENT_TYPE: Record<string, string> = {
+  'image/png': '.png',
+  'image/jpeg': '.jpg',
+  'image/gif': '.gif',
+  'image/webp': '.webp',
+  'image/avif': '.avif',
+  'video/mp4': '.mp4',
+  'video/webm': '.webm',
+  'video/quicktime': '.mov',
+  'video/x-m4v': '.m4v',
+}
+
+/**
+ * Importa uma mídia por link (0.2.4): baixa a imagem, GIF ou vídeo da
+ * URL e salva LOCALMENTE na biblioteca, com o mesmo dedup por hash e a
+ * mesma pasta de mídia dos arquivos enviados — se o link quebrar depois,
+ * a imagem continua lá. O tipo certo (Imagem/GIF/Vídeo) sai da extensão,
+ * então o filtro da biblioteca funciona.
+ *
+ * Erros com mensagem clara: link inválido, falha ao baixar, arquivo que
+ * não é imagem/vídeo, tamanho acima de 20 MB.
+ */
+export async function importMediaFromUrl(
+  db: Database.Database,
+  mediaDir: string,
+  worldId: string,
+  rawUrl: string,
+): Promise<MediaItem> {
+  let parsed: URL
+  try {
+    parsed = new URL(rawUrl.trim())
+  } catch {
+    throw new Error('link-invalido: cole um link http(s) de imagem, GIF ou vídeo')
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('link-invalido: o link precisa começar com http:// ou https://')
+  }
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 20000)
+  let res: Response
+  try {
+    res = await fetch(parsed.toString(), {
+      signal: controller.signal,
+      redirect: 'follow',
+      headers: { 'User-Agent': 'Atlas/0.2.4' },
+    })
+  } catch {
+    throw new Error('download-falhou: não consegui baixar o link — confira se ele está certo e tente de novo')
+  } finally {
+    clearTimeout(timer)
+  }
+  if (!res.ok) throw new Error(`download-falhou: o servidor respondeu ${res.status}`)
+  const contentType = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
+  const fromType = EXT_BY_CONTENT_TYPE[contentType]
+  const fromPath = extname(parsed.pathname).toLowerCase()
+  const ext = fromType ?? (IMAGE_EXTS.has(fromPath) || VIDEO_EXTS.has(fromPath) ? fromPath : '')
+  if (!ext) throw new Error('nao-e-midia: o link não é uma imagem, GIF ou vídeo')
+  const declared = res.headers.get('content-length')
+  if (declared && Number(declared) > MAX_MEDIA_BYTES) {
+    throw new Error('media-too-large: o arquivo passa de 20 MB')
+  }
+  const buffer = Buffer.from(await res.arrayBuffer())
+  if (buffer.length > MAX_MEDIA_BYTES) throw new Error('media-too-large: o arquivo passa de 20 MB')
+  let name = `importado${ext}`
+  try {
+    const rawName = decodeURIComponent(parsed.pathname.split('/').filter(Boolean).pop() ?? '')
+    if (rawName && extname(rawName).toLowerCase() === ext) name = rawName
+  } catch {
+    // Nome estranho na URL: fica o nome padrão.
+  }
+  return storeMedia(db, mediaDir, {
+    worldId,
+    buffer,
+    name,
+    type: VIDEO_EXTS.has(ext) ? 'video' : 'image',
+  })
+}
+
 export function removeMedia(db: Database.Database, mediaDir: string, id: string): void {
   const row = db.prepare(`SELECT * FROM media WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   if (!row) return

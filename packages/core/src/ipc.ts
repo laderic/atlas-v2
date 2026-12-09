@@ -43,6 +43,7 @@ export const CHANNELS = {
   mediaGet: 'atlas:media:get',
   mediaList: 'atlas:media:list',
   mediaStore: 'atlas:media:store',
+  mediaImportUrl: 'atlas:media:import-url',
   mediaRemove: 'atlas:media:remove',
   mediaMove: 'atlas:media:move',
   /** Canal síncrono (sendSync) para o flush do autosave no beforeunload. */
@@ -98,6 +99,8 @@ export interface AtlasApi {
     getPathForFile: (file: File) => string
     /** Importa um arquivo de imagem para a mídia do mundo (dedup por hash). */
     store: (input: { worldId: string; filePath: string }) => Promise<IpcResult<MediaItem>>
+    /** Baixa uma imagem, GIF ou vídeo de um link e salva na biblioteca. */
+    importUrl: (input: { worldId: string; url: string }) => Promise<IpcResult<MediaItem>>
     /** Exclui uma mídia — falha se ela for capa de um mundo ou de um card. */
     remove: (id: string) => Promise<IpcResult<void>>
     /** Move uma mídia para uma pasta da biblioteca (null = sem pasta). */
