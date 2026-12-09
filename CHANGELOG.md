@@ -4,6 +4,18 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.4.3 — Sem planilha no card e pasta "Fichas de cards" (2026-12-09)
+
+### Corrigido
+
+- **A aba "Planilha" continuava dentro do editor de card.** Na 0.4.2 a "Planilha em branco" saiu da seção Fichas (planilha só importada de `.xlsx`), mas o editor de card ainda mostrava a grade com "Digite um valor ou uma fórmula (=SOMA(A1:A3))" — o laderic avisou com print. A aba saiu do card por completo, junto com o modo por card do editor de grade e a seção de planilha da impressão do card. A planilha continua existindo só como ficha importada de `.xlsx` na seção Fichas (editar, fórmulas em português, exportar `.xlsx` e imprimir a ficha continuam lá). Planilhas antigas salvas em cards não foram apagadas: continuam na tabela `card_sheets` do banco, entram no backup e no save de mundo — só não têm mais tela no card.
+- **As cópias de ficha ficavam misturadas com as bases na lista de Fichas.** Agora a seção Fichas tem uma pasta fixa, "Fichas de cards": toda ficha que for cópia criada a partir de um card vai automaticamente para dentro dela. A pasta nasce fechada (recolhida) e mostra a quantidade; clicar abre e mostra as fichas dos personagens. As fichas-base (modelos, PDF importado, Excel importado) continuam fora da pasta, na lista principal. O agrupamento deriva do vínculo com o card (`cardId` ligado = cópia, `null` = base), sem coluna nova no banco — ligar uma base a um card a leva para a pasta, desligar a traz de volta. Abrir uma cópia pelo card abre a pasta sozinha para a ficha aparecer.
+
+### Testes
+
+- 4 testes novos em `v043.test.ts` (planilha antiga do card: get/save, ensure não apaga, backup/save de mundo levam a `card_sheets`; pasta "Fichas de cards": base fora e cópia dentro, ligar/desligar move) — 216 testes no total.
+- Verificação com o app empacotado no Linux: 32/32 checks passaram, contra um banco estilo v1 com uma planilha antiga do card (A1=555, fórmula) já no banco: card de Personagem e de Lugar abrem sem a aba Planilha nem a grade de fórmulas; impressão do card abre sem a seção Planilha; a planilha antiga continua no banco após abrir e após reiniciar; pasta "Fichas de cards" nasce fechada e vazia (0), a cópia criada no card cai dentro dela (contagem 1) com as bases fora, abrir a cópia pelo card abre a pasta sozinha; .xlsx importado nas Fichas abre a grade com fórmulas e exportar, e a impressão da ficha em planilha continua trazendo a grade; tudo persiste após reiniciar o app.
+
 ## 0.4.2 — PDF renderiza e preenche em cima, ficha a partir do card, Excel fiel e campo de bolinhas (2026-12-09)
 
 ### Corrigido
