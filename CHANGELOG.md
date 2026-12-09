@@ -4,6 +4,18 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.3.6 — Marcação e balde funcionam sem terreno escolhido (2026-12-09)
+
+### Corrigido
+
+- **As marcações não funcionavam.** Causa principal: ao abrir o mapa nenhum terreno está selecionado, e a marcação (e o balde) morriam em silêncio sem terreno escolhido — o usuário clicava em "Marcação", clicava no mapa e nada acontecia, sem nenhum aviso. Agora, ao escolher Marcação ou Balde sem terreno, a ferramenta já nasce com Terra selecionado (e a barra mostra isso), e o preenchimento sempre usa o terreno escolhido — ou Terra, quando nenhum foi escolhido. O texto de ajuda da ferramenta diz qual terreno vai preencher.
+- **Cliques em cima de carimbos não marcavam.** O carimbo (e o caminho) interceptava o clique e a ferramenta nunca recebia o ponto. Agora, com uma ferramenta de desenho na mão (pincel, carimbo, caminho, balde ou marcação), pins, carimbos e caminhos não roubam o clique: o clique vai para o mapa e a ferramenta age, mesmo clicando em cima deles. Sem ferramenta na mão, pins e carimbos continuam arrastáveis como antes.
+- **Fechar o polígono era difícil demais.** O raio de fechamento era de 16 px de mapa — com o mapa em zoom baixo, uns 5 px de tela. Agora são 32 px, e o primeiro ponto ficou maior e mais visível.
+
+### Testes
+
+- 9 testes novos em `v036.test.ts` (terreno padrão da marcação/balde e raio de fechamento do polígono) — 150 testes no total.
+
 ## 0.3.5 — Mover o mapa com o botão do meio do mouse (2026-12-09)
 
 ### Adicionado
