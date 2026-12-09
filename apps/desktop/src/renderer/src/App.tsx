@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useUi } from './store/ui'
 import { useWorkspace } from './store/workspace'
+import { AboutView } from './components/AboutView'
 import { BoardView } from './components/BoardView'
 import { CardEditor } from './components/CardEditor'
 import { CardList } from './components/CardList'
@@ -9,6 +10,7 @@ import { CommandPalette, useCommandPaletteShortcut } from './components/CommandP
 import { Gallery } from './components/Gallery'
 import { IconNav, type NavSection } from './components/IconNav'
 import { Import } from './components/Import'
+import { LoadingState } from './components/LoadingState'
 import { MediaLibrary } from './components/MediaLibrary'
 import { MapsView } from './components/MapsView'
 import { Pomodoro } from './components/Pomodoro'
@@ -39,6 +41,14 @@ export default function App() {
   // Ficha a abrir na seção Fichas (0.4.2): "Abrir ficha" no card ou a
   // cópia recém-criada por "Escolher ficha".
   const [openSheetId, setOpenSheetId] = useState<string | null>(null)
+  // Mapa a abrir na seção Mapas, vindo do "Abrir mapa" da home (0.6.0).
+  const [focusMapId, setFocusMapId] = useState<string | null>(null)
+  const saveStatus = useUi((s) => s.saveStatus)
+
+  const openMap = (mapId: string) => {
+    if (mapId) setFocusMapId(mapId)
+    setSection('mapas')
+  }
 
   useCommandPaletteShortcut()
 
@@ -70,8 +80,14 @@ export default function App() {
 
   if (!loaded) {
     return (
-      <div className="flex h-full items-center justify-center bg-bg text-ink">
-        <p className="text-muted">Carregando…</p>
+      <div className="flex h-full items-center justify-center bg-bg p-6 text-ink">
+        <div className="w-full max-w-sm">
+          <div className="mb-4 flex items-center gap-3">
+            <img src="atlas-icon.png" alt="" className="h-12 w-12 rounded-lg" />
+            <span className="font-serif text-2xl">Atlas</span>
+          </div>
+          <LoadingState label="Carregando o Atlas…" lines={3} />
+        </div>
       </div>
     )
   }
@@ -94,8 +110,13 @@ export default function App() {
       <IconNav section={section} onSelect={setSection} />
       {section === 'mundos' && (
       <aside className="flex w-64 shrink-0 flex-col gap-3 border-r border-line bg-panel p-4">
-        <h1 className="font-serif text-2xl">Atlas</h1>
-        <p className="text-xs text-muted">Fase 2 — mapas e canvas (0.3.0)</p>
+        <div className="flex items-center gap-3">
+          <img src="atlas-icon.png" alt="Ícone do Atlas: rosa-dos-ventos com uma pena cruzada" className="h-11 w-11 shrink-0 rounded-lg shadow-sm" />
+          <div>
+            <h1 className="font-serif text-2xl leading-none">Atlas</h1>
+            <p className="mt-1 text-xs text-muted">Polimento e distribuição (0.6.0)</p>
+          </div>
+        </div>
         <form
           className="flex gap-2"
           onSubmit={async (e) => {
@@ -242,6 +263,7 @@ export default function App() {
             ) : section === 'mapas' ? (
               <MapsView
                 worldId={activeWorld.id}
+                focusMapId={focusMapId}
                 onOpenCard={(id) => {
                   selectCard(id)
                   setSection('cards')
@@ -271,6 +293,22 @@ export default function App() {
               <Import />
             ) : section === 'configuracoes' ? (
               <SettingsView />
+            ) : section === 'sobre' ? (
+              <AboutView />
+            ) : section === 'mundos' && !selectedCard ? (
+              /* Home do mundo como tela principal (0.6.0): na seção Mundos,
+                 sem card selecionado, a home ocupa a largura toda — banner,
+                 mapa em destaque, destaques, fixados e recentes. Na seção
+                 Cards (ou com um card aberto), continua a lista ao lado. */
+              <WorldHome
+                world={activeWorld}
+                onOpenCard={(id) => selectCard(id)}
+                onOpenTag={(tag) => {
+                  setSelectedTag(tag)
+                  setSection('tags')
+                }}
+                onOpenMap={openMap}
+              />
             ) : (
               <div className="flex min-h-0 flex-1 gap-4">
                 <section className="flex w-[380px] shrink-0 flex-col" aria-label="Cards do mundo">
@@ -295,7 +333,15 @@ export default function App() {
                       }}
                     />
                   ) : (
-                    <WorldHome world={activeWorld} onOpenCard={(id) => selectCard(id)} />
+                    <WorldHome
+                      world={activeWorld}
+                      onOpenCard={(id) => selectCard(id)}
+                      onOpenTag={(tag) => {
+                        setSelectedTag(tag)
+                        setSection('tags')
+                      }}
+                      onOpenMap={openMap}
+                    />
                   )}
                 </section>
               </div>
@@ -310,6 +356,23 @@ export default function App() {
       </main>
 
       <CommandPalette />
+
+      {/* Status de salvamento sempre visível (0.6.0): o autosave do card
+          e do capítulo espelha o estado aqui. */}
+      {saveStatus.state !== 'idle' && (
+        <div
+          className={`fixed bottom-4 left-4 z-50 rounded-lg px-3 py-2 text-sm shadow-md ${
+            saveStatus.state === 'error' ? 'bg-danger text-on-danger' : 'bg-raised text-ink'
+          }`}
+          role="status"
+        >
+          {saveStatus.state === 'saving'
+            ? 'Salvando…'
+            : saveStatus.state === 'saved'
+              ? `Salvo às ${new Date(saveStatus.at ?? Date.now()).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+              : 'Não salvo — tente de novo'}
+        </div>
+      )}
 
       {toast && (
         <div className="fixed bottom-4 right-4 z-50 flex max-w-sm items-center gap-3 rounded-lg bg-raised px-4 py-3 shadow-lg" role="status">
