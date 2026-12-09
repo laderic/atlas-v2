@@ -150,7 +150,7 @@ export interface AtlasApi {
   /** Mapas (Fase 2, 0.3.0). */
   maps: {
     list: (worldId: string) => Promise<IpcResult<WorldMap[]>>
-    create: (input: { worldId: string; name: string; kind?: 'image' | 'drawn'; backgroundMediaId?: string | null }) => Promise<IpcResult<WorldMap>>
+    create: (input: { worldId: string; name: string; kind?: 'image' | 'drawn'; backgroundMediaId?: string | null; width?: number; height?: number }) => Promise<IpcResult<WorldMap>>
     update: (id: string, patch: Partial<Pick<WorldMap, 'name' | 'backgroundMediaId'>>) => Promise<IpcResult<WorldMap>>
     remove: (id: string) => Promise<IpcResult<void>>
     pins: (mapId: string) => Promise<IpcResult<MapPin[]>>
