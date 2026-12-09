@@ -104,6 +104,48 @@ const api: AtlasApi = {
     addEdge: (input) => ipcRenderer.invoke(CHANNELS.boardEdgesAdd, input),
     removeEdge: (id) => ipcRenderer.invoke(CHANNELS.boardEdgesRemove, id),
   },
+  calendar: {
+    get: (worldId) => ipcRenderer.invoke(CHANNELS.calendarGet, worldId),
+    save: (worldId, calendar) => ipcRenderer.invoke(CHANNELS.calendarSave, worldId, calendar),
+  },
+  timeline: {
+    list: (worldId) => ipcRenderer.invoke(CHANNELS.timelineList, worldId),
+    create: (worldId, input) => ipcRenderer.invoke(CHANNELS.timelineCreate, worldId, input),
+    update: (id, patch) => ipcRenderer.invoke(CHANNELS.timelineUpdate, id, patch),
+    remove: (id) => ipcRenderer.invoke(CHANNELS.timelineRemove, id),
+  },
+  quests: {
+    list: (worldId) => ipcRenderer.invoke(CHANNELS.questsList, worldId),
+    create: (worldId, input) => ipcRenderer.invoke(CHANNELS.questsCreate, worldId, input),
+    update: (id, patch) => ipcRenderer.invoke(CHANNELS.questsUpdate, id, patch),
+    remove: (id) => ipcRenderer.invoke(CHANNELS.questsRemove, id),
+    cards: (questId) => ipcRenderer.invoke(CHANNELS.questCardsList, questId),
+    addCard: (questId, cardId) => ipcRenderer.invoke(CHANNELS.questCardsAdd, questId, cardId),
+    removeCard: (questId, cardId) => ipcRenderer.invoke(CHANNELS.questCardsRemove, questId, cardId),
+  },
+  sessions: {
+    list: (worldId) => ipcRenderer.invoke(CHANNELS.sessionsList, worldId),
+    create: (worldId, input) => ipcRenderer.invoke(CHANNELS.sessionsCreate, worldId, input),
+    update: (id, patch) => ipcRenderer.invoke(CHANNELS.sessionsUpdate, id, patch),
+    remove: (id) => ipcRenderer.invoke(CHANNELS.sessionsRemove, id),
+  },
+  books: {
+    list: (worldId) => ipcRenderer.invoke(CHANNELS.booksList, worldId),
+    create: (worldId, input) => ipcRenderer.invoke(CHANNELS.booksCreate, worldId, input),
+    update: (id, patch) => ipcRenderer.invoke(CHANNELS.booksUpdate, id, patch),
+    remove: (id) => ipcRenderer.invoke(CHANNELS.booksRemove, id),
+    chapters: (bookId) => ipcRenderer.invoke(CHANNELS.chaptersList, bookId),
+    addChapter: (bookId, input) => ipcRenderer.invoke(CHANNELS.chaptersCreate, bookId, input),
+    updateChapter: (id, patch) => ipcRenderer.invoke(CHANNELS.chaptersUpdate, id, patch),
+    removeChapter: (id) => ipcRenderer.invoke(CHANNELS.chaptersRemove, id),
+    updateChapterSync: (id, patch) => ipcRenderer.sendSync(CHANNELS.chaptersUpdateSync, id, patch) as boolean,
+    revisions: (chapterId) => ipcRenderer.invoke(CHANNELS.revisionsList, chapterId),
+    restoreRevision: (revisionId) => ipcRenderer.invoke(CHANNELS.revisionsRestore, revisionId),
+  },
+  sheets: {
+    get: (cardId) => ipcRenderer.invoke(CHANNELS.sheetsGet, cardId),
+    save: (cardId, cells) => ipcRenderer.invoke(CHANNELS.sheetsSave, cardId, cells),
+  },
 }
 
 contextBridge.exposeInMainWorld('atlas', api)
