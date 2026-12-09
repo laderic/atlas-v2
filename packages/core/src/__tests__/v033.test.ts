@@ -81,11 +81,13 @@ describe('grade de terreno (0.3.3)', () => {
     expect(gridCodeAt(grid, 0.3, 0.5)).toBe(1)
     const borders = terrainBorders(grid)
     expect(borders.length).toBeGreaterThan(0)
-    // Alguma fronteira é mar x terra — e o estilo dela é costa de areia.
+    // Alguma fronteira é mar x terra — e o estilo dela é uma linha de
+    // tinta marrom escura, igual para qualquer par de terrenos (0.3.4:
+    // sem faixa colorida por terreno).
     const coast = borders.find((b) => (b.a === 1 && b.b === 2) || (b.a === 2 && b.b === 1))
     expect(coast).toBeDefined()
-    expect(terrainBorderStyle(1, 2)).toEqual({ color: '#c9a86a', width: 5 })
-    expect(terrainBorderStyle(3, 1)).toEqual({ color: '#6b7d4f', width: 3 })
+    expect(terrainBorderStyle(1, 2)).toEqual({ color: '#4a3428', width: 2 })
+    expect(terrainBorderStyle(3, 1)).toEqual({ color: '#4a3428', width: 2 })
     expect(terrainBorderStyle(1, 1)).toBeNull()
     expect(terrainBorderStyle(0, 1)).toBeNull()
   })
