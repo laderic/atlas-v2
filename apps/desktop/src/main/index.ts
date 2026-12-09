@@ -4,15 +4,24 @@ import { join, sep, basename, extname } from 'node:path'
 import { mkdirSync, readFileSync, statSync } from 'node:fs'
 import {
   CHANNELS,
+  addBoardEdge,
+  addBoardNode,
+  addMapPin,
+  addMapStamp,
   autoBackup,
   checkIntegrity,
+  createBoard,
   createCard,
   createCardType,
   createFolder,
+  createMap,
   createWorld,
+  ensureBoard,
   exportBackupZip,
   exportWorldZip,
+  getBoard,
   getCard,
+  getMap,
   deleteMedia,
   getMedia,
   getWorld,
@@ -23,29 +32,46 @@ import {
   importMediaFromUrl,
   latestAutoBackup,
   listBacklinks,
+  listBoardEdges,
+  listBoardNodes,
+  listBoards,
   listCards,
   listCardTypes,
   listFolders,
+  listMapPins,
+  listMapStamps,
+  listMaps,
   listMedia,
   listMentions,
   listTagMeta,
   listWorldTags,
   listWorlds,
+  moveBoardNode,
   moveFolder,
+  moveMapPin,
   moveMediaToFolder,
   openDatabase,
+  removeBoard,
+  removeBoardEdge,
+  removeBoardNode,
   removeCard,
   removeCardType,
   removeFolder,
+  removeMap,
+  removeMapPin,
+  removeMapStamp,
   removeWorld,
   restoreCardDelete,
   searchCards,
   setTagDescription,
   snapshotCardDelete,
   storeMedia,
+  updateBoard,
   updateCard,
   updateCardType,
   updateFolder,
+  updateMap,
+  updateMapStamp,
   updateWorld,
   verifyBackupZip,
   type CardDeleteSnapshot,
@@ -437,6 +463,181 @@ function registerIpc(): void {
       return fail(err)
     }
   })
+  // Mapas e quadros (Fase 2, 0.3.0).
+  ipcMain.handle(CHANNELS.mapsList, (_e, worldId: string) => {
+    try {
+      return ok(listMaps(db, worldId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.mapsCreate, (_e, input: Parameters<typeof createMap>[1]) => {
+    try {
+      return ok(createMap(db, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.mapsUpdate, (_e, id: string, patch: Parameters<typeof updateMap>[2]) => {
+    try {
+      return ok(updateMap(db, id, patch))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.mapsRemove, (_e, id: string) => {
+    try {
+      removeMap(db, id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.pinsList, (_e, mapId: string) => {
+    try {
+      return ok(listMapPins(db, mapId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.pinsAdd, (_e, input: Parameters<typeof addMapPin>[1]) => {
+    try {
+      return ok(addMapPin(db, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.pinsMove, (_e, id: string, x: number, y: number) => {
+    try {
+      return ok(moveMapPin(db, id, x, y))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.pinsRemove, (_e, id: string) => {
+    try {
+      removeMapPin(db, id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.stampsList, (_e, mapId: string) => {
+    try {
+      return ok(listMapStamps(db, mapId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.stampsAdd, (_e, input: Parameters<typeof addMapStamp>[1]) => {
+    try {
+      return ok(addMapStamp(db, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.stampsUpdate, (_e, id: string, patch: Parameters<typeof updateMapStamp>[2]) => {
+    try {
+      return ok(updateMapStamp(db, id, patch))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.stampsRemove, (_e, id: string) => {
+    try {
+      removeMapStamp(db, id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.boardsList, (_e, worldId: string) => {
+    try {
+      return ok(listBoards(db, worldId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.boardsEnsure, (_e, worldId: string) => {
+    try {
+      return ok(ensureBoard(db, worldId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.boardsCreate, (_e, input: Parameters<typeof createBoard>[1]) => {
+    try {
+      return ok(createBoard(db, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.boardsUpdate, (_e, id: string, patch: Parameters<typeof updateBoard>[2]) => {
+    try {
+      return ok(updateBoard(db, id, patch))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.boardsRemove, (_e, id: string) => {
+    try {
+      removeBoard(db, id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.boardNodesList, (_e, boardId: string) => {
+    try {
+      return ok(listBoardNodes(db, boardId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.boardNodesAdd, (_e, input: Parameters<typeof addBoardNode>[1]) => {
+    try {
+      return ok(addBoardNode(db, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.boardNodesMove, (_e, id: string, x: number, y: number) => {
+    try {
+      return ok(moveBoardNode(db, id, x, y))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.boardNodesRemove, (_e, id: string) => {
+    try {
+      removeBoardNode(db, id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.boardEdgesList, (_e, boardId: string) => {
+    try {
+      return ok(listBoardEdges(db, boardId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.boardEdgesAdd, (_e, input: Parameters<typeof addBoardEdge>[1]) => {
+    try {
+      return ok(addBoardEdge(db, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.boardEdgesRemove, (_e, id: string) => {
+    try {
+      removeBoardEdge(db, id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
 }
 
 async function openDatabaseOrRecover(): Promise<Database.Database> {
@@ -563,7 +764,7 @@ app.on('ready', () => {
       callback({
         responseHeaders: {
           ...details.responseHeaders,
-          'Content-Security-Policy': ["default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: atlas-media:; media-src 'self' atlas-media:; font-src 'self'"],
+          'Content-Security-Policy': ["default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: atlas-media: blob:; media-src 'self' atlas-media: blob:; font-src 'self'"],
         },
       })
     } else {
