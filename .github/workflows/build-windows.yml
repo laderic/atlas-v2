@@ -24,12 +24,11 @@ jobs:
         shell: pwsh
         run: |
           Write-Host "PWD: $PWD"
-          Get-ChildItem -Force | Select-Object Name, Length | Format-Table -AutoSize
           Write-Host "package-lock.json exists: $(Test-Path package-lock.json)"
-          Write-Host "package.json exists: $(Test-Path package.json)"
-          if (Test-Path package-lock.json) { Get-Content package-lock.json -TotalCount 5 }
-          npm --version
-          node --version
+          node -e "const fs=require('fs'); const s=JSON.parse(fs.readFileSync('package-lock.json','utf8')); console.log('lockfile JSON OK, lockfileVersion:', s.lockfileVersion, 'name:', s.name, 'version:', s.version)"
+          node -e "const p=require('./package.json'); console.log('package.json name:', p.name, 'version:', p.version)"
+          npm prefix
+          npm ci --dry-run --ignore-scripts --loglevel verbose 2>&1 | Select-Object -Last 40
 
       - name: Install dependencies
         run: npm ci
