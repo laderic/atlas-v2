@@ -72,6 +72,39 @@ export function terrainColorByCode(code: number): string | null {
 export const TERRAIN_BORDER_INK = '#4a3428'
 
 /**
+ * Código do terreno da marcação e do balde (0.3.6): o terreno
+ * escolhido, 0 com a borracha, ou Terra quando nenhum terreno foi
+ * escolhido. Antes, sem terreno escolhido o `terrainPaintCode` era null
+ * e a marcação e o balde morriam em silêncio — o usuário clicava em
+ * "Marcação", clicava no mapa e nada acontecia, sem nenhum aviso.
+ * Com o fallback, a ferramenta nunca fica muda: o padrão é Terra.
+ */
+export function resolveAreaTerrainCode(kind: TerrainKind | null, eraser: boolean): number {
+  if (eraser) return 0
+  return kind ? terrainCodeForKind(kind) : terrainCodeForKind('terra')
+}
+
+/** Raio de fechamento do polígono livre (0.3.6), em px de mapa. Era 16
+    — com o mapa em 33% de zoom, 16 px de mapa são ~5 px de tela, quase
+    impossível de acertar. Com 32 px o primeiro ponto continua preciso,
+    mas dá para fechar sem mirar pixel a pixel. */
+export const MARK_CLOSE_RADIUS_PX = 32
+
+/** O ponto está perto o bastante do primeiro vértice para fechar o
+    polígono (distância em px de mapa, não em fração 0..1). */
+export function isNearFirstPoint(
+  point: { x: number; y: number },
+  first: { x: number; y: number },
+  mapWidth: number,
+  mapHeight: number,
+  radiusPx: number = MARK_CLOSE_RADIUS_PX,
+): boolean {
+  const dx = (point.x - first.x) * mapWidth
+  const dy = (point.y - first.y) * mapHeight
+  return Math.hypot(dx, dy) <= radiusPx
+}
+
+/**
  * Estilo da borda na fronteira entre dois terrenos diferentes — uma
  * única linha fina de tinta marrom escura ao longo da divisão, com
  * leve irregularidade de traço manual no desenho. Entre terreno e
