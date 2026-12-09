@@ -23,7 +23,7 @@ export const BACKUP_VERSION = 2
 export const MAX_AUTO_BACKUPS = 7
 
 /** Tabelas incluídas no backup. O restore só aceita colunas que existem (PRAGMA). */
-export const BACKUP_TABLES = ['meta', 'worlds', 'media', 'folders', 'card_types', 'cards', 'card_links', 'tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges'] as const
+export const BACKUP_TABLES = ['meta', 'worlds', 'media', 'folders', 'card_types', 'cards', 'card_links', 'tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'world_calendars', 'timeline_events', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'card_sheets'] as const
 
 export interface BackupInfo {
   path: string
@@ -164,9 +164,17 @@ export function readWorldTables(db: Database.Database, worldId: string): Record<
   const tables: Record<string, Record<string, unknown>[]> = { meta: [] }
   const world = db.prepare(`SELECT * FROM worlds WHERE id = ?`).get(worldId) as Record<string, unknown> | undefined
   tables.worlds = world ? [world] : []
-  for (const table of ['media', 'folders', 'card_types', 'cards', 'tags', 'maps', 'boards'] as const) {
+  for (const table of ['media', 'folders', 'card_types', 'cards', 'tags', 'maps', 'boards', 'world_calendars', 'timeline_events', 'quests', 'sessions', 'books'] as const) {
     tables[table] = db.prepare(`SELECT * FROM ${table} WHERE world_id = ?`).all(worldId) as Record<string, unknown>[]
   }
+  // Capítulos só dos livros deste mundo; revisões só desses capítulos;
+  // cards ligados às quests só das quests deste mundo.
+  const bookIds = new Set((tables.books as { id: string }[]).map((b) => String(b.id)))
+  const questIds = new Set((tables.quests as { id: string }[]).map((q) => String(q.id)))
+  tables.chapters = (db.prepare(`SELECT * FROM chapters`).all() as Record<string, unknown>[]).filter((r) => bookIds.has(String(r.book_id)))
+  const chapterIds = new Set((tables.chapters as { id: string }[]).map((c) => String(c.id)))
+  tables.chapter_revisions = (db.prepare(`SELECT * FROM chapter_revisions`).all() as Record<string, unknown>[]).filter((r) => chapterIds.has(String(r.chapter_id)))
+  tables.quest_cards = (db.prepare(`SELECT * FROM quest_cards`).all() as Record<string, unknown>[]).filter((r) => questIds.has(String(r.quest_id)))
   // Pins, carimbos e terrenos só dos mapas deste mundo; nós e arestas só
   // dos quadros deste mundo (as tabelas não têm world_id).
   const mapIds = new Set((tables.maps as { id: string }[]).map((m) => String(m.id)))
@@ -183,6 +191,8 @@ export function readWorldTables(db: Database.Database, worldId: string): Record<
   tables.card_links = (db.prepare(`SELECT * FROM card_links`).all() as Record<string, unknown>[]).filter(
     (row) => cardIds.has(String(row.source_card_id)) && cardIds.has(String(row.target_card_id)),
   )
+  // Planilhas só dos cards deste mundo.
+  tables.card_sheets = (db.prepare(`SELECT * FROM card_sheets`).all() as Record<string, unknown>[]).filter((r) => cardIds.has(String(r.card_id)))
   return tables
 }
 
@@ -255,8 +265,10 @@ export function verifyBackupZip(zipPath: string): BackupVerification {
     // e anteriores não as tinham (v4) — o restore trata tabelas ausentes
     // como vazias. O mesmo vale para `map_terrain` (v5, 0.3.2) e para a
     // grade de terreno `map_terrain_grid` (v6, 0.3.3) e para os
-    // caminhos `map_paths` (v7, 0.3.4).
-    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges'])
+    // caminhos `map_paths` (v7, 0.3.4) e para as tabelas da Fase 3
+    // (v8, 0.4.0): calendários, eventos, quests, sessões, livros,
+    // capítulos e revisões.
+    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'world_calendars', 'timeline_events', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'card_sheets'])
     for (const table of BACKUP_TABLES.filter((t) => !optional.has(t))) {
       if (!Array.isArray(manifest.tables[table])) problems.push(`tabela ausente: ${table}`)
     }
@@ -351,11 +363,15 @@ function importSaveRows(
   skipCover = false,
 ): number {
   const cols = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name)
-  const exists = db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE id = ?`)
+  // Tabelas sem coluna `id` (ex.: `quest_cards`, `card_sheets` — a chave é
+  // outro campo) não têm como pular duplicadas por id: insere direto.
+  // Reimportar o mesmo save é seguro porque o mundo inteiro é pulado
+  // quando já existe (worldExists), então não há duplicata para pular.
+  const exists = cols.includes('id') ? db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE id = ?`) : null
   let inserted = 0
   for (const row of rows) {
     const id = row.id
-    if (typeof id === 'string' && (exists.get(id) as { n: number }).n > 0) continue
+    if (typeof id === 'string' && exists && (exists.get(id) as { n: number }).n > 0) continue
     const keys = Object.keys(row).filter((k) => cols.includes(k) && !(skipCover && k === 'cover_media_id'))
     if (keys.length === 0) continue
     const placeholders = keys.map(() => '?').join(', ')
@@ -475,6 +491,28 @@ export async function importSaveZip(
     importSaveRows(db, 'boards', rowsOf('boards'))
     importSaveRows(db, 'board_nodes', rowsOf('board_nodes'))
     importSaveRows(db, 'board_edges', rowsOf('board_edges'))
+    // Fase 3 (0.4.0): calendário, eventos, quests, sessões, livros,
+    // capítulos e revisões — depois dos cards, que eventos, quests e
+    // sessões podem referenciar. `world_calendars` e `quest_cards` não
+    // têm coluna `id` (a PK é world_id / o par quest+card); o
+    // importSaveRows insere pelas colunas que existem.
+    const calendarUpsert = db.prepare(
+      `INSERT INTO world_calendars (world_id, config, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(world_id) DO UPDATE SET config = excluded.config, updated_at = excluded.updated_at`,
+    )
+    for (const row of rowsOf('world_calendars')) {
+      calendarUpsert.run(String(row.world_id ?? ''), String(row.config ?? '{}'), Number(row.updated_at ?? Date.now()))
+    }
+    importSaveRows(db, 'timeline_events', rowsOf('timeline_events'))
+    importSaveRows(db, 'quests', rowsOf('quests'))
+    importSaveRows(db, 'quest_cards', rowsOf('quest_cards'))
+    importSaveRows(db, 'sessions', rowsOf('sessions'))
+    importSaveRows(db, 'books', rowsOf('books'))
+    importSaveRows(db, 'chapters', rowsOf('chapters'))
+    importSaveRows(db, 'chapter_revisions', rowsOf('chapter_revisions'))
+    // Planilha da ficha: a PK é o card (não há coluna `id`); o
+    // importSaveRows insere pelas colunas que existem.
+    importSaveRows(db, 'card_sheets', rowsOf('card_sheets'))
     // Links: INSERT OR IGNORE (a PK é o trio source/target/relation).
     const linkInsert = db.prepare(
       `INSERT OR IGNORE INTO card_links (source_card_id, target_card_id, relation) VALUES (?, ?, ?)`,
@@ -541,8 +579,8 @@ export function verifyLegacyJson(raw: string): BackupVerification {
     // restauram — o restore trata tabelas ausentes como vazias. O mesmo
     // vale para as tabelas de mapas e quadros (0.3.0), `map_terrain`
     // (0.3.2), a grade `map_terrain_grid` (0.3.3) e os caminhos
-    // `map_paths` (0.3.4).
-    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges'])
+    // `map_paths` (0.3.4), e para as tabelas da Fase 3 (0.4.0).
+    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'world_calendars', 'timeline_events', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'card_sheets'])
     for (const table of BACKUP_TABLES.filter((t) => !optional.has(t))) {
       if (!Array.isArray(data.tables[table])) problems.push(`tabela ausente: ${table}`)
     }
