@@ -1,24 +1,101 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { MapPin, MapStamp, TerrainGrid, TerrainKind, WorldMap } from '@atlas/core'
+import type { MapPath, MapPin, MapStamp, PathStyle, TerrainGrid, TerrainKind, TerrainPoint, WorldMap } from '@atlas/core'
 import {
+  PATH_STYLES,
   TERRAIN_KINDS,
   brushRadiusCells,
   cloneGrid,
   createEmptyGrid,
   deserializeGrid,
+  fillEllipse,
+  fillPolygon,
+  fillRect,
+  floodFill,
   gridDimensionsForMap,
   paintDisc,
   paintLine,
+  pathStyleMeta,
   serializeGrid,
+  stampBrushPlacement,
   terrainCodeForKind,
 } from '@atlas/core/browser'
 import { MAP_STAMP_CATEGORIES, stampUrl } from '../lib/mapStamps'
+import { drawMapPath, pathSvgD } from '../lib/mapPathsCanvas'
 import { mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { drawTerrainGrid } from '../lib/terrainGridCanvas'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { ImportByLink } from './ImportByLink'
+
+/** Uma ação desfeita pelo Ctrl+Z do mapa (0.3.4): terreno, caminho criado ou caminho apagado. */
+type MapUndoAction =
+  | { kind: 'terrain'; grid: TerrainGrid }
+  | { kind: 'path-add'; path: MapPath }
+  | { kind: 'path-remove'; path: MapPath }
+
+/** Forma da marcação de terreno (0.3.4). */
+type MarkShape = 'polygon' | 'rect' | 'circle'
+
+/**
+ * Traço de um caminho no SVG do mapa (0.3.4): o mesmo estilo do PNG —
+ * trilha pontilhada de tinta, estrada com o meio claro, rio azul suave.
+ */
+function MapPathShape({
+  path,
+  mapWidth,
+  mapHeight,
+  selected,
+  ghost,
+  onSelect,
+}: {
+  path: MapPath
+  mapWidth: number
+  mapHeight: number
+  selected?: boolean
+  ghost?: boolean
+  onSelect?: () => void
+}) {
+  const d = pathSvgD(path, mapWidth, mapHeight)
+  const meta = pathStyleMeta(path.style)
+  const w = path.width
+  const selectProps = onSelect
+    ? {
+        pointerEvents: 'stroke' as const,
+        onPointerDown: (e: React.PointerEvent) => {
+          e.stopPropagation()
+          onSelect()
+        },
+      }
+    : { pointerEvents: 'none' as const }
+  return (
+    <g opacity={ghost ? 0.6 : 1}>
+      {selected && (
+        <path d={d} fill="none" stroke="#b3541e" strokeWidth={w + 5} strokeLinecap="round" strokeLinejoin="round" opacity={0.45} />
+      )}
+      {meta.id === 'estrada' ? (
+        <>
+          <path d={d} fill="none" stroke={meta.color} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" {...selectProps} />
+          {meta.innerColor && meta.innerRatio && (
+            <path d={d} fill="none" stroke={meta.innerColor} strokeWidth={w * meta.innerRatio} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
+          )}
+        </>
+      ) : (
+        <path
+          d={d}
+          fill="none"
+          stroke={meta.color}
+          strokeWidth={w}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeDasharray={meta.dash ? `${w * meta.dash[0]} ${w * meta.dash[1]}` : undefined}
+          opacity={meta.alpha ?? 1}
+          {...selectProps}
+        />
+      )}
+    </g>
+  )
+}
 
 /**
  * Mapas (Fase 2, 0.3.0): mapas de imagem (foto de fundo + pins de cards)
@@ -35,7 +112,10 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
   // banco, o rascunho enquanto se pinta e a pilha de desfazer (Ctrl+Z).
   const [terrainGrid, setTerrainGrid] = useState<TerrainGrid | null>(null)
   const [draftGrid, setDraftGrid] = useState<TerrainGrid | null>(null)
-  const [terrainUndo, setTerrainUndo] = useState<TerrainGrid[]>([])
+  // Pilha de desfazer do mapa (0.3.4): terreno, caminho criado e caminho
+  // apagado entram na MESMA pilha, na ordem em que aconteceram — o Ctrl+Z
+  // desfaz sempre a última ação, seja ela qual for.
+  const [mapUndo, setMapUndo] = useState<MapUndoAction[]>([])
   const [loading, setLoading] = useState(true)
 
   const [newMapName, setNewMapName] = useState('')
@@ -98,9 +178,28 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
   const [brushPx, setBrushPx] = useState(60)
   const paintRef = useRef<{ grid: TerrainGrid; code: number; lastCol: number; lastRow: number } | null>(null)
   // Pincel de carimbo (0.3.3): arrastar com um carimbo selecionado pinta
-  // várias cópias ao longo do caminho, com variação — guarda o último
-  // ponto onde uma cópia foi colocada.
+  // várias cópias ao longo do caminho — guarda o último ponto onde uma
+  // cópia foi colocada.
   const stampBrushRef = useRef<{ lastX: number; lastY: number } | null>(null)
+  // Tamanho e rotação do pincel de carimbo (0.3.4): o usuário configura
+  // NA PALETA, antes de colocar — o pincel usa exatamente esses valores
+  // em todas as cópias, sem sortear nada.
+  const [stampBrushScale, setStampBrushScale] = useState(1)
+  const [stampBrushRotation, setStampBrushRotation] = useState(0)
+  // Ponto do mapa sob o cursor (0.3.4): prévia fantasma do carimbo e
+  // prévia da marcação seguem o mouse.
+  const [hoverPoint, setHoverPoint] = useState<TerrainPoint | null>(null)
+  // Caminhos (0.3.4): traçados à mão livre, em mapas desenhados e de imagem.
+  const [paths, setPaths] = useState<MapPath[]>([])
+  const [pathStyle, setPathStyle] = useState<PathStyle | null>(null)
+  const [pathWidth, setPathWidth] = useState(6)
+  const [selectedPathId, setSelectedPathId] = useState<string | null>(null)
+  const [draftPath, setDraftPath] = useState<{ style: PathStyle; width: number; points: TerrainPoint[] } | null>(null)
+  const pathDraftRef = useRef<{ style: PathStyle; width: number; points: TerrainPoint[] } | null>(null)
+  // Ferramentas de terreno (0.3.4): pincel, balde ou marcação.
+  const [terrainTool, setTerrainTool] = useState<'brush' | 'bucket' | 'mark'>('brush')
+  const [markShape, setMarkShape] = useState<MarkShape>('polygon')
+  const [markPoints, setMarkPoints] = useState<TerrainPoint[]>([])
   const terrainCanvasRef = useRef<HTMLCanvasElement>(null)
   // Posição otimista enquanto um pin/carimbo é arrastado.
   const [dragPos, setDragPos] = useState<{ id: string; kind: 'pin' | 'stamp'; x: number; y: number } | null>(null)
@@ -143,6 +242,7 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
     if (!activeMapId) {
       setPins([])
       setStamps([])
+      setPaths([])
       setTerrainGrid(null)
       return
     }
@@ -150,9 +250,10 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
     let cancelled = false
     void (async () => {
       try {
-        const [p, s] = await Promise.all([
+        const [p, s, pa] = await Promise.all([
           safeCall('Não foi possível carregar os pins', () => window.atlas.maps.pins(activeMapId)),
           safeCall('Não foi possível carregar os carimbos', () => window.atlas.maps.stamps(activeMapId)),
+          safeCall('Não foi possível carregar os caminhos', () => window.atlas.maps.paths(activeMapId)),
         ])
         // A grade só existe em mapa desenhado: em mapa de imagem o
         // `terrainGrid` falha — e o erro NÃO pode derrubar os pins e os
@@ -169,27 +270,35 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
         if (!cancelled) {
           setPins(p)
           setStamps(s)
+          setPaths(pa)
           setTerrainGrid(grid)
         }
       } catch {
         if (!cancelled) {
           setPins([])
           setStamps([])
+          setPaths([])
           setTerrainGrid(null)
         }
       }
     })()
     setSelectedPinId(null)
     setSelectedStampId(null)
+    setSelectedPathId(null)
     setPendingPin(null)
     setAddPinMode(false)
     setSelectedStampAsset(null)
     setTerrainKind(null)
     setTerrainEraser(false)
+    setPathStyle(null)
+    setDraftPath(null)
+    pathDraftRef.current = null
+    setMarkPoints([])
+    setHoverPoint(null)
     setDraftGrid(null)
     paintRef.current = null
     stampBrushRef.current = null
-    setTerrainUndo([])
+    setMapUndo([])
     setPinMenu(null)
     setPan({ x: 0, y: 0 })
     setZoom(1)
@@ -303,14 +412,86 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
     return true
   }
 
-  /** Coloca uma cópia do carimbo com variação (pincel de carimbo, 0.3.3). */
+  /** Código do terreno a pintar (ou 0 da borracha); null = nenhum terreno escolhido. */
+  const terrainPaintCode = (): number | null => {
+    if (terrainEraser) return 0
+    return terrainKind ? terrainCodeForKind(terrainKind) : null
+  }
+
+  /** Grava uma grade nova no banco e empilha o estado anterior no Ctrl+Z. */
+  const commitGrid = async (next: TerrainGrid) => {
+    if (!activeMap) return
+    if (terrainGrid) {
+      setMapUndo((prev) => [...prev.slice(-19), { kind: 'terrain', grid: cloneGrid(terrainGrid) }])
+    }
+    setTerrainGrid({ ...next })
+    try {
+      await safeCall('Não foi possível pintar o terreno', () =>
+        window.atlas.maps.saveTerrainGrid({ mapId: activeMap.id, cols: next.cols, rows: next.rows, data: serializeGrid(next) }),
+      )
+    } catch {
+      // O safeCall já mostrou o toast de erro.
+    }
+  }
+
+  /** Clique da ferramenta de marcação (0.3.4): um vértice por clique. */
+  const handleMarkClick = (point: TerrainPoint) => {
+    if (!activeMap || activeMap.kind !== 'drawn') return
+    const code = terrainPaintCode()
+    if (code === null) return
+    const dims = gridDimensionsForMap(activeMap.width, activeMap.height)
+    const nextGrid = () => (terrainGrid ? cloneGrid(terrainGrid) : createEmptyGrid(dims.cols, dims.rows))
+    if (markShape === 'polygon') {
+      // Fechar: clique perto do primeiro vértice (menos de 16 px de mapa).
+      if (markPoints.length >= 3) {
+        const first = markPoints[0]
+        const dx = (point.x - first.x) * activeMap.width
+        const dy = (point.y - first.y) * activeMap.height
+        if (Math.hypot(dx, dy) < 16) {
+          const grid = nextGrid()
+          if (fillPolygon(grid, markPoints, code) > 0) void commitGrid(grid)
+          setMarkPoints([])
+          return
+        }
+      }
+      setMarkPoints((prev) => [...prev, point])
+      return
+    }
+    // Retângulo / círculo: 1º clique fixa a origem, 2º fecha a forma.
+    if (markPoints.length === 0) {
+      setMarkPoints([point])
+      return
+    }
+    const origin = markPoints[0]
+    const grid = nextGrid()
+    let filled = 0
+    if (markShape === 'rect') filled = fillRect(grid, origin.x, origin.y, point.x, point.y, code)
+    else {
+      // Círculo de verdade em px de mapa: o raio é a distância arrastada.
+      const rPx = Math.hypot((point.x - origin.x) * activeMap.width, (point.y - origin.y) * activeMap.height)
+      filled = fillEllipse(grid, origin.x, origin.y, rPx / activeMap.width, rPx / activeMap.height, code)
+    }
+    if (filled > 0) void commitGrid(grid)
+    setMarkPoints([])
+  }
+
+  /** Apaga um caminho (entra no Ctrl+Z: desfazer reinsere com o mesmo id). */
+  const deletePath = async (path: MapPath) => {
+    try {
+      await safeCall('Não foi possível apagar o caminho', () => window.atlas.maps.removePath(path.id))
+      setPaths((prev) => prev.filter((p) => p.id !== path.id))
+      setSelectedPathId((prev) => (prev === path.id ? null : prev))
+      setMapUndo((prev) => [...prev.slice(-19), { kind: 'path-remove', path }])
+    } catch {
+      // O safeCall já mostrou o toast de erro.
+    }
+  }
+
+  /** Coloca uma cópia do carimbo com o tamanho e a rotação configurados
+      na paleta (pincel de carimbo, 0.3.4): determinístico — nada de sorteio. */
   const placeStampCopy = async (asset: string, point: { x: number; y: number }) => {
     if (!activeMap) return
-    const variation = {
-      scale: 0.7 + Math.random() * 0.6,
-      rotation: Math.random() * 70 - 35,
-      flip: Math.random() < 0.5,
-    }
+    const placement = stampBrushPlacement(stampBrushScale, stampBrushRotation)
     try {
       const stamp = await safeCall('Não foi possível colocar o carimbo', () =>
         window.atlas.maps.addStamp({
@@ -318,9 +499,9 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
           asset,
           x: point.x,
           y: point.y,
-          scale: variation.scale,
-          rotation: variation.rotation,
-          flip: variation.flip,
+          scale: placement.scale,
+          rotation: placement.rotation,
+          flip: placement.flip,
         }),
       )
       setStamps((prev) => [...prev, stamp])
@@ -332,7 +513,37 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
   const onMapPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return
     setPinMenu(null)
+    // Caminho (0.3.4): vale em mapa desenhado e de imagem — começa o traçado.
+    if (pathStyle && activeMap) {
+      const point = pointFromEvent(e)
+      if (!point) return
+      pathDraftRef.current = { style: pathStyle, width: pathWidth, points: [point] }
+      setDraftPath({ style: pathStyle, width: pathWidth, points: [point] })
+      setSelectedPathId(null)
+      ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+      return
+    }
     if (activeMap?.kind === 'drawn') {
+      // Balde (0.3.4): preenche a região contígua com o terreno escolhido
+      // — ou limpa de volta para o pergaminho, com a borracha.
+      if (terrainTool === 'bucket') {
+        const code = terrainPaintCode()
+        if (code !== null) {
+          const point = pointFromEvent(e)
+          if (!point) return
+          const dims = gridDimensionsForMap(activeMap.width, activeMap.height)
+          const grid = terrainGrid ? cloneGrid(terrainGrid) : createEmptyGrid(dims.cols, dims.rows)
+          if (floodFill(grid, point.x * grid.cols, point.y * grid.rows, code) > 0) void commitGrid(grid)
+        }
+        return
+      }
+      // Marcação (0.3.4): um vértice por clique.
+      if (terrainTool === 'mark') {
+        const point = pointFromEvent(e)
+        if (!point) return
+        handleMarkClick(point)
+        return
+      }
       if (terrainKind) {
         if (startPaint(e, terrainCodeForKind(terrainKind))) return
       } else if (terrainEraser) {
@@ -354,6 +565,24 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
   }
 
   const onMapPointerMove = (e: React.PointerEvent) => {
+    // Ponto sob o cursor: a prévia do carimbo e a da marcação seguem o mouse.
+    if (activeMap && (selectedStampAsset || (terrainTool === 'mark' && terrainPaintCode() !== null))) {
+      const hover = pointFromEvent(e)
+      if (hover) setHoverPoint(hover)
+    }
+    // Traçado de caminho em andamento (0.3.4): um ponto a cada ~4 px de mapa.
+    const draft = pathDraftRef.current
+    if (draft && activeMap) {
+      const point = pointFromEvent(e)
+      if (!point) return
+      const last = draft.points[draft.points.length - 1]
+      if (Math.hypot((point.x - last.x) * activeMap.width, (point.y - last.y) * activeMap.height) >= 4) {
+        const points = [...draft.points, point]
+        draft.points = points
+        setDraftPath({ style: draft.style, width: draft.width, points })
+      }
+      return
+    }
     const paint = paintRef.current
     if (paint && activeMap) {
       const point = pointFromEvent(e)
@@ -398,24 +627,27 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
       const committed = paint.grid
       setDraftGrid(null)
       if (!activeMap) return
-      if (terrainGrid) {
-        setTerrainUndo((prev) => [...prev.slice(-19), cloneGrid(terrainGrid)])
+      void commitGrid(committed)
+      return
+    }
+    // Fim do traçado de caminho (0.3.4): grava e entra no Ctrl+Z.
+    const draft = pathDraftRef.current
+    pathDraftRef.current = null
+    if (draft) {
+      setDraftPath(null)
+      if (draft.points.length >= 2 && activeMap) {
+        void (async () => {
+          try {
+            const path = await safeCall('Não foi possível desenhar o caminho', () =>
+              window.atlas.maps.addPath({ mapId: activeMap.id, style: draft.style, width: draft.width, points: draft.points }),
+            )
+            setPaths((prev) => [...prev, path])
+            setMapUndo((prev) => [...prev.slice(-19), { kind: 'path-add', path }])
+          } catch {
+            // O safeCall já mostrou o toast de erro.
+          }
+        })()
       }
-      setTerrainGrid({ ...committed })
-      void (async () => {
-        try {
-          await safeCall('Não foi possível pintar o terreno', () =>
-            window.atlas.maps.saveTerrainGrid({
-              mapId: activeMap.id,
-              cols: committed.cols,
-              rows: committed.rows,
-              data: serializeGrid(committed),
-            }),
-          )
-        } catch {
-          // O safeCall já mostrou o toast de erro.
-        }
-      })()
       return
     }
     if (stampBrushRef.current) {
@@ -439,38 +671,61 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
   }
 
   /**
-   * Desfazer do terreno (0.3.3): volta a grade para o estado anterior à
-   * última pincelada. É o Ctrl+Z que faltava no mapa — o do quadro já
-   * funcionava desde a 0.3.1, mas o terreno não tinha desfazer nenhum.
+   * Desfazer do mapa (0.3.3/0.3.4): volta a última ação — pincelada de
+   * terreno (grade anterior), balde/marcação (grade anterior), caminho
+   * criado (apaga) ou caminho apagado (reinsere com o mesmo id). É o
+   * Ctrl+Z que faltava no mapa.
    */
-  const undoTerrain = useCallback(async () => {
-    if (terrainUndo.length === 0 || !activeMap || !terrainGrid) return
-    const prev = terrainUndo[terrainUndo.length - 1]
-    setTerrainUndo((u) => u.slice(0, -1))
-    setTerrainGrid({ ...prev })
+  const undoMap = useCallback(async () => {
+    if (mapUndo.length === 0 || !activeMap) return
+    const action = mapUndo[mapUndo.length - 1]
+    setMapUndo((u) => u.slice(0, -1))
     try {
-      await safeCall('Não foi possível desfazer o terreno', () =>
-        window.atlas.maps.saveTerrainGrid({ mapId: activeMap.id, cols: prev.cols, rows: prev.rows, data: serializeGrid(prev) }),
-      )
+      if (action.kind === 'terrain') {
+        if (!terrainGrid) return
+        setTerrainGrid({ ...action.grid })
+        await safeCall('Não foi possível desfazer o terreno', () =>
+          window.atlas.maps.saveTerrainGrid({
+            mapId: activeMap.id,
+            cols: action.grid.cols,
+            rows: action.grid.rows,
+            data: serializeGrid(action.grid),
+          }),
+        )
+      } else if (action.kind === 'path-add') {
+        await safeCall('Não foi possível desfazer o caminho', () => window.atlas.maps.removePath(action.path.id))
+        setPaths((prev) => prev.filter((p) => p.id !== action.path.id))
+        setSelectedPathId((prev) => (prev === action.path.id ? null : prev))
+      } else {
+        const restored = await safeCall('Não foi possível desfazer o caminho', () =>
+          window.atlas.maps.restorePath(action.path),
+        )
+        setPaths((prev) => [...prev, restored])
+      }
     } catch {
       // O safeCall já mostrou o toast de erro.
     }
-  }, [terrainUndo, activeMap, terrainGrid])
+  }, [mapUndo, activeMap, terrainGrid])
 
-  // Ctrl+Z (ou Cmd+Z) desfaz a última pincelada de terreno no mapa
-  // desenhado — mesmo padrão do quadro, ignorando campos de texto.
+  // Ctrl+Z (ou Cmd+Z) desfaz a última ação no mapa — terreno, balde,
+  // marcação ou caminho — mesmo padrão do quadro, ignorando campos de
+  // texto. Esc cancela uma marcação em andamento.
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape' && markPoints.length > 0) {
+        setMarkPoints([])
+        return
+      }
       if (!(ev.ctrlKey || ev.metaKey) || ev.key.toLowerCase() !== 'z') return
       const target = ev.target as HTMLElement | null
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return
-      if (activeMap?.kind !== 'drawn') return
+      if (!activeMap) return
       ev.preventDefault()
-      void undoTerrain()
+      void undoMap()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [undoTerrain, activeMap?.kind])
+  }, [undoMap, activeMap, markPoints])
 
   const zoomAt = (factor: number) => {
     setZoom((z) => Math.min(4, Math.max(0.2, z * factor)))
@@ -732,6 +987,11 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
     // da tela, para o PNG sair igual ao que se vê no mapa.
     if (activeMap.kind === 'drawn' && terrainGrid) {
       drawTerrainGrid(ctx, terrainGrid, activeMap.width, activeMap.height)
+    }
+
+    // Caminhos (0.3.4): o mesmo desenho da tela.
+    for (const path of paths) {
+      drawMapPath(ctx, path, activeMap.width, activeMap.height)
     }
 
     for (const stamp of stamps) {
@@ -1046,10 +1306,38 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
                   })}
                 </div>
                 {selectedStampAsset && (
-                  <p className="text-xs text-muted">
-                    Carimbo selecionado — clique no mapa para colocar um só, ou arraste para pintar vários com
-                    variação (rotação, tamanho e espelho). Clique de novo na paleta para cancelar.
-                  </p>
+                  <div className="flex flex-col gap-2 rounded-lg border border-line bg-panel p-2">
+                    <p className="text-xs text-muted">
+                      Carimbo selecionado — ajuste o tamanho e a rotação, depois clique no mapa para colocar um só,
+                      ou arraste para pintar vários iguais.
+                    </p>
+                    <label className="flex items-center gap-2 text-xs">
+                      Tamanho
+                      <input
+                        type="range"
+                        min={0.5}
+                        max={2.5}
+                        step={0.1}
+                        value={stampBrushScale}
+                        onChange={(e) => setStampBrushScale(Number(e.target.value))}
+                        aria-label="Tamanho do pincel de carimbo"
+                      />
+                      <span className="w-8 text-xs text-muted">{stampBrushScale.toFixed(1)}×</span>
+                    </label>
+                    <label className="flex items-center gap-2 text-xs">
+                      Rotação
+                      <input
+                        type="range"
+                        min={-180}
+                        max={180}
+                        step={1}
+                        value={stampBrushRotation}
+                        onChange={(e) => setStampBrushRotation(Number(e.target.value))}
+                        aria-label="Rotação do pincel de carimbo"
+                      />
+                      <span className="w-10 text-xs text-muted">{stampBrushRotation}°</span>
+                    </label>
+                  </div>
                 )}
               </>
             )}
@@ -1127,10 +1415,79 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
                   />
                   <span className="w-10 text-xs">{brushPx}px</span>
                 </label>
+                {/* Ferramentas de terreno (0.3.4): pincel, balde e marcação. */}
+                <div className="flex flex-wrap gap-1" role="group" aria-label="Ferramenta de terreno">
+                  {(
+                    [
+                      ['brush', 'Pincel'],
+                      ['bucket', 'Balde'],
+                      ['mark', 'Marcação'],
+                    ] as const
+                  ).map(([tool, label]) => (
+                    <button
+                      key={tool}
+                      className={`rounded-full px-2 py-1 text-xs ${terrainTool === tool ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
+                      aria-pressed={terrainTool === tool}
+                      aria-label={`Ferramenta de terreno ${label}`}
+                      onClick={() => {
+                        setTerrainTool(tool)
+                        setMarkPoints([])
+                        setSelectedStampAsset(null)
+                        setAddPinMode(false)
+                        setPendingPin(null)
+                        setPathStyle(null)
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {terrainTool === 'mark' && (
+                  <div className="flex flex-wrap gap-1" role="group" aria-label="Forma da marcação">
+                    {(
+                      [
+                        ['polygon', 'Polígono'],
+                        ['rect', 'Retângulo'],
+                        ['circle', 'Círculo'],
+                      ] as const
+                    ).map(([shape, label]) => (
+                      <button
+                        key={shape}
+                        className={`rounded-full px-2 py-1 text-xs ${markShape === shape ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
+                        aria-pressed={markShape === shape}
+                        aria-label={`Marcação em forma de ${label}`}
+                        onClick={() => {
+                          setMarkShape(shape)
+                          setMarkPoints([])
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {terrainTool === 'bucket' && (
+                  <p className="text-xs text-muted">
+                    Balde — clique numa região para preencher ela toda com o terreno escolhido (ou limpar para o
+                    pergaminho, com a borracha). Só a região contígua muda.
+                  </p>
+                )}
+                {terrainTool === 'mark' && markShape === 'polygon' && (
+                  <p className="text-xs text-muted">
+                    Polígono — clique para colocar os vértices; clique de volta perto do primeiro ponto (laranja)
+                    para fechar e preencher. Esc cancela.
+                  </p>
+                )}
+                {terrainTool === 'mark' && markShape !== 'polygon' && (
+                  <p className="text-xs text-muted">
+                    {markShape === 'rect' ? 'Retângulo' : 'Círculo'} — 1º clique fixa a origem, 2º clique fecha a
+                    forma e preenche. Esc cancela.
+                  </p>
+                )}
                 <button
                   className="self-start rounded bg-raised px-3 py-1.5 text-sm disabled:opacity-50"
-                  disabled={terrainUndo.length === 0}
-                  onClick={() => void undoTerrain()}
+                  disabled={mapUndo.length === 0}
+                  onClick={() => void undoMap()}
                 >
                   Desfazer (Ctrl+Z)
                 </button>
@@ -1143,6 +1500,80 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
                   <p className="text-xs text-muted">Borracha ativa — arraste no mapa para voltar as células para o pergaminho.</p>
                 )}
               </>
+            )}
+          </div>
+        )}
+
+        {/* Caminhos (0.3.4): traçados à mão livre, em mapas desenhados e de imagem. */}
+        {activeMap && (
+          <div className="flex flex-col gap-2 border-t border-line pt-3">
+            <p className="text-sm font-medium">Caminhos</p>
+            <p className="text-xs text-muted">
+              Escolha o estilo e arraste no mapa para desenhar o caminho. Clique num caminho para selecionar; apague
+              na lista abaixo. Ctrl+Z desfaz o último caminho.
+            </p>
+            <div className="flex flex-wrap gap-1" role="group" aria-label="Estilo do caminho">
+              {PATH_STYLES.map((s) => (
+                <button
+                  key={s.id}
+                  className={`rounded-full px-2 py-1 text-xs ${pathStyle === s.id ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
+                  aria-pressed={pathStyle === s.id}
+                  aria-label={`Desenhar caminho ${s.label}`}
+                  title={s.hint}
+                  onClick={() => {
+                    setPathStyle(pathStyle === s.id ? null : s.id)
+                    setAddPinMode(false)
+                    setPendingPin(null)
+                    setSelectedStampAsset(null)
+                    setTerrainKind(null)
+                    setTerrainEraser(false)
+                  }}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+            {pathStyle && (
+              <label className="flex items-center gap-2 text-xs text-muted">
+                Largura
+                <input
+                  type="range"
+                  min={2}
+                  max={20}
+                  step={1}
+                  value={pathWidth}
+                  onChange={(e) => setPathWidth(Number(e.target.value))}
+                  aria-label="Largura do caminho"
+                />
+                <span className="w-8 text-xs">{pathWidth}px</span>
+              </label>
+            )}
+            {paths.length > 0 && (
+              <ul className="flex max-h-32 flex-col gap-1 overflow-y-auto" aria-label="Caminhos do mapa">
+                {paths.map((p) => (
+                  <li
+                    key={p.id}
+                    className={`flex items-center justify-between gap-2 rounded px-2 py-1 text-xs ${
+                      selectedPathId === p.id ? 'bg-accent text-accent-ink' : 'bg-raised'
+                    }`}
+                  >
+                    <button
+                      className="min-w-0 flex-1 truncate text-left"
+                      onClick={() => setSelectedPathId(selectedPathId === p.id ? null : p.id)}
+                      aria-label={`Selecionar caminho ${pathStyleMeta(p.style).label}`}
+                    >
+                      {pathStyleMeta(p.style).label} · {p.points.length} pontos
+                    </button>
+                    <button
+                      className="shrink-0 rounded px-1 text-danger hover:underline"
+                      onClick={() => void deletePath(p)}
+                      aria-label={`Excluir caminho ${pathStyleMeta(p.style).label}`}
+                    >
+                      Excluir
+                    </button>
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
         )}
@@ -1331,6 +1762,7 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
                 onPointerDown={onMapPointerDown}
                 onPointerMove={onMapPointerMove}
                 onPointerUp={onMapPointerUp}
+                onPointerLeave={() => setHoverPoint(null)}
               >
                 {activeMap.kind === 'image' && backgroundMedia && (
                   <img
@@ -1356,6 +1788,98 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
                     className="pointer-events-none absolute inset-0 z-[5] h-full w-full"
                     aria-hidden
                   />
+                )}
+
+                {/* Caminhos e prévia da marcação (0.3.4) */}
+                {(paths.length > 0 || draftPath || markPoints.length > 0) && (
+                  <svg
+                    className="pointer-events-none absolute inset-0 z-[6] h-full w-full"
+                    width={activeMap.width}
+                    height={activeMap.height}
+                    viewBox={`0 0 ${activeMap.width} ${activeMap.height}`}
+                    aria-hidden
+                  >
+                    {paths.map((p) => (
+                      <MapPathShape
+                        key={p.id}
+                        path={p}
+                        mapWidth={activeMap.width}
+                        mapHeight={activeMap.height}
+                        selected={selectedPathId === p.id}
+                        onSelect={() => setSelectedPathId(p.id)}
+                      />
+                    ))}
+                    {draftPath && draftPath.points.length >= 2 && (
+                      <MapPathShape
+                        path={{
+                          id: 'draft',
+                          mapId: activeMap.id,
+                          style: draftPath.style,
+                          width: draftPath.width,
+                          points: draftPath.points,
+                        }}
+                        mapWidth={activeMap.width}
+                        mapHeight={activeMap.height}
+                        ghost
+                      />
+                    )}
+                    {markPoints.length > 0 && activeMap.kind === 'drawn' && (
+                      <g pointerEvents="none">
+                        <polyline
+                          points={[...markPoints, ...(hoverPoint ? [hoverPoint] : [])]
+                            .map((p) => `${p.x * activeMap.width},${p.y * activeMap.height}`)
+                            .join(' ')}
+                          fill="none"
+                          stroke="#4a3428"
+                          strokeWidth={2}
+                          strokeDasharray="6 4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                        {markShape === 'rect' && markPoints.length === 1 && hoverPoint && (
+                          <rect
+                            x={Math.min(markPoints[0].x, hoverPoint.x) * activeMap.width}
+                            y={Math.min(markPoints[0].y, hoverPoint.y) * activeMap.height}
+                            width={Math.abs(hoverPoint.x - markPoints[0].x) * activeMap.width}
+                            height={Math.abs(hoverPoint.y - markPoints[0].y) * activeMap.height}
+                            fill="none"
+                            stroke="#4a3428"
+                            strokeWidth={2}
+                            strokeDasharray="6 4"
+                          />
+                        )}
+                        {markShape === 'circle' && markPoints.length === 1 && hoverPoint && (
+                          <ellipse
+                            cx={markPoints[0].x * activeMap.width}
+                            cy={markPoints[0].y * activeMap.height}
+                            rx={Math.hypot(
+                              (hoverPoint.x - markPoints[0].x) * activeMap.width,
+                              (hoverPoint.y - markPoints[0].y) * activeMap.height,
+                            )}
+                            ry={Math.hypot(
+                              (hoverPoint.x - markPoints[0].x) * activeMap.width,
+                              (hoverPoint.y - markPoints[0].y) * activeMap.height,
+                            )}
+                            fill="none"
+                            stroke="#4a3428"
+                            strokeWidth={2}
+                            strokeDasharray="6 4"
+                          />
+                        )}
+                        {markPoints.map((p, i) => (
+                          <circle
+                            key={i}
+                            cx={p.x * activeMap.width}
+                            cy={p.y * activeMap.height}
+                            r={i === 0 ? 8 : 5}
+                            fill={i === 0 ? '#b3541e' : '#4a3428'}
+                            stroke="#fff"
+                            strokeWidth={1.5}
+                          />
+                        ))}
+                      </g>
+                    )}
+                  </svg>
                 )}
 
                 {/* Carimbos */}
@@ -1384,6 +1908,26 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
                     />
                   )
                 })}
+
+                {/* Prévia fantasma do carimbo (0.3.4): segue o cursor no tamanho
+                    e na rotação configurados, para ver o tamanho certinho antes
+                    de colocar. */}
+                {activeMap.kind === 'drawn' && selectedStampAsset && hoverPoint && (
+                  <img
+                    src={stampUrl(selectedStampAsset)}
+                    alt=""
+                    draggable={false}
+                    data-ghost="true"
+                    className="pointer-events-none absolute z-[15] select-none opacity-50"
+                    style={{
+                      left: `${hoverPoint.x * 100}%`,
+                      top: `${hoverPoint.y * 100}%`,
+                      width: 120,
+                      height: 120,
+                      transform: `translate(-50%, -50%) rotate(${stampBrushRotation}deg) scale(${stampBrushScale}, ${stampBrushScale})`,
+                    }}
+                  />
+                )}
 
                 {/* Pins */}
                 {pins.map((pin) => {
@@ -1428,7 +1972,9 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
               <p className="pointer-events-none absolute bottom-2 left-3 z-40 text-xs text-muted">
                 Arraste o fundo para mover a vista · roda do mouse dá zoom · arraste pins e carimbos para mover · 1
                 clique no pin abre o menu (abrir ou apagar) · 2 cliques abrem o card direto
-                {activeMap.kind === 'drawn' ? ' · pincel de terreno: escolha o terreno na barra e arraste no mapa · borracha: arraste para voltar ao pergaminho · Ctrl+Z desfaz a pincelada' : ''}
+                {activeMap.kind === 'drawn'
+                  ? ' · terreno: escolha o terreno na barra e arraste no mapa · balde: clique para preencher a região · marcação: clique os vértices e feche no primeiro ponto · Ctrl+Z desfaz a última ação'
+                  : ' · caminho: escolha o estilo na barra e arraste no mapa · Ctrl+Z desfaz o último caminho'}
               </p>
             </div>
           </>
