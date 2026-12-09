@@ -114,6 +114,7 @@ const api: AtlasApi = {
     create: (worldId, input) => ipcRenderer.invoke(CHANNELS.timelineCreate, worldId, input),
     update: (id, patch) => ipcRenderer.invoke(CHANNELS.timelineUpdate, id, patch),
     remove: (id) => ipcRenderer.invoke(CHANNELS.timelineRemove, id),
+    birthdays: (worldId) => ipcRenderer.invoke(CHANNELS.timelineBirthdays, worldId),
   },
   quests: {
     list: (worldId) => ipcRenderer.invoke(CHANNELS.questsList, worldId),
