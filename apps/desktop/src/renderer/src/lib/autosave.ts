@@ -18,7 +18,11 @@ export function useCardAutosave(cardId: string) {
 
   useEffect(() => {
     const buffer = bufferRef.current!
-    const off = buffer.onStatus((s) => setStatus(s))
+    const off = buffer.onStatus((s) => {
+      setStatus(s)
+      // Espelha no status global (0.6.0): a pílula do App mostra o estado.
+      if (s === 'saving' || s === 'saved' || s === 'error') useUi.getState().setSaveStatus(s)
+    })
     return off
   }, [])
 
@@ -85,7 +89,11 @@ export function useChapterAutosave(chapterId: string) {
 
   useEffect(() => {
     const buffer = bufferRef.current!
-    const off = buffer.onStatus((s) => setStatus(s))
+    const off = buffer.onStatus((s) => {
+      setStatus(s)
+      // Espelha no status global (0.6.0): a pílula do App mostra o estado.
+      if (s === 'saving' || s === 'saved' || s === 'error') useUi.getState().setSaveStatus(s)
+    })
     return off
   }, [])
 
