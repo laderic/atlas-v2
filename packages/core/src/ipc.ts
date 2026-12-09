@@ -4,9 +4,10 @@
  * usa `safeApi` (toast + estado de erro) e nunca deixa uma falha silenciosa
  * virar tela vazia (revisão, item 5).
  */
-import type { Board, BoardEdge, BoardNode, Book, Card, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, Chapter, ChapterRevision, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, Quest, QuestStatus, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, World, WorldCalendar, WorldMap, WorldStats } from './types'
+import type { Board, BoardEdge, BoardNode, Book, Card, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, World, WorldCalendar, WorldMap, WorldStats } from './types'
 import type { ImportV1Summary } from './services/importV1'
 import type { SaveImportSummary } from './services/backup'
+import type { XlsxImportWarning } from './services/excelSheet'
 
 export const CHANNELS = {
   worldsList: 'atlas:worlds:list',
@@ -93,10 +94,23 @@ export const CHANNELS = {
   chaptersRemove: 'atlas:books:chapters-remove',
   revisionsList: 'atlas:books:revisions-list',
   revisionsRestore: 'atlas:books:revisions-restore',
+  /** Apaga UMA revisão (0.4.1). */
+  revisionsRemove: 'atlas:books:revisions-remove',
   /** Canal síncrono (sendSync) para o flush do autosave do capítulo no beforeunload. */
   chaptersUpdateSync: 'atlas:books:chapters-update-sync',
   sheetsGet: 'atlas:sheets:get',
   sheetsSave: 'atlas:sheets:save',
+  /** Fichas de personagem (0.4.1): simples, planilha e PDF importado. */
+  fichasList: 'atlas:fichas:list',
+  fichasGet: 'atlas:fichas:get',
+  fichasCreate: 'atlas:fichas:create',
+  fichasUpdate: 'atlas:fichas:update',
+  fichasRemove: 'atlas:fichas:remove',
+  fichasImportXlsx: 'atlas:fichas:import-xlsx',
+  fichasExportXlsx: 'atlas:fichas:export-xlsx',
+  fichasImportPdf: 'atlas:fichas:import-pdf',
+  fichasPdfFields: 'atlas:fichas:pdf-fields',
+  fichasFillPdf: 'atlas:fichas:fill-pdf',
   backupNow: 'atlas:backup:now',
   backupExport: 'atlas:backup:export',
   backupImport: 'atlas:backup:import',
@@ -273,6 +287,8 @@ export interface AtlasApi {
     updateChapterSync: (id: string, patch: Partial<{ title: string; content: string }>) => boolean
     revisions: (chapterId: string) => Promise<IpcResult<ChapterRevision[]>>
     restoreRevision: (revisionId: string) => Promise<IpcResult<Chapter>>
+    /** Apaga UMA revisão (0.4.1) — o texto do capítulo não muda. */
+    removeRevision: (revisionId: string) => Promise<IpcResult<void>>
   }
   /** Planilha da ficha do card (Fase 3, 0.4.0). */
   sheets: {
@@ -280,5 +296,26 @@ export interface AtlasApi {
     get: (cardId: string) => Promise<IpcResult<CardSheet>>
     /** Grava a planilha inteira do card (mapa ref -> texto digitado). */
     save: (cardId: string, cells: Record<string, string>) => Promise<IpcResult<CardSheet>>
+  }
+  /** Fichas de personagem do mundo (0.4.1). */
+  fichas: {
+    /** Fichas do mundo, em ordem de criação. */
+    list: (worldId: string) => Promise<IpcResult<CharacterSheet[]>>
+    get: (id: string) => Promise<IpcResult<CharacterSheet | null>>
+    /** Cria uma ficha — de um modelo pré-feito, em branco ou em planilha. */
+    create: (worldId: string, input: CharacterSheetInput) => Promise<IpcResult<CharacterSheet>>
+    /** Renomeia, liga a um card ou grava os dados da ficha. */
+    update: (id: string, patch: Partial<{ name: string; cardId: string | null; data: CharacterSheet['data'] }>) => Promise<IpcResult<CharacterSheet>>
+    remove: (id: string) => Promise<IpcResult<void>>
+    /** Importa um .xlsx como ficha em planilha (fórmulas traduzidas para português). */
+    importXlsx: (worldId: string, input: { filePath: string; name?: string }) => Promise<IpcResult<{ sheet: CharacterSheet; sheetName: string; warnings: XlsxImportWarning[] }>>
+    /** Exporta a planilha da ficha de volta para .xlsx (diálogo "Salvar como"). */
+    exportXlsx: (id: string) => Promise<IpcResult<{ cancelled: boolean; path?: string; warnings: XlsxImportWarning[] }>>
+    /** Importa um PDF como ficha (guardado na mídia, com dedup por hash). */
+    importPdf: (worldId: string, input: { filePath: string; name?: string }) => Promise<IpcResult<{ sheet: CharacterSheet; fields: PdfFormField[]; fillable: boolean }>>
+    /** Campos de formulário do PDF da ficha (para preencher). */
+    pdfFields: (id: string) => Promise<IpcResult<{ fields: PdfFormField[]; fillable: boolean; error: string | null }>>
+    /** Preenche os campos do PDF e salva os valores na ficha e no arquivo. */
+    fillPdf: (id: string, values: Record<string, string | boolean>) => Promise<IpcResult<CharacterSheet>>
   }
 }

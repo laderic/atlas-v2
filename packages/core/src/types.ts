@@ -332,6 +332,93 @@ export interface ChapterRevision {
   createdAt: number
 }
 
+/* ---------------- fichas de personagem (0.4.1) ---------------- */
+
+/** Tipo de ficha: simples (campos), planilha (grade) ou PDF importado. */
+export type CharacterSheetKind = 'simples' | 'planilha' | 'pdf'
+
+/** Um campo da ficha simples: rótulo + valor, como as propriedades de um card. */
+export interface SheetField {
+  id: string
+  label: string
+  value: string
+}
+
+/** Uma seção da ficha simples: título + campos. */
+export interface SheetSection {
+  id: string
+  title: string
+  fields: SheetField[]
+}
+
+/** Dados da ficha simples: seções com campos. */
+export interface SimpleSheetData {
+  sections: SheetSection[]
+}
+
+/** Dados da ficha em planilha: mapa ref ("A1") -> texto digitado. */
+export interface SpreadsheetSheetData {
+  cells: Record<string, string>
+}
+
+/** Dados da ficha em PDF: valores preenchidos nos campos do formulário. */
+export interface PdfSheetData {
+  /** Nome do campo no PDF -> valor preenchido (texto ou marcado). */
+  fields: Record<string, string | boolean>
+}
+
+/** Conteúdo da ficha, conforme o `kind`. */
+export type CharacterSheetData = SimpleSheetData | SpreadsheetSheetData | PdfSheetData
+
+/** Uma ficha de personagem do mundo. */
+export interface CharacterSheet {
+  id: string
+  worldId: string
+  name: string
+  kind: CharacterSheetKind
+  /** Modelo usado para criar a ficha (null = ficha livre/importada). */
+  templateId: string | null
+  /** Card ligado à ficha (opcional) — ex.: o card do personagem. */
+  cardId: string | null
+  /** Mídia do PDF importado (só kind 'pdf'). */
+  fileMediaId: string | null
+  data: CharacterSheetData
+  createdAt: number
+  updatedAt: number
+}
+
+export type CharacterSheetInput = {
+  name: string
+  kind?: CharacterSheetKind
+  /** Id de um modelo pré-feito — a ficha já nasce com os campos dele. */
+  templateId?: string | null
+  cardId?: string | null
+  /** Dados iniciais (ex.: células de um .xlsx importado) — sem ele, a ficha nasce vazia ou com o modelo. */
+  data?: CharacterSheetData
+}
+
+/** Um modelo pré-feito de ficha (constantes do núcleo, não vão ao banco). */
+export interface SheetTemplate {
+  id: string
+  name: string
+  description: string
+  kind: 'simples' | 'planilha'
+  data: SimpleSheetData | SpreadsheetSheetData
+}
+
+/** Um campo de formulário de um PDF preenchível. */
+export interface PdfFormField {
+  /** Nome completo do campo no PDF (chave para salvar o valor). */
+  name: string
+  /** Rótulo curto para mostrar na tela (último pedaço do nome). */
+  label: string
+  type: 'text' | 'checkbox' | 'dropdown' | 'radio'
+  /** Valor atual (texto, ou marcado no checkbox). */
+  value: string | boolean
+  /** Opções (dropdown e radio). */
+  options?: string[]
+}
+
 /** Planilha da ficha de um card: mapa ref ("A1") -> texto digitado (valor ou fórmula). */
 export interface CardSheet {
   cardId: string
