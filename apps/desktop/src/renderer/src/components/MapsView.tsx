@@ -12,9 +12,11 @@ import {
   fillRect,
   floodFill,
   gridDimensionsForMap,
+  isNearFirstPoint,
   paintDisc,
   paintLine,
   pathStyleMeta,
+  resolveAreaTerrainCode,
   resolveMapPointerDownAction,
   serializeGrid,
   stampBrushPlacement,
@@ -204,6 +206,15 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
   const [terrainTool, setTerrainTool] = useState<'brush' | 'bucket' | 'mark'>('brush')
   const [markShape, setMarkShape] = useState<MarkShape>('polygon')
   const [markPoints, setMarkPoints] = useState<TerrainPoint[]>([])
+  /** Uma ferramenta de desenho está na mão (0.3.6): pins, carimbos e
+      caminhos não podem roubar o clique — o clique vai para o mapa. */
+  const mapToolActive =
+    pathStyle !== null ||
+    selectedStampAsset !== null ||
+    terrainKind !== null ||
+    terrainEraser ||
+    terrainTool === 'bucket' ||
+    terrainTool === 'mark'
   const terrainCanvasRef = useRef<HTMLCanvasElement>(null)
   // Posição otimista enquanto um pin/carimbo é arrastado.
   const [dragPos, setDragPos] = useState<{ id: string; kind: 'pin' | 'stamp'; x: number; y: number } | null>(null)
@@ -418,11 +429,16 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
     return true
   }
 
-  /** Código do terreno a pintar (ou 0 da borracha); null = nenhum terreno escolhido. */
-  const terrainPaintCode = (): number | null => {
-    if (terrainEraser) return 0
-    return terrainKind ? terrainCodeForKind(terrainKind) : null
-  }
+  /** Código do terreno da marcação e do balde (0.3.6): nunca é null —
+      sem terreno escolhido, preenche com Terra (ver
+      `resolveAreaTerrainCode`). A ferramenta nunca fica muda. */
+  const areaTerrainCode = (): number => resolveAreaTerrainCode(terrainKind, terrainEraser)
+
+  /** Nome do terreno que a marcação/balde vai usar (0.3.6): o escolhido,
+      o pergaminho com a borracha, ou Terra quando nenhum foi escolhido. */
+  const areaTerrainLabel = terrainEraser
+    ? 'o pergaminho (borracha)'
+    : (TERRAIN_KINDS.find((t) => t.kind === terrainKind)?.label ?? 'Terra')
 
   /** Grava uma grade nova no banco e empilha o estado anterior no Ctrl+Z. */
   const commitGrid = async (next: TerrainGrid) => {
@@ -440,20 +456,21 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
     }
   }
 
-  /** Clique da ferramenta de marcação (0.3.4): um vértice por clique. */
+  /** Clique da ferramenta de marcação (0.3.4): um vértice por clique.
+      O terreno é o escolhido — ou Terra, quando nenhum foi escolhido
+      (0.3.6, `areaTerrainCode`): antes, sem terreno o clique morria em
+      silêncio aqui e a marcação "não funcionava". */
   const handleMarkClick = (point: TerrainPoint) => {
     if (!activeMap || activeMap.kind !== 'drawn') return
-    const code = terrainPaintCode()
-    if (code === null) return
+    const code = areaTerrainCode()
     const dims = gridDimensionsForMap(activeMap.width, activeMap.height)
     const nextGrid = () => (terrainGrid ? cloneGrid(terrainGrid) : createEmptyGrid(dims.cols, dims.rows))
     if (markShape === 'polygon') {
-      // Fechar: clique perto do primeiro vértice (menos de 16 px de mapa).
+      // Fechar: clique perto do primeiro vértice (0.3.6: 32 px de mapa,
+      // não 16 — em zoom baixo 16 px são ~5 px de tela).
       if (markPoints.length >= 3) {
         const first = markPoints[0]
-        const dx = (point.x - first.x) * activeMap.width
-        const dy = (point.y - first.y) * activeMap.height
-        if (Math.hypot(dx, dy) < 16) {
+        if (isNearFirstPoint(point, first, activeMap.width, activeMap.height)) {
           const grid = nextGrid()
           if (fillPolygon(grid, markPoints, code) > 0) void commitGrid(grid)
           setMarkPoints([])
@@ -551,16 +568,16 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
     }
     if (activeMap?.kind === 'drawn') {
       // Balde (0.3.4): preenche a região contígua com o terreno escolhido
-      // — ou limpa de volta para o pergaminho, com a borracha.
+      // — ou limpa de volta para o pergaminho, com a borracha. Sem
+      // terreno escolhido, preenche com Terra (0.3.6): antes o clique
+      // morria em silêncio e o balde "não funcionava".
       if (action === 'bucket') {
-        const code = terrainPaintCode()
-        if (code !== null) {
-          const point = pointFromEvent(e)
-          if (!point) return
-          const dims = gridDimensionsForMap(activeMap.width, activeMap.height)
-          const grid = terrainGrid ? cloneGrid(terrainGrid) : createEmptyGrid(dims.cols, dims.rows)
-          if (floodFill(grid, point.x * grid.cols, point.y * grid.rows, code) > 0) void commitGrid(grid)
-        }
+        const code = areaTerrainCode()
+        const point = pointFromEvent(e)
+        if (!point) return
+        const dims = gridDimensionsForMap(activeMap.width, activeMap.height)
+        const grid = terrainGrid ? cloneGrid(terrainGrid) : createEmptyGrid(dims.cols, dims.rows)
+        if (floodFill(grid, point.x * grid.cols, point.y * grid.rows, code) > 0) void commitGrid(grid)
         return
       }
       // Marcação (0.3.4): um vértice por clique.
@@ -594,7 +611,9 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
 
   const onMapPointerMove = (e: React.PointerEvent) => {
     // Ponto sob o cursor: a prévia do carimbo e a da marcação seguem o mouse.
-    if (activeMap && (selectedStampAsset || (terrainTool === 'mark' && terrainPaintCode() !== null))) {
+    // A prévia da marcação sempre aparece com a ferramenta ativa (0.3.6):
+    // o terreno da marcação nunca é null (`areaTerrainCode`).
+    if (activeMap && (selectedStampAsset || terrainTool === 'mark')) {
       const hover = pointFromEvent(e)
       if (hover) setHoverPoint(hover)
     }
@@ -814,6 +833,9 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
 
   const onPinPointerDown = (e: React.PointerEvent, pin: MapPin) => {
     if (e.button !== 0) return
+    // Com uma ferramenta de desenho na mão (0.3.6), o clique vai para o
+    // mapa — não abre o menu do pin nem arrasta o pin: a ferramenta age.
+    if (mapToolActive) return
     e.stopPropagation()
     setPinMenu(null)
     pinDrag.current = { id: pin.id, startX: e.clientX, startY: e.clientY, origX: pin.x, origY: pin.y, moved: false }
@@ -887,6 +909,10 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
 
   const onStampPointerDown = (e: React.PointerEvent, stamp: MapStamp) => {
     if (e.button !== 0) return
+    // Com uma ferramenta de desenho na mão (0.3.6), o clique vai para o
+    // mapa — não arrasta o carimbo: a ferramenta age, mesmo clicando em
+    // cima dele.
+    if (mapToolActive) return
     e.stopPropagation()
     stampDrag.current = { id: stamp.id, startX: e.clientX, startY: e.clientY, origX: stamp.x, origY: stamp.y, moved: false }
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
@@ -1467,6 +1493,13 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
                         setAddPinMode(false)
                         setPendingPin(null)
                         setPathStyle(null)
+                        // Marcação e balde sem terreno escolhido ficavam
+                        // mudos (0.3.6): o usuário clicava na ferramenta,
+                        // clicava no mapa e nada acontecia. Sem terreno e
+                        // sem borracha, a ferramenta já nasce com Terra.
+                        if ((tool === 'bucket' || tool === 'mark') && !terrainKind && !terrainEraser) {
+                          setTerrainKind('terra')
+                        }
                       }}
                     >
                       {label}
@@ -1499,20 +1532,20 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
                 )}
                 {terrainTool === 'bucket' && (
                   <p className="text-xs text-muted">
-                    Balde — clique numa região para preencher ela toda com o terreno escolhido (ou limpar para o
-                    pergaminho, com a borracha). Só a região contígua muda.
+                    Balde — clique numa região para preencher ela toda com {areaTerrainLabel}. Só a região contígua
+                    muda.
                   </p>
                 )}
                 {terrainTool === 'mark' && markShape === 'polygon' && (
                   <p className="text-xs text-muted">
                     Polígono — clique para colocar os vértices; clique de volta perto do primeiro ponto (laranja)
-                    para fechar e preencher. Esc cancela.
+                    para fechar e preencher com {areaTerrainLabel}. Esc cancela.
                   </p>
                 )}
                 {terrainTool === 'mark' && markShape !== 'polygon' && (
                   <p className="text-xs text-muted">
                     {markShape === 'rect' ? 'Retângulo' : 'Círculo'} — 1º clique fixa a origem, 2º clique fecha a
-                    forma e preenche. Esc cancela.
+                    forma e preenche com {areaTerrainLabel}. Esc cancela.
                   </p>
                 )}
                 <button
@@ -1844,7 +1877,11 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
                         mapWidth={activeMap.width}
                         mapHeight={activeMap.height}
                         selected={selectedPathId === p.id}
-                        onSelect={() => setSelectedPathId(p.id)}
+                        // Com uma ferramenta de desenho na mão (0.3.6), o
+                        // caminho não rouba o clique: sem onSelect ele
+                        // fica com pointerEvents "none" e o clique vai
+                        // para o mapa.
+                        onSelect={mapToolActive ? undefined : () => setSelectedPathId(p.id)}
                       />
                     ))}
                     {draftPath && draftPath.points.length >= 2 && (
@@ -1909,7 +1946,7 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
                             key={i}
                             cx={p.x * activeMap.width}
                             cy={p.y * activeMap.height}
-                            r={i === 0 ? 8 : 5}
+                            r={i === 0 ? 10 : 5}
                             fill={i === 0 ? '#b3541e' : '#4a3428'}
                             stroke="#fff"
                             strokeWidth={1.5}
