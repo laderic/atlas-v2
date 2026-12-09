@@ -4,6 +4,7 @@ import { useWorkspace } from './store/workspace'
 import { BoardView } from './components/BoardView'
 import { CardEditor } from './components/CardEditor'
 import { CardList } from './components/CardList'
+import { CharacterSheetsView } from './components/CharacterSheetsView'
 import { CommandPalette, useCommandPaletteShortcut } from './components/CommandPalette'
 import { Gallery } from './components/Gallery'
 import { IconNav, type NavSection } from './components/IconNav'
@@ -197,7 +198,19 @@ export default function App() {
                 }}
               />
             ) : section === 'escrita' ? (
-              <WritingView worldId={activeWorld.id} />
+              <WritingView
+                worldId={activeWorld.id}
+                onOpenCard={(id) => {
+                  selectCard(id)
+                  setSection('cards')
+                }}
+                onOpenTag={(tag) => {
+                  setSelectedTag(tag)
+                  setSection('tags')
+                }}
+              />
+            ) : section === 'fichas' ? (
+              <CharacterSheetsView worldId={activeWorld.id} />
             ) : section === 'eventos' ? (
               <QuestsView
                 worldId={activeWorld.id}
