@@ -4,6 +4,25 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.3.4 — Bordas do terreno estilo carimbo, tamanho/rotação do carimbo, caminhos, balde e marcação (2026-12-09)
+
+### Adicionado
+
+- **Caminhos desenhados à mão livre no mapa.** Nova ferramenta "Caminho" (em mapas desenhados e de imagem): arraste no mapa para traçar. Estilos Trilha (linha pontilhada de tinta), Estrada (linha grossa de tinta com o meio claro) e Rio (linha azul suave), com largura ajustável. Clique num caminho para selecionar; a lista de caminhos na barra lateral apaga. Os caminhos entram no Ctrl+Z do mapa, no backup, no save de mundo e no PNG exportado.
+- **Balde (preenchimento).** Clicar no mapa preenche só a região contígua do mesmo terreno com o terreno selecionado (flood fill na grade). Com a borracha, o balde limpa a região de volta para o pergaminho.
+- **Marcação (polígono/forma).** Ferramenta para marcar uma área: polígono livre (um vértice por clique; clique de volta perto do primeiro ponto, destacado em laranja, fecha e preenche), retângulo e círculo (1º clique fixa a origem, 2º fecha a forma). Enquanto desenha, a prévia mostra a linha do último vértice até o cursor. Esc cancela a marcação em andamento.
+- **Tamanho e rotação do carimbo antes de colocar.** Ao selecionar um carimbo na paleta já aparecem os controles de tamanho e rotação, para deixar o tamanho certo antes de colocar.
+- **Prévia do carimbo.** Com um carimbo selecionado, uma prévia fantasma semi-transparente segue o cursor sobre o mapa, no tamanho e na rotação configurados.
+
+### Alterado
+
+- **Bordas do terreno no mesmo estilo dos marcadores.** A borda nas divisões entre terrenos agora é uma única linha fina de tinta marrom escura (#4a3428), igual aos carimbos — antes cada par de terrenos tinha uma faixa colorida própria (costa de areia amarelada, borda de mata verde…), que ficava "um colorido estranho". Os preenchimentos continuam nas cores suaves de pergaminho. Vale na tela e no PNG.
+- **Pincel de carimbo sem aleatório.** Arrastar com um carimbo selecionado agora coloca cópias iguais, no tamanho e na rotação configurados — antes cada cópia sorteava escala, rotação e espelho sozinhos. O espelho continua só manual, no carimbo já colocado.
+
+### Testes
+
+- Testes novos em `v034.test.ts` (borda de tinta única, pincel determinístico, balde, polígono/retângulo/círculo, caminhos com backup e save de mundo).
+
 ## 0.3.3 — Terreno estilo Inkarnate, Ctrl+Z no mapa e menu do pin (2026-12-09)
 
 ### Adicionado
