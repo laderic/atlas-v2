@@ -22,13 +22,13 @@ function TypeGlyph({ type }: { type: CardType | null }) {
   const paths = type?.icon ? GLYPHS[type.icon] : undefined
   if (!paths) {
     return (
-      <span className="flex h-12 w-12 items-center justify-center rounded-full font-serif text-2xl" style={{ background: type?.color ?? '#9a9cab', color: '#12141c' }}>
+      <span className="flex h-12 w-12 items-center justify-center rounded-full font-serif text-2xl" style={{ background: type?.color ?? 'var(--muted)', color: '#12141c' }}>
         {(type?.name ?? '?').trim().charAt(0).toUpperCase() || '?'}
       </span>
     )
   }
   return (
-    <span className="flex h-12 w-12 items-center justify-center rounded-full" style={{ background: type?.color ?? '#9a9cab', color: '#12141c' }}>
+    <span className="flex h-12 w-12 items-center justify-center rounded-full" style={{ background: type?.color ?? 'var(--muted)', color: '#12141c' }}>
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         {paths.split('|').map((d, i) => (
           <path key={i} d={d} />

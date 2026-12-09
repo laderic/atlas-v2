@@ -662,7 +662,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
             const description = tagMeta.find((m) => m.tag === t)?.description
             return (
               <span key={t} className="inline-flex items-center gap-1 rounded-full bg-raised px-3 py-1 text-sm" title={description ? `#${t} — ${description}` : undefined}>
-                <button className="font-medium text-[#e8a33d] hover:underline" onClick={() => onOpenTag(t)} title="Ir para a tela de Tags">
+                <button className="font-medium text-tag hover:underline" onClick={() => onOpenTag(t)} title="Ir para a tela de Tags">
                   #{t}
                 </button>
                 <button className="text-muted hover:text-danger" onClick={() => onTagsChange(tags.filter((x) => x !== t))} aria-label={`Remover tag ${t}`}>

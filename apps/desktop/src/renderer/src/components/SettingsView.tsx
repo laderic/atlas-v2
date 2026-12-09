@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { safeCall } from '../lib/safeApi'
 import { useUi } from '../store/ui'
+import { LoadingState } from './LoadingState'
 
 /**
  * Configurações (Fase 4, 0.5.0): por enquanto, a pasta de dados. O Atlas
@@ -76,7 +77,7 @@ export function SettingsView() {
   }
 
   if (loading || !info) {
-    return <p className="text-muted">Carregando as configurações…</p>
+    return <LoadingState label="Carregando as configurações…" lines={3} />
   }
 
   return (
@@ -90,7 +91,7 @@ export function SettingsView() {
         </div>
       )}
 
-      <section className="flex flex-col gap-3 rounded-xl border border-line bg-panel p-5" aria-label="Pasta de dados">
+      <section className="card-surface flex flex-col gap-3 p-5" aria-label="Pasta de dados">
         <h3 className="font-serif text-lg">Pasta de dados</h3>
         <p className="text-sm text-muted">
           É aqui que ficam o banco de dados, as imagens e os backups automáticos — tudo no seu computador, sem conta e sem servidor.
@@ -102,11 +103,11 @@ export function SettingsView() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-ink disabled:opacity-50" onClick={() => void choose()} disabled={busy}>
+          <button className="btn btn-primary btn-sm" onClick={() => void choose()} disabled={busy}>
             Escolher pasta de dados…
           </button>
           {!info.isDefault && (
-            <button className="rounded border border-line px-4 py-2 text-sm disabled:opacity-50" onClick={() => void reset()} disabled={busy}>
+            <button className="btn btn-ghost btn-sm" onClick={() => void reset()} disabled={busy}>
               Voltar para a pasta padrão
             </button>
           )}
@@ -118,7 +119,7 @@ export function SettingsView() {
         </p>
       </section>
 
-      <section className="flex flex-col gap-3 rounded-xl border border-line bg-panel p-5" aria-label="Exportações">
+      <section className="card-surface flex flex-col gap-3 p-5" aria-label="Exportações">
         <h3 className="font-serif text-lg">Exportações</h3>
         <ul className="flex flex-col gap-2 text-sm text-muted">
           <li>

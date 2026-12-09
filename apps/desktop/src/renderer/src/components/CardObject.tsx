@@ -1,0 +1,97 @@
+import type { Card, CardType, MediaItem } from '@atlas/core'
+import { isVideoMedia, mediaUrl } from '../lib/media'
+
+/**
+ * Card como objeto (0.6.0, sistema de design): capa, cor e ícone do tipo,
+ * tags e um trecho do texto — o mesmo cartão em todo lugar (lista de
+ * cards, home do mundo, destaques e fixados), em vez de cada tela
+ * desenhar o card de um jeito.
+ */
+export function CardObject({
+  card,
+  type,
+  cover,
+  tags = [],
+  excerpt,
+  selected = false,
+  onOpen,
+  onTogglePin,
+  onOpenTag,
+  layout = 'row',
+}: {
+  card: Card
+  type?: CardType | null
+  cover?: MediaItem | null
+  tags?: string[]
+  excerpt?: string
+  selected?: boolean
+  onOpen: () => void
+  onTogglePin?: () => void
+  onOpenTag?: (tag: string) => void
+  layout?: 'row' | 'grid'
+}) {
+  const initial = card.title.trim().charAt(0).toUpperCase() || '?'
+  return (
+    <article
+      className={`card-surface flex flex-col overflow-hidden text-left ${
+        layout === 'grid' ? '' : 'w-full'
+      } ${selected ? 'ring-2 ring-accent' : ''}`}
+    >
+      <div className="flex min-w-0 flex-1 items-stretch gap-3 p-3">
+        {cover ? (
+          isVideoMedia(cover) ? (
+            <video src={mediaUrl(cover.filePath)} className="h-14 w-14 shrink-0 rounded-md object-cover" preload="metadata" muted />
+          ) : (
+            <img src={mediaUrl(cover.filePath)} alt="" className="h-14 w-14 shrink-0 rounded-md object-cover" loading="lazy" />
+          )
+        ) : (
+          <span
+            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-md font-serif text-2xl"
+            style={{ background: type?.color ?? 'var(--raised)', color: 'var(--text)' }}
+            aria-hidden
+          >
+            {type?.icon ?? initial}
+          </span>
+        )}
+        <button className="min-w-0 flex-1 text-left" onClick={onOpen} aria-label={`Abrir ${card.title}`}>
+          <span className="flex items-center gap-2">
+            <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: type?.color ?? 'var(--muted)' }} aria-hidden />
+            <span className="min-w-0 flex-1 truncate font-serif text-base font-medium leading-tight">{card.title}</span>
+            {card.pinned && (
+              <span className="shrink-0 text-xs font-medium text-accent-text" title="Fixado na home">
+                ★ Fixado
+              </span>
+            )}
+          </span>
+          {type && <span className="mt-0.5 block text-xs text-muted">{type.name}</span>}
+          {excerpt && <span className="mt-1 block truncate text-sm text-muted">{excerpt}</span>}
+        </button>
+        {onTogglePin && (
+          <button
+            className="shrink-0 self-start rounded px-2 py-1 text-sm text-muted hover:bg-raised hover:text-ink"
+            title={card.pinned ? 'Desafixar da home' : 'Fixar na home'}
+            aria-label={card.pinned ? `Desafixar ${card.title} da home` : `Fixar ${card.title} na home`}
+            aria-pressed={card.pinned}
+            onClick={onTogglePin}
+          >
+            {card.pinned ? '★' : '☆'}
+          </button>
+        )}
+      </div>
+      {tags.length > 0 && (
+        <div className="flex flex-wrap gap-1 border-t border-line px-3 py-2">
+          {tags.map((t) => (
+            <button
+              key={t}
+              className="rounded-full bg-raised px-2 py-0.5 text-xs font-medium text-tag hover:underline"
+              onClick={() => onOpenTag?.(t)}
+              title={onOpenTag ? `Ver a tag #${t}` : undefined}
+            >
+              #{t}
+            </button>
+          ))}
+        </div>
+      )}
+    </article>
+  )
+}

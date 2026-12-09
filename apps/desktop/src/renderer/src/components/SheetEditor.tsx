@@ -32,10 +32,10 @@ function cellStyle(style: SpreadsheetCellStyle | undefined): React.CSSProperties
   if (style.fill) out.backgroundColor = style.fill
   if (style.align) out.textAlign = style.align
   if (style.valign) out.verticalAlign = style.valign
-  if (style.border?.top) out.borderTop = '1px solid #1a1a1a'
-  if (style.border?.right) out.borderRight = '1px solid #1a1a1a'
-  if (style.border?.bottom) out.borderBottom = '1px solid #1a1a1a'
-  if (style.border?.left) out.borderLeft = '1px solid #1a1a1a'
+  if (style.border?.top) out.borderTop = '1px solid var(--line)'
+  if (style.border?.right) out.borderRight = '1px solid var(--line)'
+  if (style.border?.bottom) out.borderBottom = '1px solid var(--line)'
+  if (style.border?.left) out.borderLeft = '1px solid var(--line)'
   return out
 }
 

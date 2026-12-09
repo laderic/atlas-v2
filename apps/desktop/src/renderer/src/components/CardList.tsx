@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { extractTags, plainText } from '@atlas/core/browser'
 import type { Card, Folder } from '@atlas/core'
-import { isVideoMedia, mediaUrl } from '../lib/media'
+import { safeCall } from '../lib/safeApi'
 import { useWorkspace } from '../store/workspace'
+import { CardObject } from './CardObject'
+import { EmptyState } from './LoadingState'
 import { TypePicker } from './TypePicker'
 
 /**
@@ -28,6 +30,7 @@ export function CardList() {
     selectedCardId,
     selectCard,
     createCard,
+    patchCardLocal,
     media,
   } = useWorkspace()
   const timerRef = useRef<number | undefined>(undefined)
@@ -125,41 +128,27 @@ export function CardList() {
     const cardTags = extractTags(card.content)
     const cover = card.coverMediaId ? mediaById.get(card.coverMediaId) : undefined
     return (
-      <button
+      <CardObject
         key={card.id}
-        className={`w-full rounded-lg border p-3 text-left ${
-          card.id === selectedCardId ? 'border-accent bg-raised' : 'border-line bg-panel hover:bg-raised'
-        }`}
-        onClick={() => selectCard(card.id)}
-      >
-        <span className="flex items-center gap-2">
-          {cover ? (
-            isVideoMedia(cover) ? (
-              <video src={mediaUrl(cover.filePath)} className="h-10 w-10 shrink-0 rounded object-cover" preload="metadata" muted />
-            ) : (
-              <img src={mediaUrl(cover.filePath)} alt="" className="h-10 w-10 shrink-0 rounded object-cover" loading="lazy" />
-            )
-          ) : (
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-raised font-serif text-lg text-muted" aria-hidden>
-              {card.title.trim().charAt(0).toUpperCase() || '?'}
-            </span>
-          )}
-          <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: type?.color ?? '#9a9cab' }} aria-hidden />
-          <span className="min-w-0 flex-1 truncate font-medium">{card.title}</span>
-          {type && <span className="shrink-0 text-xs text-muted">{type.name}</span>}
-        </span>
-        {excerpt && <span className="mt-1 block truncate text-sm text-muted">{excerpt.slice(0, 120)}</span>}
-        {cardTags.length > 0 && (
-          <span className="mt-1.5 flex flex-wrap gap-1">
-            {cardTags.map((t) => (
-              <span key={t} className="rounded-full bg-bg px-2 py-0.5 text-xs text-muted">
-                #{t}
-              </span>
-            ))}
-          </span>
-        )}
-      </button>
+        card={card}
+        type={type}
+        cover={cover}
+        tags={cardTags}
+        excerpt={excerpt.slice(0, 120) || undefined}
+        selected={card.id === selectedCardId}
+        onOpen={() => selectCard(card.id)}
+        onTogglePin={() => void togglePin(card)}
+        onOpenTag={(tag) => setTagFilter(tag)}
+      />
     )
+  }
+
+  /** Fixar/desafixar um card na home do mundo (0.6.0). */
+  const togglePin = async (card: Card) => {
+    const updated = await safeCall('Não foi possível fixar o card', () =>
+      window.atlas.cards.update(card.id, { pinned: !card.pinned }),
+    )
+    patchCardLocal(card.id, { pinned: updated.pinned })
   }
 
   const folderNode = (node: FolderNode, depth: number): ReactNode => {
@@ -329,14 +318,30 @@ export function CardList() {
 
       {filtering ? (
         <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto pr-1">
-          {visible.length === 0 && <li className="py-6 text-center text-sm text-muted">Nenhum card encontrado.</li>}
+          {visible.length === 0 && (
+            <li>
+              <EmptyState title="Nenhum card encontrado" hint="Tente outra busca ou limpe os filtros de tipo, pasta e tag." />
+            </li>
+          )}
           {visible.map((card) => (
             <li key={card.id}>{cardRow(card)}</li>
           ))}
         </ul>
       ) : (
         <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto pr-1">
-          {folderTree.length === 0 && noFolderCards.length === 0 && <li className="py-6 text-center text-sm text-muted">Nenhum card ainda. Crie um card ou uma pasta.</li>}
+          {folderTree.length === 0 && noFolderCards.length === 0 && (
+            <li>
+              <EmptyState
+                title="Nenhum card ainda"
+                hint="Cards são o coração do Atlas: personagens, lugares, magia, tudo vira um card com capa, tipo e tags."
+                action={
+                  <button className="btn btn-primary btn-sm" onClick={() => setShowTypePicker(true)}>
+                    + Criar o primeiro card
+                  </button>
+                }
+              />
+            </li>
+          )}
           {folderTree.map((node) => folderNode(node, 0))}
           {noFolderCards.length > 0 && (
             <li>

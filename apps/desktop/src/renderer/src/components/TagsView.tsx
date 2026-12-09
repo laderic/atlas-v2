@@ -144,7 +144,7 @@ export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) 
       {selectedInfo && (
         <div className="rounded-xl border border-accent bg-panel p-4" aria-label={`Tag selecionada #${selectedInfo.tag}`}>
           <div className="flex flex-wrap items-center gap-3">
-            <span className="font-medium text-[#e8a33d]">#{selectedInfo.tag}</span>
+            <span className="font-medium text-tag">#{selectedInfo.tag}</span>
             <span className="text-sm text-muted">
               {selectedInfo.count} {selectedInfo.count === 1 ? 'card' : 'cards'}
             </span>
@@ -180,7 +180,7 @@ export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) 
                   title={`Tag #${tag} — ${count} ${count === 1 ? 'card' : 'cards'}`}
                   onClick={() => setSelected(tag)}
                 >
-                  <span className="font-medium text-[#e8a33d]">#{tag}</span>
+                  <span className="font-medium text-tag">#{tag}</span>
                   <span className="text-xs text-muted">
                     {count} {count === 1 ? 'card' : 'cards'}
                   </span>
@@ -203,7 +203,7 @@ export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) 
                 onClick={() => setSelected(tag)}
               >                <div className="flex flex-wrap items-center gap-3">
                   <button
-                    className="rounded bg-raised px-2.5 py-1 font-medium text-[#e8a33d] hover:underline"
+                    className="rounded bg-raised px-2.5 py-1 font-medium text-tag hover:underline"
                     aria-pressed={active}
                     onClick={() => setSelected(tag)}
                     title="Ver a descrição desta tag"

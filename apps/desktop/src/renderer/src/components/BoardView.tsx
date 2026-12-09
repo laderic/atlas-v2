@@ -4,6 +4,7 @@ import { extractTags } from '@atlas/core/browser'
 import { mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { useWorkspace } from '../store/workspace'
+import { LoadingState } from './LoadingState'
 
 /**
  * Quadro (canvas livre, Fase 2, 0.3.0): mini-cards soltos num canvas
@@ -481,7 +482,11 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
   const menuCard = menuNode ? cardById.get(menuNode.cardId) : undefined
 
   if (loading) {
-    return <p className="py-8 text-center text-sm text-muted">Carregando quadro…</p>
+    return (
+      <div className="py-8">
+        <LoadingState label="Carregando quadro…" lines={3} />
+      </div>
+    )
   }
 
   return (

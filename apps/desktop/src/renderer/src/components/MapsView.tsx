@@ -30,6 +30,7 @@ import { drawTerrainGrid } from '../lib/terrainGridCanvas'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { ImportByLink } from './ImportByLink'
+import { LoadingState } from './LoadingState'
 
 /** Uma ação desfeita pelo Ctrl+Z do mapa (0.3.4): terreno, caminho criado ou caminho apagado. */
 type MapUndoAction =
@@ -108,7 +109,7 @@ function MapPathShape({
  * e mapas desenhados (pergaminho + carimbos + pins), com pan/zoom e
  * exportação para PNG.
  */
-export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard: (id: string) => void }) {
+export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string; onOpenCard: (id: string) => void; focusMapId?: string | null }) {
   const { cards, cardTypes, media, addMediaItem, loadMedia } = useWorkspace()
   const [maps, setMaps] = useState<WorldMap[]>([])
   const [activeMapId, setActiveMapId] = useState<string | null>(null)
@@ -251,6 +252,12 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
   useEffect(() => {
     void loadMaps()
   }, [loadMaps])
+
+  // Abrir um mapa específico vindo da home (0.6.0): o botão "Abrir mapa"
+  // da home pede este mapa, em vez do primeiro da lista.
+  useEffect(() => {
+    if (focusMapId) setActiveMapId(focusMapId)
+  }, [focusMapId])
 
   // Pins, carimbos e terrenos do mapa ativo.
   useEffect(() => {
@@ -1133,7 +1140,11 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
     dragPos?.kind === 'stamp' && dragPos.id === stamp.id ? { x: dragPos.x, y: dragPos.y } : { x: stamp.x, y: stamp.y }
 
   if (loading) {
-    return <p className="py-8 text-center text-sm text-muted">Carregando mapas…</p>
+    return (
+      <div className="py-8">
+        <LoadingState label="Carregando mapas…" lines={3} />
+      </div>
+    )
   }
 
   return (
