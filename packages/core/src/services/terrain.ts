@@ -1,7 +1,16 @@
 import type Database from 'better-sqlite3'
-import type { MapTerrain, TerrainKind, TerrainPoint } from '../types'
+import type { MapTerrain, TerrainGrid, TerrainKind, TerrainPoint } from '../types'
+import { getMap } from './maps'
 import { newId } from './store'
-import { isValidTerrainKind } from './terrainMeta'
+import { isValidTerrainKind, terrainCodeForKind } from './terrainMeta'
+import {
+  createEmptyGrid,
+  deserializeGrid,
+  gridDimensionsForMap,
+  paintDisc,
+  paintLine,
+  serializeGrid,
+} from './terrainGrid'
 
 /**
  * Pincel de terreno (0.3.2): traços pintados à mão num mapa desenhado,
@@ -9,6 +18,12 @@ import { isValidTerrainKind } from './terrainMeta'
  * uma polilinha de pontos relativos ao mapa (0..1), com o tipo de terreno
  * e a espessura (fração da largura do mapa). Os traços vivem na tabela
  * `map_terrain` (migração v5) e entram no backup e no save de mundo.
+ *
+ * Na 0.3.3 o terreno virou GRADE (ver `terrainGrid.ts`): os traços antigos
+ * são rasterizados para a grade na primeira abertura (função
+ * `getOrCreateTerrainGrid`, idempotente) e a tabela `map_terrain` fica
+ * sem uso — sem apagar os dados antigos. As funções de traço abaixo ficam
+ * para a migração e para os testes da 0.3.2.
  */
 
 export const TERRAIN_SIZE_MIN = 0.005
@@ -78,4 +93,84 @@ export function addTerrainStroke(
 
 export function removeTerrainStroke(db: Database.Database, id: string): void {
   db.prepare(`DELETE FROM map_terrain WHERE id = ?`).run(id)
+}
+
+/* ---------------- grade de terreno (0.3.3) ---------------- */
+
+/**
+ * Rasteriza os traços antigos (0.3.2) para dentro de uma grade vazia:
+ * cada traço vira uma sequência de discos pintados ao longo dos pontos,
+ * com o raio da espessura do traço. Traços mais novos passam por cima
+ * dos mais antigos (a ordem é a de criação).
+ */
+export function rasterizeStrokesIntoGrid(grid: TerrainGrid, strokes: MapTerrain[], mapWidth: number): void {
+  const cellPx = mapWidth / grid.cols
+  for (const stroke of strokes) {
+    const code = isValidTerrainKind(stroke.kind) ? terrainCodeForKind(stroke.kind) : 0
+    const radiusCells = Math.max(0.5, ((stroke.size * mapWidth) / 2 / cellPx))
+    const pts = stroke.points
+    if (pts.length === 0) continue
+    if (pts.length === 1) {
+      paintDisc(grid, pts[0].x * grid.cols, pts[0].y * grid.rows, radiusCells, code)
+      continue
+    }
+    for (let i = 0; i < pts.length - 1; i++) {
+      paintLine(
+        grid,
+        pts[i].x * grid.cols,
+        pts[i].y * grid.rows,
+        pts[i + 1].x * grid.cols,
+        pts[i + 1].y * grid.rows,
+        radiusCells,
+        code,
+      )
+    }
+  }
+}
+
+/**
+ * Devolve a grade de terreno de um mapa desenhado, criando-a quando ainda
+ * não existe. Na criação, os traços antigos da 0.3.2 (tabela
+ * `map_terrain`) são rasterizados para a grade — idempotente: depois que
+ * a grade existe, os traços não são lidos de novo. A grade é salva no
+ * banco na hora (criação ou migração), para o mapa abrir igual na
+ * próxima vez.
+ */
+export function getOrCreateTerrainGrid(db: Database.Database, mapId: string): TerrainGrid {
+  const map = getMap(db, mapId)
+  if (!map) throw new Error('map-not-found')
+  if (map.kind !== 'drawn') throw new Error('terrain-somente-desenhado: terrenos só vão em mapas desenhados em pergaminho')
+  const dims = gridDimensionsForMap(map.width, map.height)
+  const row = db.prepare(`SELECT * FROM map_terrain_grid WHERE map_id = ?`).get(mapId) as
+    | { cols: number; rows: number; data: string }
+    | undefined
+  if (row) {
+    try {
+      const grid = deserializeGrid(String(row.data), Number(row.cols), Number(row.rows))
+      // A grade tem que bater com o tamanho atual do mapa; se o mapa mudou
+      // de tamanho, recria a grade (os traços antigos já migraram antes).
+      if (grid.cols === dims.cols && grid.rows === dims.rows) return grid
+    } catch {
+      // Grade corrompida: recria do zero (abaixo), sem quebrar o mapa.
+    }
+  }
+  const grid = createEmptyGrid(dims.cols, dims.rows)
+  rasterizeStrokesIntoGrid(grid, listTerrain(db, mapId), map.width)
+  saveTerrainGrid(db, mapId, grid)
+  return grid
+}
+
+/** Grava a grade de um mapa desenhado (cria ou substitui a linha dele). */
+export function saveTerrainGrid(db: Database.Database, mapId: string, grid: TerrainGrid): void {
+  const map = getMap(db, mapId)
+  if (!map) throw new Error('map-not-found')
+  if (map.kind !== 'drawn') throw new Error('terrain-somente-desenhado: terrenos só vão em mapas desenhados em pergaminho')
+  const dims = gridDimensionsForMap(map.width, map.height)
+  if (grid.cols !== dims.cols || grid.rows !== dims.rows) {
+    throw new Error('terrain-grid-tamanho-invalido: a grade não bate com o tamanho do mapa')
+  }
+  db.prepare(
+    `INSERT INTO map_terrain_grid (map_id, cols, rows, data, updated_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(map_id) DO UPDATE SET cols = excluded.cols, rows = excluded.rows, data = excluded.data, updated_at = excluded.updated_at`,
+  ).run(mapId, grid.cols, grid.rows, serializeGrid(grid), Date.now())
 }

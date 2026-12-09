@@ -73,6 +73,8 @@ export function rowToMapStamp(row: Record<string, unknown>): MapStamp {
     y: Number(row.y),
     scale: Number(row.scale),
     rotation: Number(row.rotation),
+    // Bancos sem a coluna `flip` (antes da 0.3.3) leem como não espelhado.
+    flip: row.flip === 1 || row.flip === true,
   }
 }
 
@@ -191,7 +193,7 @@ export function listMapStamps(db: Database.Database, mapId: string): MapStamp[] 
 
 export function addMapStamp(
   db: Database.Database,
-  input: { mapId: string; asset: string; x: number; y: number; scale?: number; rotation?: number },
+  input: { mapId: string; asset: string; x: number; y: number; scale?: number; rotation?: number; flip?: boolean },
 ): MapStamp {
   const map = getMap(db, input.mapId)
   if (!map) throw new Error('map-not-found')
@@ -203,9 +205,10 @@ export function addMapStamp(
   const rotation = input.rotation ?? 0
   if (typeof scale !== 'number' || !Number.isFinite(scale) || scale <= 0 || scale > 5) throw new Error('stamp-scale-invalida: a escala tem que estar entre 0 e 5')
   if (typeof rotation !== 'number' || !Number.isFinite(rotation) || rotation < -360 || rotation > 360) throw new Error('stamp-rotation-invalida')
-  const stamp: MapStamp = { id: newId(), mapId: input.mapId, asset: input.asset, x: input.x, y: input.y, scale, rotation }
-  db.prepare(`INSERT INTO map_stamps (id, map_id, asset, x, y, scale, rotation) VALUES (?, ?, ?, ?, ?, ?, ?)`).run(
-    stamp.id, stamp.mapId, stamp.asset, stamp.x, stamp.y, stamp.scale, stamp.rotation,
+  const flip = input.flip === true
+  const stamp: MapStamp = { id: newId(), mapId: input.mapId, asset: input.asset, x: input.x, y: input.y, scale, rotation, flip }
+  db.prepare(`INSERT INTO map_stamps (id, map_id, asset, x, y, scale, rotation, flip) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    stamp.id, stamp.mapId, stamp.asset, stamp.x, stamp.y, stamp.scale, stamp.rotation, stamp.flip ? 1 : 0,
   )
   return stamp
 }
@@ -213,7 +216,7 @@ export function addMapStamp(
 export function updateMapStamp(
   db: Database.Database,
   id: string,
-  patch: Partial<Pick<MapStamp, 'x' | 'y' | 'scale' | 'rotation' | 'asset'>>,
+  patch: Partial<Pick<MapStamp, 'x' | 'y' | 'scale' | 'rotation' | 'asset' | 'flip'>>,
 ): MapStamp {
   const row = db.prepare(`SELECT * FROM map_stamps WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   if (!row) throw new Error('stamp-not-found')
@@ -223,8 +226,8 @@ export function updateMapStamp(
   if (patch.y !== undefined) assertRel(updated.y, 'stamp-y')
   if (patch.scale !== undefined && (updated.scale <= 0 || updated.scale > 5)) throw new Error('stamp-scale-invalida')
   if (patch.rotation !== undefined && (updated.rotation < -360 || updated.rotation > 360)) throw new Error('stamp-rotation-invalida')
-  db.prepare(`UPDATE map_stamps SET asset = ?, x = ?, y = ?, scale = ?, rotation = ? WHERE id = ?`).run(
-    updated.asset, updated.x, updated.y, updated.scale, updated.rotation, id,
+  db.prepare(`UPDATE map_stamps SET asset = ?, x = ?, y = ?, scale = ?, rotation = ?, flip = ? WHERE id = ?`).run(
+    updated.asset, updated.x, updated.y, updated.scale, updated.rotation, updated.flip ? 1 : 0, id,
   )
   return updated
 }
