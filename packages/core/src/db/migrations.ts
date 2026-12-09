@@ -124,6 +124,81 @@ CREATE TABLE IF NOT EXISTS map_paths (
   points TEXT NOT NULL
 );`,
   },
+  // v8 (0.4.0, Fase 3): linha do tempo (calendário de fantasia + eventos),
+  // quests e sessões de campanha, livros com capítulos e revisões.
+  {
+    version: 8,
+    sql: `
+CREATE TABLE IF NOT EXISTS world_calendars (
+  world_id TEXT PRIMARY KEY REFERENCES worlds(id) ON DELETE CASCADE,
+  config TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS timeline_events (
+  id TEXT PRIMARY KEY,
+  world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  day INTEGER NOT NULL,
+  month INTEGER NOT NULL,
+  year INTEGER NOT NULL,
+  card_id TEXT REFERENCES cards(id) ON DELETE SET NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS quests (
+  id TEXT PRIMARY KEY,
+  world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'ativa',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS quest_cards (
+  quest_id TEXT NOT NULL REFERENCES quests(id) ON DELETE CASCADE,
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  UNIQUE (quest_id, card_id)
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY,
+  world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  date INTEGER NOT NULL,
+  notes TEXT NOT NULL DEFAULT '',
+  quest_id TEXT REFERENCES quests(id) ON DELETE SET NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS books (
+  id TEXT PRIMARY KEY,
+  world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chapters (
+  id TEXT PRIMARY KEY,
+  book_id TEXT NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  content TEXT NOT NULL DEFAULT '',
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chapter_revisions (
+  id TEXT PRIMARY KEY,
+  chapter_id TEXT NOT NULL REFERENCES chapters(id) ON DELETE CASCADE,
+  content TEXT NOT NULL,
+  word_count INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS card_sheets (
+  card_id TEXT PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE,
+  cells TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -297,4 +372,16 @@ export function ensureMapStampFlipColumn(db: Database.Database): void {
 export function ensureMapPathsTable(db: Database.Database): void {
   const v7 = MIGRATIONS.find((m) => m.version === 7)
   if (v7) db.exec(v7.sql)
+}
+
+/**
+ * Garante as tabelas da Fase 3 (migração v8, 0.4.0): calendário e eventos
+ * da linha do tempo, quests e sessões, livros, capítulos e revisões.
+ * Mesmo em bancos cujo `user_version` já passou de 8 — é o caso do banco
+ * do Atlas antigo (`user_version = 10`), em que o `runMigrations` pula a
+ * v8 como pulava as anteriores. Idempotente.
+ */
+export function ensurePhase3Tables(db: Database.Database): void {
+  const v8 = MIGRATIONS.find((m) => m.version === 8)
+  if (v8) db.exec(v8.sql)
 }
