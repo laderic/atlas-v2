@@ -44,7 +44,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json"
   },
-  "version": "0.3.4",
+  "version": "0.3.5",
   "workspaces": [
     "packages/*",
     "apps/*"

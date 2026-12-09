@@ -4,6 +4,16 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.3.5 — Mover o mapa com o botão do meio do mouse (2026-12-09)
+
+### Adicionado
+
+- **Mover o mapa com o botão do meio do mouse.** Segurar o botão do meio e arrastar move o mapa (pan) — mesmo com uma ferramenta selecionada (pincel de terreno, carimbo, caminho, balde ou marcação), como se não houvesse nada na mão; a ferramenta só age com o botão esquerdo. Vale em mapas desenhados e de imagem. Soltar o botão do meio não pinta, não coloca carimbo, não abre o seletor de pin e não troca a ferramenta. O pan com o botão esquerdo (sem ferramenta) e o zoom com a roda continuam iguais.
+
+### Testes
+
+- 12 testes novos em `v035.test.ts` (a decisão do botão: meio vence qualquer ferramenta; esquerdo continua com a ferramenta) — 141 testes no total.
+
 ## 0.3.4 — Bordas do terreno estilo carimbo, tamanho/rotação do carimbo, caminhos, balde e marcação (2026-12-09)
 
 ### Adicionado
