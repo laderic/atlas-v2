@@ -8,9 +8,10 @@
  * Biblioteca de mídia (funciona); na 0.2.3 entram Tags e Importar
  * (importar do Atlas antigo). Metas, Rádio, Wiki e Configurações aparecem
  * desabilitados com "Em breve". Tradução e Oficina não entram na barra —
- * o laderic pediu para ignorá-los.
+ * o laderic pediu para ignorá-los. Na 0.4.0 entram Linha do tempo,
+ * Escrever livros, Eventos (quests/sessões) e Wiki.
  */
-export type NavSection = 'mundos' | 'cards' | 'mapas' | 'quadros' | 'pomodoro' | 'galeria' | 'biblioteca' | 'tags' | 'importar'
+export type NavSection = 'mundos' | 'cards' | 'mapas' | 'timeline' | 'quadros' | 'escrita' | 'pomodoro' | 'galeria' | 'biblioteca' | 'tags' | 'eventos' | 'wiki' | 'importar'
 
 interface NavItem {
   id: NavSection | string
@@ -52,7 +53,7 @@ const WORLD_ITEMS: NavItem[] = [
   {
     id: 'timeline',
     label: 'Linha do tempo',
-    available: false,
+    available: true,
     icon: icon('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z|M12 7v5l3 2'),
   },
   {
@@ -64,7 +65,7 @@ const WORLD_ITEMS: NavItem[] = [
   {
     id: 'escrita',
     label: 'Escrever livros',
-    available: false,
+    available: true,
     icon: icon('M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2Z|M4 19a2 2 0 0 0 2 2h13|M9 7h6'),
   },
   {
@@ -76,7 +77,7 @@ const WORLD_ITEMS: NavItem[] = [
   {
     id: 'eventos',
     label: 'Eventos',
-    available: false,
+    available: true,
     icon: icon('M6 2h9l5 5v15H6V2Z|M14 2v6h6|M9 13h6|M9 17h4'),
   },
 ]
@@ -115,7 +116,7 @@ const TOOL_ITEMS: NavItem[] = [
   {
     id: 'wiki',
     label: 'Wiki',
-    available: false,
+    available: true,
     icon: icon('M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2Z|M4 19a2 2 0 0 0 2 2h13'),
   },
   {

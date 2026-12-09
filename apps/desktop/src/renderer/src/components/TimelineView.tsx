@@ -1,0 +1,369 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { Card, TimelineEvent, WorldCalendar } from '@atlas/core'
+import { formatFantasyDate } from '@atlas/core/browser'
+import { safeCall } from '../lib/safeApi'
+import { useWorkspace } from '../store/workspace'
+import { ConfirmDialog } from './ConfirmDialog'
+
+/**
+ * Linha do tempo (Fase 3, 0.4.0): calendário de fantasia configurável do
+ * mundo + eventos datados nele, em ordem cronológica. Clicar num evento
+ * com card ligado abre o card.
+ */
+export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenCard: (id: string) => void }) {
+  const cards = useWorkspace((s) => s.cards)
+  const [calendar, setCalendar] = useState<WorldCalendar | null>(null)
+  const [events, setEvents] = useState<TimelineEvent[]>([])
+  const [loading, setLoading] = useState(true)
+  const [showCalendar, setShowCalendar] = useState(false)
+  const [calendarDraft, setCalendarDraft] = useState<WorldCalendar | null>(null)
+  const [eventToDelete, setEventToDelete] = useState<TimelineEvent | null>(null)
+
+  // Novo evento.
+  const [title, setTitle] = useState('')
+  const [description, setDescription] = useState('')
+  const [day, setDay] = useState(1)
+  const [month, setMonth] = useState(0)
+  const [year, setYear] = useState(1)
+  const [cardId, setCardId] = useState('')
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const [cal, evts] = await Promise.all([
+        safeCall('Não foi possível carregar o calendário', () => window.atlas.calendar.get(worldId)),
+        safeCall('Não foi possível carregar os eventos', () => window.atlas.timeline.list(worldId)),
+      ])
+      setCalendar(cal)
+      setCalendarDraft(cal)
+      setEvents(evts)
+    } finally {
+      setLoading(false)
+    }
+  }, [worldId])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const monthDays = calendar?.months[month]?.days ?? 30
+  const cardsById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards])
+
+  const saveCalendar = async () => {
+    if (!calendarDraft) return
+    const saved = await safeCall('Não foi possível salvar o calendário', () => window.atlas.calendar.save(worldId, calendarDraft))
+    setCalendar(saved)
+    setCalendarDraft(saved)
+    setShowCalendar(false)
+    // A data dos eventos pode ter mudado de validade — recarrega a lista.
+    const evts = await safeCall('Não foi possível carregar os eventos', () => window.atlas.timeline.list(worldId))
+    setEvents(evts)
+  }
+
+  const createEvent = async () => {
+    if (!title.trim()) return
+    const created = await safeCall('Não foi possível criar o evento', () =>
+      window.atlas.timeline.create(worldId, {
+        title: title.trim(),
+        description,
+        day,
+        month,
+        year,
+        cardId: cardId === '' ? null : cardId,
+      }),
+    )
+    setEvents((prev) => [...prev, created].sort((a, b) => {
+      // A lista vem ordenada do banco; reordena localmente pela data.
+      return a.year - b.year || a.month - b.month || a.day - b.day
+    }))
+    setTitle('')
+    setDescription('')
+    setCardId('')
+  }
+
+  const deleteEvent = async () => {
+    if (!eventToDelete) return
+    await safeCall('Não foi possível apagar o evento', () => window.atlas.timeline.remove(eventToDelete.id))
+    setEvents((prev) => prev.filter((e) => e.id !== eventToDelete.id))
+    setEventToDelete(null)
+  }
+
+  if (loading || !calendar) {
+    return <p className="text-muted">Carregando a linha do tempo…</p>
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="font-serif text-2xl">Linha do tempo</h2>
+          <p className="text-sm text-muted">
+            {calendar.months.length} meses · semana de {calendar.weekdays.length} dias
+            {calendar.moons.length > 0 && ` · ${calendar.moons.map((m) => `${m.name} (${m.cycleDays} dias)`).join(', ')}`}
+          </p>
+        </div>
+        <button
+          className="rounded border border-line px-3 py-2 text-sm"
+          onClick={() => {
+            setCalendarDraft(calendar)
+            setShowCalendar((v) => !v)
+          }}
+        >
+          {showCalendar ? 'Fechar calendário' : 'Configurar calendário'}
+        </button>
+      </div>
+
+      {showCalendar && calendarDraft && (
+        <section className="flex flex-col gap-4 rounded-xl border border-line bg-panel p-4" aria-label="Configuração do calendário">
+          <h3 className="font-serif text-lg">Calendário do mundo</h3>
+          <div>
+            <span className="text-sm text-muted">Meses (nome e dias)</span>
+            <div className="mt-2 flex flex-col gap-2">
+              {calendarDraft.months.map((m, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <span className="w-6 text-sm text-muted">{i + 1}º</span>
+                  <input
+                    className="min-w-0 flex-1 rounded bg-raised px-3 py-2 text-sm outline-none"
+                    value={m.name}
+                    onChange={(e) => {
+                      const months = calendarDraft.months.map((x, j) => (j === i ? { ...x, name: e.target.value } : x))
+                      setCalendarDraft({ ...calendarDraft, months })
+                    }}
+                    aria-label={`Nome do mês ${i + 1}`}
+                  />
+                  <input
+                    className="w-20 rounded bg-raised px-3 py-2 text-sm outline-none"
+                    type="number"
+                    min={1}
+                    max={366}
+                    value={m.days}
+                    onChange={(e) => {
+                      const days = Math.max(1, Math.min(366, Number(e.target.value) || 1))
+                      const months = calendarDraft.months.map((x, j) => (j === i ? { ...x, days } : x))
+                      setCalendarDraft({ ...calendarDraft, months })
+                    }}
+                    aria-label={`Dias do mês ${i + 1}`}
+                  />
+                  <span className="text-sm text-muted">dias</span>
+                  <button
+                    className="rounded border border-line px-2 py-1 text-sm text-danger"
+                    onClick={() => setCalendarDraft({ ...calendarDraft, months: calendarDraft.months.filter((_, j) => j !== i) })}
+                    disabled={calendarDraft.months.length <= 1}
+                    aria-label={`Remover mês ${m.name}`}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+            <button
+              className="mt-2 rounded border border-line px-3 py-1.5 text-sm"
+              onClick={() => setCalendarDraft({ ...calendarDraft, months: [...calendarDraft.months, { name: `Mês ${calendarDraft.months.length + 1}`, days: 30 }] })}
+            >
+              + Mês
+            </button>
+          </div>
+          <div>
+            <span className="text-sm text-muted">Dias da semana (separados por vírgula)</span>
+            <input
+              className="mt-1 w-full rounded bg-raised px-3 py-2 text-sm outline-none"
+              value={calendarDraft.weekdays.join(', ')}
+              onChange={(e) =>
+                setCalendarDraft({ ...calendarDraft, weekdays: e.target.value.split(',').map((w) => w.trim()).filter((w) => w !== '') })
+              }
+              aria-label="Dias da semana"
+            />
+          </div>
+          <div>
+            <span className="text-sm text-muted">Luas (nome e ciclo em dias)</span>
+            <div className="mt-2 flex flex-col gap-2">
+              {calendarDraft.moons.map((moon, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <input
+                    className="min-w-0 flex-1 rounded bg-raised px-3 py-2 text-sm outline-none"
+                    value={moon.name}
+                    onChange={(e) => {
+                      const moons = calendarDraft.moons.map((x, j) => (j === i ? { ...x, name: e.target.value } : x))
+                      setCalendarDraft({ ...calendarDraft, moons })
+                    }}
+                    aria-label={`Nome da lua ${i + 1}`}
+                  />
+                  <input
+                    className="w-20 rounded bg-raised px-3 py-2 text-sm outline-none"
+                    type="number"
+                    min={2}
+                    max={366}
+                    value={moon.cycleDays}
+                    onChange={(e) => {
+                      const cycleDays = Math.max(2, Math.min(366, Number(e.target.value) || 2))
+                      const moons = calendarDraft.moons.map((x, j) => (j === i ? { ...x, cycleDays } : x))
+                      setCalendarDraft({ ...calendarDraft, moons })
+                    }}
+                    aria-label={`Ciclo da lua ${i + 1}`}
+                  />
+                  <span className="text-sm text-muted">dias</span>
+                  <button
+                    className="rounded border border-line px-2 py-1 text-sm text-danger"
+                    onClick={() => setCalendarDraft({ ...calendarDraft, moons: calendarDraft.moons.filter((_, j) => j !== i) })}
+                    aria-label={`Remover lua ${moon.name}`}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+            <button
+              className="mt-2 rounded border border-line px-3 py-1.5 text-sm"
+              onClick={() => setCalendarDraft({ ...calendarDraft, moons: [...calendarDraft.moons, { name: 'Lua', cycleDays: 28 }] })}
+            >
+              + Lua
+            </button>
+          </div>
+          <div>
+            <button className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-ink" onClick={() => void saveCalendar()}>
+              Salvar calendário
+            </button>
+          </div>
+        </section>
+      )}
+
+      <section className="flex flex-col gap-2 rounded-xl border border-line bg-panel p-4" aria-label="Novo evento">
+        <h3 className="font-serif text-lg">Novo evento</h3>
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm">
+            <span className="text-muted">Título</span>
+            <input
+              className="rounded bg-raised px-3 py-2 outline-none"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Ex.: A coroação do rei"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-muted">Dia</span>
+            <input
+              className="w-20 rounded bg-raised px-3 py-2 outline-none"
+              type="number"
+              min={1}
+              max={monthDays}
+              value={day}
+              onChange={(e) => setDay(Math.max(1, Math.min(monthDays, Number(e.target.value) || 1)))}
+              aria-label="Dia do evento"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-muted">Mês</span>
+            <select
+              className="rounded bg-raised px-3 py-2 outline-none"
+              value={month}
+              onChange={(e) => {
+                const m = Number(e.target.value)
+                setMonth(m)
+                setDay((d) => Math.min(d, calendar.months[m]?.days ?? 30))
+              }}
+              aria-label="Mês do evento"
+            >
+              {calendar.months.map((m, i) => (
+                <option key={i} value={i}>
+                  {m.name} ({m.days} dias)
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-muted">Ano</span>
+            <input
+              className="w-24 rounded bg-raised px-3 py-2 outline-none"
+              type="number"
+              min={1}
+              value={year}
+              onChange={(e) => setYear(Math.max(1, Number(e.target.value) || 1))}
+              aria-label="Ano do evento"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-muted">Card ligado (opcional)</span>
+            <select
+              className="rounded bg-raised px-3 py-2 outline-none"
+              value={cardId}
+              onChange={(e) => setCardId(e.target.value)}
+              aria-label="Card ligado ao evento"
+            >
+              <option value="">Nenhum</option>
+              {cards.map((c: Card) => (
+                <option key={c.id} value={c.id}>
+                  {c.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-ink disabled:opacity-40"
+            disabled={!title.trim()}
+            onClick={() => void createEvent()}
+          >
+            Adicionar evento
+          </button>
+        </div>
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="text-muted">Descrição</span>
+          <textarea
+            className="min-h-16 rounded bg-raised px-3 py-2 outline-none"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="O que aconteceu…"
+          />
+        </label>
+      </section>
+
+      <section aria-label="Eventos">
+        <h3 className="mb-2 font-serif text-lg">Eventos ({events.length})</h3>
+        {events.length === 0 ? (
+          <p className="text-sm text-muted">Nenhum evento ainda — adicione o primeiro acima.</p>
+        ) : (
+          <ol className="flex flex-col gap-0 border-l-2 border-line pl-0">
+            {events.map((event) => {
+              const linked = event.cardId ? cardsById.get(event.cardId) : undefined
+              return (
+                <li key={event.id} className="relative flex gap-3 pb-4 pl-5">
+                  <span className="absolute -left-[7px] top-1.5 h-3 w-3 rounded-full border-2 border-accent bg-panel" aria-hidden />
+                  <div className="flex min-w-0 flex-1 flex-col gap-1 rounded-xl border border-line bg-panel p-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-medium">{event.title}</p>
+                        <p className="text-sm text-muted">{formatFantasyDate(calendar, event)}</p>
+                      </div>
+                      <button
+                        className="shrink-0 rounded border border-line px-2 py-1 text-xs text-danger"
+                        onClick={() => setEventToDelete(event)}
+                        aria-label={`Apagar evento ${event.title}`}
+                      >
+                        Apagar
+                      </button>
+                    </div>
+                    {event.description && <p className="whitespace-pre-wrap text-sm">{event.description}</p>}
+                    {linked && (
+                      <button className="self-start text-sm text-accent hover:underline" onClick={() => onOpenCard(linked.id)}>
+                        → {linked.title}
+                      </button>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+          </ol>
+        )}
+      </section>
+
+      {eventToDelete !== null && (
+        <ConfirmDialog
+          title="Apagar evento?"
+          message={`O evento "${eventToDelete.title}" será apagado da linha do tempo.`}
+          confirmLabel="Apagar"
+          onCancel={() => setEventToDelete(null)}
+          onConfirm={() => void deleteEvent()}
+        />
+      )}
+    </div>
+  )
+}

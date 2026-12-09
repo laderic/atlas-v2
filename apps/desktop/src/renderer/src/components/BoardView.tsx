@@ -319,12 +319,24 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
   }
 
   // --- Pan do fundo ---
-  const panDrag = useRef<{ startX: number; startY: number; panX: number; panY: number; moved: boolean } | null>(null)
+  // O botão do meio sempre move o quadro, como se não houvesse
+  // ferramenta/modo na mão (0.4.0, igual aos mapas na 0.3.5): vale com o
+  // modo Ligar ativo e sobre um card. Só o botão esquerdo arrasta o card
+  // ou liga. O preventDefault impede o autoscroll do navegador.
+  //
+  // Os handlers ficam no container externo (o que recebe o clique): a
+  // div interna transformada tem tamanho 0×0 (só filhos absolutos) e o
+  // clique no fundo caía no container sem handler nenhum — o pan do fundo
+  // (esquerdo e meio) não funcionava na área vazia do quadro.
+  const panDrag = useRef<{ startX: number; startY: number; panX: number; panY: number; moved: boolean; button: number } | null>(null)
 
   const onCanvasPointerDown = (e: React.PointerEvent) => {
-    if (e.button !== 0) return
+    if (e.button !== 0 && e.button !== 1) return
+    // O minimapa tem clique próprio (centralizar a vista) — não é pan.
+    if ((e.target as HTMLElement).closest('[data-minimap]')) return
+    if (e.button === 1) e.preventDefault()
     setNodeMenu(null)
-    panDrag.current = { startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y, moved: false }
+    panDrag.current = { startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y, moved: false, button: e.button }
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
   }
 
@@ -338,7 +350,11 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
   }
 
   const onCanvasPointerUp = () => {
+    const drag = panDrag.current
     panDrag.current = null
+    // Pan do botão do meio: soltar não faz nada — nem liga cards, nem
+    // abre o menu do nó, nem troca o modo.
+    if (drag?.button === 1) return
   }
 
   // --- Arrastar nós ---
@@ -699,6 +715,16 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                 backgroundColor: '#e9dcbd',
                 backgroundImage: 'radial-gradient(ellipse at 50% 40%, #f0e4c4 0%, #e9dcbd 55%, #dcc99a 100%)',
               }}
+              onPointerDown={onCanvasPointerDown}
+              onPointerMove={onCanvasPointerMove}
+              onPointerUp={onCanvasPointerUp}
+              onMouseDown={(e) => {
+                // Cinto e suspensórios contra o autoscroll do clique do
+                // meio (0.4.0, igual aos mapas): se o preventDefault do
+                // pointerdown não segurar o evento de mouse de
+                // compatibilidade, este aqui segura.
+                if (e.button === 1) e.preventDefault()
+              }}
               onWheel={(e) => {
                 setZoom((z) => Math.min(3, Math.max(0.2, z * (e.deltaY < 0 ? 1.1 : 1 / 1.1))))
               }}
@@ -718,9 +744,6 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
               <div
                 className="absolute left-0 top-0 touch-none select-none"
                 style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: '0 0', cursor: 'grab' }}
-                onPointerDown={onCanvasPointerDown}
-                onPointerMove={onCanvasPointerMove}
-                onPointerUp={onCanvasPointerUp}
               >
                 {/* Arestas (linhas SVG dentro do container transformado) */}
                 <svg
@@ -821,6 +844,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
               {/* Minimapa */}
               {minimap && (
                 <div
+                  data-minimap="true"
                   className="absolute bottom-3 right-3 z-20 h-[120px] w-[180px] cursor-pointer overflow-hidden rounded-lg border border-line bg-panel/90 shadow"
                   title="Clique para centralizar a vista"
                   onClick={onMinimapClick}

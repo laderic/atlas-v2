@@ -8,6 +8,8 @@ import { useWorkspace } from '../store/workspace'
 import { ConfirmButton } from './ConfirmDialog'
 import { ImportByLink } from './ImportByLink'
 import { MediaLibrary } from './MediaLibrary'
+import { PrintSheet } from './PrintSheet'
+import { SheetEditor } from './SheetEditor'
 
 const SAVE_LABEL: Record<string, string> = {
   idle: '',
@@ -47,6 +49,8 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag }: { card: Car
   const coverFileRef = useRef<HTMLInputElement>(null)
   // Inventário do card (0.2.2): só cards do tipo Item.
   const [inventoryPickerOpen, setInventoryPickerOpen] = useState(false)
+  // Imprimir ficha (0.4.0): prévia limpa da ficha do card.
+  const [showPrint, setShowPrint] = useState(false)
 
   const type = cardTypes.find((t) => t.id === card.typeId) ?? null
   const tags = extractTags(doc)
@@ -304,8 +308,13 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag }: { card: Car
         <button className="text-sm text-muted hover:text-ink" onClick={onClose}>
           ← Voltar para a home
         </button>
-        <span className={status === 'error' ? 'text-sm text-danger' : 'text-sm text-muted'} aria-live="polite">
-          {SAVE_LABEL[status]}
+        <span className="flex items-center gap-3">
+          <button className="rounded border border-line px-3 py-1.5 text-sm" onClick={() => setShowPrint(true)}>
+            Imprimir ficha
+          </button>
+          <span className={status === 'error' ? 'text-sm text-danger' : 'text-sm text-muted'} aria-live="polite">
+            {SAVE_LABEL[status]}
+          </span>
         </span>
       </div>
 
@@ -780,6 +789,15 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag }: { card: Car
         )}
       </div>
 
+      {/* Planilha da ficha (0.4.0): grade com fórmulas em português, salva
+          no card. Quem quiser monta uma ficha customizada em planilha. */}
+      <div>
+        <span className="text-sm text-muted">Planilha</span>
+        <div className="mt-1">
+          <SheetEditor cardId={card.id} />
+        </div>
+      </div>
+
       <div className="mt-auto border-t border-line pt-4">
         <ConfirmButton
           label="Excluir card"
@@ -791,6 +809,13 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag }: { card: Car
           }}
         />
       </div>
+
+      {showPrint && (
+        <PrintSheet
+          card={{ ...card, title, content: doc, properties }}
+          onClose={() => setShowPrint(false)}
+        />
+      )}
     </div>
   )
 }
