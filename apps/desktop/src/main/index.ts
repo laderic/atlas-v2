@@ -6,6 +6,7 @@ import {
   CHANNELS,
   addBoardEdge,
   addBoardNode,
+  addMapPath,
   addMapPin,
   addMapStamp,
   autoBackup,
@@ -40,6 +41,7 @@ import {
   listCardTypes,
   listFolders,
   listMapPins,
+  listMapPaths,
   listMapStamps,
   listMaps,
   listMedia,
@@ -59,8 +61,10 @@ import {
   removeCardType,
   removeFolder,
   removeMap,
+  removeMapPath,
   removeMapPin,
   removeMapStamp,
+  restoreMapPath,
   removeWorld,
   restoreCardDelete,
   saveTerrainGrid,
@@ -568,6 +572,35 @@ function registerIpc(): void {
       const grid = deserializeGrid(input.data, input.cols, input.rows)
       saveTerrainGrid(db, input.mapId, grid)
       return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.pathsList, (_e, mapId: string) => {
+    try {
+      return ok(listMapPaths(db, mapId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.pathsAdd, (_e, input: Parameters<typeof addMapPath>[1]) => {
+    try {
+      return ok(addMapPath(db, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.pathsRemove, (_e, id: string) => {
+    try {
+      removeMapPath(db, id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.pathsRestore, (_e, path: Parameters<typeof restoreMapPath>[1]) => {
+    try {
+      return ok(restoreMapPath(db, path))
     } catch (err) {
       return fail(err)
     }
