@@ -15,6 +15,7 @@ import {
   paintDisc,
   paintLine,
   pathStyleMeta,
+  resolveMapPointerDownAction,
   serializeGrid,
   stampBrushPlacement,
   terrainCodeForKind,
@@ -63,6 +64,9 @@ function MapPathShape({
     ? {
         pointerEvents: 'stroke' as const,
         onPointerDown: (e: React.PointerEvent) => {
+          // Só o botão esquerdo seleciona o caminho: o botão do meio
+          // deixa o evento subir até o mapa, para mover o mapa (0.3.5).
+          if (e.button !== 0) return
           e.stopPropagation()
           onSelect()
         },
@@ -393,7 +397,9 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
   }
 
   // --- Pan do fundo (arrastar) vs. clique (sem arrastar) ---
-  const panDrag = useRef<{ startX: number; startY: number; panX: number; panY: number; moved: boolean } | null>(null)
+  // `button`: 0 = pan com o botão esquerdo (sem ferramenta), 1 = pan com
+  // o botão do meio (0.3.5) — o do meio vence qualquer ferramenta.
+  const panDrag = useRef<{ startX: number; startY: number; panX: number; panY: number; moved: boolean; button: number } | null>(null)
 
   /** Começa uma sessão de pintura de terreno na grade (ou borracha). */
   const startPaint = (e: React.PointerEvent, code: number): boolean => {
@@ -511,10 +517,30 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
   }
 
   const onMapPointerDown = (e: React.PointerEvent) => {
-    if (e.button !== 0) return
+    // O botão do meio sempre move o mapa, como se não houvesse
+    // ferramenta na mão (0.3.5): vale com pincel, carimbo, caminho,
+    // balde ou marcação selecionados. O preventDefault impede o
+    // autoscroll que o navegador abre no clique do meio.
+    const action = resolveMapPointerDownAction({
+      button: e.button,
+      hasMap: !!activeMap,
+      mapKind: activeMap?.kind ?? 'image',
+      pathStyle: !!pathStyle,
+      terrainTool,
+      terrainKind: !!terrainKind,
+      terrainEraser,
+      selectedStamp: !!selectedStampAsset,
+    })
+    if (action === 'middle-pan') {
+      e.preventDefault()
+      panDrag.current = { startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y, moved: false, button: 1 }
+      ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+      return
+    }
+    if (action === 'ignore') return
     setPinMenu(null)
     // Caminho (0.3.4): vale em mapa desenhado e de imagem — começa o traçado.
-    if (pathStyle && activeMap) {
+    if (action === 'path' && pathStyle && activeMap) {
       const point = pointFromEvent(e)
       if (!point) return
       pathDraftRef.current = { style: pathStyle, width: pathWidth, points: [point] }
@@ -526,7 +552,7 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
     if (activeMap?.kind === 'drawn') {
       // Balde (0.3.4): preenche a região contígua com o terreno escolhido
       // — ou limpa de volta para o pergaminho, com a borracha.
-      if (terrainTool === 'bucket') {
+      if (action === 'bucket') {
         const code = terrainPaintCode()
         if (code !== null) {
           const point = pointFromEvent(e)
@@ -538,18 +564,20 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
         return
       }
       // Marcação (0.3.4): um vértice por clique.
-      if (terrainTool === 'mark') {
+      if (action === 'mark') {
         const point = pointFromEvent(e)
         if (!point) return
         handleMarkClick(point)
         return
       }
-      if (terrainKind) {
-        if (startPaint(e, terrainCodeForKind(terrainKind))) return
-      } else if (terrainEraser) {
-        // Borracha: pinta as células de volta para o pergaminho (código 0).
-        if (startPaint(e, 0)) return
-      } else if (selectedStampAsset) {
+      if (action === 'paint') {
+        if (terrainKind) {
+          if (startPaint(e, terrainCodeForKind(terrainKind))) return
+        } else if (terrainEraser) {
+          // Borracha: pinta as células de volta para o pergaminho (código 0).
+          if (startPaint(e, 0)) return
+        }
+      } else if (action === 'stamp' && selectedStampAsset) {
         // Pincel de carimbo: o clique coloca a primeira cópia; arrastar
         // vai pintando mais cópias ao longo do caminho.
         const point = pointFromEvent(e)
@@ -560,7 +588,7 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
         return
       }
     }
-    panDrag.current = { startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y, moved: false }
+    panDrag.current = { startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y, moved: false, button: 0 }
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
   }
 
@@ -657,6 +685,9 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
     }
     const drag = panDrag.current
     panDrag.current = null
+    // Pan do botão do meio (0.3.5): soltar não faz nada — nem abre o
+    // seletor de pin, nem mexe na seleção, nem troca a ferramenta.
+    if (drag?.button === 1) return
     if (!drag || drag.moved || !activeMap) return
     const point = pointFromEvent(e)
     if (!point) return
@@ -1763,6 +1794,13 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
                 onPointerMove={onMapPointerMove}
                 onPointerUp={onMapPointerUp}
                 onPointerLeave={() => setHoverPoint(null)}
+                onMouseDown={(e) => {
+                  // Cinto e suspensórios contra o autoscroll do clique do
+                  // meio (0.3.5): se o preventDefault do pointerdown não
+                  // segurar o evento de mouse de compatibilidade, este
+                  // aqui segura.
+                  if (e.button === 1) e.preventDefault()
+                }}
               >
                 {activeMap.kind === 'image' && backgroundMedia && (
                   <img
@@ -1970,8 +2008,9 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
                 })}
               </div>
               <p className="pointer-events-none absolute bottom-2 left-3 z-40 text-xs text-muted">
-                Arraste o fundo para mover a vista · roda do mouse dá zoom · arraste pins e carimbos para mover · 1
-                clique no pin abre o menu (abrir ou apagar) · 2 cliques abrem o card direto
+                Arraste o fundo para mover a vista (ou segure o botão do meio do mouse) · roda do mouse dá zoom ·
+                arraste pins e carimbos para mover · 1 clique no pin abre o menu (abrir ou apagar) · 2 cliques abrem
+                o card direto
                 {activeMap.kind === 'drawn'
                   ? ' · terreno: escolha o terreno na barra e arraste no mapa · balde: clique para preencher a região · marcação: clique os vértices e feche no primeiro ponto · Ctrl+Z desfaz a última ação'
                   : ' · caminho: escolha o estilo na barra e arraste no mapa · Ctrl+Z desfaz o último caminho'}
