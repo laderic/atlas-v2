@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3'
 import { app, BrowserWindow, dialog, ipcMain, protocol } from 'electron'
 import { join, sep, basename, extname } from 'node:path'
-import { mkdirSync, readFileSync, statSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import {
   CHANNELS,
   addBoardEdge,
@@ -17,6 +17,7 @@ import {
   createCard,
   createCardType,
   createChapter,
+  createCharacterSheet,
   createFolder,
   createMap,
   createQuest,
@@ -26,9 +27,12 @@ import {
   ensureBoard,
   exportBackupZip,
   exportWorldZip,
+  exportXlsxBuffer,
+  fillPdfBytes,
   getBoard,
   getCalendar,
   getCard,
+  getCharacterSheet,
   getMap,
   getOrCreateTerrainGrid,
   deleteMedia,
@@ -40,6 +44,9 @@ import {
   importLegacyV1Json,
   importSaveZip,
   importMediaFromUrl,
+  importXlsxBuffer,
+  inspectPdfBytes,
+  isMediaInUse,
   latestAutoBackup,
   listBacklinks,
   listBoardEdges,
@@ -49,6 +56,7 @@ import {
   listCards,
   listCardTypes,
   listChapters,
+  listCharacterSheets,
   listFolders,
   listMapPins,
   listMapPaths,
@@ -75,14 +83,17 @@ import {
   removeBook,
   removeCard,
   removeCardType,
+  removeCharacterSheet,
   removeChapter,
   removeFolder,
   removeMap,
   removeMapPath,
   removeMapPin,
   removeMapStamp,
+  removeMedia,
   removeQuest,
   removeQuestCard,
+  removeRevision,
   removeSession,
   removeTimelineEvent,
   restoreMapPath,
@@ -103,6 +114,7 @@ import {
   updateCard,
   updateCardType,
   updateChapter,
+  updateCharacterSheet,
   updateFolder,
   updateMap,
   updateMapStamp,
@@ -111,6 +123,7 @@ import {
   updateTimelineEvent,
   updateWorld,
   verifyBackupZip,
+  PDF_MAX_BYTES,
   type CardDeleteSnapshot,
   type CardPatch,
   type IpcResult,
@@ -929,6 +942,14 @@ function registerIpc(): void {
       return fail(err)
     }
   })
+  ipcMain.handle(CHANNELS.revisionsRemove, (_e, revisionId: string) => {
+    try {
+      removeRevision(db, revisionId)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
   // Planilha da ficha do card (Fase 3, 0.4.0).
   ipcMain.handle(CHANNELS.sheetsGet, (_e, cardId: string) => {
     try {
@@ -940,6 +961,130 @@ function registerIpc(): void {
   ipcMain.handle(CHANNELS.sheetsSave, (_e, cardId: string, cells: Parameters<typeof saveSheet>[2]) => {
     try {
       return ok(saveSheet(db, cardId, cells))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Fichas de personagem (0.4.1): simples, planilha e PDF importado.
+  ipcMain.handle(CHANNELS.fichasList, (_e, worldId: string) => {
+    try {
+      return ok(listCharacterSheets(db, worldId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.fichasGet, (_e, id: string) => {
+    try {
+      return ok(getCharacterSheet(db, id))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.fichasCreate, (_e, worldId: string, input: Parameters<typeof createCharacterSheet>[2]) => {
+    try {
+      return ok(createCharacterSheet(db, worldId, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.fichasUpdate, (_e, id: string, patch: Parameters<typeof updateCharacterSheet>[2]) => {
+    try {
+      return ok(updateCharacterSheet(db, id, patch))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.fichasRemove, (_e, id: string) => {
+    try {
+      const { filePathToDelete } = removeCharacterSheet(db, id)
+      if (filePathToDelete) rmSync(join(mediaDir(), filePathToDelete), { force: true })
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.fichasImportXlsx, (_e, worldId: string, input: { filePath: string; name?: string }) => {
+    try {
+      if (extname(input.filePath).toLowerCase() !== '.xlsx') throw new Error('xlsx-invalido: escolha um arquivo .xlsx')
+      const buffer = readFileSync(input.filePath)
+      const { sheetName, cells, warnings } = importXlsxBuffer(buffer)
+      const sheet = createCharacterSheet(db, worldId, { name: input.name?.trim() || sheetName, kind: 'planilha', data: { cells } })
+      return ok({ sheet, sheetName, warnings })
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.fichasExportXlsx, async (_e, id: string) => {
+    try {
+      const sheet = getCharacterSheet(db, id)
+      if (!sheet) throw new Error('ficha-not-found')
+      if (sheet.kind !== 'planilha') throw new Error('ficha-nao-planilha: só a ficha em planilha exporta para .xlsx')
+      const cells = (sheet.data as { cells?: Record<string, string> }).cells ?? {}
+      const { buffer, warnings } = exportXlsxBuffer(cells)
+      const safeName = sheet.name.replace(/[\\/:*?"<>|]/g, '').trim() || 'ficha'
+      const choice = await dialog.showSaveDialog({
+        title: 'Exportar ficha para Excel',
+        defaultPath: `${safeName}.xlsx`,
+        filters: [{ name: 'Planilha do Excel', extensions: ['xlsx'] }],
+      })
+      if (choice.canceled || !choice.filePath) return ok({ cancelled: true, warnings })
+      writeFileSync(choice.filePath, buffer)
+      return ok({ cancelled: false, path: choice.filePath, warnings })
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.fichasImportPdf, async (_e, worldId: string, input: { filePath: string; name?: string }) => {
+    try {
+      if (extname(input.filePath).toLowerCase() !== '.pdf') throw new Error('pdf-invalido: escolha um arquivo .pdf')
+      const buffer = readFileSync(input.filePath)
+      if (buffer.length > PDF_MAX_BYTES) throw new Error('pdf-grande-demais: o PDF precisa ter no máximo 20 MB')
+      const media = storeMedia(db, mediaDir(), { worldId, buffer, name: basename(input.filePath), type: 'pdf' })
+      const inspection = await inspectPdfBytes(buffer)
+      const fields: Record<string, string | boolean> = {}
+      for (const f of inspection.fields) fields[f.name] = f.value
+      let sheet = createCharacterSheet(db, worldId, { name: input.name?.trim() || basename(input.filePath, '.pdf'), kind: 'pdf', data: { fields } })
+      sheet = updateCharacterSheet(db, sheet.id, { fileMediaId: media.id })
+      return ok({ sheet, fields: inspection.fields, fillable: inspection.fillable })
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.fichasPdfFields, async (_e, id: string) => {
+    try {
+      const sheet = getCharacterSheet(db, id)
+      if (!sheet) throw new Error('ficha-not-found')
+      if (sheet.kind !== 'pdf' || !sheet.fileMediaId) throw new Error('ficha-nao-pdf: esta ficha não tem um PDF importado')
+      const media = getMedia(db, sheet.fileMediaId)
+      if (!media) throw new Error('media-not-found')
+      const buffer = readFileSync(join(mediaDir(), media.filePath))
+      const inspection = await inspectPdfBytes(buffer)
+      // Os valores preenchidos na ficha mandam sobre os do arquivo.
+      const saved = (sheet.data as { fields?: Record<string, string | boolean> }).fields ?? {}
+      const fields = inspection.fields.map((f) => (f.name in saved ? { ...f, value: saved[f.name] } : f))
+      return ok({ fields, fillable: inspection.fillable, error: inspection.error })
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.fichasFillPdf, async (_e, id: string, values: Record<string, string | boolean>) => {
+    try {
+      const sheet = getCharacterSheet(db, id)
+      if (!sheet) throw new Error('ficha-not-found')
+      if (sheet.kind !== 'pdf' || !sheet.fileMediaId) throw new Error('ficha-nao-pdf: esta ficha não tem um PDF importado')
+      const media = getMedia(db, sheet.fileMediaId)
+      if (!media) throw new Error('media-not-found')
+      const buffer = readFileSync(join(mediaDir(), media.filePath))
+      const filled = await fillPdfBytes(buffer, values)
+      const oldMediaId = sheet.fileMediaId
+      const newMedia = storeMedia(db, mediaDir(), { worldId: sheet.worldId, buffer: filled, name: media.name, type: 'pdf' })
+      const saved = { ...((sheet.data as { fields?: Record<string, string | boolean> }).fields ?? {}), ...values }
+      const updated = updateCharacterSheet(db, id, { fileMediaId: newMedia.id, data: { fields: saved } })
+      // O PDF antigo sai quando ninguém mais usa — o arquivo físico some junto.
+      if (newMedia.id !== oldMediaId && !isMediaInUse(db, oldMediaId)) {
+        removeMedia(db, mediaDir(), oldMediaId)
+      }
+      return ok(updated)
     } catch (err) {
       return fail(err)
     }
@@ -992,6 +1137,7 @@ function registerMediaProtocol(): void {
     '.webm': 'video/webm',
     '.mov': 'video/quicktime',
     '.m4v': 'video/x-m4v',
+    '.pdf': 'application/pdf',
   }
   protocol.handle('atlas-media', (req) => {
     try {
@@ -1070,7 +1216,7 @@ app.on('ready', () => {
       callback({
         responseHeaders: {
           ...details.responseHeaders,
-          'Content-Security-Policy': ["default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: atlas-media: blob:; media-src 'self' atlas-media: blob:; font-src 'self'"],
+          'Content-Security-Policy': ["default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: atlas-media: blob:; media-src 'self' atlas-media: blob:; frame-src 'self' atlas-media: blob:; font-src 'self'"],
         },
       })
     } else {
