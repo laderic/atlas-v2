@@ -85,6 +85,10 @@ const api: AtlasApi = {
     removeStamp: (id) => ipcRenderer.invoke(CHANNELS.stampsRemove, id),
     terrainGrid: (mapId) => ipcRenderer.invoke(CHANNELS.terrainGridGet, mapId),
     saveTerrainGrid: (input) => ipcRenderer.invoke(CHANNELS.terrainGridSave, input),
+    paths: (mapId) => ipcRenderer.invoke(CHANNELS.pathsList, mapId),
+    addPath: (input) => ipcRenderer.invoke(CHANNELS.pathsAdd, input),
+    removePath: (id) => ipcRenderer.invoke(CHANNELS.pathsRemove, id),
+    restorePath: (path) => ipcRenderer.invoke(CHANNELS.pathsRestore, path),
   },
   boards: {
     list: (worldId) => ipcRenderer.invoke(CHANNELS.boardsList, worldId),
