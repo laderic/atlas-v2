@@ -13,6 +13,7 @@ import { MediaLibrary } from './components/MediaLibrary'
 import { MapsView } from './components/MapsView'
 import { Pomodoro } from './components/Pomodoro'
 import { QuestsView } from './components/QuestsView'
+import { SettingsView } from './components/SettingsView'
 import { TagsView } from './components/TagsView'
 import { TimelineView } from './components/TimelineView'
 import { WikiView } from './components/WikiView'
@@ -44,6 +45,15 @@ export default function App() {
   useEffect(() => {
     void load()
   }, [load])
+
+  // Aviso da abertura (Fase 4, 0.5.0): se a pasta de dados escolhida sumiu,
+  // o app voltou para a padrão — avisa uma vez por abertura.
+  useEffect(() => {
+    if (!loaded) return
+    void window.atlas.dataDir.get().then((result) => {
+      if (result.ok && result.data.notice) useUi.getState().showToast(result.data.notice)
+    }).catch(() => undefined)
+  }, [loaded])
 
   // Primeiro mundo vira o ativo automaticamente.
   useEffect(() => {
@@ -259,6 +269,8 @@ export default function App() {
               />
             ) : section === 'importar' ? (
               <Import />
+            ) : section === 'configuracoes' ? (
+              <SettingsView />
             ) : (
               <div className="flex min-h-0 flex-1 gap-4">
                 <section className="flex w-[380px] shrink-0 flex-col" aria-label="Cards do mundo">
