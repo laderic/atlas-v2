@@ -162,6 +162,18 @@ const api: AtlasApi = {
     fillPdf: (id, values) => ipcRenderer.invoke(CHANNELS.fichasFillPdf, id, values),
     copy: (sourceId, input) => ipcRenderer.invoke(CHANNELS.fichasCopy, sourceId, input),
   },
+  /** Exportações de leitura (Fase 4, 0.5.0). */
+  exports: {
+    bookPdf: (bookId) => ipcRenderer.invoke(CHANNELS.booksExportPdf, bookId),
+    bookEpub: (bookId) => ipcRenderer.invoke(CHANNELS.booksExportEpub, bookId),
+    wikiPdf: (worldId) => ipcRenderer.invoke(CHANNELS.wikiExportPdf, worldId),
+  },
+  /** Pasta de dados (Fase 4, 0.5.0). */
+  dataDir: {
+    get: () => ipcRenderer.invoke(CHANNELS.dataDirGet),
+    choose: () => ipcRenderer.invoke(CHANNELS.dataDirChoose),
+    reset: () => ipcRenderer.invoke(CHANNELS.dataDirReset),
+  },
 }
 
 contextBridge.exposeInMainWorld('atlas', api)
