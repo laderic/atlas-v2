@@ -15,6 +15,7 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
   const [calendar, setCalendar] = useState<WorldCalendar | null>(null)
   const [events, setEvents] = useState<TimelineEvent[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [showCalendar, setShowCalendar] = useState(false)
   const [calendarDraft, setCalendarDraft] = useState<WorldCalendar | null>(null)
   const [eventToDelete, setEventToDelete] = useState<TimelineEvent | null>(null)
@@ -29,17 +30,25 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
 
   const load = useCallback(async () => {
     setLoading(true)
+    setLoadError(null)
+    // Calendário e eventos carregam separados (0.4.1): antes, um
+    // `Promise.all` fazia o erro dos eventos derrubar o calendário junto,
+    // e a tela ficava travada em "Carregando a linha do tempo…" sem o
+    // botão de tentar de novo.
     try {
-      const [cal, evts] = await Promise.all([
-        safeCall('Não foi possível carregar o calendário', () => window.atlas.calendar.get(worldId)),
-        safeCall('Não foi possível carregar os eventos', () => window.atlas.timeline.list(worldId)),
-      ])
+      const cal = await safeCall('Não foi possível carregar o calendário', () => window.atlas.calendar.get(worldId))
       setCalendar(cal)
       setCalendarDraft(cal)
-      setEvents(evts)
-    } finally {
-      setLoading(false)
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : String(err))
     }
+    try {
+      const evts = await safeCall('Não foi possível carregar os eventos', () => window.atlas.timeline.list(worldId))
+      setEvents(evts)
+    } catch (err) {
+      setLoadError((prev) => prev ?? (err instanceof Error ? err.message : String(err)))
+    }
+    setLoading(false)
   }, [worldId])
 
   useEffect(() => {
@@ -88,8 +97,20 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
     setEventToDelete(null)
   }
 
-  if (loading || !calendar) {
+  if (loading) {
     return <p className="text-muted">Carregando a linha do tempo…</p>
+  }
+
+  if (!calendar) {
+    return (
+      <div className="flex flex-col items-start gap-3 rounded-xl border border-line bg-panel p-5">
+        <h2 className="font-serif text-2xl">Linha do tempo</h2>
+        <p className="text-sm text-danger">Não foi possível carregar a linha do tempo: {loadError ?? 'erro desconhecido'}</p>
+        <button className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-ink" onClick={() => void load()}>
+          Tentar de novo
+        </button>
+      </div>
+    )
   }
 
   return (

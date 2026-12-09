@@ -14,7 +14,17 @@ const DEFAULT_ROWS = 12
 
 const FORMULA_HINT = 'Fórmulas em português: =SOMA(A1:A3) · =MÉDIA(B1:B5) · =SE(A1>10;"Alto";"Baixo") · =MÁXIMO(A1:A5) · =MÍNIMO(A1:A5) · =E(A1>1;A1<10) · =OU(A1=5;A1=6) · argumentos separados por ;'
 
-export function SheetEditor({ cardId }: { cardId: string }) {
+export function SheetEditor({
+  cardId,
+  loadCells,
+  saveCells,
+}: {
+  /** Planilha do card (modo original). */
+  cardId?: string
+  /** Ou uma fonte própria de células (ex.: a ficha em planilha). */
+  loadCells?: () => Promise<Record<string, string>>
+  saveCells?: (cells: Record<string, string>) => Promise<void>
+}) {
   const [cells, setCells] = useState<Record<string, string>>({})
   const [loaded, setLoaded] = useState(false)
   const [cols, setCols] = useState(DEFAULT_COLS)
@@ -32,10 +42,10 @@ export function SheetEditor({ cardId }: { cardId: string }) {
 
   const load = useCallback(async () => {
     setLoaded(false)
-    const sheet = await safeCall('Não foi possível carregar a planilha', () => window.atlas.sheets.get(cardId))
-    setCells(sheet.cells)
+    const cells = loadCells ? await loadCells() : (await safeCall('Não foi possível carregar a planilha', () => window.atlas.sheets.get(cardId!))).cells
+    setCells(cells)
     // A grade cresce para caber nas células que já existem.
-    const refs = Object.keys(sheet.cells)
+    const refs = Object.keys(cells)
     let maxCol = DEFAULT_COLS - 1
     let maxRow = DEFAULT_ROWS - 1
     for (const ref of refs) {
@@ -49,7 +59,7 @@ export function SheetEditor({ cardId }: { cardId: string }) {
     setCols(Math.min(26, maxCol + 2))
     setRows(Math.min(50, maxRow + 2))
     setLoaded(true)
-  }, [cardId])
+  }, [cardId, loadCells])
 
   useEffect(() => {
     void load()
@@ -63,13 +73,14 @@ export function SheetEditor({ cardId }: { cardId: string }) {
     async (next: Record<string, string>) => {
       setSaveState('saving')
       try {
-        await safeCall('Não foi possível salvar a planilha', () => window.atlas.sheets.save(cardId, next))
+        if (saveCells) await saveCells(next)
+        else await safeCall('Não foi possível salvar a planilha', () => window.atlas.sheets.save(cardId!, next))
         setSaveState('saved')
       } catch {
         setSaveState('error')
       }
     },
-    [cardId],
+    [cardId, saveCells],
   )
 
   const scheduleSave = useCallback(

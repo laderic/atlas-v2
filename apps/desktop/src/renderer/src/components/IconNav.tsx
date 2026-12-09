@@ -11,7 +11,7 @@
  * o laderic pediu para ignorá-los. Na 0.4.0 entram Linha do tempo,
  * Escrever livros, Eventos (quests/sessões) e Wiki.
  */
-export type NavSection = 'mundos' | 'cards' | 'mapas' | 'timeline' | 'quadros' | 'escrita' | 'pomodoro' | 'galeria' | 'biblioteca' | 'tags' | 'eventos' | 'wiki' | 'importar'
+export type NavSection = 'mundos' | 'cards' | 'mapas' | 'timeline' | 'quadros' | 'escrita' | 'fichas' | 'pomodoro' | 'galeria' | 'biblioteca' | 'tags' | 'eventos' | 'wiki' | 'importar'
 
 interface NavItem {
   id: NavSection | string
@@ -67,6 +67,12 @@ const WORLD_ITEMS: NavItem[] = [
     label: 'Escrever livros',
     available: true,
     icon: icon('M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2Z|M4 19a2 2 0 0 0 2 2h13|M9 7h6'),
+  },
+  {
+    id: 'fichas',
+    label: 'Fichas',
+    available: true,
+    icon: icon('M5 3h14a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z|M10 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z|M3.5 17c.5-2.5 2-4 4-4s3.5 1.5 4 4|M14 8h4|M14 12h4|M14 16h4'),
   },
   {
     id: 'tags',

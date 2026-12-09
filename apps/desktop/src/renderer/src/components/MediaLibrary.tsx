@@ -1,20 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { MediaItem } from '@atlas/core'
 import { safeCall } from '../lib/safeApi'
-import { formatMediaSize, isVideoMedia, mediaKind, mediaUrl } from '../lib/media'
+import { formatMediaSize, isPdfMedia, isVideoMedia, mediaKind, mediaUrl } from '../lib/media'
 import { ImportByLink } from './ImportByLink'
 import { useWorkspace } from '../store/workspace'
 import { useUi } from '../store/ui'
 
 const ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,image/avif,video/mp4,video/webm,video/quicktime,video/x-m4v'
 
-type TypeFilter = 'all' | 'image' | 'gif' | 'video'
+type TypeFilter = 'all' | 'image' | 'gif' | 'video' | 'pdf'
 
 const TYPE_FILTERS: { id: TypeFilter; label: string }[] = [
   { id: 'all', label: 'Todos' },
   { id: 'image', label: 'Imagens' },
   { id: 'gif', label: 'GIF' },
   { id: 'video', label: 'Vídeo' },
+  { id: 'pdf', label: 'PDFs' },
 ]
 
 /**
@@ -81,7 +82,7 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
     let list = media
     if (folderFilter === '') list = list.filter((m) => !m.folderId)
     else if (folderFilter) list = list.filter((m) => m.folderId === folderFilter)
-    if (typeFilter !== 'all') list = list.filter((m) => mediaKind(m) === typeFilter)
+    if (typeFilter !== 'all') list = list.filter((m) => (typeFilter === 'pdf' ? isPdfMedia(m) : !isPdfMedia(m) && mediaKind(m) === typeFilter))
     return list
   }, [media, folderFilter, typeFilter])
 
@@ -216,13 +217,22 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
               aria-label={`Prévia de ${selected.name}`}
             >
               <span className="relative block min-h-0 w-full flex-1 overflow-hidden bg-raised">
-                {isVideoMedia(selected) ? (
+                {isPdfMedia(selected) ? (
+                  <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-4 text-center text-muted">
+                    <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                      <path d="M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z" />
+                      <path d="M14 2v6h6" />
+                      <path d="M8 13h8M8 17h5" />
+                    </svg>
+                    <span className="text-sm">PDF importado de ficha — para ver e preencher, abra a ficha na seção Fichas.</span>
+                  </span>
+                ) : isVideoMedia(selected) ? (
                   <video src={mediaUrl(selected.filePath)} className="absolute inset-0 h-full w-full object-contain" preload="metadata" muted controls />
                 ) : (
                   <img src={mediaUrl(selected.filePath)} alt={selected.name} className="absolute inset-0 h-full w-full object-contain" />
                 )}
                 <span className="absolute left-2 top-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white">
-                  {mediaKind(selected) === 'video' ? 'Vídeo' : mediaKind(selected) === 'gif' ? 'GIF' : 'Imagem'}
+                  {isPdfMedia(selected) ? 'PDF' : mediaKind(selected) === 'video' ? 'Vídeo' : mediaKind(selected) === 'gif' ? 'GIF' : 'Imagem'}
                 </span>
               </span>
               <span className="block shrink-0 p-3">
@@ -306,13 +316,22 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
                         + auto-rows-max deixa a altura da linha definida,
                         e a imagem preenche o quadro em posição absoluta. */}
                     <span className="relative block h-44 w-full overflow-hidden bg-raised">
-                      {video ? (
+                      {isPdfMedia(item) ? (
+                        <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-muted">
+                          <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                            <path d="M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Z" />
+                            <path d="M14 2v6h6" />
+                            <path d="M8 13h8M8 17h5" />
+                          </svg>
+                          <span className="text-xs">PDF — ficha importada</span>
+                        </span>
+                      ) : video ? (
                         <video src={mediaUrl(item.filePath)} className="absolute inset-0 h-full w-full object-cover" preload="metadata" muted />
                       ) : (
                         <img src={mediaUrl(item.filePath)} alt={item.name} className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
                       )}
                       <span className="absolute left-2 top-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white">
-                        {kind === 'video' ? 'Vídeo' : kind === 'gif' ? 'GIF' : 'Imagem'}
+                        {isPdfMedia(item) ? 'PDF' : kind === 'video' ? 'Vídeo' : kind === 'gif' ? 'GIF' : 'Imagem'}
                       </span>
                     </span>
                     <span className="block px-3 pt-2 text-sm font-medium leading-tight">

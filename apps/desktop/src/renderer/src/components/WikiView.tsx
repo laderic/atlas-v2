@@ -1,23 +1,34 @@
-import { useMemo, useState } from 'react'
-import type { Card } from '@atlas/core'
-import { docText } from '@atlas/core/browser'
+import { useEffect, useMemo, useState } from 'react'
+import type { Card, MediaItem } from '@atlas/core'
+import { asDoc, docText, extractTags, normalizeTag, type TiptapNode } from '@atlas/core/browser'
+import { mediaUrl } from '../lib/media'
+import { safeCall } from '../lib/safeApi'
 import { useWorkspace } from '../store/workspace'
 
 /**
- * Wiki do mundo (Fase 3, 0.4.0): a wiki É a visão de leitura dos cards —
- * sem edição separada. Navegação por tipo de card, busca e lista de
- * artigos; clicar abre o card.
+ * Wiki do mundo (Fase 3, 0.4.0; refeita na 0.4.1 no estilo da wiki do
+ * vvd.world): barra lateral com busca no topo e árvore de artigos por
+ * categoria (tipo de card), painel de leitura limpo com título, e
+ * @menções e #tags clicáveis dentro do texto — a menção abre o artigo
+ * mencionado, a tag filtra a wiki. A wiki continua sendo a visão de
+ * leitura dos cards: sem edição separada — editar é no card.
  */
 export function WikiView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
   const cards = useWorkspace((s) => s.cards)
   const cardTypes = useWorkspace((s) => s.cardTypes)
   const [query, setQuery] = useState('')
-  const [typeFilter, setTypeFilter] = useState<string>('todos')
+  const [tagFilter, setTagFilter] = useState<string | null>(null)
   const [openCardId, setOpenCardId] = useState<string | null>(null)
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
 
   const typeName = useMemo(() => {
     const map = new Map(cardTypes.map((t) => [t.id, t.name]))
     return (card: Card) => (card.typeId ? map.get(card.typeId) ?? 'Sem tipo' : 'Sem tipo')
+  }, [cardTypes])
+
+  const typeIcon = useMemo(() => {
+    const map = new Map(cardTypes.map((t) => [t.id, t.icon ?? '']))
+    return (card: Card) => (card.typeId ? map.get(card.typeId) ?? '' : '')
   }, [cardTypes])
 
   const counts = useMemo(() => {
@@ -32,12 +43,12 @@ export function WikiView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     return cards.filter((card) => {
-      if (typeFilter !== 'todos' && typeName(card) !== typeFilter) return false
+      if (tagFilter && !extractTags(card.content).includes(tagFilter)) return false
       if (q === '') return true
       const text = docText(card.content).toLowerCase()
       return card.title.toLowerCase().includes(q) || text.includes(q)
     })
-  }, [cards, query, typeFilter, typeName])
+  }, [cards, query, tagFilter])
 
   const grouped = useMemo(() => {
     const map = new Map<string, Card[]>()
@@ -52,77 +63,258 @@ export function WikiView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
 
   const openCard = openCardId ? cards.find((c) => c.id === openCardId) ?? null : null
 
+  const toggleGroup = (name: string) => {
+    setCollapsed((prev) => {
+      const next = new Set(prev)
+      if (next.has(name)) next.delete(name)
+      else next.add(name)
+      return next
+    })
+  }
+
   return (
     <div className="flex min-h-0 flex-1 gap-4">
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
+      {/* Barra lateral: busca no topo + árvore de artigos por categoria. */}
+      <aside className="flex w-72 shrink-0 flex-col gap-3 overflow-auto rounded-xl border border-line bg-panel p-4" aria-label="Índice da wiki">
         <div>
           <h2 className="font-serif text-2xl">Wiki</h2>
-          <p className="text-sm text-muted">A wiki do mundo, feita dos seus cards — {cards.length} {cards.length === 1 ? 'artigo' : 'artigos'}.</p>
+          <p className="text-sm text-muted">
+            {cards.length} {cards.length === 1 ? 'artigo' : 'artigos'}
+            {tagFilter && (
+              <>
+                {' · tag '}
+                <button className="font-medium text-accent hover:underline" onClick={() => setTagFilter(null)} title="Limpar o filtro de tag">
+                  #{tagFilter} ×
+                </button>
+              </>
+            )}
+          </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <input
-            className="min-w-48 flex-1 rounded bg-panel px-3 py-2 text-sm outline-none"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar na wiki…"
-            aria-label="Buscar na wiki"
-          />
-          <select
-            className="rounded bg-panel px-3 py-2 text-sm outline-none"
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            aria-label="Filtrar por tipo"
-          >
-            <option value="todos">Todos os tipos</option>
-            {[...counts.entries()].sort((a, b) => a[0].localeCompare(b[0], 'pt-BR')).map(([name, count]) => (
-              <option key={name} value={name}>
-                {name} ({count})
-              </option>
-            ))}
-          </select>
-        </div>
+        <input
+          className="rounded bg-raised px-3 py-2 text-sm outline-none"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Buscar na wiki…"
+          aria-label="Buscar na wiki"
+        />
         {filtered.length === 0 ? (
           <p className="text-sm text-muted">Nenhum artigo encontrado.</p>
         ) : (
-          <div className="flex flex-col gap-4 overflow-auto pr-1">
-            {grouped.map(([name, list]) => (
-              <section key={name} aria-label={`Artigos de ${name}`}>
-                <h3 className="mb-1 font-serif text-lg">
-                  {name} <span className="text-sm text-muted">({list.length})</span>
-                </h3>
-                <ul className="flex flex-col gap-1">
-                  {list.map((card) => (
-                    <li key={card.id}>
-                      <button
-                        className={`w-full rounded-lg border px-3 py-2 text-left ${card.id === openCardId ? 'border-accent bg-raised' : 'border-line bg-panel hover:bg-raised'}`}
-                        onClick={() => setOpenCardId(card.id)}
-                      >
-                        <span className="block font-medium">{card.title}</span>
-                        <span className="block truncate text-sm text-muted">{docText(card.content).slice(0, 120)}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
+          <nav className="flex flex-col gap-3" aria-label="Artigos por categoria">
+            {grouped.map(([name, list]) => {
+              const isCollapsed = collapsed.has(name)
+              return (
+                <section key={name} aria-label={`Artigos de ${name}`}>
+                  <button className="flex w-full items-center justify-between rounded px-1 py-1 text-left text-sm font-medium hover:bg-raised" onClick={() => toggleGroup(name)} aria-expanded={!isCollapsed}>
+                    <span>
+                      {name} <span className="text-muted">({list.length})</span>
+                    </span>
+                    <span className="text-muted">{isCollapsed ? '▸' : '▾'}</span>
+                  </button>
+                  {!isCollapsed && (
+                    <ul className="mt-1 flex flex-col gap-0.5 border-l border-line pl-2">
+                      {list.map((card) => (
+                        <li key={card.id}>
+                          <button
+                            className={`w-full rounded-lg px-2 py-1.5 text-left text-sm ${card.id === openCardId ? 'bg-raised font-medium text-accent' : 'hover:bg-raised'}`}
+                            onClick={() => setOpenCardId(card.id)}
+                            title={card.title}
+                          >
+                            <span className="block truncate">{card.title}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              )
+            })}
+          </nav>
+        )}
+        <p className="mt-auto text-xs text-muted">A wiki é feita dos seus cards — para editar um artigo, abra o card.</p>
+      </aside>
+
+      {/* Painel de leitura. */}
+      <article className="flex min-w-0 flex-1 flex-col overflow-auto rounded-xl border border-line bg-panel p-6" aria-label="Artigo">
+        {openCard ? (
+          <WikiArticle
+            card={openCard}
+            typeName={typeName(openCard)}
+            typeIcon={typeIcon(openCard)}
+            onOpenArticle={(id) => setOpenCardId(id)}
+            onOpenCard={onOpenCard}
+            onFilterTag={(tag) => setTagFilter(tag)}
+          />
+        ) : (
+          <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
+            <h3 className="font-serif text-2xl">Escolha um artigo</h3>
+            <p className="text-muted">Use a busca ou navegue pelas categorias à esquerda.</p>
           </div>
         )}
-      </div>
-
-      <aside className="flex w-[380px] shrink-0 flex-col overflow-auto rounded-xl border border-line bg-panel p-5" aria-label="Artigo">
-        {openCard ? (
-          <>
-            <p className="text-sm text-muted">{typeName(openCard)}</p>
-            <h3 className="mt-1 font-serif text-2xl">{openCard.title}</h3>
-            <p className="mt-3 whitespace-pre-wrap leading-relaxed">{docText(openCard.content) || 'Sem texto.'}</p>
-            <button className="mt-4 self-start rounded bg-accent px-4 py-2 text-sm font-medium text-accent-ink" onClick={() => onOpenCard(openCard.id)}>
-              Abrir o card
-            </button>
-          </>
-        ) : (
-          <p className="text-sm text-muted">Escolha um artigo à esquerda para ler.</p>
-        )}
-      </aside>
+      </article>
     </div>
   )
+}
+
+function WikiArticle({
+  card,
+  typeName,
+  typeIcon,
+  onOpenArticle,
+  onOpenCard,
+  onFilterTag,
+}: {
+  card: Card
+  typeName: string
+  typeIcon: string
+  onOpenArticle: (id: string) => void
+  onOpenCard: (id: string) => void
+  onFilterTag: (tag: string) => void
+}) {
+  const { cardTypes, cards } = useWorkspace()
+  const [coverItem, setCoverItem] = useState<MediaItem | null>(null)
+  const [mentions, setMentions] = useState<Card[]>([])
+  const [backlinks, setBacklinks] = useState<Card[]>([])
+
+  const type = cardTypes.find((t) => t.id === card.typeId) ?? null
+  const tags = extractTags(card.content)
+  const text = docText(card.content)
+
+  useEffect(() => {
+    let alive = true
+    setCoverItem(null)
+    if (card.coverMediaId) {
+      safeCall('Não foi possível carregar a capa', () => window.atlas.media.get(card.coverMediaId!))
+        .then((item) => {
+          if (alive) setCoverItem(item)
+        })
+        .catch(() => undefined)
+    }
+    void (async () => {
+      const [m, b] = await Promise.all([
+        safeCall('Não foi possível carregar as menções', () => window.atlas.cards.mentions(card.id)),
+        safeCall('Não foi possível carregar os backlinks', () => window.atlas.cards.backlinks(card.id)),
+      ])
+      if (alive) {
+        setMentions(m)
+        setBacklinks(b)
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [card.id, card.coverMediaId])
+
+  const renderNode = (node: TiptapNode, key: number) => {
+    if (node.type === 'mention') {
+      const id = String(node.attrs?.id ?? '')
+      const label = String(node.attrs?.label ?? '')
+      const exists = cards.some((c) => c.id === id)
+      return (
+        <button
+          key={key}
+          className="font-medium text-blue-400 underline hover:text-blue-300"
+          title={exists ? `Abrir o artigo ${label}` : label}
+          onClick={() => exists && onOpenArticle(id)}
+        >
+          @{label}
+        </button>
+      )
+    }
+    if (node.type === 'tagMention') {
+      const label = normalizeTag(String(node.attrs?.label ?? ''))
+      if (!label) return null
+      return (
+        <button key={key} className="font-medium text-orange-400 underline hover:text-orange-300" title={`Filtrar a wiki pela tag #${label}`} onClick={() => onFilterTag(label)}>
+          #{label}
+        </button>
+      )
+    }
+    if (node.type === 'text') return <span key={key}>{node.text ?? ''}</span>
+    return null
+  }
+
+  const paragraphs = asDoc(card.content).content ?? []
+
+  return (
+    <>
+      <p className="text-sm text-muted">
+        Wiki{typeIcon ? ` · ${typeIcon} ` : ' · '}
+        {typeName}
+      </p>
+      <h3 className="mt-1 font-serif text-3xl">{card.title}</h3>
+      {coverItem && (
+        <img src={mediaUrl(coverItem.filePath)} alt={`Capa de ${card.title}`} className="mt-4 max-h-72 w-full rounded-lg object-cover" />
+      )}
+      {type && type.schema.length > 0 && (
+        <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-2 rounded-lg bg-raised p-4">
+          {type.schema.map((field) => (
+            <div key={field.key} className="flex flex-col">
+              <dt className="text-sm text-muted">{field.label}</dt>
+              <dd className="font-medium">{formatProperty((card.properties as Record<string, unknown>)[field.key])}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <div className="mt-5 whitespace-pre-wrap font-serif text-base leading-relaxed">
+        {paragraphs.length === 0 || paragraphs.every((p) => (p.content ?? []).length === 0) ? (
+          <span className="text-muted">{text === '' ? 'Sem texto.' : text}</span>
+        ) : (
+          paragraphs.map((p, i) => (
+            <p key={i} className="mb-3 min-h-6">
+              {(p.content ?? []).map((n, j) => renderNode(n, j))}
+            </p>
+          ))
+        )}
+      </div>
+      {tags.length > 0 && (
+        <p className="mt-4 text-sm">
+          {tags.map((t) => (
+            <button key={t} className="mr-3 font-medium text-orange-400 hover:underline" onClick={() => onFilterTag(t)}>
+              #{t}
+            </button>
+          ))}
+        </p>
+      )}
+      {mentions.length > 0 && (
+        <section className="mt-6 border-t border-line pt-4">
+          <h4 className="font-serif text-lg">Menciona</h4>
+          <ul className="mt-2 flex flex-col gap-1">
+            {mentions.map((m) => (
+              <li key={m.id}>
+                <button className="text-accent hover:underline" onClick={() => onOpenArticle(m.id)}>
+                  → {m.title}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {backlinks.length > 0 && (
+        <section className="mt-6 border-t border-line pt-4">
+          <h4 className="font-serif text-lg">Mencionado por</h4>
+          <ul className="mt-2 flex flex-col gap-1">
+            {backlinks.map((b) => (
+              <li key={b.id}>
+                <button className="text-accent hover:underline" onClick={() => onOpenArticle(b.id)}>
+                  → {b.title}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <div className="mt-6">
+        <button className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-ink" onClick={() => onOpenCard(card.id)}>
+          Abrir o card
+        </button>
+      </div>
+    </>
+  )
+}
+
+function formatProperty(value: unknown): string {
+  if (value === null || value === undefined || value === '') return '—'
+  if (Array.isArray(value)) return value.map((v) => String(v)).join(', ')
+  return String(value)
 }
