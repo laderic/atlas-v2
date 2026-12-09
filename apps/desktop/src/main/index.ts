@@ -8,7 +8,6 @@ import {
   addBoardNode,
   addMapPin,
   addMapStamp,
-  addTerrainStroke,
   autoBackup,
   checkIntegrity,
   createBoard,
@@ -23,6 +22,7 @@ import {
   getBoard,
   getCard,
   getMap,
+  getOrCreateTerrainGrid,
   deleteMedia,
   getMedia,
   getWorld,
@@ -45,7 +45,6 @@ import {
   listMedia,
   listMentions,
   listTagMeta,
-  listTerrain,
   listWorldTags,
   listWorlds,
   moveBoardNode,
@@ -62,10 +61,12 @@ import {
   removeMap,
   removeMapPin,
   removeMapStamp,
-  removeTerrainStroke,
   removeWorld,
   restoreCardDelete,
+  saveTerrainGrid,
   searchCards,
+  serializeGrid,
+  deserializeGrid,
   setTagDescription,
   snapshotCardDelete,
   storeMedia,
@@ -554,23 +555,18 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.terrainList, (_e, mapId: string) => {
+  ipcMain.handle(CHANNELS.terrainGridGet, (_e, mapId: string) => {
     try {
-      return ok(listTerrain(db, mapId))
+      const grid = getOrCreateTerrainGrid(db, mapId)
+      return ok({ cols: grid.cols, rows: grid.rows, data: serializeGrid(grid) })
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.terrainAdd, (_e, input: Parameters<typeof addTerrainStroke>[1]) => {
+  ipcMain.handle(CHANNELS.terrainGridSave, (_e, input: { mapId: string; cols: number; rows: number; data: string }) => {
     try {
-      return ok(addTerrainStroke(db, input))
-    } catch (err) {
-      return fail(err)
-    }
-  })
-  ipcMain.handle(CHANNELS.terrainRemove, (_e, id: string) => {
-    try {
-      removeTerrainStroke(db, id)
+      const grid = deserializeGrid(input.data, input.cols, input.rows)
+      saveTerrainGrid(db, input.mapId, grid)
       return ok(undefined)
     } catch (err) {
       return fail(err)
