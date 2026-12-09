@@ -47,6 +47,7 @@ import {
   getMedia,
   getSheet,
   getWorld,
+  getWorldHome,
   getWorldStats,
   importLegacyV1Db,
   importLegacyV1Json,
@@ -291,6 +292,20 @@ function registerIpc(): void {
   ipcMain.handle(CHANNELS.worldsStats, (_e, id: string) => {
     try {
       return ok(getWorldStats(db, id))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.worldsHome, (_e, id: string) => {
+    try {
+      return ok(getWorldHome(db, id))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.appVersion, () => {
+    try {
+      return ok(app.getVersion())
     } catch (err) {
       return fail(err)
     }
@@ -1393,6 +1408,10 @@ function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
+    // Ícone da janela (0.6.0): pena e bússola, em `build/icon.png` — o
+    // `files` do electron-builder leva o PNG para dentro do pacote, e o
+    // `app.getAppPath()` resolve tanto em dev quanto no app empacotado.
+    icon: join(app.getAppPath(), 'build/icon.png'),
     webPreferences: {
       contextIsolation: true,
       sandbox: true,
