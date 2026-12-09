@@ -1,4 +1,4 @@
-import type { FantasyDate, FantasyMoon, WorldCalendar } from '../types'
+import type { CardBirthdayValue, FantasyDate, FantasyMoon, WorldCalendar } from '../types'
 
 /**
  * Calendário de fantasia (Fase 3, 0.4.0) — lógica pura, sem banco nem Node.
@@ -23,6 +23,7 @@ export function defaultCalendar(): WorldCalendar {
     months: DEFAULT_MONTH_NAMES.map((name) => ({ name, days: 30 })),
     weekdays: [...DEFAULT_WEEKDAYS],
     moons: [{ name: 'Lua', cycleDays: 28 }],
+    currentDate: null,
   }
 }
 
@@ -65,7 +66,53 @@ export function formatFantasyDate(calendar: WorldCalendar, date: FantasyDate): s
   return weekday ? `${weekday}, ${date.day} de ${monthName}, ano ${date.year}` : `${date.day} de ${monthName}, ano ${date.year}`
 }
 
-/** Fase de uma lua numa data: Nova, Crescente, Cheia ou Minguante. */
+/** "15 de Março" — ou "15 de Março, ano 320" quando o ano é conhecido (aniversário com ano de nascimento). */
+export function formatFantasyDateShort(calendar: WorldCalendar, date: { day: number; month: number; year?: number | null }): string {
+  const month = calendar.months[date.month]
+  const monthName = month ? month.name : `Mês ${date.month + 1}`
+  return date.year ? `${date.day} de ${monthName}, ano ${date.year}` : `${date.day} de ${monthName}`
+}
+
+/**
+ * `true` quando o valor parece uma data de fantasia (`{day, month, year?}`) —
+ * é o formato do campo `date` das propriedades do card (ex.: o Nascimento
+ * do Personagem). O ano pode faltar (null) ou vir como número.
+ */
+export function isFantasyDateValue(value: unknown): value is FantasyDate {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const v = value as Record<string, unknown>
+  return Number.isInteger(v.day) && Number.isInteger(v.month)
+}
+
+/**
+ * Lê e valida uma data de nascimento guardada nas propriedades do card
+ * (0.4.4): dia e mês inteiros, ano inteiro ≥ 1 ou ausente (null). Qualquer
+ * outro formato vira null — o aniversário é ignorado em vez de quebrar.
+ */
+export function parseBirthdayValue(raw: unknown): CardBirthdayValue | null {
+  if (!isFantasyDateValue(raw)) return null
+  const o = raw as unknown as Record<string, unknown>
+  if (o.year !== null && o.year !== undefined && (!Number.isInteger(o.year) || (o.year as number) < 1)) return null
+  return {
+    day: o.day as number,
+    month: o.month as number,
+    year: o.year === null || o.year === undefined ? null : (o.year as number),
+  }
+}
+
+/**
+ * Dias de `from` até a próxima ocorrência de (day, month) no calendário
+ * (0.4.4, aniversários): 0 = hoje; a data já passada este ano volta no
+ * ano que vem (circula pelos dias do ano). O dia e o mês têm que existir
+ * no calendário — quem chama valida antes.
+ */
+export function daysUntilMonthDay(calendar: WorldCalendar, from: FantasyDate, month: number, day: number): number {
+  const yearDays = daysPerYear(calendar)
+  if (yearDays < 1) return 0
+  const todayDoy = fantasyDayNumber(calendar, from) - (from.year - 1) * yearDays
+  const targetDoy = fantasyDayNumber(calendar, { day, month, year: 1 })
+  return (((targetDoy - todayDoy) % yearDays) + yearDays) % yearDays
+}
 export function moonPhase(moon: FantasyMoon, absoluteDay: number): string {
   if (!moon.cycleDays || moon.cycleDays < 2) return ''
   const pos = (((absoluteDay % moon.cycleDays) + moon.cycleDays) % moon.cycleDays) / moon.cycleDays
@@ -116,10 +163,26 @@ export function parseCalendarConfig(raw: unknown): WorldCalendar {
         })
         .filter((m): m is FantasyMoon => m !== null)
     : []
+  const monthsOut = months.length > 0 ? months : fallback.months
+  // Data atual do mundo (0.4.4): só vale se o dia e o mês existirem no
+  // calendário que acabou de ser lido — se os meses mudaram e a data
+  // ficou inválida, ela some em vez de quebrar a contagem de aniversários.
+  let currentDate: FantasyDate | null = null
+  const rawCurrent = obj.currentDate
+  if (typeof rawCurrent === 'object' && rawCurrent !== null) {
+    const cd = rawCurrent as Record<string, unknown>
+    const candidate: FantasyDate = {
+      day: typeof cd.day === 'number' ? cd.day : 0,
+      month: typeof cd.month === 'number' ? cd.month : -1,
+      year: typeof cd.year === 'number' ? cd.year : 0,
+    }
+    if (isValidFantasyDate({ months: monthsOut, weekdays: [], moons: [] }, candidate)) currentDate = candidate
+  }
   return {
-    months: months.length > 0 ? months : fallback.months,
+    months: monthsOut,
     weekdays: weekdays.length > 0 ? weekdays : fallback.weekdays,
     moons,
+    currentDate,
   }
 }
 

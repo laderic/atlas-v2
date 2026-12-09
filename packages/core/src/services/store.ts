@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3'
 import { extractMentions, extractTags, normalizeContentDoc, normalizeTag } from './content'
 import { isUniqueItem } from './inventory'
 import { parseJson, toJson } from '../parseJson'
+import { parseBirthdayValue } from './calendar'
 import type { Card, CardContent, CardField, CardFilters, CardPatch, CardType, CardTypeInput, Folder, FolderInput, World, WorldStats, WorldTheme } from '../types'
 
 export function newId(): string {
@@ -214,6 +215,22 @@ export function ensureDefaultCardTypes(db: Database.Database): void {
       ins.run(newId(), world.id, t.name, t.icon, t.color, toJson(applyQuantityRule(t.name, t.schema)))
     }
   }
+  // 0.4.4: mundos antigos JÁ TÊM os tipos — mas o schema deles não ganha
+  // os campos novos sozinho (ex.: 'nascimento' no Personagem, que só
+  // existia em mundos criados depois). Completa os campos que faltam em
+  // cada tipo padrão existente, sem apagar os campos que já estão lá nem
+  // os tipos customizados. Idempotente: rodar de novo não faz nada.
+  const existing = db.prepare(`SELECT id, name, schema FROM card_types`).all() as Record<string, unknown>[]
+  const update = db.prepare(`UPDATE card_types SET schema = ? WHERE id = ?`)
+  for (const row of existing) {
+    const def = DEFAULT_CARD_TYPES.find((t) => t.name.toLowerCase() === String(row.name).trim().toLowerCase())
+    if (!def) continue
+    const schema = parseJson<CardType['schema']>(String(row.schema ?? '[]'), [])
+    const keys = new Set(schema.map((f) => f.key))
+    const missing = def.schema.filter((f) => !keys.has(f.key))
+    if (missing.length === 0) continue
+    update.run(toJson([...schema, ...missing]), row.id)
+  }
 }
 
 /** Tipos padrão de um mundo novo — os mesmos do Atlas antigo. */
@@ -221,6 +238,7 @@ export const DEFAULT_CARD_TYPES: { name: string; icon: string; color: string; sc
   { name: 'Personagem', icon: 'user', color: '#e0a96d', schema: [
     { key: 'titulo', label: 'Título', kind: 'text' },
     { key: 'idade', label: 'Idade', kind: 'number' },
+    { key: 'nascimento', label: 'Nascimento', kind: 'date' },
     { key: 'ocupacao', label: 'Ocupação', kind: 'text' },
   ] },
   { name: 'Lugar', icon: 'map-pin', color: '#7fb7a4', schema: [
@@ -727,6 +745,14 @@ export function cleanProperties(db: Database.Database, card: Card, properties: R
     if (value === undefined) continue
     if (field.kind === 'number' && typeof value !== 'number') continue
     if (field.kind === 'select' && field.options && !field.options.includes(String(value))) continue
+    if (field.kind === 'date') {
+      // Data de fantasia (0.4.4, ex.: Nascimento): só entra o objeto válido
+      // {day, month, year?} — qualquer outro formato é descartado.
+      const parsed = parseBirthdayValue(value)
+      if (!parsed) continue
+      out[field.key] = parsed
+      continue
+    }
     if (field.kind === 'card' && typeof value === 'string') {
       const target = db.prepare(`SELECT id FROM cards WHERE id = ?`).get(value)
       if (!target) continue
