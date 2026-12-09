@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3'
 import type { SpreadsheetSheetData } from '@atlas/core'
 import { app, BrowserWindow, dialog, ipcMain, protocol } from 'electron'
 import { join, sep, basename, extname } from 'node:path'
-import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import {
   CHANNELS,
   addBoardEdge,
@@ -12,6 +12,9 @@ import {
   addMapStamp,
   addQuestCard,
   autoBackup,
+  buildBookEpub,
+  buildBookPdf,
+  buildWikiPdf,
   checkIntegrity,
   createBoard,
   createBook,
@@ -38,6 +41,9 @@ import {
   getMap,
   getOrCreateTerrainGrid,
   deleteMedia,
+  dataDirHasDatabase,
+  dataDirSize,
+  getBook,
   getMedia,
   getSheet,
   getWorld,
@@ -75,6 +81,7 @@ import {
   listTimelineEvents,
   listWorldTags,
   listWorlds,
+  migrateDataDir,
   moveBoardNode,
   moveFolder,
   moveMapPin,
@@ -127,7 +134,12 @@ import {
   updateTimelineEvent,
   updateWorld,
   verifyBackupZip,
+  validateDataDirTarget,
+  wikiArticleInput,
+  writeDataDirConfig,
+  readDataDirConfig,
   PDF_MAX_BYTES,
+  type BookCoverImage,
   type CardDeleteSnapshot,
   type CardPatch,
   type IpcResult,
@@ -147,8 +159,89 @@ const MAX_MEDIA_BYTES = 20 * 1024 * 1024
 
 const isDev = !app.isPackaged
 
-export function dataDir(): string {
+/** Pasta padrão: `<userData>/dados` (banco + mídia + backups). */
+function defaultDataDir(): string {
   return join(app.getPath('userData'), 'dados')
+}
+
+/** Onde fica a escolha da pasta personalizada (JSON minúsculo, fora do banco). */
+function configFilePath(): string {
+  return join(app.getPath('userData'), 'atlas-config.json')
+}
+
+/**
+ * Pasta de dados resolvida uma vez por abertura (Fase 4, 0.5.0). Se o
+ * usuário escolheu outra pasta e ela sumiu, o app volta para a padrão e
+ * guarda o aviso em `dataDirNotice` — nunca trava na abertura por isso.
+ */
+let resolvedDataDir: string | null = null
+let dataDirNotice: string | null = null
+
+export function dataDir(): string {
+  if (resolvedDataDir) return resolvedDataDir
+  const custom = readDataDirConfig(configFilePath())
+  if (custom && existsSync(custom) && existsSync(join(custom, 'atlas.db'))) {
+    resolvedDataDir = custom
+  } else {
+    if (custom) {
+      dataDirNotice = `A pasta de dados escolhida (${custom}) não foi encontrada — o Atlas voltou a usar a pasta padrão. Os seus dados continuam na pasta escolhida, se ela ainda existir.`
+    }
+    resolvedDataDir = defaultDataDir()
+  }
+  return resolvedDataDir
+}
+
+/** Reinicia o app (depois da troca de pasta) com um pequeno respiro. */
+let relaunchScheduled = false
+function scheduleRelaunch(): void {
+  if (relaunchScheduled) return
+  relaunchScheduled = true
+  setTimeout(() => {
+    app.relaunch()
+    app.exit(0)
+  }, 900)
+}
+
+/**
+ * Troca a pasta de dados (`null` = voltar para a padrão): backup de
+ * segurança, fecha o banco, copia tudo, grava a escolha e reinicia o
+ * app. Se algo falhar, reabre o banco original e o app continua onde
+ * estava — a origem nunca é apagada.
+ */
+async function switchDataDir(
+  target: string | null,
+): Promise<{ cancelled: boolean; dataDir?: string; filesCopied?: number; error?: string }> {
+  const current = dataDir()
+  const dest = target ?? defaultDataDir()
+  if (target !== null) {
+    const problem = validateDataDirTarget(target, current)
+    if (problem) return { cancelled: false, error: problem }
+    if (dataDirHasDatabase(target)) {
+      return { cancelled: false, error: 'Essa pasta já tem um atlas.db — escolha uma pasta vazia, que o Atlas copia os dados atuais para ela.' }
+    }
+  }
+  if (dest === current) return { cancelled: false, dataDir: current, filesCopied: 0 }
+  try {
+    await autoBackup(db, current)
+  } catch {
+    return { cancelled: false, error: 'Não consegui fazer o backup de segurança antes de mover os dados. Tente de novo.' }
+  }
+  try {
+    db.close()
+    const { filesCopied } = migrateDataDir(current, dest)
+    writeDataDirConfig(configFilePath(), target)
+    resolvedDataDir = dest
+    scheduleRelaunch()
+    return { cancelled: false, dataDir: dest, filesCopied }
+  } catch (err) {
+    // Migração falhou: reabre o banco original e o app continua.
+    try {
+      db = await openDatabaseOrRecover()
+    } catch {
+      // Se nem reabrir der, o app vai mostrar o erro de abertura normal.
+    }
+    return { cancelled: false, error: err instanceof Error ? err.message : String(err) }
+  }
 }
 
 export function dbPath(): string {
@@ -1115,6 +1208,116 @@ function registerIpc(): void {
       // linhas com o mesmo arquivo e a primeira edição apagaria o PDF
       // da base junto.
       return ok(copyCharacterSheet(db, sourceId, { name: input.name, cardId: input.cardId }))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Exportações de leitura (Fase 4, 0.5.0): livro em PDF/EPUB e wiki em PDF.
+  ipcMain.handle(CHANNELS.booksExportPdf, async (_e, bookId: string) => {
+    try {
+      const book = getBook(db, bookId)
+      if (!book) throw new Error('livro-not-found')
+      const world = getWorld(db, book.worldId)
+      if (!world) throw new Error('world-not-found')
+      const chapters = listChapters(db, bookId)
+      let coverImage: BookCoverImage | undefined
+      if (world.coverMediaId) {
+        const media = getMedia(db, world.coverMediaId)
+        if (media) {
+          const ext = extname(media.filePath).toLowerCase()
+          if (ext === '.jpg' || ext === '.jpeg' || ext === '.png') {
+            coverImage = {
+              bytes: readFileSync(join(mediaDir(), media.filePath)),
+              mime: ext === '.png' ? 'image/png' : 'image/jpeg',
+            }
+          }
+        }
+      }
+      const bytes = await buildBookPdf(book, chapters, { worldName: world.name, coverImage })
+      const safeName = book.title.replace(/[\\/:*?"<>|]/g, '').trim() || 'livro'
+      const choice = await dialog.showSaveDialog({
+        title: `Exportar livro — ${book.title}`,
+        defaultPath: `${safeName}.pdf`,
+        filters: [{ name: 'PDF', extensions: ['pdf'] }],
+      })
+      if (choice.canceled || !choice.filePath) return ok({ cancelled: true })
+      writeFileSync(choice.filePath, bytes)
+      return ok({ cancelled: false, path: choice.filePath })
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.booksExportEpub, async (_e, bookId: string) => {
+    try {
+      const book = getBook(db, bookId)
+      if (!book) throw new Error('livro-not-found')
+      const world = getWorld(db, book.worldId)
+      if (!world) throw new Error('world-not-found')
+      const chapters = listChapters(db, bookId)
+      const buffer = buildBookEpub(book, chapters, { worldName: world.name })
+      const safeName = book.title.replace(/[\\/:*?"<>|]/g, '').trim() || 'livro'
+      const choice = await dialog.showSaveDialog({
+        title: `Exportar livro — ${book.title}`,
+        defaultPath: `${safeName}.epub`,
+        filters: [{ name: 'EPUB', extensions: ['epub'] }],
+      })
+      if (choice.canceled || !choice.filePath) return ok({ cancelled: true })
+      writeFileSync(choice.filePath, buffer)
+      return ok({ cancelled: false, path: choice.filePath })
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.wikiExportPdf, async (_e, worldId: string) => {
+    try {
+      const world = getWorld(db, worldId)
+      if (!world) throw new Error('world-not-found')
+      const types = listCardTypes(db, worldId)
+      const cards = listCards(db, worldId)
+      const typeById = new Map(types.map((t) => [t.id, t]))
+      const articles = cards.map((card) => {
+        const type = card.typeId ? typeById.get(card.typeId) : undefined
+        return wikiArticleInput(card, type?.name ?? 'Sem tipo', type?.schema ?? [])
+      })
+      const bytes = await buildWikiPdf(world, articles)
+      const safeName = world.name.replace(/[\\/:*?"<>|]/g, '-').trim() || 'mundo'
+      const stamp = new Date().toISOString().slice(0, 10)
+      const choice = await dialog.showSaveDialog({
+        title: `Exportar wiki — ${world.name}`,
+        defaultPath: `biblia-${safeName}-${stamp}.pdf`,
+        filters: [{ name: 'PDF', extensions: ['pdf'] }],
+      })
+      if (choice.canceled || !choice.filePath) return ok({ cancelled: true })
+      writeFileSync(choice.filePath, bytes)
+      return ok({ cancelled: false, path: choice.filePath })
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Pasta de dados (Fase 4, 0.5.0).
+  ipcMain.handle(CHANNELS.dataDirGet, () => {
+    try {
+      const dir = dataDir()
+      return ok({ dataDir: dir, isDefault: dir === defaultDataDir(), sizeBytes: dataDirSize(dir), notice: dataDirNotice })
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.dataDirChoose, async () => {
+    try {
+      const choice = await dialog.showOpenDialog({
+        title: 'Escolher pasta de dados',
+        properties: ['openDirectory', 'createDirectory'],
+      })
+      if (choice.canceled || choice.filePaths.length === 0) return ok({ cancelled: true })
+      return ok(await switchDataDir(choice.filePaths[0]))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.dataDirReset, async () => {
+    try {
+      return ok(await switchDataDir(null))
     } catch (err) {
       return fail(err)
     }
