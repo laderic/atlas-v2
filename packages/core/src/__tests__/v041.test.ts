@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PDFDocument } from 'pdf-lib'
-import * as XLSX from 'xlsx'
+import ExcelJS from 'exceljs'
 import { ensureCharacterSheetsTable, ensurePhase3Tables, runMigrations } from '@atlas/core/db/migrations'
 import { BACKUP_TABLES, exportWorldZip, importSaveZip } from '@atlas/core/services/backup'
 import { createBook, createChapter, createRevision, listRevisions, removeRevision } from '@atlas/core/services/books'
@@ -132,7 +132,8 @@ describe('fichas (0.4.1)', () => {
     expect(getSheetTemplate('personagem-rpg')).toBeTruthy()
     expect(getSheetTemplate('npc-simples')).toBeTruthy()
     expect(getSheetTemplate('criatura')).toBeTruthy()
-    expect(getSheetTemplate('planilha-branco')).toBeTruthy()
+    // Sem "Planilha em branco" (0.4.2): planilha só existe importada.
+    expect(getSheetTemplate('planilha-branco')).toBeNull()
     expect(getSheetTemplate('nao-existe')).toBeNull()
   })
 
@@ -145,16 +146,17 @@ describe('fichas (0.4.1)', () => {
     expect(rpg.templateId).toBe('personagem-rpg')
     expect(rpg.cardId).toBe(hero.id)
     const sections = (rpg.data as { sections: { title: string; fields: { label: string }[] }[] }).sections
-    expect(sections.map((s) => s.title)).toEqual(['Identidade', 'Atributos', 'Recursos', 'Perícias'])
+    expect(sections.map((s) => s.title)).toEqual(['Identidade', 'Atributos', 'Recursos', 'Perícias', 'Anotações'])
+    // Atributos e Perícias nascem vazias (0.4.2, adendo): o campo de
+    // bolinhas é genérico — quem usa cria e escreve o nome.
     const attributes = sections.find((s) => s.title === 'Atributos')!
-    expect(attributes.fields.map((f) => f.label)).toEqual(['Força', 'Destreza', 'Constituição', 'Inteligência', 'Sabedoria', 'Carisma'])
+    expect(attributes.fields).toHaveLength(0)
+    expect(sections.find((s) => s.title === 'Perícias')!.fields).toHaveLength(0)
     const npc = createCharacterSheet(db, world.id, { name: 'Taverneiro', templateId: 'npc-simples' })
-    expect((npc.data as { sections: { title: string }[] }).sections.map((s) => s.title)).toEqual(['Identidade', 'Detalhes'])
+    expect((npc.data as { sections: { title: string }[] }).sections.map((s) => s.title)).toEqual(['Identidade', 'Detalhes', 'Anotações'])
     const creature = createCharacterSheet(db, world.id, { name: 'Dragão', templateId: 'criatura' })
     expect(creature.kind).toBe('simples')
-    const blank = createCharacterSheet(db, world.id, { name: 'Planilha vazia', templateId: 'planilha-branco' })
-    expect(blank.kind).toBe('planilha')
-    expect(listCharacterSheets(db, world.id)).toHaveLength(4)
+    expect(listCharacterSheets(db, world.id)).toHaveLength(3)
     db.close()
   })
 
@@ -165,12 +167,12 @@ describe('fichas (0.4.1)', () => {
     const sheet = createCharacterSheet(db, world.id, {
       name: 'Teste',
       templateId: 'npc-simples',
-      data: { sections: [{ id: 's1', title: 'Identidade', fields: [{ id: 'f1', label: 'Nome', value: 'Aria' }] }] },
+      data: { sections: [{ id: 's1', title: 'Identidade', fields: [{ id: 'f1', label: 'Nome', kind: 'text', value: 'Aria' }] }] },
     })
     const updated = updateCharacterSheet(db, sheet.id, {
       data: {
         sections: [
-          { id: 's1', title: 'Identidade', fields: [{ id: 'f1', label: 'Nome', value: 'Aria' }, { id: 'f2', label: 'Idade', value: '27' }] },
+          { id: 's1', title: 'Identidade', fields: [{ id: 'f1', label: 'Nome', kind: 'text', value: 'Aria' }, { id: 'f2', label: 'Idade', kind: 'number', value: '27' }] },
           { id: 's2', title: 'Nova seção', fields: [] },
         ],
       },
@@ -178,10 +180,10 @@ describe('fichas (0.4.1)', () => {
     const sections = (updated.data as { sections: { title: string; fields: { label: string; value: string }[] }[] }).sections
     expect(sections).toHaveLength(2)
     expect(sections[0].fields).toHaveLength(2)
-    expect(sections[0].fields[1]).toEqual({ id: 'f2', label: 'Idade', value: '27' })
+    expect(sections[0].fields[1]).toEqual({ id: 'f2', label: 'Idade', kind: 'number', value: '27' })
     // Remover um campo e uma seção.
     const trimmed = updateCharacterSheet(db, sheet.id, {
-      data: { sections: [{ id: 's1', title: 'Identidade', fields: [{ id: 'f1', label: 'Nome', value: 'Aria' }] }] },
+      data: { sections: [{ id: 's1', title: 'Identidade', fields: [{ id: 'f1', label: 'Nome', kind: 'text', value: 'Aria' }] }] },
     })
     expect((trimmed.data as { sections: unknown[] }).sections).toHaveLength(1)
     // Apagar a ficha.
@@ -208,7 +210,7 @@ describe('fichas (0.4.1)', () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'atlas-data-'))
     const { world } = seedWorld(db)
     createCharacterSheet(db, world.id, { name: 'Aria', templateId: 'personagem-rpg' })
-    createCharacterSheet(db, world.id, { name: 'Planilha', templateId: 'planilha-branco' })
+    createCharacterSheet(db, world.id, { name: 'Planilha', kind: 'planilha', data: { cells: { A1: 'x' } } })
     const zipPath = join(dataDir, 'save.zip')
     exportWorldZip(db, join(dataDir, 'media'), world.id, zipPath)
     expect(existsSync(zipPath)).toBe(true)
@@ -225,32 +227,30 @@ describe('fichas (0.4.1)', () => {
 })
 
 describe('importar e exportar Excel (0.4.1)', () => {
-  function sampleXlsx(): Buffer {
-    const ws: XLSX.WorkSheet = {
-      A1: { t: 's', v: 'Nome' },
-      B1: { t: 's', v: 'Força' },
-      A2: { t: 's', v: 'Aria' },
-      B2: { t: 'n', v: 14 },
-      A3: { t: 's', v: 'Total' },
-      B3: { t: 'n', f: 'SUM(B2:B2)', v: 14 },
-      A4: { t: 's', v: 'Desconhecido' },
-      B4: { t: 'n', f: 'SOMEFUNC(B2)', v: 99 },
-      '!ref': 'A1:B4',
-    }
-    const wb = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(wb, ws, 'Ficha')
-    return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer
+  async function sampleXlsx(): Promise<Buffer> {
+    const wb = new ExcelJS.Workbook()
+    const ws = wb.addWorksheet('Ficha')
+    ws.getCell('A1').value = 'Nome'
+    ws.getCell('B1').value = 'Força'
+    ws.getCell('A2').value = 'Aria'
+    ws.getCell('B2').value = 14
+    ws.getCell('A3').value = 'Total'
+    ws.getCell('B3').value = { formula: 'SUM(B2:B2)', result: 14 }
+    ws.getCell('A4').value = 'Desconhecido'
+    ws.getCell('B4').value = { formula: 'SOMEFUNC(B2)', result: 99 }
+    return Buffer.from(await wb.xlsx.writeBuffer())
   }
 
-  it('converte valores e fórmulas para o português do motor', () => {
-    const imported = importXlsxBuffer(sampleXlsx())
+  it('converte valores e fórmulas para o português do motor', async () => {
+    const imported = await importXlsxBuffer(await sampleXlsx())
     expect(imported.sheetName).toBe('Ficha')
-    expect(imported.cells['A1']).toBe('Nome')
-    expect(imported.cells['A2']).toBe('Aria')
-    expect(imported.cells['B2']).toBe('14')
-    expect(imported.cells['B3']).toBe('=SOMA(B2:B2)')
+    expect(imported.sheetCount).toBe(1)
+    expect(imported.data.cells['A1']).toBe('Nome')
+    expect(imported.data.cells['A2']).toBe('Aria')
+    expect(imported.data.cells['B2']).toBe('14')
+    expect(imported.data.cells['B3']).toBe('=SOMA(B2:B2)')
     // A fórmula sem tradução vira o valor calculado — e avisa.
-    expect(imported.cells['B4']).toBe('99')
+    expect(imported.data.cells['B4']).toBe('99')
     expect(imported.warnings).toHaveLength(1)
     expect(imported.warnings[0].ref).toBe('B4')
     expect(imported.warnings[0].reason).toContain('SOMEFUNC')
@@ -258,26 +258,27 @@ describe('importar e exportar Excel (0.4.1)', () => {
 
   it('a fórmula importada funciona no motor de fórmulas do app', async () => {
     const { evaluateSheet } = await import('@atlas/core/services/formula')
-    const imported = importXlsxBuffer(sampleXlsx())
-    const results = evaluateSheet(imported.cells)
+    const imported = await importXlsxBuffer(await sampleXlsx())
+    const results = evaluateSheet(imported.data.cells)
     const b3 = results['B3']
     expect(b3?.ok).toBe(true)
     if (b3?.ok) expect(b3.value).toBe(14)
   })
 
-  it('exporta de volta para .xlsx com as fórmulas em inglês', () => {
-    const cells = { A1: 'Nome', B2: '14', B3: '=SOMA(B2:B2)', C1: '=SE(B2>10;"forte";"fraco")' }
-    const { buffer, warnings } = exportXlsxBuffer(cells)
+  it('exporta de volta para .xlsx com as fórmulas em inglês', async () => {
+    const data = { cells: { A1: 'Nome', B2: '14', B3: '=SOMA(B2:B2)', C1: '=SE(B2>10;"forte";"fraco")' } }
+    const { buffer, warnings } = await exportXlsxBuffer(data)
     expect(warnings).toHaveLength(0)
-    const wb = XLSX.read(buffer, { type: 'buffer' })
-    const ws = wb.Sheets['Ficha']
-    expect(ws['B3'].f).toBe('SUM(B2:B2)')
-    expect(ws['C1'].f).toBe('IF(B2>10,"forte","fraco")')
-    expect(ws['B2'].v).toBe(14)
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(buffer as unknown as ArrayBuffer)
+    const ws = wb.getWorksheet('Ficha')!
+    expect(ws.getCell('B3').formula).toBe('SUM(B2:B2)')
+    expect(ws.getCell('C1').formula).toBe('IF(B2>10,"forte","fraco")')
+    expect(ws.getCell('B2').value).toBe(14)
   })
 
-  it('rejeita arquivo que não é .xlsx', () => {
-    expect(() => importXlsxBuffer(Buffer.from('não é planilha'))).toThrow(/xlsx-/)
+  it('rejeita arquivo que não é .xlsx', async () => {
+    await expect(importXlsxBuffer(Buffer.from('não é planilha'))).rejects.toThrow(/xlsx-/)
   })
 })
 

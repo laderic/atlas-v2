@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ensureCardCoverColumn, runMigrations } from '@atlas/core/db/migrations'
 import { SCHEMA_V1 } from '@atlas/core/db/schema'
-import { deleteMedia, importMediaFromUrl, isMediaInUse, listMedia, storeMedia } from '@atlas/core/services/media'
+import { deleteMedia, importMediaFromUrl, isMediaInUse, listMedia, renameMedia, storeMedia } from '@atlas/core/services/media'
 import { createCard, createWorld, getCard, updateCard } from '@atlas/core/services/store'
 
 function openTestDb(): Database.Database {
@@ -164,6 +164,45 @@ describe('importar mídia por link (0.2.4)', () => {
       await expect(importMediaFromUrl(db, mediaDir, world.id, `${base}/sumiu.png`)).rejects.toThrow('download-falhou')
       await expect(importMediaFromUrl(db, mediaDir, world.id, `${base}/texto.txt`)).rejects.toThrow('nao-e-midia')
     })
+    db.close()
+  })
+})
+
+describe('renomear mídia na biblioteca (0.4.2)', () => {
+  it('muda só o nome exibido: arquivo, hash e pasta continuam iguais', () => {
+    const db = openTestDb()
+    const mediaDir = mkdtempSync(join(tmpdir(), 'atlas-media-'))
+    const { world, item } = seed(db, mediaDir)
+    const renamed = renameMedia(db, item.id, 'Montanha do Norte')
+    expect(renamed.name).toBe('Montanha do Norte')
+    expect(renamed.filePath).toBe(item.filePath)
+    expect(renamed.hash).toBe(item.hash)
+    expect(renamed.size).toBe(item.size)
+    expect(renamed.folderId).toBe(item.folderId)
+    // O nome novo é o que a biblioteca e o seletor de capa passam a mostrar.
+    expect(listMedia(db, world.id)[0].name).toBe('Montanha do Norte')
+    db.close()
+  })
+
+  it('remove espaços nas pontas e recusa nome vazio, muito longo ou mídia inexistente', () => {
+    const db = openTestDb()
+    const mediaDir = mkdtempSync(join(tmpdir(), 'atlas-media-'))
+    const { item } = seed(db, mediaDir)
+    expect(renameMedia(db, item.id, '  Espada Lendária  ').name).toBe('Espada Lendária')
+    expect(() => renameMedia(db, item.id, '   ')).toThrow('media-name-empty')
+    expect(() => renameMedia(db, item.id, 'x'.repeat(201))).toThrow('media-name-too-long')
+    expect(() => renameMedia(db, 'nao-existe', 'Novo')).toThrow('media-not-found')
+    db.close()
+  })
+
+  it('renomear não quebra o vínculo de capa do card', () => {
+    const db = openTestDb()
+    const mediaDir = mkdtempSync(join(tmpdir(), 'atlas-media-'))
+    const { world, item } = seed(db, mediaDir)
+    const card = createCard(db, { worldId: world.id, title: 'Espada', coverMediaId: item.id })
+    renameMedia(db, item.id, 'Espada Ancestral')
+    expect(getCard(db, card.id)?.coverMediaId).toBe(item.id)
+    expect(isMediaInUse(db, item.id)).toBe(true)
     db.close()
   })
 })
