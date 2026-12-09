@@ -199,6 +199,26 @@ CREATE TABLE IF NOT EXISTS card_sheets (
   updated_at INTEGER NOT NULL
 );`,
   },
+  // v9 (0.4.1): fichas de personagem do mundo — a ficha simples (campos
+  // com rótulo + valor, em seções, como as propriedades de um card), a
+  // planilha (células com as fórmulas em português) e a ficha importada
+  // em PDF (o arquivo fica na mídia, com dedup por hash).
+  {
+    version: 9,
+    sql: `
+CREATE TABLE IF NOT EXISTS character_sheets (
+  id TEXT PRIMARY KEY,
+  world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'simples',
+  template_id TEXT,
+  card_id TEXT REFERENCES cards(id) ON DELETE SET NULL,
+  file_media_id TEXT REFERENCES media(id) ON DELETE SET NULL,
+  data TEXT NOT NULL DEFAULT '{}',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -382,6 +402,62 @@ export function ensureMapPathsTable(db: Database.Database): void {
  * v8 como pulava as anteriores. Idempotente.
  */
 export function ensurePhase3Tables(db: Database.Database): void {
+  // O Atlas antigo JÁ TEM uma tabela `timeline_events` — com outro formato
+  // (timeline_id, era_id, version, sort_value, date_label — sem world_id,
+  // sem dia/mês/ano). O `CREATE TABLE IF NOT EXISTS` da v8 não toca nela,
+  // e o `listTimelineEvents` quebra com "no such column: world_id" (0.4.1):
+  // a tela trava em "Carregando a linha do tempo…". A correção é guardar
+  // a tabela antiga com outro nome (sem apagar os eventos da v1) e só
+  // então criar a tabela nova no formato da v2. Idempotente: depois da
+  // primeira vez, a tabela já é a da v2 e nada acontece.
+  migrateLegacyTimelineEventsTable(db)
   const v8 = MIGRATIONS.find((m) => m.version === 8)
   if (v8) db.exec(v8.sql)
+  // A tabela preservada existe sempre (vazia quando não há dados da v1),
+  // para o backup/restore não quebrar com "no such table".
+  db.exec(`CREATE TABLE IF NOT EXISTS timeline_events_v1 (
+    id TEXT PRIMARY KEY,
+    timeline_id TEXT NOT NULL,
+    era_id TEXT,
+    version TEXT NOT NULL DEFAULT 'canon',
+    title TEXT NOT NULL,
+    description TEXT,
+    sort_value REAL NOT NULL,
+    date_label TEXT,
+    card_id TEXT
+  )`)
+}
+
+/**
+ * Renomeia a `timeline_events` do Atlas antigo (v1) para
+ * `timeline_events_v1`, preservando os eventos. Só age quando a tabela
+ * existe no formato da v1 (tem `timeline_id` e NÃO tem `world_id`) — a
+ * tabela da v2 (com `world_id`) nunca é tocada.
+ */
+export function migrateLegacyTimelineEventsTable(db: Database.Database): void {
+  const exists = (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'timeline_events'`).get() as { n: number }).n > 0
+  if (!exists) return
+  const cols = db.pragma('table_info(timeline_events)') as { name: string }[]
+  const has = (name: string) => cols.some((c) => c.name === name)
+  if (!has('timeline_id') || has('world_id')) return
+  const targetExists = (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'timeline_events_v1'`).get() as { n: number }).n > 0
+  const target = targetExists ? `timeline_events_v1_${Date.now()}` : 'timeline_events_v1'
+  db.exec(`ALTER TABLE timeline_events RENAME TO ${target}`)
+}
+
+/**
+ * Garante a tabela de fichas de personagem (migração v9, 0.4.1), mesmo em
+ * bancos cujo `user_version` já passou de 9 — é o caso do banco do Atlas
+ * antigo (`user_version = 10`), em que o `runMigrations` pula a v9 como
+ * pulava as anteriores. Idempotente.
+ */
+export function ensureCharacterSheetsTable(db: Database.Database): void {
+  const v9 = MIGRATIONS.find((m) => m.version === 9)
+  if (v9) db.exec(v9.sql)
+  // Bancos que já têm a tabela sem a coluna do PDF (criada por uma
+  // 0.4.1 parcial) ganham a coluna, sem apagar nada.
+  const cols = db.pragma('table_info(character_sheets)') as { name: string }[]
+  if (!cols.some((c) => c.name === 'file_media_id')) {
+    db.exec(`ALTER TABLE character_sheets ADD COLUMN file_media_id TEXT REFERENCES media(id) ON DELETE SET NULL`)
+  }
 }

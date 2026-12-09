@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { ensureBaseSchema, ensureMapPathsTable, ensureMapsTables, ensureMapStampFlipColumn, ensureMediaFolderColumn, ensurePhase3Tables, ensureTagsTable, ensureTerrainGridTable, ensureTerrainTable, runMigrations } from './migrations'
+import { ensureBaseSchema, ensureCharacterSheetsTable, ensureMapPathsTable, ensureMapsTables, ensureMapStampFlipColumn, ensureMediaFolderColumn, ensurePhase3Tables, ensureTagsTable, ensureTerrainGridTable, ensureTerrainTable, runMigrations } from './migrations'
 import { ensureDefaultCardTypes, normalizeLegacyTypes, normalizeMentionContent, normalizeQuantityField } from '../services/store'
 
 export class IntegrityError extends Error {
@@ -50,6 +50,8 @@ export function openDatabase(dbPath: string): Database.Database {
   ensureMapPathsTable(db)
   // Linha do tempo, quests, sessões, livros e revisões (0.4.0, Fase 3).
   ensurePhase3Tables(db)
+  // Fichas de personagem (0.4.1): simples, planilha e PDF importado.
+  ensureCharacterSheetsTable(db)
   if (!checkIntegrity(db)) {
     db.close()
     throw new IntegrityError()
