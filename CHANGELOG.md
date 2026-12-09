@@ -4,6 +4,55 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.2.5 — Correções do quinto teste no Windows
+
+O laderic testou a 0.2.4 no Windows e pediu 5 coisas — todas aqui. O banco
+não muda de estrutura; na abertura, os cards com menções grudadas são
+normalizados (ver abaixo).
+
+### Corrigido
+
+- **"Novo tipo..." não devia existir no editor de card.** Ao lado do
+  seletor de Tipo tinha um campo para criar tipo novo — tirado. Os tipos
+  continuam sendo os 14 padrão + "Sem tipo", fixos, para não ficar
+  bagunçado; não há mais criação de tipo customizado na interface.
+- **Menções grudadas e duplicadas no texto do card.** No card "Vicente
+  Viscond" o texto mostrava "@Mago@Elkasia@Mago@Magia Runica@Magia
+  Runica@Castelo de Sr Viscond@Mago@Blanka glavo" — tudo grudado numa
+  linha só no fim, e repetido. Causa dupla: o botão "+ Mencionar card"
+  anexava a menção no fim do último parágrafo e só punha um espaço antes
+  dela quando o nó anterior era texto — quando o anterior já era uma
+  menção, nada separava as duas; e a leitura do texto casava menções com
+  maiúsculas/minúsculas exatas, então "@mago" digitado não reconhecia o
+  nó "Mago", o nó caía na próxima edição e a menção só voltava pelo
+  botão — parar no fim, grudada. Agora menções e tags em linha são
+  separadas por espaço (pontuação gruda de propósito: "@Bram!" continua
+  "@Bram!"), repetidas ficam só a primeira vez, e "@mago" digitado
+  reconhece o nó "Mago". Cards já salvos com o bug são normalizados na
+  abertura do app, sem apagar texto digitado, e os links são
+  resincronizados.
+- **Capa do card era pequena e sobrava espaço vazio.** A capa agora é
+  maior (320×240) e os campos do tipo subiram para a coluna da esquerda,
+  ao lado dela — antes os campos ficavam embaixo da linha Tipo/Pasta e a
+  coluna da esquerda ficava com um vazio embaixo da capa.
+
+### Adicionado
+
+- **Tags em lista: a linha toda seleciona.** Na tela de Tags em modo
+  lista, antes só o botão com o nome selecionava a tag; agora clicar em
+  qualquer lugar da linha seleciona.
+- **Biblioteca de mídia: prévia no canto inferior esquerdo.** A coluna
+  da esquerda ficou mais larga e tem, embaixo das pastas, a prévia da
+  mídia clicada: imagem maior, nome, tipo, tamanho, pasta e botões para
+  mover de pasta ou excluir. Clicar numa mídia seleciona; clicar de novo
+  desmarca. Ao escolher capa, o clique continua usando a mídia direto.
+
+### Testes
+
+- 6 testes novos (menções grudadas separadas e sem duplicar, menção em
+  minúsculo reconhecida em linha, normalização no banco com resincronia
+  de links).
+
 ## 0.2.4 — Correções do quarto teste no Windows
 
 O laderic testou a 0.2.3 no Windows e pediu 5 coisas — todas aqui. Nenhuma

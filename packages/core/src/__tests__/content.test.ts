@@ -6,6 +6,7 @@ import {
   extractMentions,
   extractTags,
   findTrigger,
+  normalizeContentDoc,
   plainText,
   removeMention,
   replaceRange,
@@ -215,5 +216,60 @@ describe('tag # fica no texto ao apertar Enter (0.2.2)', () => {
     const cleared = setTags(base, [])
     expect(extractTags(cleared)).toEqual([])
     expect(docText(cleared)).not.toContain('#vivo')
+  })
+})
+
+describe('menções grudadas e duplicadas (0.2.5)', () => {
+  // Reproduz o print do laderic no card "Vicente Viscond": as menções
+  // estavam grudadas numa linha só no fim do texto, e repetidas.
+  const glued = {
+    type: 'doc',
+    content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'O ' }] },
+      {
+        type: 'paragraph',
+        content: [
+          { type: 'mention', attrs: { id: 'mago', label: 'Mago' } },
+          { type: 'mention', attrs: { id: 'elkasia', label: 'Elkasia' } },
+          { type: 'mention', attrs: { id: 'mago', label: 'Mago' } },
+          { type: 'mention', attrs: { id: 'runica', label: 'Magia Runica' } },
+          { type: 'mention', attrs: { id: 'runica', label: 'Magia Runica' } },
+          { type: 'mention', attrs: { id: 'blanka', label: 'Blanka glavo' } },
+        ],
+      },
+    ],
+  }
+
+  it('menções grudadas são separadas por espaço e as repetidas somem', () => {
+    // Antes da correção, o texto era "@Mago@Elkasia@Mago@Magia Runica@Magia Runica@Blanka glavo".
+    expect(docText(glued)).toBe('O \n@Mago@Elkasia@Mago@Magia Runica@Magia Runica@Blanka glavo')
+    const next = normalizeContentDoc(glued)
+    expect(docText(next)).toBe('O \n@Mago @Elkasia @Magia Runica @Blanka glavo')
+    expect([...extractMentions(next)]).toEqual(['mago', 'elkasia', 'runica', 'blanka'])
+    // Idempotente: normalizar de novo não muda nada.
+    expect(normalizeContentDoc(next)).toEqual(next)
+  })
+
+  it('addMention separa a menção da anterior quando já há uma menção no fim', () => {
+    const one = addMention(docFromText('Heróis'), 'mago', 'Mago')
+    const two = addMention(one, 'elkasia', 'Elkasia')
+    expect(docText(two)).toBe('Heróis @Mago @Elkasia')
+  })
+
+  it('menção digitada em minúsculo reconhece o nó e fica em linha, não no fim', () => {
+    // O texto era "O @mago dos ." e a menção ia parar grudada no fim: o
+    // "@mago" digitado não casava com o nó "Mago" (maiúscula exata), o nó
+    // caía, e a menção só voltava pelo botão — anexada no fim.
+    const withNode = addMention(docFromText('O @mago dos .'), 'mago', 'Mago')
+    const next = setBodyText(withNode, 'O @mago dos .')
+    expect(docText(next)).toBe('O @Mago dos .')
+    expect([...extractMentions(next)]).toEqual(['mago'])
+  })
+
+  it('editar o texto com menções grudadas separa elas na hora', () => {
+    const next = setBodyText(glued, docText(glued))
+    expect(docText(next)).not.toContain('@Mago@')
+    expect(docText(next)).toContain('@Mago @Elkasia')
+    expect(docText(next)).toContain('@Magia Runica @Blanka glavo')
   })
 })

@@ -38,7 +38,6 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag }: { card: Car
   const [mentionQuery, setMentionQuery] = useState('')
   const [newTag, setNewTag] = useState('')
   const [newFolderName, setNewFolderName] = useState('')
-  const [newTypeName, setNewTypeName] = useState('')
   // Sugestão ao digitar @ ou # dentro do texto (0.2.1).
   const [trigger, setTrigger] = useState<TextTrigger | null>(null)
   const [triggerIndex, setTriggerIndex] = useState(0)
@@ -333,7 +332,6 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag }: { card: Car
           <div className="flex flex-wrap gap-3">
             <label className="flex flex-col gap-1 text-sm">
               <span className="text-muted">Tipo</span>
-          <span className="flex gap-1">
             <select
               className="rounded bg-panel px-3 py-2 outline-none"
               value={card.typeId ?? ''}
@@ -347,22 +345,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag }: { card: Car
                 </option>
               ))}
             </select>
-            <input
-              className="w-28 rounded bg-panel px-2 py-2 text-sm outline-none"
-              value={newTypeName}
-              onChange={(e) => setNewTypeName(e.target.value)}
-              placeholder="Novo tipo…"
-              aria-label="Nome do novo tipo"
-              onKeyDown={async (e) => {
-                if (e.key === 'Enter' && newTypeName.trim()) {
-                  const created = await useWorkspace.getState().createCardType({ name: newTypeName.trim() })
-                  setNewTypeName('')
-                  onTypeChange(created.id)
-                }
-              }}
-            />
-          </span>
-        </label>
+          </label>
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-muted">Pasta</span>
           <span className="flex gap-1">
@@ -401,58 +384,6 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag }: { card: Car
           </span>
         </label>
         </div>
-        </div>
-        {/* Capa à direita (0.2.4): imagem de verdade ao lado das
-            informações, não uma faixa larga em cima do editor. */}
-        <div className="w-60 shrink-0">
-          <span className="text-sm text-muted">Imagem de capa</span>
-          <div className="mt-1 overflow-hidden rounded-lg border border-line bg-panel">
-            {coverItem ? (
-              isVideoMedia(coverItem) ? (
-                <video src={mediaUrl(coverItem.filePath)} className="h-40 w-full object-cover" controls preload="metadata" />
-              ) : (
-                <img src={mediaUrl(coverItem.filePath)} alt={`Capa de ${card.title}`} className="h-40 w-full object-cover" />
-              )
-            ) : (
-              <div className="flex h-40 w-full items-center justify-center px-3 text-center text-sm text-muted">Sem capa — o card mostra a letra inicial na galeria.</div>
-            )}
-          </div>
-        <div className="mt-2 flex flex-wrap gap-2">
-          <input
-            ref={coverFileRef}
-            type="file"
-            accept="image/png,image/jpeg,image/gif,image/webp,image/avif,video/mp4,video/webm,video/quicktime,video/x-m4v"
-            className="hidden"
-            aria-label="Enviar imagem ou vídeo de capa"
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              if (file) void uploadCover(file)
-              e.target.value = ''
-            }}
-          />
-          <button className="rounded bg-raised px-3 py-1.5 text-sm" onClick={() => coverFileRef.current?.click()}>
-            Enviar imagem ou vídeo
-          </button>
-          <button className="rounded bg-raised px-3 py-1.5 text-sm" onClick={() => setShowCoverLibrary((v) => !v)}>
-            Escolher da biblioteca
-          </button>
-          {coverItem && (
-            <button className="rounded border border-line px-3 py-1.5 text-sm text-muted hover:text-danger" onClick={() => setCover(null)}>
-              Remover capa
-            </button>
-          )}
-        </div>
-        <div className="mt-2">
-          <ImportByLink worldId={card.worldId} onImported={(item) => setCover(item.id)} />
-        </div>
-        </div>
-      </div>
-      {showCoverLibrary && (
-        <div className="max-h-80 overflow-auto rounded-lg border border-line p-3">
-          <MediaLibrary onPick={(item) => setCover(item.id)} />
-        </div>
-      )}
-
       {type && type.schema.length > 0 && (
         <fieldset className="rounded-lg border border-line p-4">
           <legend className="px-2 text-sm text-muted">{type.name}</legend>
@@ -518,6 +449,57 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag }: { card: Car
             ))}
           </div>
         </fieldset>
+      )}
+        </div>
+        {/* Capa à direita (0.2.4): imagem de verdade ao lado das
+            informações, não uma faixa larga em cima do editor. */}
+        <div className="w-80 shrink-0">
+          <span className="text-sm text-muted">Imagem de capa</span>
+          <div className="mt-1 overflow-hidden rounded-lg border border-line bg-panel">
+            {coverItem ? (
+              isVideoMedia(coverItem) ? (
+                <video src={mediaUrl(coverItem.filePath)} className="h-60 w-full object-cover" controls preload="metadata" />
+              ) : (
+                <img src={mediaUrl(coverItem.filePath)} alt={`Capa de ${card.title}`} className="h-60 w-full object-cover" />
+              )
+            ) : (
+              <div className="flex h-60 w-full items-center justify-center px-3 text-center text-sm text-muted">Sem capa — o card mostra a letra inicial na galeria.</div>
+            )}
+          </div>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <input
+            ref={coverFileRef}
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp,image/avif,video/mp4,video/webm,video/quicktime,video/x-m4v"
+            className="hidden"
+            aria-label="Enviar imagem ou vídeo de capa"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (file) void uploadCover(file)
+              e.target.value = ''
+            }}
+          />
+          <button className="rounded bg-raised px-3 py-1.5 text-sm" onClick={() => coverFileRef.current?.click()}>
+            Enviar imagem ou vídeo
+          </button>
+          <button className="rounded bg-raised px-3 py-1.5 text-sm" onClick={() => setShowCoverLibrary((v) => !v)}>
+            Escolher da biblioteca
+          </button>
+          {coverItem && (
+            <button className="rounded border border-line px-3 py-1.5 text-sm text-muted hover:text-danger" onClick={() => setCover(null)}>
+              Remover capa
+            </button>
+          )}
+        </div>
+        <div className="mt-2">
+          <ImportByLink worldId={card.worldId} onImported={(item) => setCover(item.id)} />
+        </div>
+        </div>
+      </div>
+      {showCoverLibrary && (
+        <div className="max-h-80 overflow-auto rounded-lg border border-line p-3">
+          <MediaLibrary onPick={(item) => setCover(item.id)} />
+        </div>
       )}
 
       <label className="relative flex flex-col gap-1 text-sm">

@@ -2,7 +2,7 @@ import Database from 'better-sqlite3'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { ensureBaseSchema, ensureMediaFolderColumn, ensureTagsTable, runMigrations } from './migrations'
-import { ensureDefaultCardTypes, normalizeLegacyTypes, normalizeQuantityField } from '../services/store'
+import { ensureDefaultCardTypes, normalizeLegacyTypes, normalizeMentionContent, normalizeQuantityField } from '../services/store'
 
 export class IntegrityError extends Error {
   constructor() {
@@ -33,6 +33,9 @@ export function openDatabase(dbPath: string): Database.Database {
   normalizeLegacyTypes(db)
   // Mundos antigos ganham os tipos padrão atuais que faltam (0.2.4).
   ensureDefaultCardTypes(db)
+  // Menções grudadas/duplicadas já salvas nos cards são separadas e
+  // desduplicadas (0.2.5) — ex.: "@Mago@Elkasia@Mago" vira "@Mago @Elkasia".
+  normalizeMentionContent(db)
   // Tabela de descrições de tags e coluna de pasta da mídia (0.2.3).
   ensureTagsTable(db)
   ensureMediaFolderColumn(db)

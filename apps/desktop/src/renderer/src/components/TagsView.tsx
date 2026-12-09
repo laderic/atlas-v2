@@ -195,8 +195,13 @@ export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) 
           {tags.map(({ tag, count }) => {
             const active = selected === tag
             return (
-              <li key={tag} className={`rounded-xl border bg-panel p-4 ${active ? 'border-accent ring-1 ring-accent' : 'border-line'}`}>
-                <div className="flex flex-wrap items-center gap-3">
+              // A linha TODA seleciona a tag (0.2.5): antes só o botão com o
+              // nome selecionava — clicar no espaço da linha não fazia nada.
+              <li
+                key={tag}
+                className={`cursor-pointer rounded-xl border bg-panel p-4 hover:border-accent ${active ? 'border-accent ring-1 ring-accent' : 'border-line'}`}
+                onClick={() => setSelected(tag)}
+              >                <div className="flex flex-wrap items-center gap-3">
                   <button
                     className="rounded bg-raised px-2.5 py-1 font-medium text-[#e8a33d] hover:underline"
                     aria-pressed={active}

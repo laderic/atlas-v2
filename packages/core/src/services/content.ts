@@ -165,6 +165,81 @@ export function docFromText(text: string): CardContent {
 }
 
 /**
+ * Normaliza os parágrafos de texto de um doc (0.2.5) — corrige menções
+ * grudadas e duplicadas, como as do card "Vicente Viscond":
+ * "@Mago@Elkasia@Mago@Magia Runica@Magia Runica…".
+ *
+ * Como isso acontecia: o `addMention` (botão "+ Mencionar card") anexava
+ * a menção no fim do último parágrafo e só punha um espaço antes dela
+ * quando o nó anterior era texto — quando o anterior já era uma menção,
+ * nada separava as duas, e cada menção nova grudava na anterior. E o
+ * `lineToNodes` casava menções com maiúsculas/minúsculas exatas, então
+ * "@mago" digitado não reconhecia o nó "Mago": o nó caía na próxima
+ * edição e a menção só voltava pelo botão — parar no fim do texto, grudada.
+ *
+ * A normalização, por parágrafo de texto (o parágrafo final só de tags
+ * fica como está — ele é gerenciado pelo `setTags` e não aparece no texto):
+ * - menção repetida no parágrafo (mesmo id, ou outro card com o mesmo
+ *   rótulo — no texto os dois aparecem iguais) fica só a primeira vez;
+ * - tag em linha repetida fica só a primeira vez;
+ * - entre dois nós de menção/tag seguidos, e entre menção/tag e texto sem
+ *   espaço na borda, entra um espaço — "@Mago@Elkasia" vira "@Mago @Elkasia".
+ * Idempotente: rodar de novo não muda nada. Texto digitado não é apagado:
+ * só nós duplicados somem (o `addMention` já impede duplicar por id — isto
+ * conserta os docs antigos que já nasceram duplicados).
+ */
+export function normalizeContentDoc(content: CardContent | TiptapNode | null | undefined): CardContent {
+  const doc = asDoc(content)
+  const tags = tagParagraph(doc)
+  const paragraphs = (doc.content ?? []).map((p) => {
+    if (p.type !== 'paragraph' || p === tags) return p
+    const seenIds = new Set<string>()
+    const seenLabels = new Set<string>()
+    const seenTags = new Set<string>()
+    const children: TiptapNode[] = []
+    for (const n of p.content ?? []) {
+      if (n.type === 'mention') {
+        const id = typeof n.attrs?.id === 'string' ? n.attrs.id : ''
+        const label = String(n.attrs?.label ?? '').toLowerCase()
+        if ((id && seenIds.has(id)) || (label && seenLabels.has(label))) continue
+        if (id) seenIds.add(id)
+        if (label) seenLabels.add(label)
+      }
+      if (n.type === 'tagMention') {
+        const label = normalizeTag(String(n.attrs?.label ?? ''))
+        if (!label || seenTags.has(label)) continue
+        seenTags.add(label)
+      }
+      // Separa nós grudados: menção/tag ao lado de outra menção/tag, ou de
+      // texto sem espaço na borda, ganha um espaço entre eles. Pontuação
+      // gruda de propósito ("@Bram!" continua "@Bram!", não "@Bram !"):
+      // só separa quando o texto começa/termina com letra, número ou
+      // outro @/# (outra menção escrita como texto).
+      const prev = children[children.length - 1]
+      if (prev) {
+        const prevIsRef = prev.type === 'mention' || prev.type === 'tagMention'
+        const curIsRef = n.type === 'mention' || n.type === 'tagMention'
+        const startsWord = (t: string) => /^[\p{L}\p{N}_@#]/u.test(t)
+        const endsWord = (t: string) => /[\p{L}\p{N}_]$/u.test(t)
+        if (prevIsRef && curIsRef) {
+          children.push({ type: 'text', text: ' ' })
+        } else if (prevIsRef && n.type === 'text' && n.text && startsWord(n.text)) {
+          children.push({ type: 'text', text: ' ' })
+        } else if (prev.type === 'text' && curIsRef && prev.text && endsWord(prev.text)) {
+          children.push({ type: 'text', text: ' ' })
+        }
+      }
+      children.push(n)
+    }
+    // Sem mudança, devolve o parágrafo como estava (não cria `content: []`
+    // num parágrafo que não tinha, senão o JSON salvo muda à toa).
+    if (JSON.stringify(children) === JSON.stringify(p.content ?? [])) return p
+    return { ...p, content: children }
+  })
+  return { type: 'doc', content: paragraphs }
+}
+
+/**
  * Reconstrói os nós de uma linha de texto, devolvendo as menções e as tags
  * conhecidas para dentro do texto como nós em linha.
  *
@@ -200,7 +275,11 @@ function lineToNodes(line: string, mentions: TiptapNode[], tagLabels: string[], 
       const label = String(node.attrs?.label ?? '')
       if (!label) continue
       const needle = `@${label}`
-      const idx = rest.indexOf(needle)
+      // Casa sem diferenciar maiúscula de minúscula (0.2.5): o usuário
+      // digita "@mago" e o nó é "Mago" — antes o `@mago` não casava, o nó
+      // caía na próxima edição e a menção só voltava pelo botão, grudada
+      // no fim do texto. Tags já casavam assim; menções, não.
+      const idx = restLower.indexOf(needle.toLowerCase())
       if (idx === -1) continue
       // O @ precisa estar no início ou depois de espaço/tab…
       if (idx > 0 && rest[idx - 1] !== ' ' && rest[idx - 1] !== '\t') continue
@@ -289,7 +368,9 @@ export function setBodyText(
     const kept = (tags.content ?? []).filter((n) => !inlineLabels.has(normalizeTag(String(n.attrs?.label ?? ''))))
     if (kept.length > 0) paragraphs.push({ type: 'paragraph', content: kept })
   }
-  return { type: 'doc', content: paragraphs }
+  // Normaliza o resultado (0.2.5): menções grudadas que vieram do texto
+  // ("@Mago@Elkasia") ganham espaço, e duplicadas somem.
+  return normalizeContentDoc({ type: 'doc', content: paragraphs })
 }
 
 /** Adiciona uma menção (sem duplicar o mesmo card). */
@@ -318,14 +399,19 @@ export function addMention(content: CardContent | TiptapNode | null | undefined,
     else paragraphs.push(target)
   }
   target.content = [...(target.content ?? [])]
-  // Separa a menção do texto anterior com um espaço, senão ela grudaria
-  // ("Olá@Nove").
+  // Separa a menção do que já está no fim do parágrafo com um espaço,
+  // senão ela grudaria ("Olá@Nove" — e, pior, "@Mago@Elkasia" quando o
+  // último nó já era uma menção, 0.2.5). Parágrafo vazio não precisa.
   const last = target.content[target.content.length - 1]
-  if (last?.type === 'text' && last.text && !/\s$/.test(last.text)) {
-    target.content.push({ type: 'text', text: ' ' })
+  if (last) {
+    if (last.type === 'text') {
+      if (last.text && !/\s$/.test(last.text)) target.content.push({ type: 'text', text: ' ' })
+    } else {
+      target.content.push({ type: 'text', text: ' ' })
+    }
   }
   target.content.push(mention)
-  return { type: 'doc', content: paragraphs }
+  return normalizeContentDoc({ type: 'doc', content: paragraphs })
 }
 
 /** Remove a menção a um card (o parágrafo vazio some). */

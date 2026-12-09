@@ -1,8 +1,8 @@
 import type Database from 'better-sqlite3'
-import { extractMentions, extractTags, normalizeTag } from './content'
+import { extractMentions, extractTags, normalizeContentDoc, normalizeTag } from './content'
 import { isUniqueItem } from './inventory'
 import { parseJson, toJson } from '../parseJson'
-import type { Card, CardField, CardFilters, CardPatch, CardType, CardTypeInput, Folder, FolderInput, World, WorldStats, WorldTheme } from '../types'
+import type { Card, CardContent, CardField, CardFilters, CardPatch, CardType, CardTypeInput, Folder, FolderInput, World, WorldStats, WorldTheme } from '../types'
 
 export function newId(): string {
   return crypto.randomUUID()
@@ -162,6 +162,31 @@ export function normalizeLegacyTypes(db: Database.Database): void {
           update.run(isConhecimento && !isLenda ? conhecimentosId : lendasId, card.id)
         }
         db.prepare(`DELETE FROM card_types WHERE id = ?`).run(row.id)
+      })()
+    }
+  }
+}
+
+/**
+ * Normaliza as menções já salvas nos cards (0.2.5): separa menções grudadas
+ * ("@Mago@Elkasia" → "@Mago @Elkasia") e tira as duplicadas do mesmo
+ * parágrafo, sem apagar texto digitado. Corrige os cards que já nasceram
+ * com o bug (ex.: "Vicente Viscond") na abertura do app. Idempotente.
+ * Também resincroniza os links, caso uma duplicata removida fosse de um
+ * card diferente com o mesmo título.
+ */
+export function normalizeMentionContent(db: Database.Database): void {
+  const rows = db.prepare(`SELECT id, content FROM cards`).all() as Record<string, unknown>[]
+  const update = db.prepare(`UPDATE cards SET content = ? WHERE id = ?`)
+  for (const row of rows) {
+    const parsed = parseJson<CardContent | null>(String(row.content ?? ''), null)
+    if (!parsed) continue
+    const next = normalizeContentDoc(parsed)
+    if (JSON.stringify(next) !== JSON.stringify(parsed)) {
+      db.transaction(() => {
+        update.run(toJson(next), row.id)
+        const card = getCard(db, String(row.id))
+        if (card) syncCardLinks(db, card)
       })()
     }
   }
