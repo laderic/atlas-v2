@@ -11,9 +11,13 @@ import { Import } from './components/Import'
 import { MediaLibrary } from './components/MediaLibrary'
 import { MapsView } from './components/MapsView'
 import { Pomodoro } from './components/Pomodoro'
+import { QuestsView } from './components/QuestsView'
 import { TagsView } from './components/TagsView'
+import { TimelineView } from './components/TimelineView'
+import { WikiView } from './components/WikiView'
 import { WorldBanner } from './components/WorldBanner'
 import { WorldHome } from './components/WorldHome'
+import { WritingView } from './components/WritingView'
 import './styles/globals.css'
 
 export default function App() {
@@ -24,6 +28,7 @@ export default function App() {
   const [newWorldName, setNewWorldName] = useState('')
   const [newWorldError, setNewWorldError] = useState<string | null>(null)
   // Seção da barra de ícones (0.2.1, ampliada na 0.2.2): Mundos, Cards,
+  // Mapas, Linha do tempo, Quadro, Escrever livros, Eventos, Wiki, Tags,
   // Pomodoro, Galeria e Biblioteca funcionam; o resto é "Em breve".
   const [section, setSection] = useState<NavSection>('mundos')
   // Tag selecionada na tela de Tags (0.2.4): clicar numa tag em qualquer
@@ -178,6 +183,31 @@ export default function App() {
             )}
             {section === 'galeria' ? (
               <Gallery
+                onOpenCard={(id) => {
+                  selectCard(id)
+                  setSection('cards')
+                }}
+              />
+            ) : section === 'timeline' ? (
+              <TimelineView
+                worldId={activeWorld.id}
+                onOpenCard={(id) => {
+                  selectCard(id)
+                  setSection('cards')
+                }}
+              />
+            ) : section === 'escrita' ? (
+              <WritingView worldId={activeWorld.id} />
+            ) : section === 'eventos' ? (
+              <QuestsView
+                worldId={activeWorld.id}
+                onOpenCard={(id) => {
+                  selectCard(id)
+                  setSection('cards')
+                }}
+              />
+            ) : section === 'wiki' ? (
+              <WikiView
                 onOpenCard={(id) => {
                   selectCard(id)
                   setSection('cards')
