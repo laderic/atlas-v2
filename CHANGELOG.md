@@ -4,6 +4,26 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.3.3 — Terreno estilo Inkarnate, Ctrl+Z no mapa e menu do pin (2026-12-09)
+
+### Adicionado
+
+- **Terreno refeito como grade, estilo Inkarnate, com bordas e divisões.** O terreno do mapa desenhado não é mais um traço de cor chapada: cada mapa agora tem uma grade de células (Terra, Mar, Floresta, Deserto, Neve ou pergaminho). Pintar água por cima de terra substitui as células e a divisão aparece sozinha — costa de areia entre Mar e Terra, borda de mata entre Floresta e Terra, e assim por diante, com leve irregularidade para parecer desenhado à mão e não pixelado. A tela e o PNG exportado usam o mesmo desenho. Os traços antigos da 0.3.2 são migrados para a grade sozinhos na primeira abertura, sem apagar nada. A grade entra no backup e no save de mundo.
+- **Ctrl+Z no mapa desenhado.** O mapa agora tem desfazer (Ctrl+Z ou o botão Desfazer na seção Terrenos): desfaz a última pincelada de terreno. A borracha agora pinta as células de volta para o pergaminho, em vez de apagar um traço ao clicar nele.
+- **Pincel de carimbo estilo Inkarnate.** Com um carimbo selecionado, arrastar no mapa vai pintando várias cópias dele ao longo do caminho, com variação automática de rotação, escala e espelho (o espaçamento segue o tamanho do pincel) — igual ao pincel de montanha do Inkarnate. O clique único continua colocando um só carimbo.
+- **Barra lateral dos mapas com seções recolhíveis.** Carimbos e Terrenos viraram blocos que recolhem, a grade de carimbos tem altura máxima e rola por conta própria, e a coluna rola até o fim — nenhuma seção fica cortada sem rolagem. A mesma regra vale para as outras barras laterais (quadro e biblioteca): se ficar muita coisa, dá para rolar e ver o que está embaixo.
+- **Pin mostra a capa do card dentro do círculo.** O pin agora mostra a imagem de capa do card ligado, dentro do círculo — em mapas de imagem e desenhados, e também no PNG exportado. Se o card não tiver capa, continua a letra inicial, como antes.
+- **Menu do pin: 1 clique mostra as opções, 2 cliques abrem o card.** Clicar uma vez no pin abre um menuzinho com o nome do card, "Abrir card", "Apagar pin" e "Manter" — antes, um pin errado não tinha como ser apagado. Dois cliques abrem o card direto, sem passar pelo menu, e arrastar o pin só move, sem abrir o menu por engano.
+
+### Corrigido
+
+- **Ctrl+Z não funcionava no mapa.** Causa: o Ctrl+Z do quadro funcionava desde a 0.3.1, mas o terreno do mapa desenhado não tinha desfazer nenhum — apertar Ctrl+Z depois de pintar não fazia nada. Agora o mapa tem a própria pilha de desfazer (e o botão Desfazer).
+- **Abrir um mapa de imagem sumia com os pins e carimbos.** O carregamento do mapa buscava a grade de terreno até em mapa de imagem (onde ela não existe); o erro derrubava o carregamento inteiro e os pins e carimbos sumiam da tela, mesmo existindo no banco. Agora a grade só é carregada em mapa desenhado. Encontrado pelo teste do app empacotado.
+
+### Testes
+
+- 11 testes novos em `v033.test.ts` (grade: pintar, água por cima de terra, fronteiras, serialização, migração dos traços antigos, backup e save de mundo, coluna de espelho do carimbo) — 116 testes no total.
+
 ## 0.3.2 — Busca no quadro, pincel de terreno e filtro de pin (2026-12-09)
 
 ### Adicionado
