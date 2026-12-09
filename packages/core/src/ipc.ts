@@ -134,6 +134,14 @@ export const CHANNELS = {
   mediaRename: 'atlas:media:rename',
   /** Canal síncrono (sendSync) para o flush do autosave no beforeunload. */
   cardsUpdateSync: 'atlas:cards:update-sync',
+  /** Exportações de leitura (Fase 4, 0.5.0): livro em PDF/EPUB e wiki em PDF. */
+  booksExportPdf: 'atlas:books:export-pdf',
+  booksExportEpub: 'atlas:books:export-epub',
+  wikiExportPdf: 'atlas:wiki:export-pdf',
+  /** Pasta de dados (Fase 4, 0.5.0). */
+  dataDirGet: 'atlas:data-dir:get',
+  dataDirChoose: 'atlas:data-dir:choose',
+  dataDirReset: 'atlas:data-dir:reset',
 } as const
 
 export interface AtlasApi {
@@ -333,5 +341,23 @@ export interface AtlasApi {
      * junto (editar a cópia não mexe na base).
      */
     copy: (sourceId: string, input: { name: string; cardId: string }) => Promise<IpcResult<CharacterSheet>>
+  }
+  /** Exportações de leitura (Fase 4, 0.5.0). */
+  exports: {
+    /** Livro em PDF (diálogo "Salvar como"). */
+    bookPdf: (bookId: string) => Promise<IpcResult<{ cancelled: boolean; path?: string }>>
+    /** Livro em EPUB 3 (diálogo "Salvar como"). */
+    bookEpub: (bookId: string) => Promise<IpcResult<{ cancelled: boolean; path?: string }>>
+    /** Wiki do mundo em PDF — a "bíblia do mundo" (diálogo "Salvar como"). */
+    wikiPdf: (worldId: string) => Promise<IpcResult<{ cancelled: boolean; path?: string }>>
+  }
+  /** Pasta de dados (Fase 4, 0.5.0). */
+  dataDir: {
+    /** Pasta atual, se é a padrão, tamanho, e aviso de fallback da abertura. */
+    get: () => Promise<IpcResult<{ dataDir: string; isDefault: boolean; sizeBytes: number; notice: string | null }>>
+    /** Abre o diálogo de pasta, migra os dados e reinicia o app. */
+    choose: () => Promise<IpcResult<{ cancelled: boolean; dataDir?: string; filesCopied?: number; error?: string }>>
+    /** Volta para a pasta padrão (migra de volta e reinicia o app). */
+    reset: () => Promise<IpcResult<{ cancelled: boolean; dataDir?: string; filesCopied?: number; error?: string }>>
   }
 }
