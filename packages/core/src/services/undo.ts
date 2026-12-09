@@ -61,9 +61,9 @@ export function restoreCardDelete(db: Database.Database, snapshot: CardDeleteSna
   const card = snapshot.card
   db.transaction(() => {
     db.prepare(
-      `INSERT INTO cards (id, world_id, type_id, folder_id, title, content, properties, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(card.id, card.worldId, card.typeId, card.folderId, card.title, toJson(card.content), toJson(card.properties), card.createdAt, card.updatedAt)
+      `INSERT INTO cards (id, world_id, type_id, folder_id, title, content, properties, cover_media_id, pinned, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(card.id, card.worldId, card.typeId, card.folderId, card.title, toJson(card.content), toJson(card.properties), card.coverMediaId, card.pinned ? 1 : 0, card.createdAt, card.updatedAt)
     // O card restaurado volta a ser encontrável: reindexar aqui, dentro da
     // mesma transação (a exclusão removeu do índice; sem isso, o Ctrl+Z
     // deixava o card invisível na busca).

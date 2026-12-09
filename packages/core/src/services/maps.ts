@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3'
-import type { MapPin, MapStamp, WorldMap } from '../types'
+import type { MapPin, MapStamp, MapSummary, WorldMap } from '../types'
 import { newId } from './store'
 
 /**
@@ -81,6 +81,23 @@ export function rowToMapStamp(row: Record<string, unknown>): MapStamp {
 export function listMaps(db: Database.Database, worldId: string): WorldMap[] {
   const rows = db.prepare(`SELECT * FROM maps WHERE world_id = ? ORDER BY created_at, rowid`).all(worldId) as Record<string, unknown>[]
   return rows.map(rowToWorldMap)
+}
+
+/**
+ * Resumos dos mapas do mundo para a home (0.6.0): cada mapa com a contagem
+ * do que tem nele (pins, carimbos e caminhos), sem carregar os desenhos.
+ */
+export function listMapSummaries(db: Database.Database, worldId: string): MapSummary[] {
+  return listMaps(db, worldId).map((map) => {
+    const count = (table: string): number =>
+      (db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE map_id = ?`).get(map.id) as { n: number }).n
+    return {
+      map,
+      pinCount: count('map_pins'),
+      stampCount: count('map_stamps'),
+      pathCount: count('map_paths'),
+    }
+  })
 }
 
 export function getMap(db: Database.Database, id: string): WorldMap | null {

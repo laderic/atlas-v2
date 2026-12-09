@@ -384,6 +384,9 @@ export function getWorldStats(db: Database.Database, worldId: string): WorldStat
       count: r.n,
     })),
     recent: listCards(db, worldId).slice(0, 5),
+    // Fixados primeiro por atualização; destaques são os cards com capa.
+    pinned: listCards(db, worldId).filter((c) => c.pinned).slice(0, 8),
+    featured: listCards(db, worldId).filter((c) => c.coverMediaId !== null).slice(0, 6),
   }
 }
 
@@ -610,6 +613,7 @@ export function createCard(
     content: input.content ?? { type: 'doc', content: [{ type: 'paragraph' }] },
     properties: input.properties ?? {},
     coverMediaId: input.coverMediaId ?? null,
+    pinned: false,
     createdAt: now(),
     updatedAt: now(),
   }
@@ -622,9 +626,9 @@ export function createCard(
   card.properties = cleanProperties(db, card, card.properties)
   db.transaction(() => {
     db.prepare(
-      `INSERT INTO cards (id, world_id, type_id, folder_id, title, content, properties, cover_media_id, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(card.id, card.worldId, card.typeId, card.folderId, card.title, toJson(card.content), toJson(card.properties), card.coverMediaId, card.createdAt, card.updatedAt)
+      `INSERT INTO cards (id, world_id, type_id, folder_id, title, content, properties, cover_media_id, pinned, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(card.id, card.worldId, card.typeId, card.folderId, card.title, toJson(card.content), toJson(card.properties), card.coverMediaId, 0, card.createdAt, card.updatedAt)
     indexCard(db, card)
     syncCardLinks(db, card)
   })()
@@ -669,6 +673,7 @@ export function updateCard(db: Database.Database, id: string, patch: CardPatch):
     typeId: effectiveTypeId,
     folderId: patch.folderId !== undefined ? patch.folderId : existing.folderId,
     coverMediaId: patch.coverMediaId !== undefined ? patch.coverMediaId : existing.coverMediaId,
+    pinned: patch.pinned !== undefined ? patch.pinned : existing.pinned,
     updatedAt: now(),
   }
   if (!updated.title) throw new Error('card-title-required')
@@ -678,8 +683,8 @@ export function updateCard(db: Database.Database, id: string, patch: CardPatch):
   }
   db.transaction(() => {
     db.prepare(
-      `UPDATE cards SET title = ?, content = ?, properties = ?, type_id = ?, folder_id = ?, cover_media_id = ?, updated_at = ? WHERE id = ?`,
-    ).run(updated.title, toJson(updated.content), toJson(updated.properties), updated.typeId, updated.folderId, updated.coverMediaId, updated.updatedAt, updated.id)
+      `UPDATE cards SET title = ?, content = ?, properties = ?, type_id = ?, folder_id = ?, cover_media_id = ?, pinned = ?, updated_at = ? WHERE id = ?`,
+    ).run(updated.title, toJson(updated.content), toJson(updated.properties), updated.typeId, updated.folderId, updated.coverMediaId, updated.pinned ? 1 : 0, updated.updatedAt, updated.id)
     indexCard(db, updated)
     syncCardLinks(db, updated)
   })()
@@ -785,6 +790,9 @@ export function rowToCard(row: Record<string, unknown>): Card {
     content: parseJson<Record<string, unknown>>(row.content as string, {}),
     properties: parseJson<Record<string, unknown>>(row.properties as string, {}),
     coverMediaId: (row.cover_media_id as string | null) ?? null,
+    // Bancos antigos ainda sem a coluna (antes da abertura completar):
+    // o card nasce desafixado, nunca quebra a leitura.
+    pinned: Number(row.pinned ?? 0) === 1,
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
   }
