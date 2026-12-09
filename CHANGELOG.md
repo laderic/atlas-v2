@@ -4,6 +4,29 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.4.1 — Correção da linha do tempo, revisões apagáveis, escrita com acesso ao mundo, wiki nova e Fichas (2026-12-09)
+
+### Corrigido
+
+- **A linha do tempo quebrava em bancos do Atlas antigo ("no such column: world_id") e travava em "Carregando…".** Causa raiz: o Atlas v1 já tem uma tabela `timeline_events` com outro formato (colunas `timeline_id`, `era_id`, `version`, `sort_value`, `date_label`, `card_id` — sem `world_id`), e o `ensure` da Fase 3 não tocava nela, então a listagem nova quebrava. Agora, ao abrir o banco, a tabela antiga é preservada em `timeline_events_v1` (nada se perde) e a tabela nova é criada do zero. A tela também não trava mais: calendário e eventos carregam separados, e se o calendário falhar aparece um painel de erro com "Tentar de novo" em vez de ficar carregando para sempre.
+- **O restore de backup e a importação de save quebravam num banco recém-migrado ("no such table: timeline_events_v1").** O restore apagava de tabelas que só nascem no `ensure` da abertura. Agora o restore e a importação garantem essas tabelas antes de restaurar, e tabelas ausentes no destino são puladas sem quebrar o resto.
+- **A prévia de impressão da ficha mostrava dados desatualizados.** A planilha e a ficha simples salvam direto no banco, mas a prévia usava a cópia da lista — imprimia a planilha vazia logo depois de editar. Agora a prévia busca os dados frescos do banco ao abrir.
+- **Importar um arquivo que não é `.xlsx` era aceito como planilha.** O leitor aceitava até texto puro como se fosse planilha. Agora o arquivo precisa ser um ZIP válido de `.xlsx` (começa com `PK`), senão é recusado com aviso.
+
+### Adicionado
+
+- **Revisões de capítulo apagáveis.** Na escrita, cada revisão tem o botão "Excluir" (com confirmação "Apagar revisão?") — apaga uma por uma, sem mudar o texto atual do capítulo.
+- **Escrita com acesso ao mundo.** A parte da direita do editor ficou menor e virou o painel "Coisas do mundo": abas Cards / Eventos com busca. Clicar num card insere a @menção dele no texto do capítulo; clicar num evento insere a referência com a data. O editor de capítulo agora sugere @menções e #tags ao digitar, igual ao editor de card, e a prévia de leitura mostra @ em azul (abre o card) e # em laranja (vai para Tags).
+- **Wiki refeita no estilo da wiki do vvd.world.** Barra lateral com busca no topo e árvore de artigos por tipo de card (colapsável, com contagem), painel de leitura limpo com título, capa e propriedades, links clicáveis para outros artigos (@menções) e seções "Menciona" e "Mencionado por". Continua sendo só leitura a partir dos cards — sem edição separada.
+- **Fichas — seção nova na barra lateral (com ícone próprio).** Ao entrar, o usuário escolhe um modelo pré-feito e cria a ficha: Ficha de Personagem RPG (Identidade, Atributos, Recursos, Perícias), Ficha de NPC simples, Ficha de Criatura e Planilha em branco. A ficha simples é montada como uma parte de card — seções com campos de rótulo + valor, com adicionar/remover campos e seções, salvando sozinho. A planilha continua existindo como uma das opções (mesma grade e fórmulas em português do card). Dá para ligar a ficha a um card, renomear e imprimir a ficha (prévia limpa, como no card).
+- **Importar ficha pronta de fora (PDF ou Excel).** Na seção Fichas, "Importar PDF" guarda o arquivo localmente (com dedup por hash, como a mídia) e abre para visualizar dentro do app; se o PDF for preenchível (campos de formulário), dá para preencher os campos e salvar os valores — eles ficam guardados na ficha e dentro do arquivo. Se não for preenchível, a tela deixa claro que só dá para visualizar. "Importar Excel (.xlsx)" converte a primeira planilha para a planilha do app, preservando valores e traduzindo as fórmulas para o português do motor (SOMA, MÉDIA, SE…); a fórmula que não tem tradução fica com o valor calculado e aparece num aviso. A planilha também exporta de volta para `.xlsx` (botão "Exportar .xlsx", com as fórmulas em inglês de novo).
+- **PDFs na Biblioteca de mídia.** O PDF importado de uma ficha aparece na biblioteca com tile próprio (ícone de documento e selo "PDF") e filtro "PDFs" — antes ele tentaria renderizar como imagem.
+
+### Testes
+
+- 18 testes novos em `v041.test.ts` (linha do tempo em banco v1 real com o evento legado preservado, revisões apagáveis, fichas de todos os modelos, backup/save com fichas, importar/exportar `.xlsx` com fórmulas, ler e preencher PDF) — 187 testes no total.
+- Verificação com o app empacotado no Linux: 35/35 checks passaram, contra um banco estilo v1 com a `timeline_events` antiga de verdade (linha do tempo abre sem erro, evento legado preservado em `timeline_events_v1`, revisão apagada some e não volta, @menção pelo painel e pela sugestão, wiki nova navega, ficha de modelo + campo + planilha + importar `.xlsx` e PDF preenchível com os valores salvos, tudo persistindo após reiniciar o app).
+
 ## 0.4.0 — Linha do tempo, quests/sessões, escrita, wiki, imprimir ficha e planilhas (2026-12-09)
 
 ### Adicionado
