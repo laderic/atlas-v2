@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3'
+import type { SpreadsheetSheetData } from '@atlas/core'
 import { app, BrowserWindow, dialog, ipcMain, protocol } from 'electron'
 import { join, sep, basename, extname } from 'node:path'
 import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -18,6 +19,7 @@ import {
   createCardType,
   createChapter,
   createCharacterSheet,
+  copyCharacterSheet,
   createFolder,
   createMap,
   createQuest,
@@ -91,6 +93,7 @@ import {
   removeMapPin,
   removeMapStamp,
   removeMedia,
+  renameMedia,
   removeQuest,
   removeQuestCard,
   removeRevision,
@@ -390,6 +393,13 @@ function registerIpc(): void {
   ipcMain.handle(CHANNELS.mediaMove, (_e, id: string, folderId: string | null) => {
     try {
       return ok(moveMediaToFolder(db, id, folderId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.mediaRename, (_e, id: string, name: string) => {
+    try {
+      return ok(renameMedia(db, id, name))
     } catch (err) {
       return fail(err)
     }
@@ -1003,13 +1013,13 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.fichasImportXlsx, (_e, worldId: string, input: { filePath: string; name?: string }) => {
+  ipcMain.handle(CHANNELS.fichasImportXlsx, async (_e, worldId: string, input: { filePath: string; name?: string }) => {
     try {
       if (extname(input.filePath).toLowerCase() !== '.xlsx') throw new Error('xlsx-invalido: escolha um arquivo .xlsx')
       const buffer = readFileSync(input.filePath)
-      const { sheetName, cells, warnings } = importXlsxBuffer(buffer)
-      const sheet = createCharacterSheet(db, worldId, { name: input.name?.trim() || sheetName, kind: 'planilha', data: { cells } })
-      return ok({ sheet, sheetName, warnings })
+      const { sheetName, sheetCount, data, warnings } = await importXlsxBuffer(buffer)
+      const sheet = createCharacterSheet(db, worldId, { name: input.name?.trim() || sheetName, kind: 'planilha', data })
+      return ok({ sheet, sheetName, sheetCount, warnings })
     } catch (err) {
       return fail(err)
     }
@@ -1019,8 +1029,7 @@ function registerIpc(): void {
       const sheet = getCharacterSheet(db, id)
       if (!sheet) throw new Error('ficha-not-found')
       if (sheet.kind !== 'planilha') throw new Error('ficha-nao-planilha: só a ficha em planilha exporta para .xlsx')
-      const cells = (sheet.data as { cells?: Record<string, string> }).cells ?? {}
-      const { buffer, warnings } = exportXlsxBuffer(cells)
+      const { buffer, warnings } = await exportXlsxBuffer(sheet.data as SpreadsheetSheetData)
       const safeName = sheet.name.replace(/[\\/:*?"<>|]/g, '').trim() || 'ficha'
       const choice = await dialog.showSaveDialog({
         title: 'Exportar ficha para Excel',
@@ -1085,6 +1094,19 @@ function registerIpc(): void {
         removeMedia(db, mediaDir(), oldMediaId)
       }
       return ok(updated)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.fichasCopy, (_e, sourceId: string, input: { name: string; cardId: string }) => {
+    try {
+      // A cópia aponta para a MESMA linha de mídia do PDF da base: o
+      // preenchimento nunca reescreve o arquivo no lugar — ele cria uma
+      // mídia nova e só apaga a antiga quando ninguém mais usa (o mesmo
+      // vale ao apagar a ficha). Duplicar a linha aqui criaria duas
+      // linhas com o mesmo arquivo e a primeira edição apagaria o PDF
+      // da base junto.
+      return ok(copyCharacterSheet(db, sourceId, { name: input.name, cardId: input.cardId }))
     } catch (err) {
       return fail(err)
     }
@@ -1216,7 +1238,7 @@ app.on('ready', () => {
       callback({
         responseHeaders: {
           ...details.responseHeaders,
-          'Content-Security-Policy': ["default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: atlas-media: blob:; media-src 'self' atlas-media: blob:; frame-src 'self' atlas-media: blob:; font-src 'self'"],
+          'Content-Security-Policy': ["default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: atlas-media: blob:; media-src 'self' atlas-media: blob:; frame-src 'self' atlas-media: blob:; font-src 'self'; connect-src 'self' atlas-media:"],
         },
       })
     } else {
