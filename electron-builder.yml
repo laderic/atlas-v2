@@ -5,11 +5,26 @@ directories:
 files:
   - apps/desktop/out/**/*
   - package.json
+  # Ícone da janela em runtime (0.6.0): `app.getAppPath()` no main aponta
+  # para a raiz do app, dentro e fora do asar.
+  - build/icon.png
 win:
   target: nsis
-  # Assinatura de código pendente (ver CHANGELOG 0.1.0): sem certificado, o
-  # SmartScreen do Windows avisa na primeira instalação.
-  signAndEditExecutable: false
+  # Ícone do instalador e do atalho no Windows (0.6.0): pena e bússola,
+  # opção 3 escolhida pelo laderic. O .ico tem 256/128/64/48/32/16 px.
+  icon: build/icon.ico
+  # Assinatura de código (0.6.0): o electron-builder assina no Windows
+  # quando houver certificado, pelas variáveis de ambiente CSC_LINK
+  # (caminho do .pfx/.p12) e CSC_KEY_PASSWORD (senha do certificado). Sem
+  # elas, a build segue sem assinatura — o SmartScreen do Windows avisa na
+  # primeira instalação ("Mais informações > Executar mesmo assim"). O
+  # certificado ainda não existe: ninguém comprou, pediu ou gerou um; quando
+  # houver, basta rodar a mesma build com as duas variáveis definidas.
+  signAndEditExecutable: true
+linux:
+  target: AppImage
+  # Ícone do AppImage e da janela no Linux (0.6.0): mesmo desenho, em PNG.
+  icon: build/icon.png
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true

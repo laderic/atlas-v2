@@ -4,6 +4,33 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.6.0 — Polimento e distribuição: sistema de design, home com mapa, tema pergaminho, Sobre/Licença, ícone e instalador pronto para assinar (2026-12-09)
+
+### Adicionado
+
+- **Sistema de design aplicado em todas as telas.** Tokens fixos no `globals.css` (cores por tema, cantos, sombras, espaçamento e fontes) e classes de componente compartilhadas (`.btn`, `.btn-primary`, `.btn-ghost`, `.btn-danger`, `.input`, `.card-surface`): botões, campos e painéis agora têm o mesmo tamanho, canto e sombra em todo o app, em vez de cada tela reinventar os seus.
+- **Contraste revisado.** O cinza de apoio ficou mais escuro nos três temas (o antigo sumia em telas ruins), o verde ganhou uma versão própria para texto sobre o fundo (`--accent-text`), a tag `#` ganhou um tom por tema (o laranja claro não lia sobre fundo claro) e o texto sobre botão de perigo usa `--on-danger` (branco sobre o vermelho claro não lia).
+- **Card como objeto.** Novo componente `CardObject` — capa, cor e ícone do tipo, tags e trecho do texto — usado na lista de cards, na home (destaques, fixados e recentes) e em todo lugar que mostra um card, sempre com a mesma cara.
+- **Fixar card na home.** Cada card tem a estrela (☆/★) para fixar: os fixados aparecem na home, em destaque. O fixado fica guardado no banco (coluna `pinned`, migração v10 — bancos antigos ganham a coluna sozinhos na abertura, sem perder nada) e entra no backup e no save de mundo.
+- **Home do mundo como tela principal.** Na seção Mundos, sem card selecionado, a home ocupa a largura toda: destaques (cards com capa), mapa do mundo em destaque no centro (fundo da imagem quando é mapa de imagem, pergaminho com o nome quando é desenhado, com contagens de pins, carimbos e caminhos e o botão "Abrir mapa", que abre aquele mapa), fixados e recentes, com as contagens por tipo. Sem mapa, a home explica como criar o primeiro.
+- **Tema pergaminho completado.** As telas que ainda usavam cores fixas de tema escuro passaram a usar os tokens: bordas da planilha, cor das tags e os cinzas de apoio agora seguem o tema — o pergaminho vale no app inteiro, não só em parte dele.
+- **Fontes definidas.** Serifada de livro (Palatino/Georgia) para a lore e a escrita, sans limpa do sistema (Segoe UI/system-ui) para a interface — só fontes do sistema, nada baixado: o app continua offline.
+- **Status de salvamento sempre visível.** Além do "Salvo" dentro do editor, o App mostra uma pílula fixa no canto inferior esquerdo com o estado do autosave do card e do capítulo: "Salvando…", "Salvo às HH:MM" ou "Não salvo — tente de novo".
+- **Carregamento sem tela branca e estados vazios cuidados.** Telas que carregam (abertura, home, mapas, quadro, configurações) mostram blocos com brilho em vez de "Carregando…" solto; listas vazias explicam o que falta e o que fazer (criar o primeiro card, o primeiro mapa), com botão de ação.
+- **Tela Sobre/Licença no app + arquivo de licenças.** Novo item "Sobre o Atlas" na barra lateral, com o ícone, a versão do app, a licença MIT do código, a licença das imagens e o aviso do instalador. `LICENSES.md` na raiz registra tudo: código MIT (`LICENSE`), os 100 carimbos de mapa e o ícone como arte original feita para o Atlas, sem imagem de estoque nem de terceiros sem licença, fontes só do sistema e dependências com as licenças próprias de cada uma.
+- **Novo ícone do app: pena e bússola.** Opção 3, escolhida pelo laderic: rosa-dos-ventos verde-sálvia com uma pena cruzada, sobre fundo pergaminho. O arquivo-fonte (`.webp`) foi convertido sem mudar o desenho para `build/icon.ico` (Windows, 256/128/64/48/32/16 px), `build/icon.png` (Linux, 512 px) e `atlas-icon.png` (dentro do app, 256 px). O ícone aparece no instalador, no atalho, na janela, no cabeçalho do app e na tela Sobre.
+- **Instalador pronto para assinar.** O `electron-builder` agora assina no Windows quando houver certificado, pelas variáveis de ambiente `CSC_LINK` (caminho do `.pfx`/`.p12`) e `CSC_KEY_PASSWORD` (senha do certificado). Sem elas, a build segue sem assinatura, como antes.
+
+### Pendente (para o usuário decidir)
+
+- **Certificado de assinatura de código.** O instalador assinado (sem o aviso do SmartScreen) precisa de um certificado que o usuário ainda não tem — ninguém comprou, pediu ou gerou um. Quando houver, basta rodar a mesma build com `CSC_LINK` e `CSC_KEY_PASSWORD` definidos. Até lá, na primeira instalação o SmartScreen avisa e basta clicar em "Mais informações > Executar mesmo assim".
+
+### Testes
+
+- 11 testes novos em `v060.test.ts` (migração v10 em banco novo e em banco estilo v1 com `user_version = 10`, fixar/desafixar, leitura de linha antiga sem a coluna, desfazer a exclusão restaurando fixado e capa, estatísticas com fixados/destaques, home com resumos de mapa e contagens, mundo vazio, save de mundo levando o fixado) — 258 testes no total.
+- Verificação com o app empacotado no Linux: 32/32 checks passaram, contra um banco estilo v1 (mundo "Mundo do banco", Vicente Viscond): abre contra o banco v1 (coluna `pinned` nasce sozinha, sem erro de coluna/tabela); `app.version()` devolve 0.6.0; ícone pena-e-bússola no cabeçalho (carrega do asar, 256 px) e na tela Sobre; home com Destaques, Fixados, Recentes e Visão geral, e sem mapa explica como criar o primeiro; mapa desenhado criado aparece em destaque com "1 pin" e "Abrir mapa" abre aquele mapa; estrela na lista fixa (pinned=true no banco), aparece em Fixados e desafixa pela estrela da home; capa enviada pelo editor vira Destaques; editar o card mostra a pílula "Salvo às HH:MM" e o texto persiste; tema Pergaminho aplica (`dataset.theme = parchment`) e volta para Escuro; Mapas, Linha do tempo, Escrita, Fichas, Wiki, Tags e Configurações abrem sem erro; Sobre mostra versão, MIT e arte original; fixado persiste após reiniciar, com `worlds.home` devolvendo 1 fixado e 1 mapa. Contrastes dos tokens novos medidos (WCAG): todos acima de 4.5 — o laranja antigo da tag no tema claro era 2.16.
+- **Não validado no Linux (só no Windows, pelo usuário):** o `.ico` no instalador e no atalho, e a assinatura com certificado — a build Windows com `CSC_LINK`/`CSC_KEY_PASSWORD` ainda não foi rodada, porque não há certificado.
+
 ## 0.5.0 — Exportações: livro em PDF e EPUB, bíblia do mundo e pasta de dados (2026-12-09)
 
 ### Adicionado

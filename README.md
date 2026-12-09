@@ -1,13 +1,14 @@
-# Atlas (recomeço) — 0.2.0
+# Atlas (recomeço) — 0.6.0
 
 App offline de worldbuilding para escritores e mestres de RPG. Recomeço do zero
 com arquitetura limpa, corrigindo desde a fundação os problemas da revisão
 técnica do Atlas original: autosave que perdia edição, falta de backup
 automático, restore destrutivo e zero testes.
 
-> Status: Fase 1 — mundos e cards completos. Mundos com home e banner, cards
-> com tipos, pastas, campos, menções, tags e busca, e paleta de comandos
-> (Ctrl+K). Mapas, linha do tempo, escrita e wiki chegam nas Fases 2 e 3.
+> Status: Fase 5 — polimento e distribuição (0.6.0). Sistema de design em
+> todas as telas, home do mundo com o mapa em destaque, tema pergaminho
+> completo, tela Sobre/Licença, ícone novo (pena e bússola) e instalador
+> pronto para assinar quando houver certificado.
 
 ## Estrutura
 
@@ -61,9 +62,31 @@ npm run build
 ```
 
 O instalador sai em `dist/`. **O build do instalador precisa ser feito no
-Windows** (o `electron-builder --win` não empacota no Linux). Sem certificado
-de assinatura de código, o SmartScreen do Windows avisa na primeira
-instalação — é só clicar em "Mais informações > Executar mesmo assim".
+Windows** (o `electron-builder --win` não empacota no Linux).
+
+### Assinatura de código (instalador assinado)
+
+O `electron-builder` assina o instalador quando houver um certificado de
+assinatura de código, pelas variáveis de ambiente:
+
+```bash
+CSC_LINK=caminho/para/certificado.pfx CSC_KEY_PASSWORD=senha-do-certificado npm run build
+```
+
+Sem elas, a build segue sem assinatura — o SmartScreen do Windows avisa na
+primeira instalação, e basta clicar em "Mais informações > Executar mesmo
+assim". O certificado ainda não existe: ele precisa ser comprado de uma
+autoridade certificadora (nenhum foi comprado, pedido ou gerado). Quando
+houver, basta rodar a mesma build com as duas variáveis definidas — nada
+muda no app.
+
+### Ícone do app
+
+Pena e bússola (rosa-dos-ventos verde-sálvia com pena cruzada, fundo
+pergaminho — opção 3, escolhida em 2026-12-09). Os arquivos são conversões
+do arquivo-fonte, sem mudar o desenho: `build/icon.ico` (Windows),
+`build/icon.png` (Linux, 512 px) e `atlas-icon.png` (dentro do app, no
+cabeçalho e na tela Sobre).
 
 ## Backup
 
@@ -76,4 +99,5 @@ instalação — é só clicar em "Mais informações > Executar mesmo assim".
 
 ## Licença
 
-MIT. Ver `LICENSE`.
+MIT. Ver `LICENSE` (código) e `LICENSES.md` (imagens, fontes e dependências).
+Os 100 carimbos de mapa e o ícone do app são arte original feita para o Atlas.
