@@ -13,6 +13,11 @@ export function isVideoMedia(item: MediaItem): boolean {
   return VIDEO_EXTS.has(ext)
 }
 
+/** True quando a mídia é um PDF (ficha importada) — não é imagem nem vídeo. */
+export function isPdfMedia(item: MediaItem): boolean {
+  return item.type === 'pdf' || item.filePath.toLowerCase().endsWith('.pdf')
+}
+
 /** Tipo da mídia para o filtro da biblioteca: imagem, gif ou vídeo. */
 export function mediaKind(item: Pick<MediaItem, 'type' | 'filePath'>): 'image' | 'gif' | 'video' {
   const ext = item.filePath.slice(item.filePath.lastIndexOf('.')).toLowerCase()
