@@ -43,14 +43,18 @@ export function isValidStampAsset(asset: string): boolean {
 }
 
 export function rowToWorldMap(row: Record<string, unknown>): WorldMap {
+  // Linhas vindas do Atlas antigo (v1) têm width/height NULL — sem o
+  // fallback o mapa nasceria com tamanho 0 e não apareceria (0.3.1).
+  const w = Number(row.width)
+  const h = Number(row.height)
   return {
     id: String(row.id),
     worldId: String(row.world_id),
     name: String(row.name),
     kind: row.kind === 'drawn' ? 'drawn' : 'image',
     backgroundMediaId: (row.background_media_id as string | null) ?? null,
-    width: Number(row.width),
-    height: Number(row.height),
+    width: Number.isFinite(w) && w > 0 ? w : DRAWN_MAP_WIDTH,
+    height: Number.isFinite(h) && h > 0 ? h : DRAWN_MAP_HEIGHT,
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
   }
