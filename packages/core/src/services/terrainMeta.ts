@@ -61,17 +61,25 @@ export function terrainColorByCode(code: number): string | null {
 }
 
 /**
- * Estilo da borda na fronteira entre dois terrenos diferentes — o coração
- * do terreno estilo Inkarnate: a divisão entre Mar e Terra vira costa de
- * areia; entre Floresta e Terra, borda de mata; e assim por diante. Entre
- * terreno e pergaminho (código 0) não há borda: o terreno some suavemente
- * no pergaminho. `width` é em px de mapa.
+ * Tinta das bordas de terreno (0.3.4): UMA só cor para todas as
+ * fronteiras — o marrom escuro dos carimbos, traço de tinta desenhado à
+ * mão. Antes cada par de terrenos tinha uma faixa colorida própria
+ * (costa de areia amarelada, borda de mata verde…), e o usuário achou
+ * que ficava "um colorido estranho". Agora a borda é só a linha de
+ * tinta, igual aos marcadores; os preenchimentos continuam nas cores
+ * suaves de pergaminho.
+ */
+export const TERRAIN_BORDER_INK = '#4a3428'
+
+/**
+ * Estilo da borda na fronteira entre dois terrenos diferentes — uma
+ * única linha fina de tinta marrom escura ao longo da divisão, com
+ * leve irregularidade de traço manual no desenho. Entre terreno e
+ * pergaminho (código 0) não há borda: o terreno some suavemente no
+ * pergaminho. `width` é em px de mapa.
  */
 export function terrainBorderStyle(a: number, b: number): { color: string; width: number } | null {
   if (a === b) return null
   if (a === 0 || b === 0) return null
-  if (a === TERRAIN_CODES.mar || b === TERRAIN_CODES.mar) return { color: '#c9a86a', width: 5 }
-  if (a === TERRAIN_CODES.floresta || b === TERRAIN_CODES.floresta) return { color: '#6b7d4f', width: 3 }
-  if (a === TERRAIN_CODES.deserto || b === TERRAIN_CODES.deserto) return { color: '#b3945e', width: 3 }
-  return { color: '#9a9aa0', width: 3 }
+  return { color: TERRAIN_BORDER_INK, width: 2 }
 }

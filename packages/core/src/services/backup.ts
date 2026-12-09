@@ -23,7 +23,7 @@ export const BACKUP_VERSION = 2
 export const MAX_AUTO_BACKUPS = 7
 
 /** Tabelas incluídas no backup. O restore só aceita colunas que existem (PRAGMA). */
-export const BACKUP_TABLES = ['meta', 'worlds', 'media', 'folders', 'card_types', 'cards', 'card_links', 'tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'boards', 'board_nodes', 'board_edges'] as const
+export const BACKUP_TABLES = ['meta', 'worlds', 'media', 'folders', 'card_types', 'cards', 'card_links', 'tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges'] as const
 
 export interface BackupInfo {
   path: string
@@ -175,6 +175,7 @@ export function readWorldTables(db: Database.Database, worldId: string): Record<
   tables.map_stamps = (db.prepare(`SELECT * FROM map_stamps`).all() as Record<string, unknown>[]).filter((r) => mapIds.has(String(r.map_id)))
   tables.map_terrain = (db.prepare(`SELECT * FROM map_terrain`).all() as Record<string, unknown>[]).filter((r) => mapIds.has(String(r.map_id)))
   tables.map_terrain_grid = (db.prepare(`SELECT * FROM map_terrain_grid`).all() as Record<string, unknown>[]).filter((r) => mapIds.has(String(r.map_id)))
+  tables.map_paths = (db.prepare(`SELECT * FROM map_paths`).all() as Record<string, unknown>[]).filter((r) => mapIds.has(String(r.map_id)))
   tables.board_nodes = (db.prepare(`SELECT * FROM board_nodes`).all() as Record<string, unknown>[]).filter((r) => boardIds.has(String(r.board_id)))
   tables.board_edges = (db.prepare(`SELECT * FROM board_edges`).all() as Record<string, unknown>[]).filter((r) => boardIds.has(String(r.board_id)))
   // Links só entre cards deste mundo (as duas pontas dentro dele).
@@ -253,8 +254,9 @@ export function verifyBackupZip(zipPath: string): BackupVerification {
     // As tabelas de mapas e quadros também são opcionais: saves da 0.2.6
     // e anteriores não as tinham (v4) — o restore trata tabelas ausentes
     // como vazias. O mesmo vale para `map_terrain` (v5, 0.3.2) e para a
-    // grade de terreno `map_terrain_grid` (v6, 0.3.3).
-    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'boards', 'board_nodes', 'board_edges'])
+    // grade de terreno `map_terrain_grid` (v6, 0.3.3) e para os
+    // caminhos `map_paths` (v7, 0.3.4).
+    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges'])
     for (const table of BACKUP_TABLES.filter((t) => !optional.has(t))) {
       if (!Array.isArray(manifest.tables[table])) problems.push(`tabela ausente: ${table}`)
     }
@@ -460,6 +462,7 @@ export async function importSaveZip(
     importSaveRows(db, 'map_pins', rowsOf('map_pins'))
     importSaveRows(db, 'map_stamps', rowsOf('map_stamps'))
     importSaveRows(db, 'map_terrain', rowsOf('map_terrain'))
+    importSaveRows(db, 'map_paths', rowsOf('map_paths'))
     // Grade de terreno (0.3.3): a PK é `map_id` (não há coluna `id`), então
     // não passa pelo importSaveRows — upsert direto por mapa.
     const gridUpsert = db.prepare(
@@ -537,8 +540,9 @@ export function verifyLegacyJson(raw: string): BackupVerification {
     // `tags` é opcional aqui: backups da v1 sem ela (ou v2 antigas) ainda
     // restauram — o restore trata tabelas ausentes como vazias. O mesmo
     // vale para as tabelas de mapas e quadros (0.3.0), `map_terrain`
-    // (0.3.2) e a grade `map_terrain_grid` (0.3.3).
-    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'boards', 'board_nodes', 'board_edges'])
+    // (0.3.2), a grade `map_terrain_grid` (0.3.3) e os caminhos
+    // `map_paths` (0.3.4).
+    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges'])
     for (const table of BACKUP_TABLES.filter((t) => !optional.has(t))) {
       if (!Array.isArray(data.tables[table])) problems.push(`tabela ausente: ${table}`)
     }

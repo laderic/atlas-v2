@@ -176,3 +176,143 @@ export function gridCodeAt(grid: TerrainGrid, x: number, y: number): number {
 export function terrainKindCode(kind: TerrainKind): number {
   return terrainCodeForKind(kind)
 }
+
+/* ---------------- balde e marcação (0.3.4) ---------------- */
+
+/**
+ * Balde (flood fill): preenche a região CONTÍGUA de células com o mesmo
+ * código da célula de partida com `code`. Clicar no meio de um lago de
+ * terra pinta só aquele lago — a terra do outro lado do mar não muda.
+ * Não faz nada quando a região já tem o código pedido. Devolve quantas
+ * células foram pintadas.
+ */
+export function floodFill(grid: TerrainGrid, col: number, row: number, code: number): number {
+  const startCol = Math.floor(col)
+  const startRow = Math.floor(row)
+  if (startCol < 0 || startRow < 0 || startCol >= grid.cols || startRow >= grid.rows) return 0
+  const target = grid.cells[startRow * grid.cols + startCol]
+  if (target === code) return 0
+  let filled = 0
+  const stack: [number, number][] = [[startCol, startRow]]
+  const seen = new Uint8Array(grid.cols * grid.rows)
+  seen[startRow * grid.cols + startCol] = 1
+  while (stack.length > 0) {
+    const [c, r] = stack.pop() as [number, number]
+    if (grid.cells[r * grid.cols + c] !== target) continue
+    grid.cells[r * grid.cols + c] = code
+    filled++
+    if (c > 0 && !seen[r * grid.cols + c - 1]) {
+      seen[r * grid.cols + c - 1] = 1
+      stack.push([c - 1, r])
+    }
+    if (c + 1 < grid.cols && !seen[r * grid.cols + c + 1]) {
+      seen[r * grid.cols + c + 1] = 1
+      stack.push([c + 1, r])
+    }
+    if (r > 0 && !seen[(r - 1) * grid.cols + c]) {
+      seen[(r - 1) * grid.cols + c] = 1
+      stack.push([c, r - 1])
+    }
+    if (r + 1 < grid.rows && !seen[(r + 1) * grid.cols + c]) {
+      seen[(r + 1) * grid.cols + c] = 1
+      stack.push([c, r + 1])
+    }
+  }
+  return filled
+}
+
+/** O centro de uma célula está dentro do polígono? (ray casting). */
+export function pointInPolygon(x: number, y: number, points: { x: number; y: number }[]): boolean {
+  let inside = false
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const xi = points[i].x
+    const yi = points[i].y
+    const xj = points[j].x
+    const yj = points[j].y
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
+  }
+  return inside
+}
+
+/**
+ * Preenche a área de dentro de um polígono (pontos relativos 0..1) com
+ * `code`. A célula entra quando o seu centro está dentro do polígono.
+ * Devolve quantas células foram pintadas. Polígono com menos de 3
+ * vértices não pinta nada.
+ */
+export function fillPolygon(grid: TerrainGrid, points: { x: number; y: number }[], code: number): number {
+  if (points.length < 3) return 0
+  const xs = points.map((p) => p.x)
+  const ys = points.map((p) => p.y)
+  const x0 = Math.max(0, Math.floor(Math.min(...xs) * grid.cols))
+  const x1 = Math.min(grid.cols - 1, Math.ceil(Math.max(...xs) * grid.cols))
+  const y0 = Math.max(0, Math.floor(Math.min(...ys) * grid.rows))
+  const y1 = Math.min(grid.rows - 1, Math.ceil(Math.max(...ys) * grid.rows))
+  let filled = 0
+  for (let row = y0; row <= y1; row++) {
+    for (let col = x0; col <= x1; col++) {
+      const cx = (col + 0.5) / grid.cols
+      const cy = (row + 0.5) / grid.rows
+      if (pointInPolygon(cx, cy, points)) {
+        setCell(grid, col, row, code)
+        filled++
+      }
+    }
+  }
+  return filled
+}
+
+/** Preenche o retângulo entre dois cantos opostos (relativos 0..1). */
+export function fillRect(
+  grid: TerrainGrid,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  code: number,
+): number {
+  const left = Math.min(x0, x1)
+  const right = Math.max(x0, x1)
+  const top = Math.min(y0, y1)
+  const bottom = Math.max(y0, y1)
+  const c0 = Math.max(0, Math.floor(left * grid.cols))
+  const c1 = Math.min(grid.cols - 1, Math.ceil(right * grid.cols) - 1)
+  const r0 = Math.max(0, Math.floor(top * grid.rows))
+  const r1 = Math.min(grid.rows - 1, Math.ceil(bottom * grid.rows) - 1)
+  let filled = 0
+  for (let row = r0; row <= r1; row++) {
+    for (let col = c0; col <= c1; col++) {
+      setCell(grid, col, row, code)
+      filled++
+    }
+  }
+  return filled
+}
+
+/** Preenche a elipse de centro (cx, cy) e raios (rx, ry) relativos. */
+export function fillEllipse(
+  grid: TerrainGrid,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  code: number,
+): number {
+  if (rx <= 0 || ry <= 0) return 0
+  const c0 = Math.max(0, Math.floor((cx - rx) * grid.cols))
+  const c1 = Math.min(grid.cols - 1, Math.ceil((cx + rx) * grid.cols) - 1)
+  const r0 = Math.max(0, Math.floor((cy - ry) * grid.rows))
+  const r1 = Math.min(grid.rows - 1, Math.ceil((cy + ry) * grid.rows) - 1)
+  let filled = 0
+  for (let row = r0; row <= r1; row++) {
+    for (let col = c0; col <= c1; col++) {
+      const dx = (col + 0.5) / grid.cols - cx
+      const dy = (row + 0.5) / grid.rows - cy
+      if ((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) <= 1) {
+        setCell(grid, col, row, code)
+        filled++
+      }
+    }
+  }
+  return filled
+}
