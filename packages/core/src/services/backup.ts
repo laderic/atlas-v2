@@ -23,7 +23,7 @@ export const BACKUP_VERSION = 2
 export const MAX_AUTO_BACKUPS = 7
 
 /** Tabelas incluídas no backup. O restore só aceita colunas que existem (PRAGMA). */
-export const BACKUP_TABLES = ['meta', 'worlds', 'media', 'folders', 'card_types', 'cards', 'card_links', 'tags', 'maps', 'map_pins', 'map_stamps', 'boards', 'board_nodes', 'board_edges'] as const
+export const BACKUP_TABLES = ['meta', 'worlds', 'media', 'folders', 'card_types', 'cards', 'card_links', 'tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'boards', 'board_nodes', 'board_edges'] as const
 
 export interface BackupInfo {
   path: string
@@ -167,12 +167,13 @@ export function readWorldTables(db: Database.Database, worldId: string): Record<
   for (const table of ['media', 'folders', 'card_types', 'cards', 'tags', 'maps', 'boards'] as const) {
     tables[table] = db.prepare(`SELECT * FROM ${table} WHERE world_id = ?`).all(worldId) as Record<string, unknown>[]
   }
-  // Pins e carimbos só dos mapas deste mundo; nós e arestas só dos
-  // quadros deste mundo (as tabelas não têm world_id).
+  // Pins, carimbos e terrenos só dos mapas deste mundo; nós e arestas só
+  // dos quadros deste mundo (as tabelas não têm world_id).
   const mapIds = new Set((tables.maps as { id: string }[]).map((m) => String(m.id)))
   const boardIds = new Set((tables.boards as { id: string }[]).map((b) => String(b.id)))
   tables.map_pins = (db.prepare(`SELECT * FROM map_pins`).all() as Record<string, unknown>[]).filter((r) => mapIds.has(String(r.map_id)))
   tables.map_stamps = (db.prepare(`SELECT * FROM map_stamps`).all() as Record<string, unknown>[]).filter((r) => mapIds.has(String(r.map_id)))
+  tables.map_terrain = (db.prepare(`SELECT * FROM map_terrain`).all() as Record<string, unknown>[]).filter((r) => mapIds.has(String(r.map_id)))
   tables.board_nodes = (db.prepare(`SELECT * FROM board_nodes`).all() as Record<string, unknown>[]).filter((r) => boardIds.has(String(r.board_id)))
   tables.board_edges = (db.prepare(`SELECT * FROM board_edges`).all() as Record<string, unknown>[]).filter((r) => boardIds.has(String(r.board_id)))
   // Links só entre cards deste mundo (as duas pontas dentro dele).
@@ -250,8 +251,8 @@ export function verifyBackupZip(zipPath: string): BackupVerification {
     // 'tags' é opcional: backups da 0.2.2 e anteriores não a tinham (v3).
     // As tabelas de mapas e quadros também são opcionais: saves da 0.2.6
     // e anteriores não as tinham (v4) — o restore trata tabelas ausentes
-    // como vazias.
-    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'boards', 'board_nodes', 'board_edges'])
+    // como vazias. O mesmo vale para `map_terrain` (v5, 0.3.2).
+    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'boards', 'board_nodes', 'board_edges'])
     for (const table of BACKUP_TABLES.filter((t) => !optional.has(t))) {
       if (!Array.isArray(manifest.tables[table])) problems.push(`tabela ausente: ${table}`)
     }
@@ -456,6 +457,7 @@ export async function importSaveZip(
     importSaveRows(db, 'maps', rowsOf('maps'))
     importSaveRows(db, 'map_pins', rowsOf('map_pins'))
     importSaveRows(db, 'map_stamps', rowsOf('map_stamps'))
+    importSaveRows(db, 'map_terrain', rowsOf('map_terrain'))
     importSaveRows(db, 'boards', rowsOf('boards'))
     importSaveRows(db, 'board_nodes', rowsOf('board_nodes'))
     importSaveRows(db, 'board_edges', rowsOf('board_edges'))
@@ -523,8 +525,8 @@ export function verifyLegacyJson(raw: string): BackupVerification {
   else {
     // `tags` é opcional aqui: backups da v1 sem ela (ou v2 antigas) ainda
     // restauram — o restore trata tabelas ausentes como vazias. O mesmo
-    // vale para as tabelas de mapas e quadros (0.3.0).
-    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'boards', 'board_nodes', 'board_edges'])
+    // vale para as tabelas de mapas e quadros (0.3.0) e `map_terrain` (0.3.2).
+    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'boards', 'board_nodes', 'board_edges'])
     for (const table of BACKUP_TABLES.filter((t) => !optional.has(t))) {
       if (!Array.isArray(data.tables[table])) problems.push(`tabela ausente: ${table}`)
     }
