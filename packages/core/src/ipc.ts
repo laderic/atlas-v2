@@ -4,7 +4,7 @@
  * usa `safeApi` (toast + estado de erro) e nunca deixa uma falha silenciosa
  * virar tela vazia (revisão, item 5).
  */
-import type { Board, BoardEdge, BoardNode, Book, Card, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, World, WorldCalendar, WorldMap, WorldStats } from './types'
+import type { Board, BoardEdge, BoardNode, Book, Card, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, World, WorldCalendar, WorldMap, WorldStats } from './types'
 import type { ImportV1Summary } from './services/importV1'
 import type { SaveImportSummary } from './services/backup'
 import type { XlsxImportWarning } from './services/excelSheet'
@@ -73,6 +73,8 @@ export const CHANNELS = {
   timelineCreate: 'atlas:timeline:create',
   timelineUpdate: 'atlas:timeline:update',
   timelineRemove: 'atlas:timeline:remove',
+  /** Aniversários dos cards do mundo (0.4.4). */
+  timelineBirthdays: 'atlas:timeline:birthdays',
   questsList: 'atlas:quests:list',
   questsCreate: 'atlas:quests:create',
   questsUpdate: 'atlas:quests:update',
@@ -260,6 +262,8 @@ export interface AtlasApi {
     create: (worldId: string, input: TimelineEventInput) => Promise<IpcResult<TimelineEvent>>
     update: (id: string, patch: Partial<TimelineEventInput>) => Promise<IpcResult<TimelineEvent>>
     remove: (id: string) => Promise<IpcResult<void>>
+    /** Aniversários dos cards do mundo (0.4.4), ordenados pelo dia do ano. */
+    birthdays: (worldId: string) => Promise<IpcResult<CardBirthday[]>>
   }
   /** Quests e sessões de campanha (Fase 3, 0.4.0). */
   quests: {

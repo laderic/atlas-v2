@@ -28,7 +28,7 @@ export interface WorldStats {
   recent: Card[]
 }
 
-export type CardFieldKind = 'text' | 'number' | 'select' | 'card' | 'chips'
+export type CardFieldKind = 'text' | 'number' | 'select' | 'card' | 'chips' | 'date'
 
 export interface CardField {
   key: string
@@ -241,6 +241,10 @@ export interface WorldCalendar {
   months: FantasyMonth[]
   weekdays: string[]
   moons: FantasyMoon[]
+  /** Data atual do mundo (0.4.4): o "hoje" do calendário — serve para
+   * calcular quantos dias faltam para cada aniversário. Sem ela, a seção
+   * de aniversários mostra só a data, sem a contagem. */
+  currentDate?: FantasyDate | null
 }
 
 /** Uma data no calendário de fantasia (`month` é o índice do mês, 0..n-1). */
@@ -272,6 +276,34 @@ export type TimelineEventInput = {
   month: number
   year: number
   cardId?: string | null
+}
+
+/**
+ * Data de nascimento de um card, no calendário de fantasia do mundo
+ * (0.4.4) — vive na propriedade `nascimento` do card (campo `date` do
+ * tipo Personagem). O ano é opcional: nem todo personagem sabe em que ano
+ * nasceu — sem ano, o aniversário continua valendo todo ano, só não dá
+ * para calcular a idade.
+ */
+export interface CardBirthdayValue {
+  day: number
+  month: number
+  year: number | null
+}
+
+/** Um aniversário na linha do tempo: o card, a data e a distância até o próximo. */
+export interface CardBirthday {
+  cardId: string
+  title: string
+  day: number
+  month: number
+  year: number | null
+  /** Posição no ano (dia 1 = 1º dia do 1º mês) — ordena os aniversários. */
+  dayOfYear: number
+  /** Dias até o próximo aniversário (null sem data atual no mundo). */
+  daysUntil: number | null
+  /** Idade que fará no próximo aniversário (null sem ano de nascimento ou sem data atual). */
+  nextAge: number | null
 }
 
 /** Status de uma quest de campanha. */
