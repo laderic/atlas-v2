@@ -1,16 +1,20 @@
-import { useEffect, useMemo, useState } from 'react'
-import type { Card, CardSheet, MediaItem } from '@atlas/core'
-import { displayCellValue, docText, evaluateSheet, extractTags } from '@atlas/core/browser'
+import { useEffect, useState } from 'react'
+import type { Card, MediaItem } from '@atlas/core'
+import { docText, extractTags } from '@atlas/core/browser'
 import { isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { useWorkspace } from '../store/workspace'
 
 /**
  * Imprimir ficha (Fase 3, 0.4.0): prévia limpa da ficha do card — nome,
- * capa, tipo, propriedades, texto, inventário e relações — mais a planilha
- * com os valores calculados. O botão Imprimir chama window.print(); o CSS
- * de impressão (globals.css) só deixa a ficha sair no papel, sem a
- * interface do app.
+ * capa, tipo, propriedades, texto, inventário e relações. O botão Imprimir
+ * chama window.print(); o CSS de impressão (globals.css) só deixa a ficha
+ * sair no papel, sem a interface do app.
+ *
+ * A planilha NÃO entra mais aqui (0.4.3): ela saiu do card e só existe
+ * como ficha importada de .xlsx na seção Fichas — é lá que a ficha em
+ * planilha é impressa. Planilhas antigas salvas em cards continuam no
+ * banco, intactas; só não aparecem mais na impressão do card.
  */
 
 function formatProperty(value: unknown): string {
@@ -19,39 +23,11 @@ function formatProperty(value: unknown): string {
   return String(value)
 }
 
-/** Limites da planilha que têm conteúdo, para imprimir só o usado. */
-function sheetBounds(cells: Record<string, string>): { cols: number; rows: number } | null {
-  let maxCol = -1
-  let maxRow = -1
-  for (const ref of Object.keys(cells)) {
-    const m = /^([A-Z]{1,2})([0-9]+)$/.exec(ref)
-    if (!m) continue
-    let col = 0
-    for (const ch of m[1]) col = col * 26 + (ch.charCodeAt(0) - 64)
-    maxCol = Math.max(maxCol, col)
-    maxRow = Math.max(maxRow, Number(m[2]))
-  }
-  if (maxCol < 0 || maxRow < 0) return null
-  return { cols: maxCol, rows: maxRow }
-}
-
-function colLetter(col: number): string {
-  let n = col
-  let out = ''
-  while (n > 0) {
-    const rem = (n - 1) % 26
-    out = String.fromCharCode(65 + rem) + out
-    n = Math.floor((n - 1) / 26)
-  }
-  return out
-}
-
 export function PrintSheet({ card, onClose }: { card: Card; onClose: () => void }) {
   const { cardTypes, cards } = useWorkspace()
   const [coverItem, setCoverItem] = useState<MediaItem | null>(null)
   const [mentions, setMentions] = useState<Card[]>([])
   const [backlinks, setBacklinks] = useState<Card[]>([])
-  const [sheet, setSheet] = useState<CardSheet | null>(null)
 
   const type = cardTypes.find((t) => t.id === card.typeId) ?? null
   const tags = extractTags(card.content)
@@ -65,27 +41,23 @@ export function PrintSheet({ card, onClose }: { card: Card; onClose: () => void 
   useEffect(() => {
     let alive = true
     void (async () => {
-      const [cover, m, b, s] = await Promise.all([
+      const [cover, m, b] = await Promise.all([
         card.coverMediaId
           ? safeCall('Não foi possível carregar a capa', () => window.atlas.media.get(card.coverMediaId!))
           : Promise.resolve(null),
         safeCall('Não foi possível carregar as menções', () => window.atlas.cards.mentions(card.id)),
         safeCall('Não foi possível carregar os backlinks', () => window.atlas.cards.backlinks(card.id)),
-        safeCall('Não foi possível carregar a planilha', () => window.atlas.sheets.get(card.id)),
       ])
       if (!alive) return
       setCoverItem(cover)
       setMentions(m)
       setBacklinks(b)
-      setSheet(s)
     })()
     return () => {
       alive = false
     }
   }, [card.id, card.coverMediaId])
 
-  const sheetResults = useMemo(() => (sheet ? evaluateSheet(sheet.cells) : {}), [sheet])
-  const bounds = useMemo(() => (sheet ? sheetBounds(sheet.cells) : null), [sheet])
   const text = docText(card.content)
 
   return (
@@ -170,40 +142,6 @@ export function PrintSheet({ card, onClose }: { card: Card; onClose: () => void 
                 <li key={b.id}>{b.title}</li>
               ))}
             </ul>
-          </section>
-        )}
-
-        {sheet && bounds && (
-          <section className="mt-6">
-            <h2 className="font-serif text-lg font-bold">Planilha</h2>
-            <table className="mt-2 w-full border-collapse text-sm">
-              <thead>
-                <tr>
-                  <th className="border border-neutral-300 bg-neutral-100 px-2 py-1" />
-                  {Array.from({ length: bounds.cols }, (_, c) => (
-                    <th key={c} className="border border-neutral-300 bg-neutral-100 px-2 py-1 font-medium">
-                      {colLetter(c + 1)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {Array.from({ length: bounds.rows }, (_, r) => (
-                  <tr key={r}>
-                    <th className="border border-neutral-300 bg-neutral-100 px-2 py-1 font-medium">{r + 1}</th>
-                    {Array.from({ length: bounds.cols }, (_, c) => {
-                      const ref = `${colLetter(c + 1)}${r + 1}`
-                      const raw = sheet.cells[ref] ?? ''
-                      return (
-                        <td key={ref} className="border border-neutral-300 px-2 py-1">
-                          {displayCellValue(sheetResults[ref], raw)}
-                        </td>
-                      )
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </section>
         )}
       </div>

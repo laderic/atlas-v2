@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { cellRefName, displayCellValue, evaluateSheet, isFormula, parseCellRef, spreadsheetBounds, spreadsheetMergeMap, type SpreadsheetCellStyle, type SpreadsheetSheetData } from '@atlas/core/browser'
-import { safeCall } from '../lib/safeApi'
 
 /**
- * Planilha da ficha do card (Fase 3, 0.4.0): grade com letras de coluna e
- * números de linha, fórmulas em português (=SOMA, =MÉDIA, =SE…) calculadas
- * na hora, barra de fórmulas mostrando a fórmula da célula selecionada.
- * Enter confirma e desce, Tab vai para a direita, Esc cancela a edição.
+ * Planilha (0.4.3): grade com letras de coluna e números de linha, fórmulas
+ * em português (=SOMA, =MÉDIA, =SE…) calculadas na hora, barra de fórmulas
+ * mostrando a fórmula da célula selecionada. Enter confirma e desce, Tab
+ * vai para a direita, Esc cancela a edição.
  *
- * Na ficha em planilha importada de um .xlsx (0.4.2), a grade mostra
- * também o layout do arquivo: células mescladas, larguras de coluna,
- * alturas de linha e formatação (negrito, cor de fundo, bordas,
- * alinhamento). A planilha do card continua a grade simples de sempre.
+ * Desde a 0.4.3 a grade só serve à ficha em planilha importada de um .xlsx
+ * na seção Fichas (via `loadData`/`saveData`, com o layout do arquivo:
+ * células mescladas, larguras, alturas e formatação) — a aba "Planilha"
+ * saiu do editor de card, então o modo por `cardId` não existe mais.
+ * Planilhas antigas salvas em cards continuam no banco, intactas.
  */
 
 const DEFAULT_COLS = 8
@@ -40,14 +40,11 @@ function cellStyle(style: SpreadsheetCellStyle | undefined): React.CSSProperties
 }
 
 export function SheetEditor({
-  cardId,
   loadCells,
   saveCells,
   loadData,
   saveData,
 }: {
-  /** Planilha do card (modo original). */
-  cardId?: string
   /** Ou uma fonte própria de células (ex.: a ficha em planilha). */
   loadCells?: () => Promise<Record<string, string>>
   saveCells?: (cells: Record<string, string>) => Promise<void>
@@ -104,14 +101,14 @@ export function SheetEditor({
       ? await loadData()
       : loadCells
         ? { cells: await loadCells() }
-        : { cells: (await safeCall('Não foi possível carregar a planilha', () => window.atlas.sheets.get(cardId!))).cells }
+        : { cells: {} }
     setData(loadedData)
     // A grade cresce para caber no que existe (células, mesclas e layout).
     const bounds = spreadsheetBounds(loadedData)
     setCols(Math.max(DEFAULT_COLS, Math.min(MAX_COLS, bounds.cols + 2)))
     setRows(Math.max(DEFAULT_ROWS, Math.min(MAX_ROWS, bounds.rows + 2)))
     setLoaded(true)
-  }, [cardId, loadCells, loadData])
+  }, [loadCells, loadData])
 
   useEffect(() => {
     void load()
@@ -127,13 +124,12 @@ export function SheetEditor({
       try {
         if (saveData) await saveData(next)
         else if (saveCells) await saveCells(next.cells)
-        else await safeCall('Não foi possível salvar a planilha', () => window.atlas.sheets.save(cardId!, next.cells))
         setSaveState('saved')
       } catch {
         setSaveState('error')
       }
     },
-    [cardId, saveCells, saveData],
+    [saveCells, saveData],
   )
 
   const scheduleSave = useCallback(

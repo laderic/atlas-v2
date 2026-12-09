@@ -9,7 +9,6 @@ import { ConfirmButton } from './ConfirmDialog'
 import { ImportByLink } from './ImportByLink'
 import { MediaLibrary } from './MediaLibrary'
 import { PrintSheet } from './PrintSheet'
-import { SheetEditor } from './SheetEditor'
 
 const SAVE_LABEL: Record<string, string> = {
   idle: '',
@@ -875,15 +874,6 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
             )}
           </div>
         )}
-      </div>
-
-      {/* Planilha da ficha (0.4.0): grade com fórmulas em português, salva
-          no card. Quem quiser monta uma ficha customizada em planilha. */}
-      <div>
-        <span className="text-sm text-muted">Planilha</span>
-        <div className="mt-1">
-          <SheetEditor cardId={card.id} />
-        </div>
       </div>
 
       <div className="mt-auto border-t border-line pt-4">

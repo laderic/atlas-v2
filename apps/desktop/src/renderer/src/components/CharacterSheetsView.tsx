@@ -563,6 +563,8 @@ export function CharacterSheetsView({ worldId, openSheetId }: { worldId: string;
   const [showPrint, setShowPrint] = useState(false)
   const [importWarnings, setImportWarnings] = useState<string[] | null>(null)
   const [copySource, setCopySource] = useState<CharacterSheet | null>(null)
+  // Pasta fixa "Fichas de cards" (0.4.3): nasce fechada.
+  const [cardCopiesOpen, setCardCopiesOpen] = useState(false)
   const pdfInputRef = useRef<HTMLInputElement | null>(null)
   const xlsxInputRef = useRef<HTMLInputElement | null>(null)
 
@@ -586,7 +588,46 @@ export function CharacterSheetsView({ worldId, openSheetId }: { worldId: string;
     if (openSheetId && sheets.some((s) => s.id === openSheetId)) setSelectedId(openSheetId)
   }, [openSheetId, sheets])
 
+  // A pasta "Fichas de cards" nasce fechada; abrir uma cópia (ex.:
+  // "Abrir ficha" no card, ou uma cópia recém-criada) abre ela para a
+  // ficha aparecer na lista.
+  useEffect(() => {
+    if (selectedId && sheets.some((s) => s.id === selectedId && s.cardId !== null)) setCardCopiesOpen(true)
+  }, [selectedId, sheets])
+
   const selected = sheets.find((s) => s.id === selectedId) ?? null
+
+  /** Bases (cardId null) ficam na lista principal; cópias criadas a partir
+      de um card (cardId ligado) vão para a pasta fixa "Fichas de cards".
+      O agrupamento deriva do vínculo com o card — sem coluna nova no banco. */
+  const bases = sheets.filter((s) => s.cardId === null)
+  const cardCopies = sheets.filter((s) => s.cardId !== null)
+
+  const renderSheetItem = (sheet: CharacterSheet) => {
+    const linkedCard = sheet.cardId ? cards.find((c) => c.id === sheet.cardId) : null
+    const template = sheet.templateId ? SHEET_TEMPLATES.find((t) => t.id === sheet.templateId) : null
+    return (
+      <li key={sheet.id} className="flex items-center gap-1">
+        <button
+          className={`min-w-0 flex-1 rounded-lg border px-3 py-2 text-left ${sheet.id === selectedId ? 'border-accent bg-raised font-medium' : 'border-line bg-panel hover:bg-raised'}`}
+          onClick={() => setSelectedId(sheet.id)}
+        >
+          <span className="block truncate">{sheet.name}</span>
+          <span className="block truncate text-xs text-muted">
+            {KIND_LABEL[sheet.kind] ?? sheet.kind}
+            {sheet.cardId ? ` · Ficha de ${linkedCard?.title ?? 'card'}` : template?.cardTypes?.length ? ` · Para card de ${template.cardTypes.join(' ou ')}` : ' · Base'}
+          </span>
+        </button>
+        <button
+          className="shrink-0 rounded border border-line px-2 py-1 text-xs text-danger"
+          onClick={() => setSheetToDelete(sheet)}
+          aria-label={`Apagar ficha ${sheet.name}`}
+        >
+          ×
+        </button>
+      </li>
+    )
+  }
 
   /** Nome do tipo do card, para filtrar os modelos que servem para ele. */
   const cardTypeName = useCallback(
@@ -706,7 +747,7 @@ export function CharacterSheetsView({ worldId, openSheetId }: { worldId: string;
               + Nova ficha
             </button>
           </div>
-          <p className="mt-1 text-sm text-muted">Fichas-base do mundo — modelo pronto ou importada de fora (PDF ou Excel). Para usar numa ficha de personagem, escolha a base no card: o Atlas cria uma cópia com o nome do card, e a base continua intacta.</p>
+          <p className="mt-1 text-sm text-muted">Fichas-base do mundo — modelo pronto ou importada de fora (PDF ou Excel). Para usar numa ficha de personagem, escolha a base no card: o Atlas cria uma cópia com o nome do card, e a base continua intacta. As cópias ficam na pasta “Fichas de cards” abaixo.</p>
           <div className="mt-3 flex flex-col gap-2">
             <button className="rounded border border-line px-3 py-2 text-sm" onClick={() => pdfInputRef.current?.click()}>
               Importar PDF
@@ -772,33 +813,30 @@ export function CharacterSheetsView({ worldId, openSheetId }: { worldId: string;
         )}
         <section>
           <ul className="flex flex-col gap-1">
-            {sheets.map((sheet) => {
-              const linkedCard = sheet.cardId ? cards.find((c) => c.id === sheet.cardId) : null
-              const template = sheet.templateId ? SHEET_TEMPLATES.find((t) => t.id === sheet.templateId) : null
-              return (
-                <li key={sheet.id} className="flex items-center gap-1">
-                  <button
-                    className={`min-w-0 flex-1 rounded-lg border px-3 py-2 text-left ${sheet.id === selectedId ? 'border-accent bg-raised font-medium' : 'border-line bg-panel hover:bg-raised'}`}
-                    onClick={() => setSelectedId(sheet.id)}
-                  >
-                    <span className="block truncate">{sheet.name}</span>
-                    <span className="block truncate text-xs text-muted">
-                      {KIND_LABEL[sheet.kind] ?? sheet.kind}
-                      {sheet.cardId ? ` · Ficha de ${linkedCard?.title ?? 'card'}` : template?.cardTypes?.length ? ` · Para card de ${template.cardTypes.join(' ou ')}` : ' · Base'}
-                    </span>
-                  </button>
-                  <button
-                    className="shrink-0 rounded border border-line px-2 py-1 text-xs text-danger"
-                    onClick={() => setSheetToDelete(sheet)}
-                    aria-label={`Apagar ficha ${sheet.name}`}
-                  >
-                    ×
-                  </button>
-                </li>
-              )
-            })}
-            {sheets.length === 0 && <li className="text-sm text-muted">Nenhuma ficha ainda — escolha um modelo ou importe uma pronta.</li>}
+            {bases.map((sheet) => renderSheetItem(sheet))}
+            {bases.length === 0 && <li className="text-sm text-muted">Nenhuma ficha-base ainda — escolha um modelo ou importe uma pronta.</li>}
           </ul>
+        </section>
+        {/* Pasta fixa "Fichas de cards" (0.4.3): toda cópia criada a partir
+            de um card cai aqui dentro; as bases continuam na lista acima.
+            Nasce fechada — clica para abrir e ver as fichas dos personagens. */}
+        <section aria-label="Fichas de cards">
+          <button
+            className="flex w-full items-center gap-2 rounded-lg border border-line bg-panel px-3 py-2 text-left hover:bg-raised"
+            onClick={() => setCardCopiesOpen((v) => !v)}
+            aria-expanded={cardCopiesOpen}
+            aria-label={`Fichas de cards, ${cardCopies.length} ${cardCopies.length === 1 ? 'ficha' : 'fichas'}${cardCopiesOpen ? ' — recolher' : ' — abrir'}`}
+          >
+            <span aria-hidden>{cardCopiesOpen ? '▾' : '▸'}</span>
+            <span className="font-medium">Fichas de cards</span>
+            <span className="text-xs text-muted">({cardCopies.length})</span>
+          </button>
+          {cardCopiesOpen && (
+            <ul className="mt-1 flex flex-col gap-1 pl-3">
+              {cardCopies.map((sheet) => renderSheetItem(sheet))}
+              {cardCopies.length === 0 && <li className="text-sm text-muted">Nenhuma ficha de card ainda — escolha uma ficha-base num card para criar a cópia dele aqui.</li>}
+            </ul>
+          )}
         </section>
       </aside>
 
