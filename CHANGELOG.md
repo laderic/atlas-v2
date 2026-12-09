@@ -4,6 +4,19 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.4.4 — Aniversários na linha do tempo (2026-12-09)
+
+### Adicionado
+
+- **Segunda seção na Linha do tempo: "Aniversários".** Além dos eventos, a linha do tempo agora lista os aniversários dos cards do mundo, ordenados pelo dia do ano no calendário de fantasia. Cada linha mostra o nome do card (clicável, abre o card), a data do aniversário ("15 de Março, ano 320" ou só "5 de Janeiro" quando o ano não é conhecido) e, com a data atual do mundo definida, quantos dias faltam ("faltam 85 dias", "Hoje!") e a idade que fará ("faz 21 anos"). O próximo aniversário ganha o selo "Próximo aniversário". Sem aniversários, a seção explica onde colocar a data (campo Nascimento no card de Personagem).
+- **Campo "Nascimento" no card de Personagem.** O tipo Personagem ganhou o campo Nascimento (novo tipo de campo `date`): dia, mês no calendário de fantasia do mundo (seletor com os nomes dos meses) e ano opcional — nem todo personagem sabe em que ano nasceu; sem ano, o aniversário vale todo ano, só não dá para calcular a idade. Mundos antigos ganham o campo sozinhos na abertura (o `ensure` agora completa os campos que faltam nos tipos padrão existentes, sem duplicar). A data é validada ao salvar (dia e mês têm que existir no calendário) e a impressão e a wiki mostram a data legível ("dia 15 do mês 3, ano 320") em vez de objeto.
+- **Data atual do mundo.** Na configuração do calendário, dá para definir o "hoje" do mundo (dia, mês e ano) — é ela que faz a contagem de dias até cada aniversário funcionar. Sem ela, a seção mostra só a data. A data atual fica guardada no calendário, entra no backup e, se os meses mudarem e ela ficar inválida, ela some em vez de quebrar a contagem.
+
+### Testes
+
+- 14 testes novos em `v044.test.ts` (data atual válida/inválida e persistência, dias até o aniversário com virada de ano, campo Nascimento em mundos novos e antigos sem duplicar, guardar/descartar a data no updateCard, ordenação, idade, calendário com meses de outros tamanhos, mundo vazio) — 230 testes no total.
+- Verificação com o app empacotado no Linux: 25/25 checks passaram, contra um banco estilo v1 (mundo "Mundo do banco", Vicente Viscond): Personagem antigo ganha o campo Nascimento; aniversário digitado no editor do card salva e aparece na seção ordenado; data atual com dias e idade certos; clicar no aniversário abre o card; impressão legível; eventos continuam funcionando; tudo persiste após reiniciar o app.
+
 ## 0.4.3 — Sem planilha no card e pasta "Fichas de cards" (2026-12-09)
 
 ### Corrigido
