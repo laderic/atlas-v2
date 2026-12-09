@@ -35,6 +35,9 @@ export default function App() {
   // Tag selecionada na tela de Tags (0.2.4): clicar numa tag em qualquer
   // lugar leva para a tela de Tags com ela selecionada.
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
+  // Ficha a abrir na seção Fichas (0.4.2): "Abrir ficha" no card ou a
+  // cópia recém-criada por "Escolher ficha".
+  const [openSheetId, setOpenSheetId] = useState<string | null>(null)
 
   useCommandPaletteShortcut()
 
@@ -210,7 +213,7 @@ export default function App() {
                 }}
               />
             ) : section === 'fichas' ? (
-              <CharacterSheetsView worldId={activeWorld.id} />
+              <CharacterSheetsView worldId={activeWorld.id} openSheetId={openSheetId} />
             ) : section === 'eventos' ? (
               <QuestsView
                 worldId={activeWorld.id}
@@ -268,6 +271,10 @@ export default function App() {
                       card={selectedCard}
                       onClose={() => selectCard(null)}
                       onOpenCard={(id) => selectCard(id)}
+                      onOpenSheet={(sheetId) => {
+                        setOpenSheetId(sheetId)
+                        setSection('fichas')
+                      }}
                       onOpenTag={(tag) => {
                         // Clicar numa tag (na leitura ou nos chips) vai
                         // para a tela de Tags com ela selecionada (0.2.4).
