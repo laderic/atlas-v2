@@ -14,11 +14,15 @@ import { CHANNELS, type AtlasApi } from '@atlas/core/ipc'
  * silencioso (revisão, item 5).
  */
 const api: AtlasApi = {
+  app: {
+    version: () => ipcRenderer.invoke(CHANNELS.appVersion),
+  },
   worlds: {
     list: () => ipcRenderer.invoke(CHANNELS.worldsList),
     create: (input) => ipcRenderer.invoke(CHANNELS.worldsCreate, input),
     get: (id) => ipcRenderer.invoke(CHANNELS.worldsGet, id),
     stats: (id) => ipcRenderer.invoke(CHANNELS.worldsStats, id),
+    home: (id) => ipcRenderer.invoke(CHANNELS.worldsHome, id),
     update: (id, patch) => ipcRenderer.invoke(CHANNELS.worldsUpdate, id, patch),
     remove: (id) => ipcRenderer.invoke(CHANNELS.worldsRemove, id),
   },
