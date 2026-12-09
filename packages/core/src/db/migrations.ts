@@ -111,6 +111,19 @@ CREATE TABLE IF NOT EXISTS map_terrain_grid (
 );
 ALTER TABLE map_stamps ADD COLUMN flip INTEGER NOT NULL DEFAULT 0;`,
   },
+  // v7 (0.3.4): caminhos desenhados à mão livre nos mapas — uma polilinha
+  // de pontos relativos, com estilo (trilha, estrada ou rio) e largura.
+  {
+    version: 7,
+    sql: `
+CREATE TABLE IF NOT EXISTS map_paths (
+  id TEXT PRIMARY KEY,
+  map_id TEXT NOT NULL REFERENCES maps(id) ON DELETE CASCADE,
+  style TEXT NOT NULL DEFAULT 'trilha',
+  width REAL NOT NULL DEFAULT 6,
+  points TEXT NOT NULL
+);`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -273,4 +286,15 @@ export function ensureMapStampFlipColumn(db: Database.Database): void {
   if (!cols.some((c) => c.name === 'flip')) {
     db.exec(`ALTER TABLE map_stamps ADD COLUMN flip INTEGER NOT NULL DEFAULT 0`)
   }
+}
+
+/**
+ * Garante a tabela de caminhos (migração v7, 0.3.4), mesmo em bancos
+ * cujo `user_version` já passou de 7 — é o caso do banco do Atlas antigo
+ * (`user_version = 10`), em que o `runMigrations` pula a v7 como pulava
+ * as anteriores. Idempotente.
+ */
+export function ensureMapPathsTable(db: Database.Database): void {
+  const v7 = MIGRATIONS.find((m) => m.version === 7)
+  if (v7) db.exec(v7.sql)
 }
