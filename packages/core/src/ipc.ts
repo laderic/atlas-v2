@@ -4,7 +4,7 @@
  * usa `safeApi` (toast + estado de erro) e nunca deixa uma falha silenciosa
  * virar tela vazia (revisão, item 5).
  */
-import type { Board, BoardEdge, BoardNode, Card, CardFilters, CardPatch, CardType, CardTypeInput, Folder, FolderInput, IpcResult, MapPin, MapStamp, MediaItem, TagMeta, TerrainGridData, World, WorldMap, WorldStats } from './types'
+import type { Board, BoardEdge, BoardNode, Card, CardFilters, CardPatch, CardType, CardTypeInput, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, TagMeta, TerrainGridData, World, WorldMap, WorldStats } from './types'
 import type { ImportV1Summary } from './services/importV1'
 import type { SaveImportSummary } from './services/backup'
 
@@ -49,6 +49,11 @@ export const CHANNELS = {
   stampsRemove: 'atlas:maps:stamps-remove',
   terrainGridGet: 'atlas:maps:terrain-grid-get',
   terrainGridSave: 'atlas:maps:terrain-grid-save',
+  pathsList: 'atlas:maps:paths-list',
+  pathsAdd: 'atlas:maps:paths-add',
+  pathsRemove: 'atlas:maps:paths-remove',
+  /** Reinsere um caminho com o mesmo id (Ctrl+Z de uma exclusão). */
+  pathsRestore: 'atlas:maps:paths-restore',
   boardsList: 'atlas:boards:list',
   boardsEnsure: 'atlas:boards:ensure',
   boardsCreate: 'atlas:boards:create',
@@ -170,6 +175,12 @@ export interface AtlasApi {
      */
     terrainGrid: (mapId: string) => Promise<IpcResult<TerrainGridData>>
     saveTerrainGrid: (input: TerrainGridData & { mapId: string }) => Promise<IpcResult<void>>
+    /** Caminhos desenhados à mão livre (0.3.4) — em mapas desenhados e de imagem. */
+    paths: (mapId: string) => Promise<IpcResult<MapPath[]>>
+    addPath: (input: { mapId: string; style: MapPath['style']; width?: number; points: { x: number; y: number }[] }) => Promise<IpcResult<MapPath>>
+    removePath: (id: string) => Promise<IpcResult<void>>
+    /** Reinsere um caminho com o mesmo id (Ctrl+Z de uma exclusão). */
+    restorePath: (path: MapPath) => Promise<IpcResult<MapPath>>
   }
   /** Quadros (canvas livre, Fase 2, 0.3.0). */
   boards: {

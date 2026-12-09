@@ -205,6 +205,23 @@ export interface TerrainGridData {
   data: string
 }
 
+/** Estilos de caminho no mapa (0.3.4): traçado à mão livre sobre o mapa. */
+export type PathStyle = 'trilha' | 'estrada' | 'rio'
+
+/**
+ * Um caminho desenhado à mão livre num mapa (0.3.4): uma polilinha de
+ * pontos relativos (0..1), com o estilo (trilha, estrada ou rio) e a
+ * largura em px de mapa. Desenhado no mesmo traço de tinta dos carimbos.
+ */
+export interface MapPath {
+  id: string
+  mapId: string
+  style: PathStyle
+  /** Largura do traço, em px de mapa. */
+  width: number
+  points: TerrainPoint[]
+}
+
 /** Um quadro (canvas livre) do mundo. */
 export interface Board {
   id: string
