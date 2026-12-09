@@ -55,6 +55,7 @@ import {
   listBoardNodes,
   listBoards,
   listBooks,
+  listBirthdays,
   listCards,
   listCardTypes,
   listChapters,
@@ -793,6 +794,13 @@ function registerIpc(): void {
     try {
       removeTimelineEvent(db, id)
       return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.timelineBirthdays, (_e, worldId: string) => {
+    try {
+      return ok(listBirthdays(db, worldId))
     } catch (err) {
       return fail(err)
     }
