@@ -1,7 +1,8 @@
 {
   "dependencies": {
     "adm-zip": "^0.5.16",
-    "better-sqlite3": "^12.0.0"
+    "better-sqlite3": "^12.0.0",
+    "exceljs": "^4.4.0"
   },
   "description": "Núcleo compartilhado do Atlas: tipos, banco, backup e regras de negócio. Sem dependência de Electron — o mesmo código serve o desktop e, futuramente, o mobile (Capacitor).",
   "license": "MIT",
