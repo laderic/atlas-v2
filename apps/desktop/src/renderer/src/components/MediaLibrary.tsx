@@ -148,14 +148,20 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
       <div className="flex min-h-0 flex-1 gap-4">
         {/* Pastas da biblioteca + prévia da mídia selecionada (0.2.5):
             a coluna da esquerda é mais larga (w-72) e tem dois blocos: as
-            pastas em cima (com rolagem própria) e, embaixo, a prévia da
-            mídia clicada — antes esse espaço embaixo ficava vazio.
+            pastas em cima e, embaixo, a prévia da mídia clicada — antes
+            esse espaço embaixo ficava vazio.
             (0.2.6) A coluna rola por conta própria (`overflow-y-auto`): em
             janelas baixas a prévia (~260px) não cabe na altura da linha
             junto com as pastas e era cortada no fim da tela — agora a
-            coluna rola e a prévia rola para dentro da vista ao clicar. */}
+            coluna rola e a prévia rola para dentro da vista ao clicar.
+            (0.3.2) As pastas NÃO crescem mais (`flex-1` removido): com
+            poucas pastas o bloco ficava com um espaço vazio enorme em cima
+            da prévia, e a imagem da prévia (h-40) acabava menor que a da
+            grade. Agora as pastas têm só a altura do conteúdo (com rolagem
+            própria se passar de max-h-64) e a prévia cresce (`flex-1`) para
+            ocupar todo o resto da coluna. */}
         <aside className="flex min-h-0 w-72 shrink-0 flex-col gap-1 overflow-y-auto" aria-label="Pastas da biblioteca">
-          <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-auto">
+          <div className="flex max-h-64 shrink-0 flex-col gap-1 overflow-auto">
           <button
             className={`rounded px-3 py-2 text-left text-sm ${folderFilter === null ? 'bg-raised font-medium' : 'hover:bg-raised'}`}
             onClick={() => setFolderFilter(null)}
@@ -197,24 +203,29 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
 
           {/* Prévia da mídia selecionada, no canto inferior esquerdo: imagem
               maior, nome, tipo, tamanho, pasta e botões. Só no modo normal —
-              ao escolher capa (onPick), o clique já usa a mídia direto. */}
+              ao escolher capa (onPick), o clique já usa a mídia direto.
+              (0.3.2) A prévia cresce para ocupar todo o espaço vertical que
+              sobra na coluna (`flex-1` + `min-h-0`): a imagem preenche essa
+              área com `object-contain` (sem cortar e sem distorcer) e fica
+              maior que as miniaturas da grade; nome, tamanho e botões ficam
+              embaixo, sem encolher. Não há mais espaço vazio em cima dela. */}
           {selected && !onPick && (
             <div
               ref={previewRef}
-              className="mt-2 shrink-0 overflow-hidden rounded-xl border border-accent bg-panel"
+              className="mt-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-accent bg-panel"
               aria-label={`Prévia de ${selected.name}`}
             >
-              <span className="relative block h-40 w-full overflow-hidden bg-raised">
+              <span className="relative block min-h-0 w-full flex-1 overflow-hidden bg-raised">
                 {isVideoMedia(selected) ? (
-                  <video src={mediaUrl(selected.filePath)} className="absolute inset-0 h-full w-full object-cover" preload="metadata" muted controls />
+                  <video src={mediaUrl(selected.filePath)} className="absolute inset-0 h-full w-full object-contain" preload="metadata" muted controls />
                 ) : (
-                  <img src={mediaUrl(selected.filePath)} alt={selected.name} className="absolute inset-0 h-full w-full object-cover" />
+                  <img src={mediaUrl(selected.filePath)} alt={selected.name} className="absolute inset-0 h-full w-full object-contain" />
                 )}
                 <span className="absolute left-2 top-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white">
                   {mediaKind(selected) === 'video' ? 'Vídeo' : mediaKind(selected) === 'gif' ? 'GIF' : 'Imagem'}
                 </span>
               </span>
-              <span className="block p-3">
+              <span className="block shrink-0 p-3">
                 <span className="block break-words text-sm font-medium leading-tight">{selected.name}</span>
                 <span className="mt-0.5 block text-xs text-muted">
                   {formatMediaSize(selected.size)}

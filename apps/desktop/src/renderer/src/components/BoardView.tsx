@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Board, BoardEdge, BoardNode, Card, MediaItem } from '@atlas/core'
+import { extractTags } from '@atlas/core/browser'
 import { mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { useWorkspace } from '../store/workspace'
@@ -25,7 +26,7 @@ type UndoAction =
   | { kind: 'removeEdge'; edge: BoardEdge }
 
 export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard: (id: string) => void }) {
-  const { cards, cardTypes } = useWorkspace()
+  const { cards, cardTypes, tags } = useWorkspace()
   const [boards, setBoards] = useState<Board[]>([])
   const [activeBoardId, setActiveBoardId] = useState<string | null>(null)
   const [nodes, setNodes] = useState<BoardNode[]>([])
@@ -53,6 +54,20 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
   const cardById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards])
   const mediaById = useMemo(() => new Map(media.map((m) => [m.id, m])), [media])
   const typeOf = (card: Card) => cardTypes.find((t) => t.id === card.typeId)
+
+  // Busca no quadro (0.3.2): texto + tipo + tag, combinados.
+  const [boardSearch, setBoardSearch] = useState('')
+  const [boardTypeFilter, setBoardTypeFilter] = useState('')
+  const [boardTagFilter, setBoardTagFilter] = useState('')
+  const filteredCards = useMemo(() => {
+    const query = boardSearch.trim().toLowerCase()
+    return cards.filter((card) => {
+      if (query && !card.title.toLowerCase().includes(query)) return false
+      if (boardTypeFilter && card.typeId !== boardTypeFilter) return false
+      if (boardTagFilter && !extractTags(card.content).includes(boardTagFilter)) return false
+      return true
+    })
+  }, [cards, boardSearch, boardTypeFilter, boardTagFilter])
 
   const pushUndo = useCallback((action: UndoAction) => {
     setUndoStack((prev) => [...prev.slice(-(MAX_UNDO - 1)), action])
@@ -518,28 +533,74 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
             quadro.
           </p>
         ) : (
-          <ul className="flex flex-col gap-1">
-            {cards.map((card) => {
-              const inBoard = nodes.some((n) => n.cardId === card.id)
-              return (
-                <li key={card.id}>
-                  <button
-                    className={`w-full rounded px-3 py-2 text-left text-sm ${inBoard ? 'bg-raised text-muted' : 'hover:bg-raised'}`}
-                    draggable
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData('text/atlas-card-id', card.id)
-                      e.dataTransfer.effectAllowed = 'copy'
-                    }}
-                    onClick={() => void addNode(card.id)}
-                    title={inBoard ? 'Já está no quadro — clique para centralizar' : 'Clique para adicionar ao quadro'}
-                  >
-                    <span className="block truncate">{card.title}</span>
-                    <span className="block text-xs text-muted">{typeOf(card)?.name ?? 'Sem tipo'}</span>
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
+          <>
+            <div className="flex flex-col gap-2">
+              <input
+                className="rounded bg-raised px-3 py-2 text-sm outline-none"
+                value={boardSearch}
+                onChange={(e) => setBoardSearch(e.target.value)}
+                placeholder="Buscar card pelo nome…"
+                aria-label="Buscar card pelo nome"
+              />
+              <div className="flex gap-1">
+                <select
+                  className="min-w-0 flex-1 rounded bg-raised px-2 py-1.5 text-sm outline-none"
+                  value={boardTypeFilter}
+                  onChange={(e) => setBoardTypeFilter(e.target.value)}
+                  aria-label="Filtrar cards por tipo"
+                >
+                  <option value="">Todos os tipos</option>
+                  {cardTypes.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="min-w-0 flex-1 rounded bg-raised px-2 py-1.5 text-sm outline-none"
+                  value={boardTagFilter}
+                  onChange={(e) => setBoardTagFilter(e.target.value)}
+                  aria-label="Filtrar cards por tag"
+                >
+                  <option value="">Todas as tags</option>
+                  {tags.map((t) => (
+                    <option key={t.tag} value={t.tag}>
+                      #{t.tag} ({t.count})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <p className="text-xs text-muted" aria-live="polite">
+                {filteredCards.length} de {cards.length} {cards.length === 1 ? 'card' : 'cards'}
+              </p>
+            </div>
+            {filteredCards.length === 0 ? (
+              <p className="text-sm text-muted">Nenhum card com esses filtros — limpe a busca ou os filtros.</p>
+            ) : (
+              <ul className="flex flex-col gap-1">
+                {filteredCards.map((card) => {
+                  const inBoard = nodes.some((n) => n.cardId === card.id)
+                  return (
+                    <li key={card.id}>
+                      <button
+                        className={`w-full rounded px-3 py-2 text-left text-sm ${inBoard ? 'bg-raised text-muted' : 'hover:bg-raised'}`}
+                        draggable
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData('text/atlas-card-id', card.id)
+                          e.dataTransfer.effectAllowed = 'copy'
+                        }}
+                        onClick={() => void addNode(card.id)}
+                        title={inBoard ? 'Já está no quadro — clique para centralizar' : 'Clique para adicionar ao quadro'}
+                      >
+                        <span className="block truncate">{card.title}</span>
+                        <span className="block text-xs text-muted">{typeOf(card)?.name ?? 'Sem tipo'}</span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </>
         )}
       </aside>
 

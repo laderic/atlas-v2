@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { MapPin, MapStamp, WorldMap } from '@atlas/core'
+import type { MapPin, MapStamp, MapTerrain, TerrainKind, WorldMap } from '@atlas/core'
+import { TERRAIN_KINDS, terrainColor } from '@atlas/core/browser'
 import { MAP_STAMP_CATEGORIES, stampUrl } from '../lib/mapStamps'
 import { mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
@@ -13,11 +14,12 @@ import { ImportByLink } from './ImportByLink'
  * exportação para PNG.
  */
 export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard: (id: string) => void }) {
-  const { cards, media, addMediaItem, loadMedia } = useWorkspace()
+  const { cards, cardTypes, media, addMediaItem, loadMedia } = useWorkspace()
   const [maps, setMaps] = useState<WorldMap[]>([])
   const [activeMapId, setActiveMapId] = useState<string | null>(null)
   const [pins, setPins] = useState<MapPin[]>([])
   const [stamps, setStamps] = useState<MapStamp[]>([])
+  const [terrain, setTerrain] = useState<MapTerrain[]>([])
   const [loading, setLoading] = useState(true)
 
   const [newMapName, setNewMapName] = useState('')
@@ -59,10 +61,19 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
   // Modos de interação sobre o mapa.
   const [addPinMode, setAddPinMode] = useState(false)
   const [pendingPin, setPendingPin] = useState<{ x: number; y: number } | null>(null)
+  const [pinSearch, setPinSearch] = useState('')
+  const [pinTypeFilter, setPinTypeFilter] = useState('')
   const [selectedStampAsset, setSelectedStampAsset] = useState<string | null>(null)
   const [stampCategory, setStampCategory] = useState(MAP_STAMP_CATEGORIES[0]?.id ?? '')
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null)
   const [selectedStampId, setSelectedStampId] = useState<string | null>(null)
+  // Pincel de terreno (0.3.2, só em mapa desenhado): tipo ativo, borracha,
+  // tamanho do pincel em px de mapa e o traço sendo desenhado.
+  const [terrainKind, setTerrainKind] = useState<TerrainKind | null>(null)
+  const [terrainEraser, setTerrainEraser] = useState(false)
+  const [brushPx, setBrushPx] = useState(60)
+  const [draftStroke, setDraftStroke] = useState<{ kind: TerrainKind; size: number; points: { x: number; y: number }[] } | null>(null)
+  const strokeRef = useRef<{ kind: TerrainKind; size: number; points: { x: number; y: number }[] } | null>(null)
   // Posição otimista enquanto um pin/carimbo é arrastado.
   const [dragPos, setDragPos] = useState<{ id: string; kind: 'pin' | 'stamp'; x: number; y: number } | null>(null)
 
@@ -71,6 +82,16 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
   const cardById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards])
   const backgroundMedia = activeMap?.backgroundMediaId ? mediaById.get(activeMap.backgroundMediaId) : undefined
   const images = useMemo(() => media.filter((m) => m.type !== 'video'), [media])
+
+  /** Cards do seletor de pin (0.3.2): busca por texto + filtro por tipo. */
+  const pinCards = useMemo(() => {
+    const query = pinSearch.trim().toLowerCase()
+    return cards.filter((card) => {
+      if (query && !card.title.toLowerCase().includes(query)) return false
+      if (pinTypeFilter && card.typeId !== pinTypeFilter) return false
+      return true
+    })
+  }, [cards, pinSearch, pinTypeFilter])
 
   const loadMaps = useCallback(async () => {
     setLoading(true)
@@ -89,28 +110,32 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
     void loadMaps()
   }, [loadMaps])
 
-  // Pins e carimbos do mapa ativo.
+  // Pins, carimbos e terrenos do mapa ativo.
   useEffect(() => {
     if (!activeMapId) {
       setPins([])
       setStamps([])
+      setTerrain([])
       return
     }
     let cancelled = false
     void (async () => {
       try {
-        const [p, s] = await Promise.all([
+        const [p, s, t] = await Promise.all([
           safeCall('Não foi possível carregar os pins', () => window.atlas.maps.pins(activeMapId)),
           safeCall('Não foi possível carregar os carimbos', () => window.atlas.maps.stamps(activeMapId)),
+          safeCall('Não foi possível carregar os terrenos', () => window.atlas.maps.terrain(activeMapId)),
         ])
         if (!cancelled) {
           setPins(p)
           setStamps(s)
+          setTerrain(t)
         }
       } catch {
         if (!cancelled) {
           setPins([])
           setStamps([])
+          setTerrain([])
         }
       }
     })()
@@ -119,6 +144,10 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
     setPendingPin(null)
     setAddPinMode(false)
     setSelectedStampAsset(null)
+    setTerrainKind(null)
+    setTerrainEraser(false)
+    setDraftStroke(null)
+    strokeRef.current = null
     setPan({ x: 0, y: 0 })
     setZoom(1)
     return () => {
@@ -178,7 +207,7 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
   }
 
   const removeMap = async (map: WorldMap) => {
-    if (!window.confirm(`Excluir o mapa "${map.name}"? Pins e carimbos dele também serão excluídos.`)) return
+    if (!window.confirm(`Excluir o mapa "${map.name}"? Pins, carimbos e terrenos dele também serão excluídos.`)) return
     try {
       await safeCall('Não foi possível excluir o mapa', () => window.atlas.maps.remove(map.id))
       setMaps((prev) => prev.filter((m) => m.id !== map.id))
@@ -205,11 +234,39 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
 
   const onMapPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return
+    if (terrainEraser) {
+      // Borracha: o clique num traço apaga o traço (onClick do traço);
+      // não inicia pan para o clique chegar ao traço.
+      return
+    }
+    if (terrainKind && activeMap) {
+      // Pincel de terreno: arrastar pinta o traço, não move a vista.
+      const point = pointFromEvent(e)
+      if (!point) return
+      const stroke = { kind: terrainKind, size: brushPx / activeMap.width, points: [point] }
+      strokeRef.current = stroke
+      setDraftStroke(stroke)
+      ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+      return
+    }
     panDrag.current = { startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y, moved: false }
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
   }
 
   const onMapPointerMove = (e: React.PointerEvent) => {
+    const stroke = strokeRef.current
+    if (stroke) {
+      const point = pointFromEvent(e)
+      if (!point) return
+      const last = stroke.points[stroke.points.length - 1]
+      // Amostra os pontos: só grava quando andou o bastante, para o traço
+      // não virar milhares de pontos num arrastar longo.
+      if (Math.abs(point.x - last.x) + Math.abs(point.y - last.y) >= 0.008) {
+        stroke.points.push(point)
+        setDraftStroke({ ...stroke, points: [...stroke.points] })
+      }
+      return
+    }
     const drag = panDrag.current
     if (!drag) return
     const dx = e.clientX - drag.startX
@@ -219,6 +276,28 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
   }
 
   const onMapPointerUp = (e: React.PointerEvent) => {
+    const stroke = strokeRef.current
+    strokeRef.current = null
+    if (stroke) {
+      // Fim do traço de terreno: grava no banco ao soltar o mouse.
+      setDraftStroke(null)
+      if (!activeMap) return
+      const points =
+        stroke.points.length === 1
+          ? [...stroke.points, { x: Math.min(1, stroke.points[0].x + 0.002), y: stroke.points[0].y }]
+          : stroke.points
+      void (async () => {
+        try {
+          const saved = await safeCall('Não foi possível pintar o terreno', () =>
+            window.atlas.maps.addTerrain({ mapId: activeMap.id, kind: stroke.kind, points, size: stroke.size }),
+          )
+          setTerrain((prev) => [...prev, saved])
+        } catch {
+          // O safeCall já mostrou o toast de erro.
+        }
+      })()
+      return
+    }
     const drag = panDrag.current
     panDrag.current = null
     if (!drag || drag.moved || !activeMap) return
@@ -226,6 +305,8 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
     if (!point) return
     if (addPinMode) {
       setPendingPin(point)
+      setPinSearch('')
+      setPinTypeFilter('')
       return
     }
     if (selectedStampAsset) {
@@ -243,6 +324,16 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
     }
     setSelectedPinId(null)
     setSelectedStampId(null)
+  }
+
+  /** Apaga um traço de terreno (borracha: clique no traço). */
+  const removeTerrain = async (stroke: MapTerrain) => {
+    try {
+      await safeCall('Não foi possível apagar o terreno', () => window.atlas.maps.removeTerrain(stroke.id))
+      setTerrain((prev) => prev.filter((t) => t.id !== stroke.id))
+    } catch {
+      // O safeCall já mostrou o toast de erro.
+    }
   }
 
   const zoomAt = (factor: number) => {
@@ -460,6 +551,28 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
     } else {
       ctx.fillStyle = '#e9dcbd'
       ctx.fillRect(0, 0, activeMap.width, activeMap.height)
+    }
+
+    // Terrenos (0.3.2): antes dos carimbos e pins, nas mesmas cores e
+    // espessuras proporcionais da tela, com leve desfoque para parecer
+    // pintado à mão e não chapado.
+    for (const stroke of terrain) {
+      ctx.save()
+      ctx.globalAlpha = 0.55
+      ctx.strokeStyle = terrainColor(stroke.kind)
+      ctx.lineWidth = stroke.size * activeMap.width
+      ctx.lineCap = 'round'
+      ctx.lineJoin = 'round'
+      ctx.filter = 'blur(2px)'
+      ctx.beginPath()
+      stroke.points.forEach((p, i) => {
+        const px = p.x * activeMap.width
+        const py = p.y * activeMap.height
+        if (i === 0) ctx.moveTo(px, py)
+        else ctx.lineTo(px, py)
+      })
+      ctx.stroke()
+      ctx.restore()
     }
 
     for (const stamp of stamps) {
@@ -730,6 +843,8 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
                       setSelectedStampAsset(selectedStampAsset === asset ? null : asset)
                       setAddPinMode(false)
                       setPendingPin(null)
+                      setTerrainKind(null)
+                      setTerrainEraser(false)
                     }}
                   >
                     <img src={stampUrl(asset)} alt={file} className="h-12 w-full object-contain" loading="lazy" />
@@ -739,6 +854,77 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
             </div>
             {selectedStampAsset && (
               <p className="text-xs text-muted">Carimbo selecionado — clique no mapa para colocá-lo. Clique de novo na paleta para cancelar.</p>
+            )}
+          </div>
+        )}
+
+        {/* Pincel de terreno (só em mapa desenhado, 0.3.2) */}
+        {activeMap?.kind === 'drawn' && (
+          <div className="flex flex-col gap-2 border-t border-line pt-3">
+            <h3 className="text-sm font-medium">Terrenos</h3>
+            <p className="text-xs text-muted">
+              Escolha o terreno e arraste no mapa para pintar. A borracha apaga um traço ao clicar nele.
+            </p>
+            <div className="flex flex-wrap gap-1">
+              {TERRAIN_KINDS.map((t) => (
+                <button
+                  key={t.kind}
+                  className={`flex items-center gap-1.5 rounded-full px-2 py-1 text-xs ${
+                    terrainKind === t.kind ? 'bg-accent text-accent-ink' : 'bg-raised'
+                  }`}
+                  aria-pressed={terrainKind === t.kind}
+                  aria-label={`Pintar terreno ${t.label}`}
+                  onClick={() => {
+                    setTerrainKind(terrainKind === t.kind ? null : t.kind)
+                    setTerrainEraser(false)
+                    setSelectedStampAsset(null)
+                    setAddPinMode(false)
+                    setPendingPin(null)
+                  }}
+                >
+                  <span
+                    className="inline-block h-3 w-3 rounded-full border border-line"
+                    style={{ backgroundColor: t.color }}
+                    aria-hidden
+                  />
+                  {t.label}
+                </button>
+              ))}
+              <button
+                className={`rounded-full px-2 py-1 text-xs ${terrainEraser ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
+                aria-pressed={terrainEraser}
+                aria-label="Borracha de terreno"
+                onClick={() => {
+                  setTerrainEraser(!terrainEraser)
+                  setTerrainKind(null)
+                  setSelectedStampAsset(null)
+                  setAddPinMode(false)
+                  setPendingPin(null)
+                }}
+              >
+                Borracha
+              </button>
+            </div>
+            <label className="flex items-center gap-2 text-xs text-muted">
+              Tamanho do pincel
+              <input
+                type="range"
+                min={20}
+                max={200}
+                step={10}
+                value={brushPx}
+                onChange={(e) => setBrushPx(Number(e.target.value))}
+                aria-label="Tamanho do pincel de terreno"
+              />
+              <span className="w-10 text-xs">{brushPx}px</span>
+            </label>
+            {terrainKind && (
+              <p className="text-xs text-muted">
+                Pintando {TERRAIN_KINDS.find((t) => t.kind === terrainKind)?.label} — arraste no mapa para pintar.
+              </p>
+            )}
+            {terrainEraser && (
+              <p className="text-xs text-muted">Borracha ativa — clique num traço de terreno para apagá-lo.</p>
             )}
           </div>
         )}
@@ -783,6 +969,8 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
                   setAddPinMode(!addPinMode)
                   setSelectedStampAsset(null)
                   setPendingPin(null)
+                  setTerrainKind(null)
+                  setTerrainEraser(false)
                 }}
               >
                 {addPinMode ? 'Clique no mapa para o pin… (cancelar)' : '+ Adicionar pin'}
@@ -851,17 +1039,45 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
                 {cards.length === 0 ? (
                   <p className="text-sm text-muted">Nenhum card neste mundo ainda — crie cards primeiro.</p>
                 ) : (
-                  <div className="flex max-h-40 flex-wrap gap-1 overflow-y-auto">
-                    {cards.map((card) => (
-                      <button
-                        key={card.id}
-                        className="rounded-full bg-raised px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-ink"
-                        onClick={() => void addPin(card.id)}
+                  <>
+                    <div className="mb-2 flex gap-2">
+                      <input
+                        className="min-w-0 flex-1 rounded bg-raised px-3 py-1.5 text-sm outline-none"
+                        value={pinSearch}
+                        onChange={(e) => setPinSearch(e.target.value)}
+                        placeholder="Buscar card pelo nome…"
+                        aria-label="Buscar card para o pin"
+                      />
+                      <select
+                        className="rounded bg-raised px-2 py-1.5 text-sm outline-none"
+                        value={pinTypeFilter}
+                        onChange={(e) => setPinTypeFilter(e.target.value)}
+                        aria-label="Filtrar cards para o pin por tipo"
                       >
-                        {card.title}
-                      </button>
-                    ))}
-                  </div>
+                        <option value="">Todos os tipos</option>
+                        {cardTypes.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {pinCards.length === 0 ? (
+                      <p className="text-sm text-muted">Nenhum card com esses filtros.</p>
+                    ) : (
+                      <div className="flex max-h-40 flex-wrap gap-1 overflow-y-auto">
+                        {pinCards.map((card) => (
+                          <button
+                            key={card.id}
+                            className="rounded-full bg-raised px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-ink"
+                            onClick={() => void addPin(card.id)}
+                          >
+                            {card.title}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
                 )}
                 <button className="mt-2 text-sm text-muted hover:text-ink" onClick={() => setPendingPin(null)}>
                   Cancelar
@@ -885,7 +1101,7 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
                   height: activeMap.height,
                   transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
                   transformOrigin: '0 0',
-                  cursor: addPinMode || selectedStampAsset ? 'crosshair' : 'grab',
+                  cursor: addPinMode || selectedStampAsset || terrainKind || terrainEraser ? 'crosshair' : 'grab',
                   ...(activeMap.kind === 'drawn'
                     ? {
                         backgroundColor: '#e9dcbd',
@@ -910,6 +1126,46 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
                   <p className="absolute inset-0 flex items-center justify-center text-sm text-muted">
                     Imagem de fundo não encontrada na biblioteca.
                   </p>
+                )}
+
+                {/* Terrenos (0.3.2): abaixo dos carimbos e pins, acima do pergaminho */}
+                {(terrain.length > 0 || draftStroke) && (
+                  <svg className="pointer-events-none absolute inset-0 z-[5] h-full w-full overflow-visible" aria-hidden>
+                    <defs>
+                      <filter id="terrain-soft" x="-20%" y="-20%" width="140%" height="140%">
+                        <feGaussianBlur stdDeviation="2.5" />
+                      </filter>
+                    </defs>
+                    <g filter="url(#terrain-soft)">
+                      {terrain.map((stroke) => (
+                        <polyline
+                          key={stroke.id}
+                          points={stroke.points.map((p) => `${p.x * activeMap.width},${p.y * activeMap.height}`).join(' ')}
+                          fill="none"
+                          stroke={terrainColor(stroke.kind)}
+                          strokeWidth={stroke.size * activeMap.width}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          opacity={0.55}
+                          className={terrainEraser ? 'pointer-events-auto cursor-pointer' : undefined}
+                          onClick={terrainEraser ? () => void removeTerrain(stroke) : undefined}
+                        >
+                          <title>{`Terreno ${stroke.kind} — clique para apagar`}</title>
+                        </polyline>
+                      ))}
+                      {draftStroke && (
+                        <polyline
+                          points={draftStroke.points.map((p) => `${p.x * activeMap.width},${p.y * activeMap.height}`).join(' ')}
+                          fill="none"
+                          stroke={terrainColor(draftStroke.kind)}
+                          strokeWidth={draftStroke.size * activeMap.width}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          opacity={0.55}
+                        />
+                      )}
+                    </g>
+                  </svg>
                 )}
 
                 {/* Carimbos */}
@@ -986,6 +1242,7 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
               </div>
               <p className="pointer-events-none absolute bottom-2 left-3 z-40 text-xs text-muted">
                 Arraste o fundo para mover a vista · roda do mouse dá zoom · arraste pins e carimbos para mover
+                {activeMap.kind === 'drawn' ? ' · pincel de terreno: escolha o terreno na barra e arraste no mapa · borracha: clique num traço para apagar' : ''}
               </p>
             </div>
           </>
