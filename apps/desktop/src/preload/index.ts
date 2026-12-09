@@ -65,6 +65,8 @@ const api: AtlasApi = {
     exportZip: (destPath) => ipcRenderer.invoke(CHANNELS.backupExport, destPath),
     importZip: (zipPath) => ipcRenderer.invoke(CHANNELS.backupImport, zipPath),
     verify: (zipPath) => ipcRenderer.invoke(CHANNELS.backupVerify, zipPath),
+    exportDialog: () => ipcRenderer.invoke(CHANNELS.backupExportDialog),
+    exportWorldDialog: (worldId) => ipcRenderer.invoke(CHANNELS.backupExportWorldDialog),
     importLegacyJson: (raw) => ipcRenderer.invoke(CHANNELS.backupImportLegacyJson, raw),
     importLegacyDb: (dbPath) => ipcRenderer.invoke(CHANNELS.backupImportLegacyDb, dbPath),
   },

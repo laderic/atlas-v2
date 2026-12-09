@@ -74,7 +74,7 @@ export default function App() {
       {section === 'mundos' && (
       <aside className="flex w-64 shrink-0 flex-col gap-3 border-r border-line bg-panel p-4">
         <h1 className="font-serif text-2xl">Atlas</h1>
-        <p className="text-xs text-muted">Fase 1 — mundos e cards (0.2.4)</p>
+        <p className="text-xs text-muted">Fase 1 — mundos e cards (0.2.6)</p>
         <form
           className="flex gap-2"
           onSubmit={async (e) => {
@@ -157,7 +157,12 @@ export default function App() {
         )}
         {activeWorld ? (
           <>
-            <WorldBanner world={activeWorld} />
+            {/* O banner do mundo não aparece na Biblioteca (0.2.6): ele
+                ocupava ~180px e empurrava a linha da grade para baixo, de
+                modo que a prévia da mídia selecionada não cabia na altura
+                da janela e ficava cortada. Sem ele, a grade e a prévia
+                ganham esse espaço. */}
+            {section !== 'biblioteca' && <WorldBanner world={activeWorld} />}
             {worldDataError && (
               <div className="rounded-lg bg-raised p-4">
                 <p className="text-danger">Não foi possível carregar os dados do mundo: {worldDataError}</p>

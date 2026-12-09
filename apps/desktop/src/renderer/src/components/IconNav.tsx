@@ -126,7 +126,7 @@ const TOOL_ITEMS: NavItem[] = [
   },
   {
     id: 'importar',
-    label: 'Importar',
+    label: 'Importar/Exportar',
     available: true,
     icon: icon('M12 3v12|M6 11l6 6 6-6|M4 21h16'),
   },

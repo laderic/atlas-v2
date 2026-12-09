@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { MediaItem } from '@atlas/core'
 import { safeCall } from '../lib/safeApi'
 import { formatMediaSize, isVideoMedia, mediaKind, mediaUrl } from '../lib/media'
@@ -47,6 +47,11 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const selected = media.find((m) => m.id === selectedId) ?? null
   const selectedFolder = selected ? mediaFolders.find((f) => f.id === selected.folderId) : undefined
+  // A prévia rola para dentro da vista quando é selecionada (0.2.6).
+  const previewRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (selectedId) previewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }, [selectedId])
 
   const upload = async (file: File) => {
     if (!activeWorldId) return
@@ -144,8 +149,12 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
         {/* Pastas da biblioteca + prévia da mídia selecionada (0.2.5):
             a coluna da esquerda é mais larga (w-72) e tem dois blocos: as
             pastas em cima (com rolagem própria) e, embaixo, a prévia da
-            mídia clicada — antes esse espaço embaixo ficava vazio. */}
-        <aside className="flex w-72 shrink-0 flex-col gap-1" aria-label="Pastas da biblioteca">
+            mídia clicada — antes esse espaço embaixo ficava vazio.
+            (0.2.6) A coluna rola por conta própria (`overflow-y-auto`): em
+            janelas baixas a prévia (~260px) não cabe na altura da linha
+            junto com as pastas e era cortada no fim da tela — agora a
+            coluna rola e a prévia rola para dentro da vista ao clicar. */}
+        <aside className="flex min-h-0 w-72 shrink-0 flex-col gap-1 overflow-y-auto" aria-label="Pastas da biblioteca">
           <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-auto">
           <button
             className={`rounded px-3 py-2 text-left text-sm ${folderFilter === null ? 'bg-raised font-medium' : 'hover:bg-raised'}`}
@@ -190,7 +199,11 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
               maior, nome, tipo, tamanho, pasta e botões. Só no modo normal —
               ao escolher capa (onPick), o clique já usa a mídia direto. */}
           {selected && !onPick && (
-            <div className="mt-2 shrink-0 overflow-hidden rounded-xl border border-accent bg-panel" aria-label={`Prévia de ${selected.name}`}>
+            <div
+              ref={previewRef}
+              className="mt-2 shrink-0 overflow-hidden rounded-xl border border-accent bg-panel"
+              aria-label={`Prévia de ${selected.name}`}
+            >
               <span className="relative block h-40 w-full overflow-hidden bg-raised">
                 {isVideoMedia(selected) ? (
                   <video src={mediaUrl(selected.filePath)} className="absolute inset-0 h-full w-full object-cover" preload="metadata" muted controls />

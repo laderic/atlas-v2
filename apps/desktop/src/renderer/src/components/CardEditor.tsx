@@ -309,26 +309,24 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag }: { card: Car
         </span>
       </div>
 
-      <input
-        className="rounded-lg bg-panel px-4 py-3 font-serif text-2xl text-ink outline-none"
-        value={title}
-        onChange={(e) => {
-          setTitle(e.target.value)
-          if (e.target.value.trim()) {
-            stage({ title: e.target.value })
-            patchCardLocal(card.id, { title: e.target.value })
-          }
-        }}
-        aria-label="Título do card"
-      />
-
-      {/* Informações + capa lado a lado (0.2.4): a capa fica à direita,
-          como uma imagem de verdade, em vez de uma faixa larga em cima.
-          Sem flex-wrap na linha externa: com wrap, a coluna da capa
-          caía para baixo da linha Tipo/Pasta e voltava a ficar à
-          esquerda; a linha interna (Tipo/Pasta) é que pode quebrar. */}
+      {/* Título, informações e capa (0.2.6): o título fica DENTRO da coluna
+          da esquerda e termina antes da capa — antes ele ia até o fim da
+          tela, passando por cima da área da capa. A capa pega o espaço
+          liberado e fica mais larga e mais alta. */}
       <div className="flex items-start gap-4">
         <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <input
+            className="rounded-lg bg-panel px-4 py-3 font-serif text-2xl text-ink outline-none"
+            value={title}
+            onChange={(e) => {
+              setTitle(e.target.value)
+              if (e.target.value.trim()) {
+                stage({ title: e.target.value })
+                patchCardLocal(card.id, { title: e.target.value })
+              }
+            }}
+            aria-label="Título do card"
+          />
           <div className="flex flex-wrap gap-3">
             <label className="flex flex-col gap-1 text-sm">
               <span className="text-muted">Tipo</span>
@@ -451,19 +449,23 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag }: { card: Car
         </fieldset>
       )}
         </div>
-        {/* Capa à direita (0.2.4): imagem de verdade ao lado das
-            informações, não uma faixa larga em cima do editor. */}
-        <div className="w-80 shrink-0">
+        {/* Capa à direita (0.2.4, maior na 0.2.6): imagem de verdade ao lado
+            das informações, não uma faixa larga em cima do editor. A largura
+            é proporcional ao painel (38%, entre 224 e 384px): com largura
+            fixa de 384px, em janelas de 1280px o painel de detalhes só tem
+            ~560px e a coluna da esquerda ficava espremida a ~130px — o
+            título mostrava só "Pati". */}
+        <div className="w-[38%] min-w-56 max-w-96 shrink-0">
           <span className="text-sm text-muted">Imagem de capa</span>
           <div className="mt-1 overflow-hidden rounded-lg border border-line bg-panel">
             {coverItem ? (
               isVideoMedia(coverItem) ? (
-                <video src={mediaUrl(coverItem.filePath)} className="h-60 w-full object-cover" controls preload="metadata" />
+                <video src={mediaUrl(coverItem.filePath)} className="h-72 w-full object-cover" controls preload="metadata" />
               ) : (
-                <img src={mediaUrl(coverItem.filePath)} alt={`Capa de ${card.title}`} className="h-60 w-full object-cover" />
+                <img src={mediaUrl(coverItem.filePath)} alt={`Capa de ${card.title}`} className="h-72 w-full object-cover" />
               )
             ) : (
-              <div className="flex h-60 w-full items-center justify-center px-3 text-center text-sm text-muted">Sem capa — o card mostra a letra inicial na galeria.</div>
+              <div className="flex h-72 w-full items-center justify-center px-3 text-center text-sm text-muted">Sem capa — o card mostra a letra inicial na galeria.</div>
             )}
           </div>
         <div className="mt-2 flex flex-wrap gap-2">

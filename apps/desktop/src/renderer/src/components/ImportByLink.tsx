@@ -31,9 +31,9 @@ export function ImportByLink({ worldId, onImported }: { worldId: string | null; 
   }
 
   return (
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
       <input
-        className="min-w-0 flex-1 rounded bg-panel px-3 py-2 text-sm outline-none"
+        className="min-w-32 flex-1 rounded bg-panel px-3 py-2 text-sm outline-none"
         value={url}
         onChange={(e) => setUrl(e.target.value)}
         placeholder="Importar por link: cole a URL da imagem, GIF ou vídeo…"

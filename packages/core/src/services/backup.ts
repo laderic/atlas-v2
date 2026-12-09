@@ -16,6 +16,7 @@ import { dirname, join } from 'node:path'
 import { checkIntegrity, setMeta } from '../db/connection'
 import { ensureBaseSchema } from '../db/migrations'
 import { copyMediaDir } from './media'
+import { indexCard, rowToCard, syncCardLinks } from './store'
 
 export const BACKUP_FORMAT = 'atlas-backup'
 export const BACKUP_VERSION = 2
@@ -90,7 +91,30 @@ export interface BackupManifest {
   format: typeof BACKUP_FORMAT
   version: typeof BACKUP_VERSION
   createdAt: number
+  /**
+   * Escopo do save (0.2.6): 'full' é o backup do app inteiro (todos os
+   * mundos); 'world' é o save de UM mundo só. Backups antigos não têm
+   * `scope` — são tratados como 'full'.
+   */
+  scope?: 'full' | 'world'
+  /** Mundo do save, quando scope === 'world'. */
+  worldId?: string
+  worldName?: string
   tables: Record<string, Record<string, unknown>[]>
+}
+
+/** Resumo de uma importação de save da v2 (full ou de um mundo só). */
+export interface SaveImportSummary {
+  scope: 'full' | 'world'
+  worldsImported: number
+  worldsSkipped: number
+  cardsImported: number
+  typesImported: number
+  foldersImported: number
+  mediaImported: number
+  tagsImported: number
+  /** Backup de segurança feito antes de importar (caminho da pasta). */
+  checkpoint: string
 }
 
 /** Lê todas as tabelas do banco para o manifesto (sem base64: a mídia vai como entradas do ZIP). */
@@ -115,6 +139,7 @@ export function exportBackupZip(db: Database.Database, mediaDir: string, destZip
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
     createdAt: Date.now(),
+    scope: 'full',
     tables: readTables(db),
   }
   const zip = new AdmZip()
@@ -126,6 +151,58 @@ export function exportBackupZip(db: Database.Database, mediaDir: string, destZip
     seen.add(row.file_path)
     const abs = join(mediaDir, row.file_path)
     // Preserva o caminho por conteúdo (media/<hh>/<hash><ext>).
+    if (existsSync(abs)) zip.addLocalFile(abs, join('media', dirname(row.file_path)))
+  }
+  zip.writeZip(destZip)
+  return destZip
+}
+
+/* ---------------- export de UM mundo (save do mundo, 0.2.6) ---------------- */
+
+/** Lê só as linhas de um mundo — o save de um mundo é um ZIP com o mesmo formato do backup completo, mas filtrado. */
+export function readWorldTables(db: Database.Database, worldId: string): Record<string, Record<string, unknown>[]> {
+  const tables: Record<string, Record<string, unknown>[]> = { meta: [] }
+  const world = db.prepare(`SELECT * FROM worlds WHERE id = ?`).get(worldId) as Record<string, unknown> | undefined
+  tables.worlds = world ? [world] : []
+  for (const table of ['media', 'folders', 'card_types', 'cards', 'tags'] as const) {
+    tables[table] = db.prepare(`SELECT * FROM ${table} WHERE world_id = ?`).all(worldId) as Record<string, unknown>[]
+  }
+  // Links só entre cards deste mundo (as duas pontas dentro dele).
+  const cardIds = new Set((tables.cards as { id: string }[]).map((c) => String(c.id)))
+  tables.card_links = (db.prepare(`SELECT * FROM card_links`).all() as Record<string, unknown>[]).filter(
+    (row) => cardIds.has(String(row.source_card_id)) && cardIds.has(String(row.target_card_id)),
+  )
+  return tables
+}
+
+/**
+ * Exporta UM mundo para um .zip (o "save" do mundo): o mundo, seus tipos,
+ * pastas, cards, tags, links e só a mídia dele. O arquivo tem o mesmo
+ * formato do backup completo, com `scope: 'world'` — importar ele em outro
+ * Atlas (ou no mesmo) NÃO apaga os mundos que já existem lá.
+ */
+export function exportWorldZip(db: Database.Database, mediaDir: string, worldId: string, destZip: string): string {
+  ensureBaseSchema(db)
+  const world = db.prepare(`SELECT * FROM worlds WHERE id = ?`).get(worldId) as { name: string } | undefined
+  if (!world) throw new Error('world-not-found')
+  mkdirSync(dirname(destZip), { recursive: true })
+  const tables = readWorldTables(db, worldId)
+  const manifest: BackupManifest = {
+    format: BACKUP_FORMAT,
+    version: BACKUP_VERSION,
+    createdAt: Date.now(),
+    scope: 'world',
+    worldId,
+    worldName: world.name,
+    tables,
+  }
+  const zip = new AdmZip()
+  zip.addFile('tables.json', Buffer.from(JSON.stringify(manifest), 'utf-8'))
+  const seen = new Set<string>()
+  for (const row of tables.media as { file_path: string }[]) {
+    if (seen.has(row.file_path)) continue
+    seen.add(row.file_path)
+    const abs = join(mediaDir, row.file_path)
     if (existsSync(abs)) zip.addLocalFile(abs, join('media', dirname(row.file_path)))
   }
   zip.writeZip(destZip)
@@ -154,6 +231,11 @@ export function verifyBackupZip(zipPath: string): BackupVerification {
   }
   if (manifest.format !== BACKUP_FORMAT) problems.push(`formato inválido: ${String(manifest.format)}`)
   if (manifest.version !== BACKUP_VERSION) problems.push(`versão não suportada: ${String(manifest.version)}`)
+  // scope ausente = backup completo antigo; 'world' precisa dizer qual mundo.
+  if (manifest.scope !== undefined && manifest.scope !== 'full' && manifest.scope !== 'world') {
+    problems.push(`escopo inválido: ${String(manifest.scope)}`)
+  }
+  if (manifest.scope === 'world' && typeof manifest.worldId !== 'string') problems.push('save de mundo sem worldId')
   if (!manifest.tables || typeof manifest.tables !== 'object') {
     problems.push('tabelas ausentes')
   } else {
@@ -202,19 +284,31 @@ export async function restoreBackupZip(
         writeFileSync(dest, entry.getData())
       }
     }
-    // Transação: só colunas que existem (PRAGMA table_info).
+    // Transação: só colunas que existem (PRAGMA table_info). Mundos e
+    // cards entram com a capa zerada (a mídia ainda não foi inserida — a
+    // FK de cover_media_id quebraria) e as capas são religadas depois.
+    const covers: { table: 'worlds' | 'cards'; id: string; cover: string }[] = []
     db.transaction(() => {
       for (const table of BACKUP_TABLES) {
         const cols = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name)
         db.prepare(`DELETE FROM ${table}`).run()
         for (const row of (manifest.tables[table] ?? []) as Record<string, unknown>[]) {
-          const keys = Object.keys(row).filter((k) => cols.includes(k))
+          if ((table === 'worlds' || table === 'cards') && typeof row.cover_media_id === 'string' && row.cover_media_id) {
+            covers.push({ table, id: String(row.id), cover: row.cover_media_id })
+          }
+          const keys = Object.keys(row).filter((k) => cols.includes(k) && k !== 'cover_media_id')
           if (keys.length === 0) continue
           const placeholders = keys.map(() => '?').join(', ')
           db.prepare(`INSERT INTO ${table} (${keys.join(', ')}) VALUES (${placeholders})`).run(
             ...keys.map((k) => (typeof row[k] === 'object' && row[k] !== null ? JSON.stringify(row[k]) : row[k])),
           )
         }
+      }
+      for (const c of covers) {
+        // Só religa quando a mídia referenciada existe no backup — um
+        // backup incompleto não pode derrubar o restore inteiro por FK.
+        const mediaExists = (db.prepare(`SELECT COUNT(*) AS n FROM media WHERE id = ?`).get(c.cover) as { n: number }).n > 0
+        if (mediaExists) db.prepare(`UPDATE ${c.table} SET cover_media_id = ? WHERE id = ?`).run(c.cover, c.id)
       }
     })()
     // Só agora a mídia vai para o lugar, preservando a árvore por conteúdo.
@@ -228,6 +322,162 @@ export async function restoreBackupZip(
   }
   rmSync(tmpDir, { recursive: true, force: true })
   return { checkpoint: checkpoint.path }
+}
+
+/* ---------------- importar um save da v2 (0.2.6) ---------------- */
+
+/** Insere as linhas de uma tabela que ainda não existem (por id). Devolve quantas entraram. */
+function importSaveRows(
+  db: Database.Database,
+  table: string,
+  rows: Record<string, unknown>[],
+  skipCover = false,
+): number {
+  const cols = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name)
+  const exists = db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE id = ?`)
+  let inserted = 0
+  for (const row of rows) {
+    const id = row.id
+    if (typeof id === 'string' && (exists.get(id) as { n: number }).n > 0) continue
+    const keys = Object.keys(row).filter((k) => cols.includes(k) && !(skipCover && k === 'cover_media_id'))
+    if (keys.length === 0) continue
+    const placeholders = keys.map(() => '?').join(', ')
+    db.prepare(`INSERT INTO ${table} (${keys.join(', ')}) VALUES (${placeholders})`).run(
+      ...keys.map((k) => {
+        const v = row[k]
+        return typeof v === 'object' && v !== null ? JSON.stringify(v) : v
+      }),
+    )
+    inserted++
+  }
+  return inserted
+}
+
+/**
+ * Importa um save da v2 (.zip do "Exportar"): o app decide pelo `scope`
+ * do manifesto.
+ * - Save COMPLETO (scope 'full' ou ausente): restaura tudo, substituindo
+ *   os mundos atuais — com checkpoint de segurança antes, como o restore.
+ * - Save DE UM MUNDO (scope 'world'): mescla — o mundo entra sem apagar
+ *   nada do que já existe; se o mundo já existe (mesmo id), ele e os
+ *   dependentes dele são pulados. Também com checkpoint antes.
+ */
+export async function importSaveZip(
+  db: Database.Database,
+  dataDir: string,
+  zipPath: string,
+): Promise<SaveImportSummary> {
+  const verification = verifyBackupZip(zipPath)
+  if (!verification.ok) {
+    throw new Error(`backup-invalido: ${verification.problems.join('; ')}`)
+  }
+  const zip = new AdmZip(zipPath)
+  const manifest = JSON.parse(zip.getEntry('tables.json')!.getData().toString('utf-8')) as BackupManifest
+  const scope = manifest.scope === 'world' ? 'world' : 'full'
+
+  if (scope === 'full') {
+    const { checkpoint } = await restoreBackupZip(db, dataDir, zipPath)
+    const tables = manifest.tables
+    return {
+      scope: 'full',
+      worldsImported: (tables.worlds ?? []).length,
+      worldsSkipped: 0,
+      cardsImported: (tables.cards ?? []).length,
+      typesImported: (tables.card_types ?? []).length,
+      foldersImported: (tables.folders ?? []).length,
+      mediaImported: (tables.media ?? []).length,
+      tagsImported: (tables.tags ?? []).length,
+      checkpoint,
+    }
+  }
+
+  // Save de um mundo: mescla, sem apagar nada.
+  const checkpoint = await autoBackup(db, dataDir)
+  const mediaDir = join(dataDir, 'media')
+  const tables = manifest.tables
+  const rowsOf = (t: string): Record<string, unknown>[] => (Array.isArray(tables[t]) ? tables[t] : [])
+  const worldId = String(manifest.worldId ?? '')
+  const worldExists =
+    worldId !== '' &&
+    (db.prepare(`SELECT COUNT(*) AS n FROM worlds WHERE id = ?`).get(worldId) as { n: number }).n > 0
+  const summary: SaveImportSummary = {
+    scope: 'world',
+    worldsImported: 0,
+    worldsSkipped: worldExists ? 1 : 0,
+    cardsImported: 0,
+    typesImported: 0,
+    foldersImported: 0,
+    mediaImported: 0,
+    tagsImported: 0,
+    checkpoint: checkpoint.path,
+  }
+  if (worldExists) return summary
+
+  // Mídia física primeiro (fora da transação): só os arquivos que faltam.
+  for (const entry of zip.getEntries()) {
+    if (!entry.entryName.startsWith('media/') || entry.isDirectory) continue
+    const rel = entry.entryName.slice('media/'.length)
+    const dest = join(mediaDir, rel)
+    if (existsSync(dest)) continue
+    mkdirSync(dirname(dest), { recursive: true })
+    writeFileSync(dest, entry.getData())
+    summary.mediaImported++
+  }
+
+  // Ordem de inserção respeitando as FKs (foreign_keys = ON): o mundo
+  // entra com a capa zerada (a mídia ainda não existe) e os cards também;
+  // as capas são religadas no segundo passo, quando a mídia já está lá.
+  const importedCardIds: string[] = []
+  db.transaction(() => {
+    summary.worldsImported = importSaveRows(db, 'worlds', rowsOf('worlds'), true)
+    summary.typesImported = importSaveRows(db, 'card_types', rowsOf('card_types'))
+    summary.foldersImported = importSaveRows(db, 'folders', rowsOf('folders'))
+    importSaveRows(db, 'media', rowsOf('media'))
+    summary.tagsImported = importSaveRows(db, 'tags', rowsOf('tags'))
+    const before = db.prepare(`SELECT COUNT(*) AS n FROM cards`).get() as { n: number }
+    importSaveRows(db, 'cards', rowsOf('cards'), true)
+    const after = db.prepare(`SELECT COUNT(*) AS n FROM cards`).get() as { n: number }
+    summary.cardsImported = after.n - before.n
+    // Links: INSERT OR IGNORE (a PK é o trio source/target/relation).
+    const linkInsert = db.prepare(
+      `INSERT OR IGNORE INTO card_links (source_card_id, target_card_id, relation) VALUES (?, ?, ?)`,
+    )
+    for (const row of rowsOf('card_links')) {
+      const src = String(row.source_card_id ?? '')
+      const dst = String(row.target_card_id ?? '')
+      if (!src || !dst) continue
+      linkInsert.run(src, dst, String(row.relation ?? 'mention'))
+    }
+    // Religa as capas (mundo e cards) agora que a mídia existe — só quando
+    // a mídia referenciada existe de fato, para um save incompleto não
+    // derrubar a importação inteira por FK.
+    const mediaExists = (id: string) =>
+      (db.prepare(`SELECT COUNT(*) AS n FROM media WHERE id = ?`).get(id) as { n: number }).n > 0
+    for (const row of rowsOf('worlds')) {
+      const cover = row.cover_media_id
+      if (typeof cover === 'string' && cover && mediaExists(cover)) {
+        db.prepare(`UPDATE worlds SET cover_media_id = ? WHERE id = ?`).run(cover, row.id)
+      }
+    }
+    for (const row of rowsOf('cards')) {
+      const cover = row.cover_media_id
+      if (typeof cover === 'string' && cover && mediaExists(cover)) {
+        db.prepare(`UPDATE cards SET cover_media_id = ? WHERE id = ?`).run(cover, row.id)
+      }
+      if (typeof row.id === 'string') importedCardIds.push(row.id)
+    }
+  })()
+
+  // Reindexa os cards importados (o índice FTS5 não vem no backup) e
+  // resincroniza os links de menção.
+  for (const cardId of importedCardIds) {
+    const row = db.prepare(`SELECT * FROM cards WHERE id = ?`).get(cardId) as Record<string, unknown> | undefined
+    if (!row) continue
+    const card = rowToCard(row)
+    indexCard(db, card)
+    syncCardLinks(db, card)
+  }
+  return summary
 }
 
 /* ---------------- compatibilidade com o Atlas antigo (JSON v1) ---------------- */
@@ -279,18 +529,29 @@ export async function restoreLegacyJson(
   const tmpDir = mkdtempSync(join(tmpdir(), 'atlas-restore-'))
   try {
     const tables = data.tables as Record<string, Record<string, unknown>[]>
+    // Mundos e cards entram com a capa zerada (a mídia ainda não foi
+    // inserida — a FK de cover_media_id quebraria) e as capas são
+    // religadas depois, como no restore do ZIP.
+    const covers: { table: 'worlds' | 'cards'; id: string; cover: string }[] = []
     db.transaction(() => {
       for (const table of BACKUP_TABLES) {
         const cols = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name)
         db.prepare(`DELETE FROM ${table}`).run()
         for (const row of (tables[table] ?? []) as Record<string, unknown>[]) {
-          const keys = Object.keys(row).filter((k) => cols.includes(k))
+          if ((table === 'worlds' || table === 'cards') && typeof row.cover_media_id === 'string' && row.cover_media_id) {
+            covers.push({ table, id: String(row.id), cover: row.cover_media_id })
+          }
+          const keys = Object.keys(row).filter((k) => cols.includes(k) && k !== 'cover_media_id')
           if (keys.length === 0) continue
           const placeholders = keys.map(() => '?').join(', ')
           db.prepare(`INSERT INTO ${table} (${keys.join(', ')}) VALUES (${placeholders})`).run(
             ...keys.map((k) => (typeof row[k] === 'object' && row[k] !== null ? JSON.stringify(row[k]) : row[k])),
           )
         }
+      }
+      for (const c of covers) {
+        const mediaExists = (db.prepare(`SELECT COUNT(*) AS n FROM media WHERE id = ?`).get(c.cover) as { n: number }).n > 0
+        if (mediaExists) db.prepare(`UPDATE ${c.table} SET cover_media_id = ? WHERE id = ?`).run(c.cover, c.id)
       }
     })()
     for (const file of data.mediaFiles ?? []) {

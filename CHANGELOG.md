@@ -4,6 +4,53 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.2.6 — Nome do card, prévia da biblioteca e Importar/Exportar
+
+O laderic testou a 0.2.5 no Windows e pediu 3 coisas — todas aqui.
+
+### Corrigido
+
+- **Nome do card passava por cima da área da capa.** No editor, o campo do
+  nome ia até o fim da tela, por cima de onde fica a capa. Agora o título
+  fica dentro da coluna da esquerda e termina antes da capa — e a capa pega
+  esse espaço: fica mais larga e mais alta (288px de altura). A largura da
+  capa é proporcional ao painel (38%, entre 224 e 384px): com largura fixa
+  de 384px, em janelas de 1280px a coluna da esquerda ficava espremida e o
+  título mostrava só "Pati" — medido no app empacotado e corrigido.
+- **Prévia da biblioteca cortada.** Ao clicar numa mídia, a prévia no canto
+  inferior esquerdo ficava cortada no fim da tela. Causa medida no app
+  empacotado: a prévia tem ~261px de altura e, com o banner do mundo
+  ocupando ~180px acima da grade, a linha da biblioteca ficava curta
+  demais em janelas baixas — a coluna da esquerda não rolava e a prévia
+  transbordava. Agora o banner do mundo não aparece na Biblioteca (a grade
+  ganha ~180px), a coluna da esquerda rola por conta própria e a prévia
+  rola para dentro da vista ao clicar. Medido no app empacotado em janelas
+  de 800 e de 650px de altura: prévia inteira visível nas duas.
+- **Restore de backup com capa quebrava por FK.** Restaurar um backup
+  completo (ou JSON v1) de um mundo com capa falhava com "FOREIGN KEY
+  constraint failed": o mundo entrava antes da mídia que a capa aponta.
+  Agora mundos e cards entram com a capa zerada e as capas são religadas
+  depois que a mídia existe (só quando a mídia referenciada existe).
+  Achado pelos testes novos da 0.2.6.
+
+### Adicionado
+
+- **Importar virou "Importar ou Exportar" — os saves dos mundos.** Na tela
+  de Importar agora dá para guardar os mundos como arquivos .zip (o
+  "save"): "Exportar todos os mundos (save completo)" e "Exportar só este
+  mundo", com diálogo "Salvar como" para escolher onde guardar. E dá para
+  trazer o save de volta em "Importar save da v2 (.zip)": o save completo
+  substitui todos os mundos atuais (com backup de segurança antes, para
+  poder voltar atrás); o save de um mundo só mescla — entra sem apagar
+  nada, e se o mundo já existe ele é pulado. A importação do Atlas antigo
+  (JSON e atlas.db da v1) continua na mesma tela, sem mudar.
+
+### Testes
+
+- 6 testes novos em `v026.test.ts` (save de um mundo, mescla sem apagar,
+  segunda importação pula sem duplicar, save completo substitui com
+  checkpoint, mundo inexistente, escopo inválido). 88/88 testes passando.
+
 ## 0.2.5 — Correções do quinto teste no Windows
 
 O laderic testou a 0.2.4 no Windows e pediu 5 coisas — todas aqui. O banco

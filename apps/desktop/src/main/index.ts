@@ -11,6 +11,7 @@ import {
   createFolder,
   createWorld,
   exportBackupZip,
+  exportWorldZip,
   getCard,
   deleteMedia,
   getMedia,
@@ -18,6 +19,7 @@ import {
   getWorldStats,
   importLegacyV1Db,
   importLegacyV1Json,
+  importSaveZip,
   importMediaFromUrl,
   latestAutoBackup,
   listBacklinks,
@@ -36,7 +38,6 @@ import {
   removeCardType,
   removeFolder,
   removeWorld,
-  restoreBackupZip,
   restoreCardDelete,
   searchCards,
   setTagDescription,
@@ -373,7 +374,44 @@ function registerIpc(): void {
   })
   ipcMain.handle(CHANNELS.backupImport, async (_e, zipPath: string) => {
     try {
-      return ok(await restoreBackupZip(db, dataDir(), zipPath))
+      // Importa um save da v2: completo substitui tudo (com checkpoint);
+      // de um mundo só, mescla sem apagar nada.
+      return ok(await importSaveZip(db, dataDir(), zipPath))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Exportar save com diálogo "Salvar como" (0.2.6): o usuário escolhe
+  // onde guardar o .zip — o "save" dos mundos dele.
+  ipcMain.handle(CHANNELS.backupExportDialog, async () => {
+    try {
+      const stamp = new Date().toISOString().slice(0, 10)
+      const choice = await dialog.showSaveDialog({
+        title: 'Exportar save — todos os mundos',
+        defaultPath: `atlas-save-${stamp}.zip`,
+        filters: [{ name: 'Save do Atlas', extensions: ['zip'] }],
+      })
+      if (choice.canceled || !choice.filePath) return ok({ cancelled: true })
+      const path = exportBackupZip(db, mediaDir(), choice.filePath)
+      return ok({ cancelled: false, path })
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.backupExportWorldDialog, async (_e, worldId: string) => {
+    try {
+      const world = getWorld(db, worldId)
+      if (!world) throw new Error('world-not-found')
+      const stamp = new Date().toISOString().slice(0, 10)
+      const safeName = world.name.replace(/[\\/:*?"<>|]/g, '-').trim() || 'mundo'
+      const choice = await dialog.showSaveDialog({
+        title: `Exportar save — ${world.name}`,
+        defaultPath: `atlas-${safeName}-${stamp}.zip`,
+        filters: [{ name: 'Save do Atlas', extensions: ['zip'] }],
+      })
+      if (choice.canceled || !choice.filePath) return ok({ cancelled: true })
+      const path = exportWorldZip(db, mediaDir(), worldId, choice.filePath)
+      return ok({ cancelled: false, path })
     } catch (err) {
       return fail(err)
     }

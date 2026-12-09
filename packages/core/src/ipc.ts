@@ -6,6 +6,7 @@
  */
 import type { Card, CardFilters, CardPatch, CardType, CardTypeInput, Folder, FolderInput, IpcResult, MediaItem, TagMeta, World, WorldStats } from './types'
 import type { ImportV1Summary } from './services/importV1'
+import type { SaveImportSummary } from './services/backup'
 
 export const CHANNELS = {
   worldsList: 'atlas:worlds:list',
@@ -38,6 +39,10 @@ export const CHANNELS = {
   backupExport: 'atlas:backup:export',
   backupImport: 'atlas:backup:import',
   backupVerify: 'atlas:backup:verify',
+  /** Abre o diálogo "Salvar como" e exporta o save completo (todos os mundos). */
+  backupExportDialog: 'atlas:backup:export-dialog',
+  /** Abre o diálogo "Salvar como" e exporta o save de UM mundo. */
+  backupExportWorldDialog: 'atlas:backup:export-world-dialog',
   backupImportLegacyJson: 'atlas:backup:import-legacy-json',
   backupImportLegacyDb: 'atlas:backup:import-legacy-db',
   mediaGet: 'atlas:media:get',
@@ -109,8 +114,10 @@ export interface AtlasApi {
   backup: {
     now: () => Promise<IpcResult<{ path: string; createdAt: number }>>
     exportZip: (destPath: string) => Promise<IpcResult<string>>
-    importZip: (zipPath: string) => Promise<IpcResult<{ checkpoint: string }>>
+    importZip: (zipPath: string) => Promise<IpcResult<SaveImportSummary>>
     verify: (zipPath: string) => Promise<IpcResult<{ ok: boolean; problems: string[] }>>
+    exportDialog: () => Promise<IpcResult<{ cancelled: boolean; path?: string }>>
+    exportWorldDialog: (worldId: string) => Promise<IpcResult<{ cancelled: boolean; path?: string }>>
     /** Importa um backup JSON da v1 (Atlas antigo), sem apagar nada. */
     importLegacyJson: (raw: string) => Promise<IpcResult<ImportV1Summary>>
     /** Importa direto o atlas.db da v1, sem apagar nada. */
