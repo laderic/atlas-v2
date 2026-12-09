@@ -4,7 +4,7 @@
  * usa `safeApi` (toast + estado de erro) e nunca deixa uma falha silenciosa
  * virar tela vazia (revisão, item 5).
  */
-import type { Board, BoardEdge, BoardNode, Book, Card, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, World, WorldCalendar, WorldMap, WorldStats } from './types'
+import type { Board, BoardEdge, BoardNode, Book, Card, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, World, WorldCalendar, WorldHomeData, WorldMap, WorldStats } from './types'
 import type { ImportV1Summary } from './services/importV1'
 import type { SaveImportSummary } from './services/backup'
 import type { XlsxImportWarning } from './services/excelSheet'
@@ -14,6 +14,8 @@ export const CHANNELS = {
   worldsCreate: 'atlas:worlds:create',
   worldsGet: 'atlas:worlds:get',
   worldsStats: 'atlas:worlds:stats',
+  /** Home do mundo: estatísticas + resumos dos mapas, numa só chamada (0.6.0). */
+  worldsHome: 'atlas:worlds:home',
   worldsUpdate: 'atlas:worlds:update',
   worldsRemove: 'atlas:worlds:remove',
   cardTypesList: 'atlas:card-types:list',
@@ -142,14 +144,22 @@ export const CHANNELS = {
   dataDirGet: 'atlas:data-dir:get',
   dataDirChoose: 'atlas:data-dir:choose',
   dataDirReset: 'atlas:data-dir:reset',
+  /** Versão do app (0.6.0, tela Sobre). */
+  appVersion: 'atlas:app:version',
 } as const
 
 export interface AtlasApi {
+  /** Versão do app (do package.json, via `app.getVersion()` no main). */
+  app: {
+    version: () => Promise<IpcResult<string>>
+  }
   worlds: {
     list: () => Promise<IpcResult<World[]>>
     create: (input: { name: string; description?: string }) => Promise<IpcResult<World>>
     get: (id: string) => Promise<IpcResult<World | null>>
     stats: (id: string) => Promise<IpcResult<WorldStats>>
+    /** Home do mundo (0.6.0): estatísticas + resumos dos mapas. */
+    home: (id: string) => Promise<IpcResult<WorldHomeData>>
     update: (id: string, patch: Partial<Pick<World, 'name' | 'description' | 'theme' | 'coverMediaId'>>) => Promise<IpcResult<World>>
     remove: (id: string) => Promise<IpcResult<void>>
   }

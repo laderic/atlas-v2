@@ -26,6 +26,10 @@ export interface WorldStats {
   totalFolders: number
   byType: { typeId: string | null; name: string; color: string | null; count: number }[]
   recent: Card[]
+  /** Cards fixados pelo usuário (0.6.0) — aparecem primeiro na home. */
+  pinned: Card[]
+  /** Cards com capa (0.6.0) — os destaques visuais da home. */
+  featured: Card[]
 }
 
 export type CardFieldKind = 'text' | 'number' | 'select' | 'card' | 'chips' | 'date'
@@ -80,11 +84,13 @@ export interface Card {
   properties: Record<string, unknown>
   /** Imagem/vídeo de capa do card (id de mídia) — null usa a letra inicial. */
   coverMediaId: string | null
+  /** Fixado na home do mundo (0.6.0, migração v10). */
+  pinned: boolean
   createdAt: number
   updatedAt: number
 }
 
-export type CardPatch = Partial<Pick<Card, 'title' | 'content' | 'properties' | 'typeId' | 'folderId' | 'coverMediaId'>>
+export type CardPatch = Partial<Pick<Card, 'title' | 'content' | 'properties' | 'typeId' | 'folderId' | 'coverMediaId' | 'pinned'>>
 
 export interface Folder {
   id: string
@@ -132,6 +138,20 @@ export interface WorldMap {
   height: number
   createdAt: number
   updatedAt: number
+}
+
+/** Resumo de um mapa para a home do mundo (0.6.0): o mapa e o que tem nele. */
+export interface MapSummary {
+  map: WorldMap
+  pinCount: number
+  stampCount: number
+  pathCount: number
+}
+
+/** Tudo que a home do mundo precisa numa só chamada (0.6.0). */
+export interface WorldHomeData {
+  stats: WorldStats
+  maps: MapSummary[]
 }
 
 /** Pin sobre um mapa, ligado a um card — clicar no pin abre o card. */
