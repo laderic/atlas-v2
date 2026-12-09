@@ -4,7 +4,7 @@
  * usa `safeApi` (toast + estado de erro) e nunca deixa uma falha silenciosa
  * virar tela vazia (revisão, item 5).
  */
-import type { Board, BoardEdge, BoardNode, Card, CardFilters, CardPatch, CardType, CardTypeInput, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, TagMeta, TerrainGridData, World, WorldMap, WorldStats } from './types'
+import type { Board, BoardEdge, BoardNode, Book, Card, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, Chapter, ChapterRevision, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, Quest, QuestStatus, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, World, WorldCalendar, WorldMap, WorldStats } from './types'
 import type { ImportV1Summary } from './services/importV1'
 import type { SaveImportSummary } from './services/backup'
 
@@ -66,6 +66,37 @@ export const CHANNELS = {
   boardEdgesList: 'atlas:boards:edges-list',
   boardEdgesAdd: 'atlas:boards:edges-add',
   boardEdgesRemove: 'atlas:boards:edges-remove',
+  calendarGet: 'atlas:calendar:get',
+  calendarSave: 'atlas:calendar:save',
+  timelineList: 'atlas:timeline:list',
+  timelineCreate: 'atlas:timeline:create',
+  timelineUpdate: 'atlas:timeline:update',
+  timelineRemove: 'atlas:timeline:remove',
+  questsList: 'atlas:quests:list',
+  questsCreate: 'atlas:quests:create',
+  questsUpdate: 'atlas:quests:update',
+  questsRemove: 'atlas:quests:remove',
+  questCardsList: 'atlas:quests:cards-list',
+  questCardsAdd: 'atlas:quests:cards-add',
+  questCardsRemove: 'atlas:quests:cards-remove',
+  sessionsList: 'atlas:sessions:list',
+  sessionsCreate: 'atlas:sessions:create',
+  sessionsUpdate: 'atlas:sessions:update',
+  sessionsRemove: 'atlas:sessions:remove',
+  booksList: 'atlas:books:list',
+  booksCreate: 'atlas:books:create',
+  booksUpdate: 'atlas:books:update',
+  booksRemove: 'atlas:books:remove',
+  chaptersList: 'atlas:books:chapters-list',
+  chaptersCreate: 'atlas:books:chapters-create',
+  chaptersUpdate: 'atlas:books:chapters-update',
+  chaptersRemove: 'atlas:books:chapters-remove',
+  revisionsList: 'atlas:books:revisions-list',
+  revisionsRestore: 'atlas:books:revisions-restore',
+  /** Canal síncrono (sendSync) para o flush do autosave do capítulo no beforeunload. */
+  chaptersUpdateSync: 'atlas:books:chapters-update-sync',
+  sheetsGet: 'atlas:sheets:get',
+  sheetsSave: 'atlas:sheets:save',
   backupNow: 'atlas:backup:now',
   backupExport: 'atlas:backup:export',
   backupImport: 'atlas:backup:import',
@@ -197,5 +228,57 @@ export interface AtlasApi {
     edges: (boardId: string) => Promise<IpcResult<BoardEdge[]>>
     addEdge: (input: { boardId: string; sourceCardId: string; targetCardId: string; label?: string | null }) => Promise<IpcResult<BoardEdge>>
     removeEdge: (id: string) => Promise<IpcResult<void>>
+  }
+  /** Calendário de fantasia e linha do tempo (Fase 3, 0.4.0). */
+  calendar: {
+    /** Calendário do mundo (padrão quando nunca foi configurado). */
+    get: (worldId: string) => Promise<IpcResult<WorldCalendar>>
+    save: (worldId: string, calendar: WorldCalendar) => Promise<IpcResult<WorldCalendar>>
+  }
+  timeline: {
+    /** Eventos do mundo, em ordem cronológica no calendário de fantasia. */
+    list: (worldId: string) => Promise<IpcResult<TimelineEvent[]>>
+    create: (worldId: string, input: TimelineEventInput) => Promise<IpcResult<TimelineEvent>>
+    update: (id: string, patch: Partial<TimelineEventInput>) => Promise<IpcResult<TimelineEvent>>
+    remove: (id: string) => Promise<IpcResult<void>>
+  }
+  /** Quests e sessões de campanha (Fase 3, 0.4.0). */
+  quests: {
+    list: (worldId: string) => Promise<IpcResult<Quest[]>>
+    create: (worldId: string, input: { title: string; description?: string }) => Promise<IpcResult<Quest>>
+    update: (id: string, patch: Partial<{ title: string; description: string; status: QuestStatus }>) => Promise<IpcResult<Quest>>
+    remove: (id: string) => Promise<IpcResult<void>>
+    /** Ids dos cards ligados à quest. */
+    cards: (questId: string) => Promise<IpcResult<string[]>>
+    addCard: (questId: string, cardId: string) => Promise<IpcResult<void>>
+    removeCard: (questId: string, cardId: string) => Promise<IpcResult<void>>
+  }
+  sessions: {
+    list: (worldId: string) => Promise<IpcResult<Session[]>>
+    create: (worldId: string, input: { title: string; date: number; notes?: string; questId?: string | null }) => Promise<IpcResult<Session>>
+    update: (id: string, patch: Partial<{ title: string; date: number; notes: string; questId: string | null }>) => Promise<IpcResult<Session>>
+    remove: (id: string) => Promise<IpcResult<void>>
+  }
+  /** Livros, capítulos e revisões (Fase 3, 0.4.0). */
+  books: {
+    list: (worldId: string) => Promise<IpcResult<Book[]>>
+    create: (worldId: string, input: { title: string }) => Promise<IpcResult<Book>>
+    update: (id: string, patch: Partial<{ title: string }>) => Promise<IpcResult<Book>>
+    remove: (id: string) => Promise<IpcResult<void>>
+    chapters: (bookId: string) => Promise<IpcResult<Chapter[]>>
+    addChapter: (bookId: string, input: { title: string }) => Promise<IpcResult<Chapter>>
+    updateChapter: (id: string, patch: Partial<{ title: string; content: string }>) => Promise<IpcResult<Chapter>>
+    removeChapter: (id: string) => Promise<IpcResult<void>>
+    /** Salva de forma síncrona (beforeunload). Devolve `true` se salvou. */
+    updateChapterSync: (id: string, patch: Partial<{ title: string; content: string }>) => boolean
+    revisions: (chapterId: string) => Promise<IpcResult<ChapterRevision[]>>
+    restoreRevision: (revisionId: string) => Promise<IpcResult<Chapter>>
+  }
+  /** Planilha da ficha do card (Fase 3, 0.4.0). */
+  sheets: {
+    /** Planilha do card (vazia quando o card nunca teve planilha). */
+    get: (cardId: string) => Promise<IpcResult<CardSheet>>
+    /** Grava a planilha inteira do card (mapa ref -> texto digitado). */
+    save: (cardId: string, cells: Record<string, string>) => Promise<IpcResult<CardSheet>>
   }
 }

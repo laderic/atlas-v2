@@ -222,6 +222,122 @@ export interface MapPath {
   points: TerrainPoint[]
 }
 
+/* ---------------- linha do tempo, quests, escrita (Fase 3, 0.4.0) ---------------- */
+
+/** Um mês do calendário de fantasia: nome e quantos dias ele tem. */
+export interface FantasyMonth {
+  name: string
+  days: number
+}
+
+/** Uma lua do calendário: nome e o ciclo em dias (de lua nova a lua nova). */
+export interface FantasyMoon {
+  name: string
+  cycleDays: number
+}
+
+/** Calendário de fantasia de um mundo (configuração editável). */
+export interface WorldCalendar {
+  months: FantasyMonth[]
+  weekdays: string[]
+  moons: FantasyMoon[]
+}
+
+/** Uma data no calendário de fantasia (`month` é o índice do mês, 0..n-1). */
+export interface FantasyDate {
+  day: number
+  month: number
+  year: number
+}
+
+/** Um evento da linha do tempo, datado no calendário do mundo. */
+export interface TimelineEvent {
+  id: string
+  worldId: string
+  title: string
+  description: string
+  day: number
+  month: number
+  year: number
+  /** Card ligado ao evento (opcional) — clicar no evento abre o card. */
+  cardId: string | null
+  createdAt: number
+  updatedAt: number
+}
+
+export type TimelineEventInput = {
+  title: string
+  description?: string
+  day: number
+  month: number
+  year: number
+  cardId?: string | null
+}
+
+/** Status de uma quest de campanha. */
+export type QuestStatus = 'ativa' | 'concluida' | 'falhada'
+
+/** Uma quest (missão) da campanha. */
+export interface Quest {
+  id: string
+  worldId: string
+  title: string
+  description: string
+  status: QuestStatus
+  createdAt: number
+  updatedAt: number
+}
+
+/** Registro de uma sessão de campanha (data real, notas, quest ligada). */
+export interface Session {
+  id: string
+  worldId: string
+  title: string
+  /** Data real da sessão, em ms desde a época (meia-noite local). */
+  date: number
+  notes: string
+  /** Quest ligada à sessão (opcional). */
+  questId: string | null
+  createdAt: number
+  updatedAt: number
+}
+
+/** Um livro do mundo (escrita). */
+export interface Book {
+  id: string
+  worldId: string
+  title: string
+  createdAt: number
+  updatedAt: number
+}
+
+/** Um capítulo de livro — texto simples, com autosave e revisões. */
+export interface Chapter {
+  id: string
+  bookId: string
+  title: string
+  /** Texto do capítulo (texto simples). */
+  content: string
+  position: number
+  createdAt: number
+  updatedAt: number
+}
+
+/** Uma revisão (snapshot) do texto de um capítulo, com data. */
+export interface ChapterRevision {
+  id: string
+  chapterId: string
+  content: string
+  wordCount: number
+  createdAt: number
+}
+
+/** Planilha da ficha de um card: mapa ref ("A1") -> texto digitado (valor ou fórmula). */
+export interface CardSheet {
+  cardId: string
+  cells: Record<string, string>
+}
+
 /** Um quadro (canvas livre) do mundo. */
 export interface Board {
   id: string
