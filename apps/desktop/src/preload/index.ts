@@ -29,10 +29,11 @@ const api: AtlasApi = {
     remove: (id) => ipcRenderer.invoke(CHANNELS.cardTypesRemove, id),
   },
   folders: {
-    list: (worldId) => ipcRenderer.invoke(CHANNELS.foldersList, worldId),
+    list: (worldId, scope) => ipcRenderer.invoke(CHANNELS.foldersList, worldId, scope),
     create: (input) => ipcRenderer.invoke(CHANNELS.foldersCreate, input),
     update: (id, patch) => ipcRenderer.invoke(CHANNELS.foldersUpdate, id, patch),
     remove: (id) => ipcRenderer.invoke(CHANNELS.foldersRemove, id),
+    move: (id, direction) => ipcRenderer.invoke(CHANNELS.foldersMove, id, direction),
   },
   cards: {
     list: (worldId, filters) => ipcRenderer.invoke(CHANNELS.cardsList, worldId, filters),
@@ -44,6 +45,8 @@ const api: AtlasApi = {
     mentions: (cardId) => ipcRenderer.invoke(CHANNELS.cardsMentions, cardId),
     backlinks: (cardId) => ipcRenderer.invoke(CHANNELS.cardsBacklinks, cardId),
     tags: (worldId) => ipcRenderer.invoke(CHANNELS.cardsTags, worldId),
+    tagsMeta: (worldId) => ipcRenderer.invoke(CHANNELS.tagsMetaList, worldId),
+    setTagDescription: (worldId, tag, description) => ipcRenderer.invoke(CHANNELS.tagsMetaSet, worldId, tag, description),
     updateSync: (id, patch) => ipcRenderer.sendSync(CHANNELS.cardsUpdateSync, id, patch) as boolean,
   },
   media: {
@@ -54,12 +57,15 @@ const api: AtlasApi = {
     getPathForFile: (file) => webUtils.getPathForFile(file),
     store: (input) => ipcRenderer.invoke(CHANNELS.mediaStore, input),
     remove: (id) => ipcRenderer.invoke(CHANNELS.mediaRemove, id),
+    move: (id, folderId) => ipcRenderer.invoke(CHANNELS.mediaMove, id, folderId),
   },
   backup: {
     now: () => ipcRenderer.invoke(CHANNELS.backupNow),
     exportZip: (destPath) => ipcRenderer.invoke(CHANNELS.backupExport, destPath),
     importZip: (zipPath) => ipcRenderer.invoke(CHANNELS.backupImport, zipPath),
     verify: (zipPath) => ipcRenderer.invoke(CHANNELS.backupVerify, zipPath),
+    importLegacyJson: (raw) => ipcRenderer.invoke(CHANNELS.backupImportLegacyJson, raw),
+    importLegacyDb: (dbPath) => ipcRenderer.invoke(CHANNELS.backupImportLegacyDb, dbPath),
   },
 }
 

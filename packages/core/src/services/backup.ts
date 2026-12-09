@@ -22,7 +22,7 @@ export const BACKUP_VERSION = 2
 export const MAX_AUTO_BACKUPS = 7
 
 /** Tabelas incluídas no backup. O restore só aceita colunas que existem (PRAGMA). */
-export const BACKUP_TABLES = ['meta', 'worlds', 'media', 'folders', 'card_types', 'cards', 'card_links'] as const
+export const BACKUP_TABLES = ['meta', 'worlds', 'media', 'folders', 'card_types', 'cards', 'card_links', 'tags'] as const
 
 export interface BackupInfo {
   path: string
@@ -157,7 +157,8 @@ export function verifyBackupZip(zipPath: string): BackupVerification {
   if (!manifest.tables || typeof manifest.tables !== 'object') {
     problems.push('tabelas ausentes')
   } else {
-    for (const table of BACKUP_TABLES) {
+    // 'tags' é opcional: backups da 0.2.2 e anteriores não a tinham (v3).
+    for (const table of BACKUP_TABLES.filter((t) => t !== 'tags')) {
       if (!Array.isArray(manifest.tables[table])) problems.push(`tabela ausente: ${table}`)
     }
   }
@@ -206,7 +207,7 @@ export async function restoreBackupZip(
       for (const table of BACKUP_TABLES) {
         const cols = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name)
         db.prepare(`DELETE FROM ${table}`).run()
-        for (const row of manifest.tables[table] as Record<string, unknown>[]) {
+        for (const row of (manifest.tables[table] ?? []) as Record<string, unknown>[]) {
           const keys = Object.keys(row).filter((k) => cols.includes(k))
           if (keys.length === 0) continue
           const placeholders = keys.map(() => '?').join(', ')
@@ -249,7 +250,9 @@ export function verifyLegacyJson(raw: string): BackupVerification {
   }
   if (!data.tables || typeof data.tables !== 'object') problems.push('tabelas ausentes')
   else {
-    for (const table of BACKUP_TABLES) {
+    // `tags` é opcional aqui: backups da v1 sem ela (ou v2 antigas) ainda
+    // restauram — o restore trata tabelas ausentes como vazias.
+    for (const table of BACKUP_TABLES.filter((t) => t !== 'tags')) {
       if (!Array.isArray(data.tables[table])) problems.push(`tabela ausente: ${table}`)
     }
   }
@@ -280,7 +283,7 @@ export async function restoreLegacyJson(
       for (const table of BACKUP_TABLES) {
         const cols = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name)
         db.prepare(`DELETE FROM ${table}`).run()
-        for (const row of tables[table] as Record<string, unknown>[]) {
+        for (const row of (tables[table] ?? []) as Record<string, unknown>[]) {
           const keys = Object.keys(row).filter((k) => cols.includes(k))
           if (keys.length === 0) continue
           const placeholders = keys.map(() => '?').join(', ')

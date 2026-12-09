@@ -5,11 +5,12 @@
  * Acima do traço fino ficam as áreas do mundo (Mundos, Cards, Mapas, Linha
  * do tempo, Quadro, Escrever livros, Tags, Eventos). Abaixo do traço ficam
  * as ferramentas (0.2.2): Pomodoro (funciona), Galeria (funciona) e
- * Biblioteca de mídia (funciona); Metas, Rádio, Wiki, Configurações e
- * Importar aparecem desabilitados com "Em breve". Tradução e Oficina não
- * entram na barra — o laderic pediu para ignorá-los.
+ * Biblioteca de mídia (funciona); na 0.2.3 entram Tags e Importar
+ * (importar do Atlas antigo). Metas, Rádio, Wiki e Configurações aparecem
+ * desabilitados com "Em breve". Tradução e Oficina não entram na barra —
+ * o laderic pediu para ignorá-los.
  */
-export type NavSection = 'mundos' | 'cards' | 'pomodoro' | 'galeria' | 'biblioteca'
+export type NavSection = 'mundos' | 'cards' | 'pomodoro' | 'galeria' | 'biblioteca' | 'tags' | 'importar'
 
 interface NavItem {
   id: NavSection | string
@@ -69,7 +70,7 @@ const WORLD_ITEMS: NavItem[] = [
   {
     id: 'tags',
     label: 'Tags',
-    available: false,
+    available: true,
     icon: icon('M20 12 12 20H4v-8l8-8h8v8Z|M7.5 7.5h0'),
   },
   {
@@ -126,7 +127,7 @@ const TOOL_ITEMS: NavItem[] = [
   {
     id: 'importar',
     label: 'Importar',
-    available: false,
+    available: true,
     icon: icon('M12 3v12|M6 11l6 6 6-6|M4 21h16'),
   },
 ]

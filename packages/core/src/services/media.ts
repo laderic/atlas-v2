@@ -24,7 +24,28 @@ export function rowToMedia(row: Record<string, unknown>): MediaItem {
     name: String(row.name),
     hash: (row.hash as string | null) ?? null,
     size: (row.size as number | null) ?? null,
+    folderId: (row.folder_id as string | null) ?? null,
   }
+}
+
+/** Tipo da mídia para o filtro da biblioteca: imagem, gif ou vídeo. */
+export function mediaKind(item: Pick<MediaItem, 'type' | 'filePath'>): 'image' | 'gif' | 'video' {
+  const ext = item.filePath.slice(item.filePath.lastIndexOf('.')).toLowerCase()
+  if (ext === '.gif') return 'gif'
+  if (item.type === 'video' || ['.mp4', '.webm', '.mov', '.m4v'].includes(ext)) return 'video'
+  return 'image'
+}
+
+/** Move uma mídia para uma pasta da biblioteca (null = sem pasta). */
+export function moveMediaToFolder(db: Database.Database, id: string, folderId: string | null): MediaItem {
+  const item = getMedia(db, id)
+  if (!item) throw new Error('media-not-found')
+  if (folderId) {
+    const folder = db.prepare(`SELECT id FROM folders WHERE id = ? AND scope = 'media'`).get(folderId)
+    if (!folder) throw new Error('folder-not-found')
+  }
+  db.prepare(`UPDATE media SET folder_id = ? WHERE id = ?`).run(folderId, id)
+  return { ...item, folderId }
 }
 
 export function getMedia(db: Database.Database, id: string): MediaItem | null {
@@ -81,6 +102,7 @@ export function storeMedia(
     name: input.name,
     hash,
     size: input.buffer.length,
+    folderId: null,
   }
   db.prepare(
     `INSERT INTO media (id, world_id, file_path, type, name, hash, size) VALUES (?, ?, ?, ?, ?, ?, ?)`,

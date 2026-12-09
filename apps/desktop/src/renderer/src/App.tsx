@@ -6,14 +6,16 @@ import { CardList } from './components/CardList'
 import { CommandPalette, useCommandPaletteShortcut } from './components/CommandPalette'
 import { Gallery } from './components/Gallery'
 import { IconNav, type NavSection } from './components/IconNav'
+import { Import } from './components/Import'
 import { MediaLibrary } from './components/MediaLibrary'
 import { Pomodoro } from './components/Pomodoro'
+import { TagsView } from './components/TagsView'
 import { WorldBanner } from './components/WorldBanner'
 import { WorldHome } from './components/WorldHome'
 import './styles/globals.css'
 
 export default function App() {
-  const { worlds, loaded, loadError, load, createWorld, activeWorldId, setActiveWorld, selectedCardId, selectCard, worldDataError, loadWorldData } = useWorkspace()
+  const { worlds, loaded, loadError, load, createWorld, activeWorldId, setActiveWorld, selectedCardId, selectCard, worldDataError, loadWorldData, setTagFilter } = useWorkspace()
   const toast = useUi((s) => s.toast)
   const clearToast = useUi((s) => s.clearToast)
   const setPaletteOpen = useUi((s) => s.setPaletteOpen)
@@ -69,7 +71,7 @@ export default function App() {
       {section === 'mundos' && (
       <aside className="flex w-64 shrink-0 flex-col gap-3 border-r border-line bg-panel p-4">
         <h1 className="font-serif text-2xl">Atlas</h1>
-        <p className="text-xs text-muted">Fase 1 — mundos e cards (0.2.2)</p>
+        <p className="text-xs text-muted">Fase 1 — mundos e cards (0.2.3)</p>
         <form
           className="flex gap-2"
           onSubmit={async (e) => {
@@ -175,6 +177,15 @@ export default function App() {
               <MediaLibrary />
             ) : section === 'pomodoro' ? (
               <Pomodoro />
+            ) : section === 'tags' ? (
+              <TagsView
+                onOpenTag={(tag) => {
+                  setTagFilter(tag)
+                  setSection('cards')
+                }}
+              />
+            ) : section === 'importar' ? (
+              <Import />
             ) : (
               <div className="flex min-h-0 flex-1 gap-4">
                 <section className="flex w-[380px] shrink-0 flex-col" aria-label="Cards do mundo">
@@ -182,7 +193,16 @@ export default function App() {
                 </section>
                 <section className="flex min-w-0 flex-1 flex-col rounded-xl border border-line bg-panel p-5" aria-label="Detalhes">
                   {selectedCard ? (
-                    <CardEditor key={selectedCard.id} card={selectedCard} onClose={() => selectCard(null)} onOpenCard={(id) => selectCard(id)} />
+                    <CardEditor
+                      key={selectedCard.id}
+                      card={selectedCard}
+                      onClose={() => selectCard(null)}
+                      onOpenCard={(id) => selectCard(id)}
+                      onOpenTag={(tag) => {
+                        setTagFilter(tag)
+                        setSection('cards')
+                      }}
+                    />
                   ) : (
                     <WorldHome world={activeWorld} onOpenCard={(id) => selectCard(id)} />
                   )}

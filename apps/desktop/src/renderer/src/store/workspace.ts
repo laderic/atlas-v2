@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Card, CardType, CardTypeInput, Folder, FolderInput, MediaItem, World } from '@atlas/core'
+import type { Card, CardType, CardTypeInput, Folder, FolderInput, MediaItem, TagMeta, World } from '@atlas/core'
 import { safeCall } from '../lib/safeApi'
 import { useUi } from './ui'
 
@@ -29,6 +29,12 @@ interface WorkspaceState {
   removeCardType: (id: string) => Promise<void>
   createFolder: (name: string, parentId?: string | null) => Promise<Folder>
   removeFolder: (id: string) => Promise<void>
+  /** Sobe ou desce uma pasta dentro do mesmo nível (0.2.3). */
+  moveFolder: (id: string, direction: 'up' | 'down') => Promise<void>
+  /** Descrições das tags do mundo ativo (0.2.3). */
+  tagMeta: TagMeta[]
+  loadTagMeta: (worldId: string) => Promise<void>
+  setTagDescription: (tag: string, description: string) => Promise<void>
   createCard: (input: { title: string; typeId?: string | null; folderId?: string | null }) => Promise<Card>
   /** Exclui e oferece desfazer no toast (undo por id estável). */
   removeCard: (id: string) => Promise<void>
@@ -41,6 +47,11 @@ interface WorkspaceState {
   loadMedia: (worldId: string) => Promise<void>
   removeMediaItem: (id: string) => Promise<void>
   addMediaItem: (item: MediaItem) => void
+  /** Pastas da biblioteca de mídia (scope 'media', 0.2.3). */
+  mediaFolders: Folder[]
+  loadMediaFolders: (worldId: string) => Promise<void>
+  createMediaFolder: (name: string) => Promise<Folder>
+  moveMediaItem: (id: string, folderId: string | null) => Promise<void>
 
   selectedCardId: string | null
   selectCard: (id: string | null) => void
@@ -119,6 +130,8 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
       ])
       set({ cardTypes, folders, cards, tags, worldDataLoaded: true })
       void get().loadMedia(worldId)
+      void get().loadMediaFolders(worldId)
+      void get().loadTagMeta(worldId)
     } catch (err) {
       set({ worldDataLoaded: true, worldDataError: err instanceof Error ? err.message : String(err) })
     }
@@ -157,6 +170,33 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
       cards: get().cards.map((c) => (c.folderId === id ? { ...c, folderId: null } : c)),
       folderFilter: get().folderFilter === id ? null : get().folderFilter,
     })
+  },
+  moveFolder: async (id, direction) => {
+    const updated = await safeCall('Não foi possível mover a pasta', () => window.atlas.folders.move(id, direction))
+    set({ folders: get().folders.map((f) => (f.id === updated.id ? updated : f)) })
+    // A ordem vem do `position`: recarrega para refletir a troca.
+    const worldId = get().activeWorldId
+    if (worldId) {
+      const folders = await safeCall('Não foi possível carregar as pastas', () => window.atlas.folders.list(worldId))
+      set({ folders })
+    }
+  },
+  tagMeta: [],
+  loadTagMeta: async (worldId) => {
+    try {
+      const tagMeta = await safeCall('Não foi possível carregar as descrições das tags', () => window.atlas.cards.tagsMeta(worldId))
+      set({ tagMeta })
+    } catch {
+      set({ tagMeta: [] })
+    }
+  },
+  setTagDescription: async (tag, description) => {
+    const worldId = get().activeWorldId
+    if (!worldId) throw new Error('nenhum mundo ativo')
+    const meta = await safeCall('Não foi possível salvar a descrição da tag', () =>
+      window.atlas.cards.setTagDescription(worldId, tag, description),
+    )
+    set({ tagMeta: [...get().tagMeta.filter((m) => m.tag !== meta.tag), meta] })
   },
   createCard: async (input) => {
     const worldId = get().activeWorldId
@@ -203,6 +243,30 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
   },
   addMediaItem: (item) => {
     set({ media: [item, ...get().media.filter((m) => m.id !== item.id)] })
+  },
+  mediaFolders: [],
+  loadMediaFolders: async (worldId) => {
+    try {
+      const mediaFolders = await safeCall('Não foi possível carregar as pastas da biblioteca', () =>
+        window.atlas.folders.list(worldId, 'media'),
+      )
+      set({ mediaFolders })
+    } catch {
+      set({ mediaFolders: [] })
+    }
+  },
+  createMediaFolder: async (name) => {
+    const worldId = get().activeWorldId
+    if (!worldId) throw new Error('nenhum mundo ativo')
+    const folder = await safeCall('Não foi possível criar a pasta', () =>
+      window.atlas.folders.create({ worldId, name, scope: 'media' }),
+    )
+    set({ mediaFolders: [...get().mediaFolders, folder] })
+    return folder
+  },
+  moveMediaItem: async (id, folderId) => {
+    const updated = await safeCall('Não foi possível mover a mídia', () => window.atlas.media.move(id, folderId))
+    set({ media: get().media.map((m) => (m.id === updated.id ? updated : m)) })
   },
 
   selectedCardId: null,

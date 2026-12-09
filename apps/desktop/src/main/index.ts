@@ -16,6 +16,8 @@ import {
   getMedia,
   getWorld,
   getWorldStats,
+  importLegacyV1Db,
+  importLegacyV1Json,
   latestAutoBackup,
   listBacklinks,
   listCards,
@@ -23,8 +25,11 @@ import {
   listFolders,
   listMedia,
   listMentions,
+  listTagMeta,
   listWorldTags,
   listWorlds,
+  moveFolder,
+  moveMediaToFolder,
   openDatabase,
   removeCard,
   removeCardType,
@@ -33,6 +38,7 @@ import {
   restoreBackupZip,
   restoreCardDelete,
   searchCards,
+  setTagDescription,
   snapshotCardDelete,
   storeMedia,
   updateCard,
@@ -161,9 +167,9 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.foldersList, (_e, worldId: string) => {
+  ipcMain.handle(CHANNELS.foldersList, (_e, worldId: string, scope?: string) => {
     try {
-      return ok(listFolders(db, worldId))
+      return ok(listFolders(db, worldId, scope ?? 'cards'))
     } catch (err) {
       return fail(err)
     }
@@ -186,6 +192,13 @@ function registerIpc(): void {
     try {
       removeFolder(db, id)
       return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.foldersMove, (_e, id: string, direction: 'up' | 'down') => {
+    try {
+      return ok(moveFolder(db, id, direction))
     } catch (err) {
       return fail(err)
     }
@@ -260,6 +273,20 @@ function registerIpc(): void {
       return fail(err)
     }
   })
+  ipcMain.handle(CHANNELS.tagsMetaList, (_e, worldId: string) => {
+    try {
+      return ok(listTagMeta(db, worldId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.tagsMetaSet, (_e, worldId: string, tag: string, description: string) => {
+    try {
+      return ok(setTagDescription(db, worldId, tag, description))
+    } catch (err) {
+      return fail(err)
+    }
+  })
   ipcMain.handle(CHANNELS.mediaGet, (_e, id: string) => {
     try {
       return ok(getMedia(db, id))
@@ -278,6 +305,13 @@ function registerIpc(): void {
     try {
       deleteMedia(db, mediaDir(), id)
       return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.mediaMove, (_e, id: string, folderId: string | null) => {
+    try {
+      return ok(moveMediaToFolder(db, id, folderId))
     } catch (err) {
       return fail(err)
     }
@@ -336,6 +370,20 @@ function registerIpc(): void {
   ipcMain.handle(CHANNELS.backupVerify, (_e, zipPath: string) => {
     try {
       return ok(verifyBackupZip(zipPath))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.backupImportLegacyJson, async (_e, raw: string) => {
+    try {
+      return ok(await importLegacyV1Json(db, dataDir(), raw))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.backupImportLegacyDb, async (_e, v1DbPath: string) => {
+    try {
+      return ok(await importLegacyV1Db(db, dataDir(), v1DbPath))
     } catch (err) {
       return fail(err)
     }

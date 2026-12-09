@@ -28,17 +28,45 @@ function openTestDb(): Database.Database {
 }
 
 describe('mundos — Fase 1', () => {
-  it('mundo novo nasce com os 5 tipos padrão e capa vazia', () => {
+  it('mundo novo nasce com os 14 tipos padrão e capa vazia', () => {
     const db = openTestDb()
     const world = createWorld(db, { name: 'Brinefall' })
     expect(world.coverMediaId).toBeNull()
     expect(listCardTypes(db, world.id).map((t) => t.name)).toEqual([
+      'Artefatos',
+      'Conhecimentos',
       'Criatura',
+      'Doença',
       'Facção',
+      'Flora',
+      'Idioma',
       'Item',
+      'Lendas',
       'Lugar',
+      'Magia',
       'Personagem',
+      'Profissão',
+      'Religião',
     ])
+    db.close()
+  })
+
+  it('cada tipo padrão tem ícone próprio, incluindo os 7 novos da 0.2.3', () => {
+    const db = openTestDb()
+    const world = createWorld(db, { name: 'Brinefall' })
+    const types = listCardTypes(db, world.id)
+    expect(types.every((t) => t.icon && t.icon.length > 0)).toBe(true)
+    const byName = new Map(types.map((t) => [t.name, t.icon]))
+    expect(byName.get('Magia')).toBe('sparkles')
+    expect(byName.get('Doença')).toBe('pill')
+    expect(byName.get('Idioma')).toBe('languages')
+    expect(byName.get('Flora')).toBe('leaf')
+    expect(byName.get('Artefatos')).toBe('shield')
+    expect(byName.get('Profissão')).toBe('briefcase')
+    expect(byName.get('Religião')).toBe('temple')
+    expect(byName.has('Desconhecido')).toBe(false)
+    expect(byName.has('Lendas/Conhecimentos')).toBe(false)
+    expect(byName.has('Planta')).toBe(false)
     db.close()
   })
 
@@ -68,7 +96,7 @@ describe('mundos — Fase 1', () => {
     createCard(db, { worldId: world.id, title: 'Nota solta' })
     const stats = getWorldStats(db, world.id)
     expect(stats.totalCards).toBe(3)
-    expect(stats.totalTypes).toBe(5)
+    expect(stats.totalTypes).toBe(14)
     expect(stats.byType.find((t) => t.name === 'Personagem')?.count).toBe(2)
     expect(stats.byType.find((t) => t.name === 'Sem tipo')?.count).toBe(1)
     expect(stats.recent.map((c) => c.title)).toEqual(['Nota solta', 'Bram', 'Aria'])

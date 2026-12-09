@@ -14,6 +14,20 @@ export const MIGRATIONS: Migration[] = [
     version: 2,
     sql: `ALTER TABLE cards ADD COLUMN cover_media_id TEXT REFERENCES media(id) ON DELETE SET NULL;`,
   },
+  // v3 (0.2.3): tabela de tags — descrição (e cor) de cada tag do mundo.
+  // As tags em si continuam vivendo no conteúdo dos cards (nós tagMention);
+  // esta tabela guarda só os metadados (descrição) por (mundo, tag).
+  {
+    version: 3,
+    sql: `CREATE TABLE IF NOT EXISTS tags (
+      id TEXT PRIMARY KEY,
+      world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      color TEXT NOT NULL DEFAULT '#9a9cab',
+      description TEXT,
+      UNIQUE (world_id, name)
+    );`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -69,5 +83,34 @@ export function ensureCardCoverColumn(db: Database.Database): void {
   const cols = db.pragma('table_info(cards)') as { name: string }[]
   if (!cols.some((c) => c.name === 'cover_media_id')) {
     db.exec(`ALTER TABLE cards ADD COLUMN cover_media_id TEXT REFERENCES media(id) ON DELETE SET NULL`)
+  }
+}
+
+/**
+ * Garante a tabela `tags` (migração v3, 0.2.3), mesmo em bancos cujo
+ * `user_version` já passou de 3 — é o caso do banco do Atlas antigo
+ * (`user_version = 10`), em que o `runMigrations` pula a v3 como pulava
+ * as anteriores. Idempotente.
+ */
+export function ensureTagsTable(db: Database.Database): void {
+  db.exec(`CREATE TABLE IF NOT EXISTS tags (
+    id TEXT PRIMARY KEY,
+    world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    color TEXT NOT NULL DEFAULT '#9a9cab',
+    description TEXT,
+    UNIQUE (world_id, name)
+  )`)
+}
+
+/**
+ * Garante a coluna `folder_id` em `media` (pastas da biblioteca, 0.2.3).
+ * O schema v1 já a prevê, mas bancos criados por builds antigas podem não
+ * tê-la. Idempotente.
+ */
+export function ensureMediaFolderColumn(db: Database.Database): void {
+  const cols = db.pragma('table_info(media)') as { name: string }[]
+  if (!cols.some((c) => c.name === 'folder_id')) {
+    db.exec(`ALTER TABLE media ADD COLUMN folder_id TEXT`)
   }
 }

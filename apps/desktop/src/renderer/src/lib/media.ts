@@ -13,6 +13,14 @@ export function isVideoMedia(item: MediaItem): boolean {
   return VIDEO_EXTS.has(ext)
 }
 
+/** Tipo da mídia para o filtro da biblioteca: imagem, gif ou vídeo. */
+export function mediaKind(item: Pick<MediaItem, 'type' | 'filePath'>): 'image' | 'gif' | 'video' {
+  const ext = item.filePath.slice(item.filePath.lastIndexOf('.')).toLowerCase()
+  if (ext === '.gif') return 'gif'
+  if (item.type === 'video' || VIDEO_EXTS.has(ext)) return 'video'
+  return 'image'
+}
+
 export function formatMediaSize(size: number | null): string {
   if (size === null || size === undefined) return '—'
   if (size < 1024) return `${size} B`

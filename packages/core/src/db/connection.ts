@@ -1,8 +1,8 @@
 import Database from 'better-sqlite3'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { ensureBaseSchema, runMigrations } from './migrations'
-import { normalizeQuantityField } from '../services/store'
+import { ensureBaseSchema, ensureMediaFolderColumn, ensureTagsTable, runMigrations } from './migrations'
+import { normalizeLegacyTypes, normalizeQuantityField } from '../services/store'
 
 export class IntegrityError extends Error {
   constructor() {
@@ -28,6 +28,12 @@ export function openDatabase(dbPath: string): Database.Database {
   // Tira a quantidade dos tipos que não são Item (0.2.2) — corrige os
   // mundos do Atlas antigo sem apagar dados de cards.
   normalizeQuantityField(db)
+  // Tira o tipo "Desconhecido" (vira "Sem tipo") e separa
+  // "Lendas/Conhecimentos" em "Lendas" e "Conhecimentos" (0.2.3).
+  normalizeLegacyTypes(db)
+  // Tabela de descrições de tags e coluna de pasta da mídia (0.2.3).
+  ensureTagsTable(db)
+  ensureMediaFolderColumn(db)
   if (!checkIntegrity(db)) {
     db.close()
     throw new IntegrityError()

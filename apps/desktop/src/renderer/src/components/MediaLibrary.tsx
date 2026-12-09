@@ -1,25 +1,45 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { MediaItem } from '@atlas/core'
 import { safeCall } from '../lib/safeApi'
-import { formatMediaSize, isVideoMedia, mediaUrl } from '../lib/media'
+import { formatMediaSize, isVideoMedia, mediaKind, mediaUrl } from '../lib/media'
 import { useWorkspace } from '../store/workspace'
 import { useUi } from '../store/ui'
 
 const ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,image/avif,video/mp4,video/webm,video/quicktime,video/x-m4v'
 
+type TypeFilter = 'all' | 'image' | 'gif' | 'video'
+
+const TYPE_FILTERS: { id: TypeFilter; label: string }[] = [
+  { id: 'all', label: 'Todos' },
+  { id: 'image', label: 'Imagens' },
+  { id: 'gif', label: 'GIF' },
+  { id: 'video', label: 'Vídeo' },
+]
+
 /**
- * Biblioteca de mídia (0.2.2): as imagens, gifs e vídeos já enviados para o
- * mundo ativo. Dá para enviar novos, reutilizar um como capa de card e
- * excluir os que não estão em uso (a exclusão falha, com aviso, se a mídia
- * for capa de um mundo ou de um card).
+ * Biblioteca de mídia (0.2.2, ampliada na 0.2.3): as imagens, gifs e vídeos
+ * já enviados para o mundo ativo.
+ *
+ * - Grade com 5 colunas (antes eram 10 miniaturas esticadas por linha).
+ * - Filtro por tipo: Todos / Imagens / GIF / Vídeo.
+ * - Pastas: dá para criar pastas e mover as mídias para dentro delas —
+ *   imagens que já foram usadas (capa de card ou de mundo) também podem
+ *   ir para uma pasta. Filtrar por pasta: Todas / Sem pasta / uma pasta.
+ * - Dá para enviar novos, reutilizar um como capa de card e excluir os
+ *   que não estão em uso (a exclusão falha, com aviso, se a mídia for
+ *   capa de um mundo ou de um card).
  *
  * Em modo `pick`, clicar numa mídia escolhe ela (para a capa do card) em
  * vez de só mostrar os detalhes.
  */
 export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void }) {
-  const { media, loadMedia, removeMediaItem, activeWorldId } = useWorkspace()
+  const { media, mediaFolders, loadMedia, loadMediaFolders, createMediaFolder, moveMediaItem, removeMediaItem, activeWorldId } = useWorkspace()
   const [uploading, setUploading] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
+  const [folderFilter, setFolderFilter] = useState<string | null>(null)
+  const [newFolderName, setNewFolderName] = useState('')
+  const [moveFor, setMoveFor] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const upload = async (file: File) => {
@@ -40,12 +60,33 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
     }
   }
 
+  const countsByFolder = useMemo(() => {
+    const map = new Map<string | null, number>()
+    for (const m of media) map.set(m.folderId ?? null, (map.get(m.folderId ?? null) ?? 0) + 1)
+    return map
+  }, [media])
+
+  const visible = useMemo(() => {
+    let list = media
+    if (folderFilter === '') list = list.filter((m) => !m.folderId)
+    else if (folderFilter) list = list.filter((m) => m.folderId === folderFilter)
+    if (typeFilter !== 'all') list = list.filter((m) => mediaKind(m) === typeFilter)
+    return list
+  }, [media, folderFilter, typeFilter])
+
+  const submitNewFolder = async () => {
+    if (!newFolderName.trim() || !activeWorldId) return
+    await createMediaFolder(newFolderName.trim())
+    setNewFolderName('')
+    await loadMediaFolders(activeWorldId)
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="font-serif text-2xl">Biblioteca de mídia</h2>
         <span className="text-sm text-muted">
-          {media.length} {media.length === 1 ? 'arquivo' : 'arquivos'}
+          {visible.length} de {media.length} {media.length === 1 ? 'arquivo' : 'arquivos'}
         </span>
         <span className="flex-1" />
         <input
@@ -72,64 +113,155 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
         Imagens, gifs e vídeos (até 20 MB cada). Arquivos iguais são guardados uma só vez. Clique numa mídia para{' '}
         {onPick ? 'usá-la como capa.' : 'ver o nome e o tamanho — e excluí-la, se não estiver em uso.'}
       </p>
-      {media.length === 0 ? (
-        <p className="py-8 text-center text-sm text-muted">Nenhuma mídia ainda. Envie a primeira imagem ou vídeo do mundo.</p>
-      ) : (
-        <ul className="grid min-h-0 flex-1 grid-cols-[repeat(auto-fill,minmax(160px,1fr))] content-start gap-3 overflow-auto pr-1">
-          {media.map((item) => {
-            const video = isVideoMedia(item)
-            return (
-              <li key={item.id} className="overflow-hidden rounded-xl border border-line bg-panel">
-                <button
-                  className="block w-full text-left"
-                  title={onPick ? `Usar "${item.name}" como capa` : item.name}
-                  onClick={() => onPick?.(item)}
-                >
-                  <span className="relative block aspect-[4/3] w-full overflow-hidden bg-raised">
-                    {video ? (
-                      <video src={mediaUrl(item.filePath)} className="h-full w-full object-cover" preload="metadata" muted />
+
+      {/* Filtro por tipo */}
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por tipo de mídia">
+        {TYPE_FILTERS.map((f) => (
+          <button
+            key={f.id}
+            className={`rounded-full px-3 py-1.5 text-sm ${typeFilter === f.id ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
+            onClick={() => setTypeFilter(f.id)}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex min-h-0 flex-1 gap-4">
+        {/* Pastas da biblioteca */}
+        <aside className="flex w-48 shrink-0 flex-col gap-1 overflow-auto" aria-label="Pastas da biblioteca">
+          <button
+            className={`rounded px-3 py-2 text-left text-sm ${folderFilter === null ? 'bg-raised font-medium' : 'hover:bg-raised'}`}
+            onClick={() => setFolderFilter(null)}
+          >
+            Todas as pastas · {media.length}
+          </button>
+          <button
+            className={`rounded px-3 py-2 text-left text-sm ${folderFilter === '' ? 'bg-raised font-medium' : 'hover:bg-raised'}`}
+            onClick={() => setFolderFilter('')}
+          >
+            Sem pasta · {countsByFolder.get(null) ?? 0}
+          </button>
+          {mediaFolders.map((f) => (
+            <button
+              key={f.id}
+              className={`rounded px-3 py-2 text-left text-sm ${folderFilter === f.id ? 'bg-raised font-medium' : 'hover:bg-raised'}`}
+              onClick={() => setFolderFilter(f.id)}
+            >
+              {f.name} · {countsByFolder.get(f.id) ?? 0}
+            </button>
+          ))}
+          <div className="mt-2 flex gap-1">
+            <input
+              className="min-w-0 flex-1 rounded bg-panel px-2 py-1.5 text-sm outline-none"
+              value={newFolderName}
+              onChange={(e) => setNewFolderName(e.target.value)}
+              placeholder="Nova pasta…"
+              aria-label="Nome da nova pasta da biblioteca"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void submitNewFolder()
+              }}
+            />
+            <button className="shrink-0 rounded bg-accent px-2 py-1.5 text-sm text-accent-ink" onClick={() => void submitNewFolder()}>
+              +
+            </button>
+          </div>
+          <p className="mt-2 text-xs text-muted">Mova uma mídia para uma pasta pelo botão “Mover” em cada item.</p>
+        </aside>
+
+        {visible.length === 0 ? (
+          <p className="flex-1 py-8 text-center text-sm text-muted">
+            {media.length === 0 ? 'Nenhuma mídia ainda. Envie a primeira imagem ou vídeo do mundo.' : 'Nenhuma mídia neste filtro.'}
+          </p>
+        ) : (
+          <ul className="grid min-h-0 flex-1 grid-cols-5 content-start gap-3 overflow-auto pr-1">
+            {visible.map((item) => {
+              const video = isVideoMedia(item)
+              const kind = mediaKind(item)
+              const folder = mediaFolders.find((f) => f.id === item.folderId)
+              return (
+                <li key={item.id} className="overflow-hidden rounded-xl border border-line bg-panel">
+                  <button
+                    className="block w-full text-left"
+                    title={onPick ? `Usar "${item.name}" como capa` : item.name}
+                    onClick={() => onPick?.(item)}
+                  >
+                    <span className="relative block aspect-[4/3] w-full overflow-hidden bg-raised">
+                      {video ? (
+                        <video src={mediaUrl(item.filePath)} className="h-full w-full object-cover" preload="metadata" muted />
+                      ) : (
+                        <img src={mediaUrl(item.filePath)} alt={item.name} className="h-full w-full object-cover" loading="lazy" />
+                      )}
+                      <span className="absolute left-2 top-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white">
+                        {kind === 'video' ? 'Vídeo' : kind === 'gif' ? 'GIF' : 'Imagem'}
+                      </span>
+                    </span>
+                    <span className="block px-3 pt-2 text-sm font-medium leading-tight">
+                      <span className="block truncate">{item.name}</span>
+                      <span className="mt-0.5 block text-xs text-muted">
+                        {formatMediaSize(item.size)}
+                        {folder ? ` · ${folder.name}` : ''}
+                      </span>
+                    </span>
+                  </button>
+                  <span className="flex flex-wrap gap-1 px-3 pb-3 pt-1">
+                    {moveFor === item.id ? (
+                      <span className="flex w-full gap-1">
+                        <select
+                          className="min-w-0 flex-1 rounded bg-raised px-2 py-1 text-xs outline-none"
+                          value={item.folderId ?? ''}
+                          aria-label={`Pasta de ${item.name}`}
+                          onChange={async (e) => {
+                            setMoveFor(null)
+                            await moveMediaItem(item.id, e.target.value === '' ? null : e.target.value)
+                          }}
+                        >
+                          <option value="">Sem pasta</option>
+                          {mediaFolders.map((f) => (
+                            <option key={f.id} value={f.id}>
+                              {f.name}
+                            </option>
+                          ))}
+                        </select>
+                        <button className="rounded border border-line px-2 py-1 text-xs" onClick={() => setMoveFor(null)}>
+                          ×
+                        </button>
+                      </span>
                     ) : (
-                      <img src={mediaUrl(item.filePath)} alt={item.name} className="h-full w-full object-cover" loading="lazy" />
+                      <button className="rounded border border-line px-2 py-1 text-xs text-muted hover:text-ink" onClick={() => setMoveFor(item.id)}>
+                        Mover
+                      </button>
                     )}
-                    <span className="absolute left-2 top-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white">
-                      {video ? 'Vídeo' : 'Imagem'}
-                    </span>
-                  </span>
-                  <span className="block px-3 pt-2 text-sm font-medium leading-tight">
-                    <span className="block truncate">{item.name}</span>
-                    <span className="mt-0.5 block text-xs text-muted">{formatMediaSize(item.size)}</span>
-                  </span>
-                </button>
-                <span className="block px-3 pb-3 pt-1">
-                  {confirmDelete === item.id ? (
-                    <span className="flex gap-1">
+                    {confirmDelete === item.id ? (
+                      <span className="flex gap-1">
+                        <button
+                          className="rounded bg-danger px-2 py-1 text-xs text-white"
+                          onClick={() => {
+                            setConfirmDelete(null)
+                            void removeMediaItem(item.id).catch(() => undefined)
+                          }}
+                        >
+                          Excluir mesmo
+                        </button>
+                        <button className="rounded border border-line px-2 py-1 text-xs" onClick={() => setConfirmDelete(null)}>
+                          Cancelar
+                        </button>
+                      </span>
+                    ) : (
                       <button
-                        className="rounded bg-danger px-2 py-1 text-xs text-white"
-                        onClick={() => {
-                          setConfirmDelete(null)
-                          void removeMediaItem(item.id).catch(() => undefined)
-                        }}
+                        className="rounded border border-line px-2 py-1 text-xs text-muted hover:text-danger"
+                        onClick={() => setConfirmDelete(item.id)}
                       >
-                        Excluir mesmo
+                        Excluir
                       </button>
-                      <button className="rounded border border-line px-2 py-1 text-xs" onClick={() => setConfirmDelete(null)}>
-                        Cancelar
-                      </button>
-                    </span>
-                  ) : (
-                    <button
-                      className="rounded border border-line px-2 py-1 text-xs text-muted hover:text-danger"
-                      onClick={() => setConfirmDelete(item.id)}
-                    >
-                      Excluir
-                    </button>
-                  )}
-                </span>
-              </li>
-            )
-          })}
-        </ul>
-      )}
+                    )}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </div>
     </div>
   )
 }

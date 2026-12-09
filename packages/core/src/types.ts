@@ -105,6 +105,15 @@ export interface MediaItem {
   name: string
   hash: string | null
   size: number | null
+  /** Pasta da biblioteca de mídia (folders, scope 'media') — null = sem pasta. */
+  folderId: string | null
+}
+
+/** Descrição de uma tag do mundo (tabela `tags`, v3) — o que a tag significa. */
+export interface TagMeta {
+  tag: string
+  description: string | null
+  color: string | null
 }
 
 export interface CardLink {

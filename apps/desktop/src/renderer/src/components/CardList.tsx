@@ -63,7 +63,7 @@ export function CardList() {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [newFolderParent, setNewFolderParent] = useState<string | null | undefined>(undefined)
   const [newFolderName, setNewFolderName] = useState('')
-  const { createFolder } = useWorkspace()
+  const { createFolder, moveFolder } = useWorkspace()
 
   const toggleCollapsed = (id: string) => {
     setCollapsed((prev) => {
@@ -88,6 +88,20 @@ export function CardList() {
       (byParent.get(parentId) ?? []).map((f) => ({ ...f, children: build(f.id) }))
     return build(null)
   }, [folders])
+
+  /** Irmãs de uma pasta (mesmo pai): a lista do nível dela, na ordem. */
+  const folderTreeForParent = (parentId: string | null): FolderNode[] => {
+    if (parentId === null) return folderTree
+    const find = (nodes: FolderNode[]): FolderNode[] | null => {
+      for (const n of nodes) {
+        if (n.id === parentId) return n.children
+        const found = find(n.children)
+        if (found) return found
+      }
+      return null
+    }
+    return find(folderTree) ?? []
+  }
 
   const cardsByFolder = useMemo(() => {
     const map = new Map<string | null, Card[]>()
@@ -152,6 +166,9 @@ export function CardList() {
     const isCollapsed = collapsed.has(node.id)
     const direct = cardsByFolder.get(node.id) ?? []
     const total = subtreeCount(node)
+    // Posição entre as irmãs (mesmo pai): para as setas de subir/descer.
+    const siblings = folderTreeForParent(node.parentId)
+    const index = siblings.findIndex((s) => s.id === node.id)
     return (
       <li key={node.id}>
         <div className="flex items-center gap-1">
@@ -166,6 +183,25 @@ export function CardList() {
             <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: node.color ?? '#c9a86a' }} aria-hidden />
             <span className="min-w-0 flex-1 truncate font-medium">{node.name}</span>
             <span className="shrink-0 text-xs text-muted">{total}</span>
+          </button>
+          {/* Mover a pasta para cima/baixo dentro do mesmo nível (0.2.3). */}
+          <button
+            className="shrink-0 rounded px-1.5 py-1 text-xs text-muted hover:bg-raised hover:text-ink disabled:opacity-30"
+            title="Mover pasta para cima"
+            aria-label={`Mover pasta ${node.name} para cima`}
+            disabled={index <= 0}
+            onClick={() => void moveFolder(node.id, 'up')}
+          >
+            ↑
+          </button>
+          <button
+            className="shrink-0 rounded px-1.5 py-1 text-xs text-muted hover:bg-raised hover:text-ink disabled:opacity-30"
+            title="Mover pasta para baixo"
+            aria-label={`Mover pasta ${node.name} para baixo`}
+            disabled={index < 0 || index >= siblings.length - 1}
+            onClick={() => void moveFolder(node.id, 'down')}
+          >
+            ↓
           </button>
           <button
             className="shrink-0 rounded px-2 py-1 text-xs text-muted hover:bg-raised hover:text-ink"

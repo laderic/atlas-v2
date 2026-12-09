@@ -4,6 +4,96 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.2.3 — Correções do terceiro teste no Windows
+
+O laderic testou a 0.2.2 no Windows e pediu 8 coisas — todas aqui. O banco
+ganha uma tabela nova (`tags`, com a descrição de cada tag) e uma coluna
+nova na mídia (`folder_id`, a pasta da biblioteca); as duas são criadas
+sozinhas na abertura, até em bancos do Atlas antigo, sem apagar nada.
+
+### Adicionado
+
+- **Importar do Atlas antigo (v1).** O item "Importar" da barra lateral
+  agora abre a tela "Importar do Atlas antigo": dá para trazer mundos da v1
+  pelo arquivo de backup JSON do exportar antigo **e** pelo banco
+  `atlas.db` da v1. Importa mundos, cards, pastas, tipos, tags (com a
+  descrição!) e menções entre cards; a capa do card (`image_id` da v1)
+  vira a capa na v2. Não apaga nada do que já existe na v2 — mundos com o
+  mesmo id são pulados com tudo que depende deles — e antes de importar o
+  app faz um backup automático de segurança. Partes da v1 que a v2 ainda
+  não tem (mapas, linhas do tempo, livros, wiki) são ignoradas e o resumo
+  da importação avisa quais foram.
+- **Pastas na biblioteca de mídia.** Dá para criar pastas na Biblioteca
+  (botão "+ Nova pasta"), mover uma mídia para dentro de uma pasta e
+  filtrar a grade por pasta ("Todas as pastas", "Sem pasta" ou uma pasta).
+  A pasta da mídia fica guardada no banco.
+- **Filtro por tipo na biblioteca.** Além de "Todos", dá para mostrar só
+  Imagens, só GIF ou só Vídeo.
+- **Pomodoro configurável.** Além dos presets (Foco 25 / Pausa 5 / Longa
+  15), dá para escolher o tempo de foco, o tempo da pausa curta, o tempo
+  da pausa longa e a cada quantos ciclos de foco vem a pausa longa (ex.:
+  foco de 40 min, pausa de 10, pausa longa a cada 3 ciclos). Os valores
+  ficam salvos no app e sobrevivem ao fechar e reabrir.
+- **Leitura do card com menções e tags coloridas e clicáveis.** Abaixo do
+  editor aparece a prévia "Leitura": a menção @ fica **azul** e clicando
+  abre o card mencionado; a tag # fica **laranja** e clicando filtra os
+  cards por aquela tag. (O campo de edição continua sendo texto simples —
+  a cor e o clique vivem na leitura.)
+- **Descrição da tag.** Cada tag pode ter uma descrição — o que ela
+  significa no seu mundo. A tela de Tags (item "Tags" da barra lateral)
+  lista as tags com a quantidade de cards e o campo de descrição; a
+  descrição também aparece ao passar o mouse sobre a tag na leitura do
+  card.
+- **Tela de Tags.** O item "Tags" da barra lateral agora funciona: lista
+  as tags do mundo com contagem de cards, descrição editável e clique para
+  ver os cards da tag.
+- **7 tipos novos de card.** Mundos novos já nascem com 14 tipos padrão,
+  cada um com ícone e campos próprios (todos de texto simples):
+  - **Magia** — Tipo, Elemento, Efeito, Custo, Dificuldade
+  - **Doença** — Sintomas, Transmissão, Cura, Letalidade
+  - **Idioma** — Alfabeto, Falado por, Origem
+  - **Flora** — Habitat, Uso, Efeito, Raridade
+  - **Artefatos** — Poder, Origem, Dono atual, Estado
+  - **Profissão** — Função, Ferramentas, Requisitos
+  - **Religião** — Divindade, Crença, Rituais, Símbolo
+  - A lista final de tipos padrão é: Personagem, Lugar, Facção, Item,
+    Criatura, Lendas, Conhecimentos, Magia, Doença, Idioma, Flora,
+    Artefatos, Profissão e Religião — mais o "Sem tipo" para cards sem
+    tipo. Os tipos sugeridos Raça, Divindade, Evento, Animal, Reino e
+    Planta **não** entraram (o laderic não aprovou).
+
+### Corrigido
+
+- **Biblioteca com 5 colunas em vez de 10.** A grade estava muito
+  esticada; agora são 5 imagens por linha.
+- **Pastas podem ser reordenadas.** Na árvore de pastas, cada pasta tem
+  botões ↑/↓ para subir ou descer dentro do mesmo nível. A ordem fica
+  guardada no banco.
+- **Sugestão de tags ao digitar.** No campo de tags do card, ao digitar
+  aparecem as tags que já existem começando com o que foi escrito (ex.:
+  escreve "hum" e aparece "humano" para escolher, com as setas do
+  teclado); se a tag não existir, ela é criada ao confirmar.
+- **"Desconhecido" saiu — só "Sem tipo".** O tipo Desconhecido era o
+  mesmo que "Sem tipo". Mundos novos não nascem mais com ele, e os cards
+  antigos que tinham esse tipo passam a mostrar "Sem tipo" (nada apagado).
+- **"Lendas/Conhecimentos" virou dois tipos.** Agora são "Lendas" e
+  "Conhecimentos", separados, cada um com seu ícone. Os cards do tipo
+  antigo foram para um dos dois pelo que já diziam: tag/título com
+  "lenda" vai para Lendas, com "conhecimento" vai para Conhecimentos; sem
+  nenhum sinal, vai para Lendas — dá para trocar o tipo dentro do editor
+  do card depois.
+- **Ícone para todos os tipos padrão.** Cada tipo padrão tem seu símbolo
+  no seletor de tipo e na lista — Personagem, Lugar, Facção, Item,
+  Criatura, Lendas, Conhecimentos, Magia, Doença, Idioma, Flora,
+  Artefatos, Profissão, Religião e "Sem tipo".
+
+### Pendências (não coube nesta versão)
+
+- Nada pendente da importação da v1: o backup JSON **e** o `atlas.db`
+  funcionam. O que continua para depois é o que a v2 ainda não tem para
+  receber: mapas, linhas do tempo, livros (Quill) e wiki da v1 são
+  ignorados na importação e avisados no resumo.
+
 ## 0.2.2 — Correções do segundo teste no Windows
 
 O laderic testou a 0.2.1 no Windows e pediu mais 3 coisas — todas aqui,

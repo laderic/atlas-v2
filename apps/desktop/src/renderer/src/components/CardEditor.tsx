@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Card, CardContent, MediaItem } from '@atlas/core'
-import { addMention, docText, extractTags, findTrigger, inventoryCandidates, inventoryOf, normalizeTag, removeMention, replaceRange, setBodyText, setTags, type TextTrigger } from '@atlas/core/browser'
+import { addMention, asDoc, docText, extractTags, findTrigger, inventoryCandidates, inventoryOf, normalizeTag, removeMention, replaceRange, setBodyText, setTags, type TextTrigger, type TiptapNode } from '@atlas/core/browser'
 import { useCardAutosave } from '../lib/autosave'
 import { isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
@@ -23,8 +23,8 @@ const SAVE_LABEL: Record<string, string> = {
  * O texto é editado num textarea simples; o documento Tiptap por baixo
  * preserva as menções e as tags.
  */
-export function CardEditor({ card, onClose, onOpenCard }: { card: Card; onClose: () => void; onOpenCard: (id: string) => void }) {
-  const { cardTypes, folders, cards, tags: worldTags, patchCardLocal, removeCard } = useWorkspace()
+export function CardEditor({ card, onClose, onOpenCard, onOpenTag }: { card: Card; onClose: () => void; onOpenCard: (id: string) => void; onOpenTag: (tag: string) => void }) {
+  const { cardTypes, folders, cards, tags: worldTags, tagMeta, patchCardLocal, removeCard } = useWorkspace()
   const { stage, status } = useCardAutosave(card.id)
   const textRef = useRef<HTMLTextAreaElement | null>(null)
 
@@ -244,6 +244,58 @@ export function CardEditor({ card, onClose, onOpenCard }: { card: Card; onClose:
         else if (triggerTagCreate) insertTriggerTag(trigger.query)
       }
     }
+  }
+
+  /* ---- leitura do texto: @ azul e # laranja, clicáveis (0.2.3) ---- */
+
+  // O textarea não aceita cor nem link, então o texto aparece colorido
+  // logo abaixo dele: menção azul (abre o card) e tag laranja (filtra os
+  // cards pela tag), como um hyperlink.
+  const renderPreviewNode = (node: TiptapNode, key: number) => {
+    if (node.type === 'mention') {
+      const id = String(node.attrs?.id ?? '')
+      const label = String(node.attrs?.label ?? '')
+      return (
+        <button key={key} className="font-medium text-blue-400 underline hover:text-blue-300" title={`Abrir o card ${label}`} onClick={() => id && onOpenCard(id)}>
+          @{label}
+        </button>
+      )
+    }
+    if (node.type === 'tagMention') {
+      const label = normalizeTag(String(node.attrs?.label ?? ''))
+      if (!label) return null
+      const description = tagMeta.find((m) => m.tag === label)?.description
+      return (
+        <button
+          key={key}
+          className="font-medium text-orange-400 underline hover:text-orange-300"
+          title={description ? `#${label} — ${description}` : `Ver os cards com a tag #${label}`}
+          onClick={() => onOpenTag(label)}
+        >
+          #{label}
+        </button>
+      )
+    }
+    if (node.type === 'text') return <span key={key}>{node.text ?? ''}</span>
+    return null
+  }
+
+  const previewParagraphs = asDoc(doc).content ?? []
+
+  /* ---- sugestão de tags no campo de tags (0.2.3) ---- */
+
+  const [tagSuggestIndex, setTagSuggestIndex] = useState(0)
+  // Tags existentes que começam com o que está sendo digitado (ex.: "hum"
+  // sugere "humano"); se não houver nenhuma, o Enter cria a tag nova.
+  const tagSuggestions = newTag.trim()
+    ? knownTags.filter((t) => t.toLowerCase().startsWith(normalizeTag(newTag).toLowerCase()) && !tags.includes(t)).slice(0, 6)
+    : []
+  const addTagInput = (value: string) => {
+    const clean = normalizeTag(value)
+    if (!clean || tags.includes(clean)) return
+    onTagsChange([...tags, clean])
+    setNewTag('')
+    setTagSuggestIndex(0)
   }
 
   return (
@@ -528,31 +580,93 @@ export function CardEditor({ card, onClose, onOpenCard }: { card: Card; onClose:
         )}
       </label>
 
+      {/* Leitura (0.2.3): o texto com @ em azul e # em laranja, clicáveis. */}
+      <div>
+        <span className="text-sm text-muted">Leitura</span>
+        <div className="mt-1 whitespace-pre-wrap rounded-lg bg-panel px-4 py-3 font-serif text-base leading-relaxed">
+          {previewParagraphs.length === 0 || previewParagraphs.every((p) => (p.content ?? []).length === 0) ? (
+            <span className="text-muted">Nada escrito ainda.</span>
+          ) : (
+            previewParagraphs.map((p, i) => (
+              <p key={i} className="min-h-6">
+                {(p.content ?? []).map((n, j) => renderPreviewNode(n, j))}
+              </p>
+            ))
+          )}
+        </div>
+        <p className="mt-1 text-xs text-muted">Clique numa menção azul para abrir o card, ou numa tag laranja para ver os cards com ela.</p>
+      </div>
+
       <div>
         <span className="text-sm text-muted">Tags</span>
-        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-          {tags.map((t) => (
-            <span key={t} className="inline-flex items-center gap-1 rounded-full bg-raised px-3 py-1 text-sm">
-              #{t}
-              <button className="text-muted hover:text-danger" onClick={() => onTagsChange(tags.filter((x) => x !== t))} aria-label={`Remover tag ${t}`}>
-                ×
-              </button>
-            </span>
-          ))}
+        <div className="relative mt-1 flex flex-wrap items-center gap-1.5">
+          {tags.map((t) => {
+            const description = tagMeta.find((m) => m.tag === t)?.description
+            return (
+              <span key={t} className="inline-flex items-center gap-1 rounded-full bg-raised px-3 py-1 text-sm" title={description ? `#${t} — ${description}` : undefined}>
+                #{t}
+                <button className="text-muted hover:text-danger" onClick={() => onTagsChange(tags.filter((x) => x !== t))} aria-label={`Remover tag ${t}`}>
+                  ×
+                </button>
+              </span>
+            )
+          })}
           <input
             className="w-32 rounded-full bg-panel px-3 py-1 text-sm outline-none"
             value={newTag}
-            onChange={(e) => setNewTag(e.target.value)}
+            onChange={(e) => {
+              setNewTag(e.target.value)
+              setTagSuggestIndex(0)
+            }}
             placeholder="+ tag (Enter)"
             aria-label="Adicionar tag"
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && newTag.trim()) {
-                onTagsChange([...tags, newTag.trim()])
+              if (e.key === 'Escape') {
                 setNewTag('')
+                return
+              }
+              if (e.key === 'ArrowDown' && tagSuggestions.length > 0) {
+                e.preventDefault()
+                setTagSuggestIndex((i) => (i + 1) % tagSuggestions.length)
+                return
+              }
+              if (e.key === 'ArrowUp' && tagSuggestions.length > 0) {
+                e.preventDefault()
+                setTagSuggestIndex((i) => (i - 1 + tagSuggestions.length) % tagSuggestions.length)
+                return
+              }
+              if (e.key === 'Enter' && newTag.trim()) {
+                e.preventDefault()
+                if (tagSuggestions.length > 0) addTagInput(tagSuggestions[tagSuggestIndex])
+                else addTagInput(newTag)
               }
             }}
+            onBlur={() => {
+              // Deixa o clique na sugestão acontecer antes de fechar.
+              window.setTimeout(() => setNewTag(''), 150)
+            }}
           />
+          {tagSuggestions.length > 0 && newTag.trim() && (
+            <div className="absolute left-0 top-full z-20 mt-1 max-h-48 w-56 overflow-auto rounded-lg border border-line bg-raised shadow-lg">
+              <ul>
+                {tagSuggestions.map((t, i) => (
+                  <li key={t}>
+                    <button
+                      className={`w-full px-3 py-2 text-left text-sm ${i === tagSuggestIndex ? 'bg-accent text-accent-ink' : 'hover:bg-panel'}`}
+                      onMouseDown={(e) => {
+                        e.preventDefault()
+                        addTagInput(t)
+                      }}
+                    >
+                      #{t}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
+        <p className="mt-1 text-xs text-muted">Digite e veja as tags que já existem — se não houver, o Enter cria a tag nova.</p>
       </div>
 
       <div>

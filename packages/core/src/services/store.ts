@@ -113,6 +113,60 @@ export function normalizeQuantityField(db: Database.Database): void {
   }
 }
 
+/**
+ * Normaliza os tipos vindos do Atlas antigo (0.2.3), sem apagar dados:
+ * - "Desconhecido" some: os cards dele passam a "Sem tipo" (type_id NULL).
+ *   Era o tipo que o antigo usava para cards criados a partir de menções —
+ *   na v2 ele é igual ao "Sem tipo", então não faz sentido existir.
+ * - "Lendas/Conhecimentos" vira DOIS tipos: "Lendas" e "Conhecimentos".
+ *   Cada card vai para um deles pelo que ele já diz de si: tag "lenda" ou
+ *   título/texto com "lenda" → Lendas; tag "conhecimento" ou título/texto
+ *   com "conhecimento" → Conhecimentos; sem nenhum sinal, vai para Lendas
+ *   (o usuário pode trocar o tipo depois, dentro do editor do card).
+ * Idempotente: rodar de novo não faz nada (os tipos antigos já sumiram).
+ */
+export function normalizeLegacyTypes(db: Database.Database): void {
+  const rows = db.prepare(`SELECT id, world_id, name, icon, color, schema FROM card_types`).all() as Record<string, unknown>[]
+  for (const row of rows) {
+    const name = String(row.name)
+    const lower = name.trim().toLowerCase()
+    if (lower === 'desconhecido') {
+      db.transaction(() => {
+        db.prepare(`UPDATE cards SET type_id = NULL WHERE type_id = ?`).run(row.id)
+        db.prepare(`DELETE FROM card_types WHERE id = ?`).run(row.id)
+      })()
+      continue
+    }
+    if (lower === 'lendas/conhecimentos' || lower === 'lendas e conhecimentos' || lower === 'lendas & conhecimentos') {
+      const worldId = String(row.world_id)
+      const schema = parseJson<CardType['schema']>(row.schema as string, [])
+      const findOrCreate = (typeName: string, icon: string): string => {
+        const existing = db.prepare(`SELECT id FROM card_types WHERE world_id = ? AND LOWER(TRIM(name)) = ?`).get(worldId, typeName.toLowerCase()) as { id: string } | undefined
+        if (existing) return String(existing.id)
+        const id = newId()
+        db.prepare(`INSERT INTO card_types (id, world_id, name, icon, color, schema) VALUES (?, ?, ?, ?, ?, ?)`).run(
+          id, worldId, typeName, icon, (row.color as string | null) ?? '#9a9cab', toJson(applyQuantityRule(typeName, schema)),
+        )
+        return id
+      }
+      db.transaction(() => {
+        const lendasId = findOrCreate('Lendas', 'book-open')
+        const conhecimentosId = findOrCreate('Conhecimentos', 'scroll')
+        const cards = db.prepare(`SELECT id, title, content FROM cards WHERE type_id = ?`).all(row.id) as Record<string, unknown>[]
+        const update = db.prepare(`UPDATE cards SET type_id = ? WHERE id = ?`)
+        for (const card of cards) {
+          const tags = extractTags(parseJson<Record<string, unknown>>(card.content as string, {}))
+          const text = `${String(card.title)} ${tags.join(' ')}`.toLowerCase()
+          const isLenda = tags.some((t) => t.startsWith('lenda')) || /\blenda/.test(text)
+          const isConhecimento = tags.some((t) => t.startsWith('conhecimento')) || /\bconhecimento/.test(text)
+          update.run(isConhecimento && !isLenda ? conhecimentosId : lendasId, card.id)
+        }
+        db.prepare(`DELETE FROM card_types WHERE id = ?`).run(row.id)
+      })()
+    }
+  }
+}
+
 /** Tipos padrão de um mundo novo — os mesmos do Atlas antigo. */
 export const DEFAULT_CARD_TYPES: { name: string; icon: string; color: string; schema: CardType['schema'] }[] = [
   { name: 'Personagem', icon: 'user', color: '#e0a96d', schema: [
@@ -136,6 +190,53 @@ export const DEFAULT_CARD_TYPES: { name: string; icon: string; color: string; sc
   { name: 'Criatura', icon: 'paw-print', color: '#e07a6b', schema: [
     { key: 'habitat', label: 'Habitat', kind: 'text' },
     { key: 'perigo', label: 'Nível de perigo', kind: 'number' },
+  ] },
+  { name: 'Lendas', icon: 'book-open', color: '#c9a86a', schema: [
+    { key: 'origem', label: 'Origem', kind: 'text' },
+  ] },
+  { name: 'Conhecimentos', icon: 'scroll', color: '#8fb7d6', schema: [
+    { key: 'fonte', label: 'Fonte', kind: 'text' },
+  ] },
+  { name: 'Magia', icon: 'sparkles', color: '#a78bfa', schema: [
+    { key: 'tipo', label: 'Tipo', kind: 'text' },
+    { key: 'elemento', label: 'Elemento', kind: 'text' },
+    { key: 'efeito', label: 'Efeito', kind: 'text' },
+    { key: 'custo', label: 'Custo', kind: 'text' },
+    { key: 'dificuldade', label: 'Dificuldade', kind: 'text' },
+  ] },
+  { name: 'Doença', icon: 'pill', color: '#e8a33d', schema: [
+    { key: 'sintomas', label: 'Sintomas', kind: 'text' },
+    { key: 'transmissao', label: 'Transmissão', kind: 'text' },
+    { key: 'cura', label: 'Cura', kind: 'text' },
+    { key: 'letalidade', label: 'Letalidade', kind: 'text' },
+  ] },
+  { name: 'Idioma', icon: 'languages', color: '#6ea8d8', schema: [
+    { key: 'alfabeto', label: 'Alfabeto', kind: 'text' },
+    { key: 'falado_por', label: 'Falado por', kind: 'text' },
+    { key: 'origem', label: 'Origem', kind: 'text' },
+  ] },
+  { name: 'Flora', icon: 'leaf', color: '#7fb069', schema: [
+    { key: 'habitat', label: 'Habitat', kind: 'text' },
+    { key: 'uso', label: 'Uso', kind: 'text' },
+    { key: 'efeito', label: 'Efeito', kind: 'text' },
+    { key: 'raridade', label: 'Raridade', kind: 'text' },
+  ] },
+  { name: 'Artefatos', icon: 'shield', color: '#d4af37', schema: [
+    { key: 'poder', label: 'Poder', kind: 'text' },
+    { key: 'origem', label: 'Origem', kind: 'text' },
+    { key: 'dono_atual', label: 'Dono atual', kind: 'text' },
+    { key: 'estado', label: 'Estado', kind: 'text' },
+  ] },
+  { name: 'Profissão', icon: 'briefcase', color: '#b08968', schema: [
+    { key: 'funcao', label: 'Função', kind: 'text' },
+    { key: 'ferramentas', label: 'Ferramentas', kind: 'text' },
+    { key: 'requisitos', label: 'Requisitos', kind: 'text' },
+  ] },
+  { name: 'Religião', icon: 'temple', color: '#e5d3a1', schema: [
+    { key: 'divindade', label: 'Divindade', kind: 'text' },
+    { key: 'crenca', label: 'Crença', kind: 'text' },
+    { key: 'rituais', label: 'Rituais', kind: 'text' },
+    { key: 'simbolo', label: 'Símbolo', kind: 'text' },
   ] },
 ]
 
@@ -368,6 +469,27 @@ export function updateFolder(db: Database.Database, id: string, patch: Partial<F
 export function removeFolder(db: Database.Database, id: string): void {
   // Cards na pasta ficam sem pasta (FK ON DELETE SET NULL); subpastas somem junto (CASCADE).
   db.prepare(`DELETE FROM folders WHERE id = ?`).run(id)
+}
+
+/**
+ * Move uma pasta para cima ou para baixo dentro do mesmo nível (mesmo pai
+ * e mesmo scope), trocando a posição com a vizinha (0.2.3). A ordem é
+ * persistida no `position` — a árvore lista por `position`. Nas pontas,
+ * não faz nada (devolve a pasta como está).
+ */
+export function moveFolder(db: Database.Database, id: string, direction: 'up' | 'down'): Folder {
+  const row = db.prepare(`SELECT * FROM folders WHERE id = ?`).get(id) as Record<string, unknown> | undefined
+  if (!row) throw new Error('folder-not-found')
+  const folder = rowToFolder(row)
+  const siblings = listFolders(db, folder.worldId, folder.scope).filter((f) => f.parentId === folder.parentId)
+  const idx = siblings.findIndex((f) => f.id === id)
+  const other = direction === 'up' ? siblings[idx - 1] : siblings[idx + 1]
+  if (!other) return folder
+  db.transaction(() => {
+    db.prepare(`UPDATE folders SET position = ? WHERE id = ?`).run(other.position, folder.id)
+    db.prepare(`UPDATE folders SET position = ? WHERE id = ?`).run(folder.position, other.id)
+  })()
+  return { ...folder, position: other.position }
 }
 
 /* ---------------- cards ---------------- */
