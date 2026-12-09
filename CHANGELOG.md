@@ -4,6 +4,26 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.4.0 — Linha do tempo, quests/sessões, escrita, wiki, imprimir ficha e planilhas (2026-12-09)
+
+### Adicionado
+
+- **Linha do tempo com calendário de fantasia.** Cada mundo tem um calendário configurável (nomes e duração dos meses, dias da semana, luas com nome e ciclo em dias). Um mundo novo já nasce com 12 meses de 30 dias, semana de 7 dias e 1 lua de 28 dias. Eventos da linha do tempo com título, data de fantasia (dia/mês/ano do calendário do mundo), descrição e card ligado (opcional): a data só é aceita se respeitar o calendário configurado. Lista cronológica com a data formatada e o dia da semana, clicar no evento abre o card ligado.
+- **Quests e sessões.** Quests por mundo (título, descrição, status Ativa / Concluída / Falhada, cards ligados); trocar o status é um clique. Registro de sessões de campanha (título, data real, resumo/notas, quest ligada opcional), em ordem da mais recente.
+- **Escrever livros.** Livros por mundo, com capítulos de texto, autosave seguro (o mesmo padrão do editor de card: nada se perde ao fechar), contador de palavras e revisões de capítulo: quando o capítulo é salvo com mudança relevante, fica um snapshot com data e contagem de palavras, que pode ser restaurado.
+- **Wiki do mundo.** A wiki é a visão de leitura dos cards: navegação por tipo de card, busca por título e texto, lista de artigos agrupada por tipo; clicar abre o card. Sem edição separada — editar é no card.
+- **Imprimir ficha.** No card, o botão "Imprimir ficha" abre uma prévia limpa (nome, capa, tipo, propriedades, texto, tags, inventário, menções e relações) e imprime pelo sistema; a impressão só traz a ficha, sem a interface do app.
+- **Planilhas na ficha do card.** Aba "Planilha" na ficha do card: grade com letras de coluna e números de linha, barra de fórmulas mostrando a fórmula da célula selecionada, Enter confirma. Motor de fórmulas em português: referências (A1, B2), intervalos (A1:A5), operadores `+ - * / ( )` e as funções SOMA, MÉDIA, MÁXIMO, MÍNIMO, CONT.NÚM, CONT.VALORES, SE, E, OU, NÃO, CONCATENAR, ARRED e ABS — argumentos separados por `;`, vírgula como decimal. Erro de fórmula mostra `#ERRO` na célula sem quebrar a planilha. A planilha salva no card, entra no backup e no save de mundo, e imprime limpa junto com a ficha.
+- **Mover o quadro com o botão do meio do mouse.** Igual aos mapas desde a 0.3.5: segurar o botão do meio e arrastar move a vista do quadro — mesmo com o modo Ligar ativo ou sobre um card; a ferramenta só age com o botão esquerdo. Soltar o botão do meio não cria ligação, não arrasta card e não abre menu.
+
+### Corrigido
+
+- **O pan do fundo do quadro não funcionava na área vazia.** Os handlers de arrastar o fundo estavam na div interna do canvas, que tem tamanho 0×0 (só filhos absolutos) — o clique no fundo caía no container externo, sem handler. O pan com o botão esquerdo e o novo pan com o botão do meio agora ficam no container que recebe o clique; o minimapa continua com o clique próprio dele.
+
+### Testes
+
+- 19 testes novos em `v040.test.ts` (calendário, linha do tempo, quests/sessões, livros/revisões, fórmulas e planilhas, wiki por tipo, save de mundo) — 169 testes no total.
+
 ## 0.3.6 — Marcação e balde funcionam sem terreno escolhido (2026-12-09)
 
 ### Corrigido
