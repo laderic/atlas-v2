@@ -141,10 +141,23 @@ const api: AtlasApi = {
     updateChapterSync: (id, patch) => ipcRenderer.sendSync(CHANNELS.chaptersUpdateSync, id, patch) as boolean,
     revisions: (chapterId) => ipcRenderer.invoke(CHANNELS.revisionsList, chapterId),
     restoreRevision: (revisionId) => ipcRenderer.invoke(CHANNELS.revisionsRestore, revisionId),
+    removeRevision: (revisionId) => ipcRenderer.invoke(CHANNELS.revisionsRemove, revisionId),
   },
   sheets: {
     get: (cardId) => ipcRenderer.invoke(CHANNELS.sheetsGet, cardId),
     save: (cardId, cells) => ipcRenderer.invoke(CHANNELS.sheetsSave, cardId, cells),
+  },
+  fichas: {
+    list: (worldId) => ipcRenderer.invoke(CHANNELS.fichasList, worldId),
+    get: (id) => ipcRenderer.invoke(CHANNELS.fichasGet, id),
+    create: (worldId, input) => ipcRenderer.invoke(CHANNELS.fichasCreate, worldId, input),
+    update: (id, patch) => ipcRenderer.invoke(CHANNELS.fichasUpdate, id, patch),
+    remove: (id) => ipcRenderer.invoke(CHANNELS.fichasRemove, id),
+    importXlsx: (worldId, input) => ipcRenderer.invoke(CHANNELS.fichasImportXlsx, worldId, input),
+    exportXlsx: (id) => ipcRenderer.invoke(CHANNELS.fichasExportXlsx, id),
+    importPdf: (worldId, input) => ipcRenderer.invoke(CHANNELS.fichasImportPdf, worldId, input),
+    pdfFields: (id) => ipcRenderer.invoke(CHANNELS.fichasPdfFields, id),
+    fillPdf: (id, values) => ipcRenderer.invoke(CHANNELS.fichasFillPdf, id, values),
   },
 }
 
