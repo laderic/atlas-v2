@@ -158,6 +158,28 @@ export interface MapStamp {
   rotation: number
 }
 
+/** Tipos de terreno do pincel de mapa desenhado (0.3.2). */
+export type TerrainKind = 'terra' | 'mar' | 'floresta' | 'deserto' | 'neve'
+
+/** Um ponto de um traço de terreno, relativo ao mapa (0..1). */
+export interface TerrainPoint {
+  x: number
+  y: number
+}
+
+/**
+ * Um traço de pincel de terreno num mapa desenhado: uma polilinha de
+ * pontos relativos, com a espessura como fração da largura do mapa.
+ */
+export interface MapTerrain {
+  id: string
+  mapId: string
+  kind: TerrainKind
+  points: TerrainPoint[]
+  /** Espessura do traço, como fração da largura do mapa (0..1). */
+  size: number
+}
+
 /** Um quadro (canvas livre) do mundo. */
 export interface Board {
   id: string
