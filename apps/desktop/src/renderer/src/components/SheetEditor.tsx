@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { cellRefName, displayCellValue, evaluateSheet, isFormula } from '@atlas/core/browser'
+import { cellRefName, displayCellValue, evaluateSheet, isFormula, parseCellRef, spreadsheetBounds, spreadsheetMergeMap, type SpreadsheetCellStyle, type SpreadsheetSheetData } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
 
 /**
@@ -7,25 +7,55 @@ import { safeCall } from '../lib/safeApi'
  * números de linha, fórmulas em português (=SOMA, =MÉDIA, =SE…) calculadas
  * na hora, barra de fórmulas mostrando a fórmula da célula selecionada.
  * Enter confirma e desce, Tab vai para a direita, Esc cancela a edição.
+ *
+ * Na ficha em planilha importada de um .xlsx (0.4.2), a grade mostra
+ * também o layout do arquivo: células mescladas, larguras de coluna,
+ * alturas de linha e formatação (negrito, cor de fundo, bordas,
+ * alinhamento). A planilha do card continua a grade simples de sempre.
  */
 
 const DEFAULT_COLS = 8
 const DEFAULT_ROWS = 12
+const MAX_COLS = 100
+const MAX_ROWS = 200
 
-const FORMULA_HINT = 'Fórmulas em português: =SOMA(A1:A3) · =MÉDIA(B1:B5) · =SE(A1>10;"Alto";"Baixo") · =MÁXIMO(A1:A5) · =MÍNIMO(A1:A5) · =E(A1>1;A1<10) · =OU(A1=5;A1=6) · argumentos separados por ;'
+const FORMULA_HINT = 'Fórmulas em português: =SOMA(A1:A3) · =MÉDIA(B1:B5) · =SE(A1>10;"Alto";"Baixo") · =MÁXIMO(A1:A5) · =MÍNIMO(A1:A5) · =E(A1>1;A1<10) · =OU(A1=5;A1=6) · =INT(A1) · =ARRED.PARA.BAIXO(A1) · =ARRED.PARA.CIMA(A1) · argumentos separados por ;'
+
+/** Estilo do .xlsx -> estilo da célula na tela. */
+function cellStyle(style: SpreadsheetCellStyle | undefined): React.CSSProperties {
+  if (!style) return {}
+  const out: React.CSSProperties = {}
+  if (style.bold) out.fontWeight = 700
+  if (style.italic) out.fontStyle = 'italic'
+  if (style.fontSize) out.fontSize = style.fontSize
+  if (style.fontColor) out.color = style.fontColor
+  if (style.fill) out.backgroundColor = style.fill
+  if (style.align) out.textAlign = style.align
+  if (style.valign) out.verticalAlign = style.valign
+  if (style.border?.top) out.borderTop = '1px solid #1a1a1a'
+  if (style.border?.right) out.borderRight = '1px solid #1a1a1a'
+  if (style.border?.bottom) out.borderBottom = '1px solid #1a1a1a'
+  if (style.border?.left) out.borderLeft = '1px solid #1a1a1a'
+  return out
+}
 
 export function SheetEditor({
   cardId,
   loadCells,
   saveCells,
+  loadData,
+  saveData,
 }: {
   /** Planilha do card (modo original). */
   cardId?: string
   /** Ou uma fonte própria de células (ex.: a ficha em planilha). */
   loadCells?: () => Promise<Record<string, string>>
   saveCells?: (cells: Record<string, string>) => Promise<void>
+  /** Ou os dados completos da planilha, com o layout do .xlsx (0.4.2). */
+  loadData?: () => Promise<SpreadsheetSheetData>
+  saveData?: (data: SpreadsheetSheetData) => Promise<void>
 }) {
-  const [cells, setCells] = useState<Record<string, string>>({})
+  const [data, setData] = useState<SpreadsheetSheetData>({ cells: {} })
   const [loaded, setLoaded] = useState(false)
   const [cols, setCols] = useState(DEFAULT_COLS)
   const [rows, setRows] = useState(DEFAULT_ROWS)
@@ -36,30 +66,52 @@ export function SheetEditor({
   const timerRef = useRef<number | undefined>(undefined)
   const inputRef = useRef<HTMLInputElement | null>(null)
 
+  const cells = data.cells
   const results = useMemo(() => evaluateSheet(cells), [cells])
-  const selectedRef = cellRefName(selected.col, selected.row)
+  const mergeMap = useMemo(() => spreadsheetMergeMap(data), [data])
+  /** Ref da célula coberta -> canto superior esquerdo da mescla dela. */
+  const coveredMaster = useMemo(() => {
+    const map = new Map<string, { col: number; row: number }>()
+    for (const merge of data.merges ?? []) {
+      const parts = merge.split(':')
+      if (parts.length !== 2) continue
+      const a = parseCellRef(parts[0])
+      const b = parseCellRef(parts[1])
+      if (!a || !b) continue
+      for (let c = a.col; c <= b.col; c++) {
+        for (let r = a.row; r <= b.row; r++) {
+          if (c === a.col && r === a.row) continue
+          map.set(cellRefName(c, r), { col: a.col, row: a.row })
+        }
+      }
+    }
+    return map
+  }, [data.merges])
+
+  /** Canto superior esquerdo da mescla que cobre a célula (ou ela mesma). */
+  const masterOf = useCallback(
+    (col: number, row: number): { col: number; row: number } => coveredMaster.get(cellRefName(col, row)) ?? { col, row },
+    [coveredMaster],
+  )
+
+  const master = masterOf(selected.col, selected.row)
+  const selectedRef = cellRefName(master.col, master.row)
   const selectedRaw = cells[selectedRef] ?? ''
 
   const load = useCallback(async () => {
     setLoaded(false)
-    const cells = loadCells ? await loadCells() : (await safeCall('Não foi possível carregar a planilha', () => window.atlas.sheets.get(cardId!))).cells
-    setCells(cells)
-    // A grade cresce para caber nas células que já existem.
-    const refs = Object.keys(cells)
-    let maxCol = DEFAULT_COLS - 1
-    let maxRow = DEFAULT_ROWS - 1
-    for (const ref of refs) {
-      const m = /^([A-Z]{1,2})([0-9]+)$/.exec(ref)
-      if (!m) continue
-      let col = 0
-      for (const ch of m[1]) col = col * 26 + (ch.charCodeAt(0) - 64)
-      maxCol = Math.max(maxCol, col - 1)
-      maxRow = Math.max(maxRow, Number(m[2]) - 1)
-    }
-    setCols(Math.min(26, maxCol + 2))
-    setRows(Math.min(50, maxRow + 2))
+    const loadedData: SpreadsheetSheetData = loadData
+      ? await loadData()
+      : loadCells
+        ? { cells: await loadCells() }
+        : { cells: (await safeCall('Não foi possível carregar a planilha', () => window.atlas.sheets.get(cardId!))).cells }
+    setData(loadedData)
+    // A grade cresce para caber no que existe (células, mesclas e layout).
+    const bounds = spreadsheetBounds(loadedData)
+    setCols(Math.max(DEFAULT_COLS, Math.min(MAX_COLS, bounds.cols + 2)))
+    setRows(Math.max(DEFAULT_ROWS, Math.min(MAX_ROWS, bounds.rows + 2)))
     setLoaded(true)
-  }, [cardId, loadCells])
+  }, [cardId, loadCells, loadData])
 
   useEffect(() => {
     void load()
@@ -70,21 +122,22 @@ export function SheetEditor({
   }, [editing, selected])
 
   const save = useCallback(
-    async (next: Record<string, string>) => {
+    async (next: SpreadsheetSheetData) => {
       setSaveState('saving')
       try {
-        if (saveCells) await saveCells(next)
-        else await safeCall('Não foi possível salvar a planilha', () => window.atlas.sheets.save(cardId!, next))
+        if (saveData) await saveData(next)
+        else if (saveCells) await saveCells(next.cells)
+        else await safeCall('Não foi possível salvar a planilha', () => window.atlas.sheets.save(cardId!, next.cells))
         setSaveState('saved')
       } catch {
         setSaveState('error')
       }
     },
-    [cardId, saveCells],
+    [cardId, saveCells, saveData],
   )
 
   const scheduleSave = useCallback(
-    (next: Record<string, string>) => {
+    (next: SpreadsheetSheetData) => {
       window.clearTimeout(timerRef.current)
       timerRef.current = window.setTimeout(() => void save(next), 700)
     },
@@ -92,16 +145,18 @@ export function SheetEditor({
   )
 
   const setCell = (ref: string, value: string) => {
-    const next = { ...cells }
-    if (value === '') delete next[ref]
-    else next[ref] = value
-    setCells(next)
+    const nextCells = { ...cells }
+    if (value === '') delete nextCells[ref]
+    else nextCells[ref] = value
+    const next = { ...data, cells: nextCells }
+    setData(next)
     scheduleSave(next)
   }
 
   const startEditing = (col: number, row: number, initial?: string) => {
-    setSelected({ col, row })
-    setDraft(initial ?? cells[cellRefName(col, row)] ?? '')
+    const m = masterOf(col, row)
+    setSelected(m)
+    setDraft(initial ?? cells[cellRefName(m.col, m.row)] ?? '')
     setEditing(true)
   }
 
@@ -112,7 +167,8 @@ export function SheetEditor({
 
   const moveSelection = (col: number, row: number) => {
     setEditing(false)
-    setSelected({ col: Math.max(0, Math.min(cols - 1, col)), row: Math.max(0, Math.min(rows - 1, row)) })
+    const clamped = { col: Math.max(0, Math.min(cols - 1, col)), row: Math.max(0, Math.min(rows - 1, row)) }
+    setSelected(masterOf(clamped.col, clamped.row))
   }
 
   const onCellKeyDown = (e: React.KeyboardEvent) => {
@@ -186,12 +242,18 @@ export function SheetEditor({
       </div>
       <p className="text-xs text-muted">{FORMULA_HINT}</p>
       <div className="overflow-auto rounded-lg border border-line" role="grid" aria-label="Planilha do card">
-        <table className="border-collapse">
+        <table className="table-fixed border-collapse">
+          <colgroup>
+            <col className="w-10" />
+            {Array.from({ length: cols }, (_, c) => (
+              <col key={c} style={data.colWidths?.[String(c)] ? { width: data.colWidths[String(c)] } : { width: 96 }} />
+            ))}
+          </colgroup>
           <thead>
             <tr>
               <th className="sticky left-0 w-10 bg-raised px-1 py-1 text-xs text-muted" aria-label="Linhas" />
               {Array.from({ length: cols }, (_, c) => (
-                <th key={c} className="w-24 min-w-24 bg-raised px-1 py-1 text-xs text-muted">
+                <th key={c} className="bg-raised px-1 py-1 text-xs text-muted">
                   {cellRefName(c, 0).replace(/[0-9]/g, '')}
                 </th>
               ))}
@@ -199,16 +261,25 @@ export function SheetEditor({
           </thead>
           <tbody>
             {Array.from({ length: rows }, (_, r) => (
-              <tr key={r}>
+              <tr key={r} style={data.rowHeights?.[String(r)] ? { height: data.rowHeights[String(r)] } : undefined}>
                 <th className="sticky left-0 bg-raised px-1 py-1 text-xs text-muted">{r + 1}</th>
                 {Array.from({ length: cols }, (_, c) => {
                   const ref = cellRefName(c, r)
+                  const merged = mergeMap.get(ref)
+                  if (merged && 'covered' in merged) return null
                   const raw = cells[ref] ?? ''
-                  const isSelected = selected.col === c && selected.row === r
+                  const isSelected = master.col === c && master.row === r
                   const display = displayCellValue(results[ref], raw)
                   const isError = display === '#ERRO'
+                  const style = cellStyle(data.styles?.[ref])
                   return (
-                    <td key={ref} className={`border border-line p-0 ${isSelected ? 'outline outline-2 outline-accent' : ''}`}>
+                    <td
+                      key={ref}
+                      className={`border border-line p-0 ${isSelected ? 'outline outline-2 outline-accent' : ''}`}
+                      style={style}
+                      colSpan={merged && !('covered' in merged) ? merged.colSpan : undefined}
+                      rowSpan={merged && !('covered' in merged) ? merged.rowSpan : undefined}
+                    >
                       {isSelected && editing ? (
                         <input
                           ref={inputRef}
@@ -223,6 +294,7 @@ export function SheetEditor({
                           className={`block w-full truncate px-2 py-1.5 text-left text-sm ${
                             isError ? 'font-medium text-danger' : isFormula(raw) ? 'text-accent' : ''
                           }`}
+                          style={{ textAlign: style.textAlign, color: style.color, fontWeight: style.fontWeight, fontStyle: style.fontStyle }}
                           onClick={() => {
                             setSelected({ col: c, row: r })
                             setEditing(false)
@@ -242,10 +314,10 @@ export function SheetEditor({
         </table>
       </div>
       <div className="flex gap-2">
-        <button className="rounded border border-line px-3 py-1.5 text-sm" onClick={() => setCols((v) => Math.min(26, v + 1))}>
+        <button className="rounded border border-line px-3 py-1.5 text-sm" onClick={() => setCols((v) => Math.min(MAX_COLS, v + 1))}>
           + Coluna
         </button>
-        <button className="rounded border border-line px-3 py-1.5 text-sm" onClick={() => setRows((v) => Math.min(50, v + 1))}>
+        <button className="rounded border border-line px-3 py-1.5 text-sm" onClick={() => setRows((v) => Math.min(MAX_ROWS, v + 1))}>
           + Linha
         </button>
       </div>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Card, CardContent, MediaItem } from '@atlas/core'
-import { addMention, asDoc, docText, extractTags, findTrigger, inventoryCandidates, inventoryOf, normalizeTag, removeMention, replaceRange, setBodyText, setTags, type TextTrigger, type TiptapNode } from '@atlas/core/browser'
+import type { Card, CardContent, CharacterSheet, MediaItem } from '@atlas/core'
+import { addMention, asDoc, docText, extractTags, findTrigger, inventoryCandidates, inventoryOf, normalizeTag, removeMention, replaceRange, setBodyText, setTags, SHEET_TEMPLATES, type TextTrigger, type TiptapNode } from '@atlas/core/browser'
 import { useCardAutosave } from '../lib/autosave'
 import { isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
@@ -26,7 +26,7 @@ const SAVE_LABEL: Record<string, string> = {
  * O texto é editado num textarea simples; o documento Tiptap por baixo
  * preserva as menções e as tags.
  */
-export function CardEditor({ card, onClose, onOpenCard, onOpenTag }: { card: Card; onClose: () => void; onOpenCard: (id: string) => void; onOpenTag: (tag: string) => void }) {
+export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }: { card: Card; onClose: () => void; onOpenCard: (id: string) => void; onOpenTag: (tag: string) => void; onOpenSheet: (sheetId: string) => void }) {
   const { cardTypes, folders, cards, tags: worldTags, tagMeta, patchCardLocal, removeCard } = useWorkspace()
   const { stage, status } = useCardAutosave(card.id)
   const textRef = useRef<HTMLTextAreaElement | null>(null)
@@ -51,6 +51,10 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag }: { card: Car
   const [inventoryPickerOpen, setInventoryPickerOpen] = useState(false)
   // Imprimir ficha (0.4.0): prévia limpa da ficha do card.
   const [showPrint, setShowPrint] = useState(false)
+  // Ficha do card (0.4.2): cópias ligadas a este card + bases para escolher.
+  const [cardSheets, setCardSheets] = useState<CharacterSheet[]>([])
+  const [sheetPickerOpen, setSheetPickerOpen] = useState(false)
+  const [sheetBases, setSheetBases] = useState<CharacterSheet[]>([])
 
   const type = cardTypes.find((t) => t.id === card.typeId) ?? null
   const tags = extractTags(doc)
@@ -66,13 +70,38 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag }: { card: Car
     setBacklinks(b)
   }
 
+  /** Fichas ligadas a este card e as bases que servem para ele (0.4.2). */
+  const loadSheets = async () => {
+    const list = await safeCall('Não foi possível carregar as fichas', () => window.atlas.fichas.list(card.worldId))
+    setCardSheets(list.filter((s) => s.cardId === card.id))
+    const typeName = type?.name ?? null
+    setSheetBases(
+      list.filter((s) => {
+        if (s.cardId !== null) return false
+        if (!s.templateId) return true // PDF/Excel importado serve para qualquer card
+        const template = SHEET_TEMPLATES.find((t) => t.id === s.templateId)
+        if (!template) return true
+        return typeName !== null && (template.cardTypes ?? []).includes(typeName)
+      }),
+    )
+  }
+
+  const chooseSheetBase = async (base: CharacterSheet) => {
+    const copy = await safeCall('Não foi possível criar a cópia da ficha', () => window.atlas.fichas.copy(base.id, { name: `Ficha de ${card.title}`, cardId: card.id }))
+    setCardSheets((prev) => [...prev, copy])
+    setSheetPickerOpen(false)
+    onOpenSheet(copy.id)
+  }
+
   useEffect(() => {
     setTitle(card.title)
     setDoc(card.content)
     setProperties(card.properties)
     setShowCoverLibrary(false)
     setInventoryPickerOpen(false)
+    setSheetPickerOpen(false)
     void loadLinks()
+    void loadSheets()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [card.id])
 
@@ -784,6 +813,65 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag }: { card: Car
                   </li>
                 ))}
               </ul>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Ficha do card (0.4.2): a base não é editada direto — "Escolher
+          ficha" cria uma cópia com o nome do card, vinculada a ele, e é
+          a cópia que se edita. A base continua intacta na seção Fichas. */}
+      <div>
+        <span className="text-sm text-muted">Ficha</span>
+        <div className="mt-1 flex flex-col gap-1.5">
+          {cardSheets.length === 0 && <span className="text-sm text-muted">Nenhuma ficha ligada a este card ainda.</span>}
+          {cardSheets.map((sheet) => (
+            <button key={sheet.id} className="w-fit rounded-lg border border-line bg-panel px-3 py-2 text-left text-sm hover:bg-raised" onClick={() => onOpenSheet(sheet.id)}>
+              <span className="block font-medium">{sheet.name}</span>
+              <span className="block text-xs text-muted">
+                {sheet.kind === 'simples' ? 'Ficha simples' : sheet.kind === 'planilha' ? 'Planilha' : 'PDF importado'} · Abrir ficha
+              </span>
+            </button>
+          ))}
+          <button className="w-fit rounded-full border border-line px-3 py-1 text-sm" onClick={() => setSheetPickerOpen((v) => !v)}>
+            + Escolher ficha
+          </button>
+        </div>
+        {sheetPickerOpen && (
+          <div className="mt-2 rounded-lg border border-line bg-panel p-2">
+            {sheetBases.length === 0 ? (
+              <p className="px-3 py-2 text-sm text-muted">
+                Nenhuma ficha-base serve para este card
+                {type ? ` (card de ${type.name})` : ''} — crie uma na seção Fichas ou importe um PDF/Excel.
+              </p>
+            ) : (
+              <>
+                <p className="px-3 py-2 text-sm text-muted">
+                  {type
+                    ? `Fichas para card de ${type.name} — a base continua intacta: o Atlas cria uma cópia com o nome do card, e é a cópia que você edita.`
+                    : 'Fichas importadas (PDF/Excel) — este card não tem tipo, então só elas servem; a base continua intacta: o Atlas cria uma cópia com o nome do card.'}
+                </p>
+                <ul className="max-h-40 overflow-auto">
+                  {sheetBases.map((base) => {
+                    const template = base.templateId ? SHEET_TEMPLATES.find((t) => t.id === base.templateId) : null
+                    return (
+                      <li key={base.id}>
+                        <button
+                          className="w-full rounded px-3 py-2 text-left text-sm hover:bg-raised"
+                          onClick={() => void chooseSheetBase(base)}
+                          aria-label={`Usar ${base.name} como base da ficha deste card`}
+                        >
+                          <span className="block font-medium">{base.name}</span>
+                          <span className="block text-xs text-muted">
+                            {base.kind === 'simples' ? 'Ficha simples' : base.kind === 'planilha' ? 'Planilha' : 'PDF importado'}
+                            {template?.cardTypes?.length ? ` · Para card de ${template.cardTypes.join(' ou ')}` : ''}
+                          </span>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </>
             )}
           </div>
         )}

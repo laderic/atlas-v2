@@ -35,14 +35,29 @@ const TYPE_FILTERS: { id: TypeFilter; label: string }[] = [
  * vez de só mostrar os detalhes.
  */
 export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void }) {
-  const { media, mediaFolders, loadMedia, loadMediaFolders, createMediaFolder, moveMediaItem, removeMediaItem, activeWorldId } = useWorkspace()
+  const { media, mediaFolders, loadMedia, loadMediaFolders, createMediaFolder, moveMediaItem, removeMediaItem, renameMediaItem, activeWorldId } = useWorkspace()
   const [uploading, setUploading] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
   const [folderFilter, setFolderFilter] = useState<string | null>(null)
   const [newFolderName, setNewFolderName] = useState('')
   const [moveFor, setMoveFor] = useState<string | null>(null)
+  // Renomear (0.4.2): qual item está com o campo de nome aberto e o rascunho.
+  const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [renameDraft, setRenameDraft] = useState('')
+  const submitRename = async (id: string) => {
+    const name = renameDraft.trim()
+    if (!name) return
+    await renameMediaItem(id, name)
+    setRenamingId(null)
+  }
   const fileRef = useRef<HTMLInputElement>(null)
+  // A Biblioteca recarrega a lista do mundo ao abrir (0.4.2): a mídia pode
+  // ter entrado por outro lugar no meio da sessão (ex.: PDF importado na
+  // seção Fichas) e a lista do store ficaria desatualizada.
+  useEffect(() => {
+    if (activeWorldId) void loadMedia(activeWorldId)
+  }, [activeWorldId, loadMedia])
   // Mídia selecionada (0.2.5): clicar numa mídia mostra a prévia dela no
   // painel do canto inferior esquerdo; clicar de novo desmarca.
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -123,7 +138,7 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
       </div>
       <p className="text-sm text-muted">
         Imagens, gifs e vídeos (até 20 MB cada). Arquivos iguais são guardados uma só vez. Clique numa mídia para{' '}
-        {onPick ? 'usá-la como capa.' : 'ver a prévia dela no canto inferior esquerdo — com o nome, o tamanho e os botões para mover ou excluir.'}
+        {onPick ? 'usá-la como capa.' : 'ver a prévia dela no canto inferior esquerdo — com o nome, o tamanho e os botões para mover, renomear ou excluir.'}
       </p>
       <ImportByLink
         worldId={activeWorldId}
@@ -241,6 +256,38 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
                   {formatMediaSize(selected.size)}
                   {selectedFolder ? ` · ${selectedFolder.name}` : ' · Sem pasta'}
                 </span>
+                {/* Renomear (0.4.2): mesmo editor da grade, na prévia. */}
+                {renamingId === selected.id ? (
+                  <span className="mt-2 flex gap-1">
+                    <input
+                      className="min-w-0 flex-1 rounded bg-raised px-2 py-1.5 text-xs outline-none"
+                      value={renameDraft}
+                      autoFocus
+                      aria-label={`Novo nome de ${selected.name}`}
+                      onChange={(e) => setRenameDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void submitRename(selected.id)
+                        if (e.key === 'Escape') setRenamingId(null)
+                      }}
+                    />
+                    <button className="shrink-0 rounded bg-accent px-2 py-1.5 text-xs text-accent-ink" onClick={() => void submitRename(selected.id)}>
+                      Salvar
+                    </button>
+                    <button className="shrink-0 rounded border border-line px-2 py-1.5 text-xs" onClick={() => setRenamingId(null)}>
+                      ×
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    className="mt-2 rounded border border-line px-2 py-1.5 text-xs text-muted hover:text-ink"
+                    onClick={() => {
+                      setRenamingId(selected.id)
+                      setRenameDraft(selected.name)
+                    }}
+                  >
+                    Renomear
+                  </button>
+                )}
                 <span className="mt-2 flex flex-wrap items-center gap-1">
                   <select
                     className="min-w-0 flex-1 rounded bg-raised px-2 py-1.5 text-xs outline-none"
@@ -343,7 +390,40 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
                     </span>
                   </button>
                   <span className="flex flex-wrap gap-1 px-3 pb-3 pt-1">
-                    {moveFor === item.id ? (
+                    {/* Renomear (0.4.2): muda só o nome exibido — o arquivo
+                        continua com o nome interno por hash. */}
+                    {renamingId === item.id ? (
+                      <span className="flex w-full gap-1">
+                        <input
+                          className="min-w-0 flex-1 rounded bg-raised px-2 py-1 text-xs outline-none"
+                          value={renameDraft}
+                          autoFocus
+                          aria-label={`Novo nome de ${item.name}`}
+                          onChange={(e) => setRenameDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') void submitRename(item.id)
+                            if (e.key === 'Escape') setRenamingId(null)
+                          }}
+                        />
+                        <button className="shrink-0 rounded bg-accent px-2 py-1 text-xs text-accent-ink" onClick={() => void submitRename(item.id)}>
+                          Salvar
+                        </button>
+                        <button className="shrink-0 rounded border border-line px-2 py-1 text-xs" onClick={() => setRenamingId(null)}>
+                          ×
+                        </button>
+                      </span>
+                    ) : (
+                      <>
+                        <button
+                          className="rounded border border-line px-2 py-1 text-xs text-muted hover:text-ink"
+                          onClick={() => {
+                            setRenamingId(item.id)
+                            setRenameDraft(item.name)
+                          }}
+                        >
+                          Renomear
+                        </button>
+                        {moveFor === item.id ? (
                       <span className="flex w-full gap-1">
                         <select
                           className="min-w-0 flex-1 rounded bg-raised px-2 py-1 text-xs outline-none"
@@ -392,6 +472,8 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
                       >
                         Excluir
                       </button>
+                    )}
+                      </>
                     )}
                   </span>
                 </li>
