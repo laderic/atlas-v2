@@ -52,6 +52,8 @@ interface WorkspaceState {
   loadMediaFolders: (worldId: string) => Promise<void>
   createMediaFolder: (name: string) => Promise<Folder>
   moveMediaItem: (id: string, folderId: string | null) => Promise<void>
+  /** Renomeia uma mídia da biblioteca — só o nome exibido (0.4.2). */
+  renameMediaItem: (id: string, name: string) => Promise<void>
 
   selectedCardId: string | null
   selectCard: (id: string | null) => void
@@ -266,6 +268,10 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
   },
   moveMediaItem: async (id, folderId) => {
     const updated = await safeCall('Não foi possível mover a mídia', () => window.atlas.media.move(id, folderId))
+    set({ media: get().media.map((m) => (m.id === updated.id ? updated : m)) })
+  },
+  renameMediaItem: async (id, name) => {
+    const updated = await safeCall('Não foi possível renomear a mídia', () => window.atlas.media.rename(id, name))
     set({ media: get().media.map((m) => (m.id === updated.id ? updated : m)) })
   },
 
