@@ -56,3 +56,22 @@ body {
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 6px; border: 2px solid var(--bg); }
+
+/* Impressão da ficha (0.4.0): só a ficha sai no papel — a interface do
+   app some. A prévia (#print-sheet) vira o documento inteiro. */
+@media print {
+  html, body, #root { height: auto; overflow: visible; }
+  body { background: #fff; }
+  body * { visibility: hidden; }
+  #print-overlay { position: static; overflow: visible; background: none; padding: 0; }
+  #print-sheet, #print-sheet * { visibility: visible; }
+  #print-sheet {
+    position: static;
+    width: 100%;
+    max-width: none;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0;
+  }
+}
+
