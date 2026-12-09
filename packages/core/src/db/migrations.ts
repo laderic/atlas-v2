@@ -180,4 +180,28 @@ export function ensureMediaFolderColumn(db: Database.Database): void {
 export function ensureMapsTables(db: Database.Database): void {
   const v4 = MIGRATIONS.find((m) => m.version === 4)
   if (v4) db.exec(v4.sql)
+  // Bancos do Atlas antigo (user_version = 10) já têm uma tabela `maps`
+  // (id, world_id, folder_id, name, image_id, width, height) — o CREATE
+  // TABLE IF NOT EXISTS acima não toca nela, e o INSERT de createMap
+  // quebra com "table maps has no column named kind" (0.3.1). Completa
+  // as colunas que faltam, sem apagar dados. Idempotente.
+  const cols = db.pragma('table_info(maps)') as { name: string }[]
+  const has = (name: string) => cols.some((c) => c.name === name)
+  if (!has('kind')) {
+    db.exec(`ALTER TABLE maps ADD COLUMN kind TEXT NOT NULL DEFAULT 'image'`)
+  }
+  if (!has('background_media_id')) {
+    db.exec(`ALTER TABLE maps ADD COLUMN background_media_id TEXT REFERENCES media(id) ON DELETE SET NULL`)
+  }
+  if (!has('created_at')) {
+    db.exec(`ALTER TABLE maps ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0`)
+  }
+  if (!has('updated_at')) {
+    db.exec(`ALTER TABLE maps ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0`)
+  }
+  // Mapas antigos da v1 passam a abrir como mapas de imagem, com o fundo
+  // que já tinham (image_id -> background_media_id).
+  if (has('image_id')) {
+    db.exec(`UPDATE maps SET background_media_id = image_id WHERE background_media_id IS NULL AND image_id IS NOT NULL`)
+  }
 }
