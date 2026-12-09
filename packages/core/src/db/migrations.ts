@@ -84,6 +84,18 @@ CREATE TABLE IF NOT EXISTS board_edges (
   UNIQUE (board_id, source_card_id, target_card_id)
 );`,
   },
+  // v5 (0.3.2): traços de pincel de terreno em mapas desenhados.
+  {
+    version: 5,
+    sql: `
+CREATE TABLE IF NOT EXISTS map_terrain (
+  id TEXT PRIMARY KEY,
+  map_id TEXT NOT NULL REFERENCES maps(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  points TEXT NOT NULL,
+  size REAL NOT NULL DEFAULT 0.05
+);`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -204,4 +216,15 @@ export function ensureMapsTables(db: Database.Database): void {
   if (has('image_id')) {
     db.exec(`UPDATE maps SET background_media_id = image_id WHERE background_media_id IS NULL AND image_id IS NOT NULL`)
   }
+}
+
+/**
+ * Garante a tabela de traços de terreno (migração v5, 0.3.2), mesmo em
+ * bancos cujo `user_version` já passou de 5 — é o caso do banco do Atlas
+ * antigo (`user_version = 10`), em que o `runMigrations` pula a v5 como
+ * pulava as anteriores. Idempotente.
+ */
+export function ensureTerrainTable(db: Database.Database): void {
+  const v5 = MIGRATIONS.find((m) => m.version === 5)
+  if (v5) db.exec(v5.sql)
 }
