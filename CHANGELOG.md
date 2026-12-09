@@ -4,6 +4,18 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.3.2 — Busca no quadro, pincel de terreno e filtro de pin (2026-12-09)
+
+### Adicionado
+
+- **Buscar cards no quadro por tipo ou tag.** Na barra lateral do quadro, a lista de cards do mundo agora tem busca por nome, filtro por tipo e filtro por tag — os três combinam. Abaixo dos filtros aparece a contagem ("X de Y cards"), para achar rápido o card que vai para o quadro.
+- **Pincel de terreno no mapa desenhado.** O mapa desenhado agora tem ferramentas de terreno, como no Inkarnate, no estilo de pergaminho do Atlas: Terra, Mar, Floresta, Deserto e Neve. Escolhe o terreno e o tamanho do pincel (20 a 200 px) e arrasta no mapa para pintar; a borracha apaga um traço ao clicar nele. Os traços ficam abaixo dos carimbos e dos pins, em cores suaves com leve desfoque, parecendo pintados à mão — e também saem no PNG exportado. Os terrenos são salvos no mundo, entram no backup e no save de mundo.
+- **Filtrar por tipo de card ao colocar pin.** Ao colocar um pin (em mapa de imagem ou desenhado), o seletor de card agora tem busca por nome e filtro por tipo — dá para ver só os cards de Lugar, por exemplo, em vez de rolar a lista inteira.
+
+### Corrigido
+
+- **Prévia da biblioteca ocupa todo o espaço.** Na Biblioteca de mídia, a prévia da imagem selecionada (canto inferior esquerdo) ficava pequena, com um espaço vazio em cima, e a imagem da grade ao lado parecia maior que ela. Agora as pastas têm só a altura do conteúdo e a prévia cresce para ocupar todo o resto da coluna: a imagem preenche a área sem cortar e sem distorcer, maior que as miniaturas da grade, com nome, tamanho e botões (mover/excluir) embaixo.
+
 ## 0.3.1 — Correções da 0.3.0 (2026-12-09)
 
 ### Corrigido
