@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { ensureBaseSchema, ensureMapsTables, ensureMediaFolderColumn, ensureTagsTable, ensureTerrainTable, runMigrations } from './migrations'
+import { ensureBaseSchema, ensureMapsTables, ensureMapStampFlipColumn, ensureMediaFolderColumn, ensureTagsTable, ensureTerrainGridTable, ensureTerrainTable, runMigrations } from './migrations'
 import { ensureDefaultCardTypes, normalizeLegacyTypes, normalizeMentionContent, normalizeQuantityField } from '../services/store'
 
 export class IntegrityError extends Error {
@@ -43,6 +43,9 @@ export function openDatabase(dbPath: string): Database.Database {
   ensureMapsTables(db)
   // Traços de pincel de terreno (0.3.2).
   ensureTerrainTable(db)
+  // Grade de terreno (0.3.3) e espelho dos carimbos (0.3.3).
+  ensureTerrainGridTable(db)
+  ensureMapStampFlipColumn(db)
   if (!checkIntegrity(db)) {
     db.close()
     throw new IntegrityError()

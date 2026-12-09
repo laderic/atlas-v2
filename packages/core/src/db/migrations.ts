@@ -96,6 +96,21 @@ CREATE TABLE IF NOT EXISTS map_terrain (
   size REAL NOT NULL DEFAULT 0.05
 );`,
   },
+  // v6 (0.3.3): grade de terreno em mapas desenhados — uma linha por mapa,
+  // com a grade serializada (uma string por linha, chars '0'..'5') — e a
+  // coluna `flip` em `map_stamps` (espelho do carimbo, pincel de carimbo).
+  {
+    version: 6,
+    sql: `
+CREATE TABLE IF NOT EXISTS map_terrain_grid (
+  map_id TEXT PRIMARY KEY REFERENCES maps(id) ON DELETE CASCADE,
+  cols INTEGER NOT NULL,
+  rows INTEGER NOT NULL,
+  data TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+ALTER TABLE map_stamps ADD COLUMN flip INTEGER NOT NULL DEFAULT 0;`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -227,4 +242,35 @@ export function ensureMapsTables(db: Database.Database): void {
 export function ensureTerrainTable(db: Database.Database): void {
   const v5 = MIGRATIONS.find((m) => m.version === 5)
   if (v5) db.exec(v5.sql)
+}
+
+/**
+ * Garante a tabela da grade de terreno (migração v6, 0.3.3), mesmo em
+ * bancos cujo `user_version` já passou de 6 — é o caso do banco do Atlas
+ * antigo (`user_version = 10`), em que o `runMigrations` pula a v6 como
+ * pulava as anteriores. Idempotente.
+ */
+export function ensureTerrainGridTable(db: Database.Database): void {
+  // Só a tabela: o ALTER da coluna `flip` vive na migração v6 e no
+  // ensureMapStampFlipColumn — rodar o SQL da v6 aqui de novo quebraria
+  // com "duplicate column" em bancos onde a v6 já rodou.
+  db.exec(`CREATE TABLE IF NOT EXISTS map_terrain_grid (
+    map_id TEXT PRIMARY KEY REFERENCES maps(id) ON DELETE CASCADE,
+    cols INTEGER NOT NULL,
+    rows INTEGER NOT NULL,
+    data TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`)
+}
+
+/**
+ * Garante a coluna `flip` em `map_stamps` (espelho do carimbo, 0.3.3,
+ * pincel de carimbo estilo Inkarnate). Idempotente: só altera quando a
+ * coluna não existe.
+ */
+export function ensureMapStampFlipColumn(db: Database.Database): void {
+  const cols = db.pragma('table_info(map_stamps)') as { name: string }[]
+  if (!cols.some((c) => c.name === 'flip')) {
+    db.exec(`ALTER TABLE map_stamps ADD COLUMN flip INTEGER NOT NULL DEFAULT 0`)
+  }
 }
