@@ -9,23 +9,31 @@ import {
   addMapPath,
   addMapPin,
   addMapStamp,
+  addQuestCard,
   autoBackup,
   checkIntegrity,
   createBoard,
+  createBook,
   createCard,
   createCardType,
+  createChapter,
   createFolder,
   createMap,
+  createQuest,
+  createSession,
+  createTimelineEvent,
   createWorld,
   ensureBoard,
   exportBackupZip,
   exportWorldZip,
   getBoard,
+  getCalendar,
   getCard,
   getMap,
   getOrCreateTerrainGrid,
   deleteMedia,
   getMedia,
+  getSheet,
   getWorld,
   getWorldStats,
   importLegacyV1Db,
@@ -37,8 +45,10 @@ import {
   listBoardEdges,
   listBoardNodes,
   listBoards,
+  listBooks,
   listCards,
   listCardTypes,
+  listChapters,
   listFolders,
   listMapPins,
   listMapPaths,
@@ -46,7 +56,12 @@ import {
   listMaps,
   listMedia,
   listMentions,
+  listQuestCards,
+  listQuests,
+  listRevisions,
+  listSessions,
   listTagMeta,
+  listTimelineEvents,
   listWorldTags,
   listWorlds,
   moveBoardNode,
@@ -57,16 +72,25 @@ import {
   removeBoard,
   removeBoardEdge,
   removeBoardNode,
+  removeBook,
   removeCard,
   removeCardType,
+  removeChapter,
   removeFolder,
   removeMap,
   removeMapPath,
   removeMapPin,
   removeMapStamp,
+  removeQuest,
+  removeQuestCard,
+  removeSession,
+  removeTimelineEvent,
   restoreMapPath,
   removeWorld,
   restoreCardDelete,
+  restoreRevision,
+  saveCalendar,
+  saveSheet,
   saveTerrainGrid,
   searchCards,
   serializeGrid,
@@ -75,11 +99,16 @@ import {
   snapshotCardDelete,
   storeMedia,
   updateBoard,
+  updateBook,
   updateCard,
   updateCardType,
+  updateChapter,
   updateFolder,
   updateMap,
   updateMapStamp,
+  updateQuest,
+  updateSession,
+  updateTimelineEvent,
   updateWorld,
   verifyBackupZip,
   type CardDeleteSnapshot,
@@ -392,6 +421,15 @@ function registerIpc(): void {
       event.returnValue = false
     }
   })
+  // Canal síncrono do autosave de capítulo (Fase 3, 0.4.0): mesma ideia.
+  ipcMain.on(CHANNELS.chaptersUpdateSync, (event, id: string, patch: Parameters<typeof updateChapter>[2]) => {
+    try {
+      updateChapter(db, id, patch)
+      event.returnValue = true
+    } catch {
+      event.returnValue = false
+    }
+  })
   ipcMain.handle(CHANNELS.backupNow, async () => {
     try {
       return ok(await autoBackup(db, dataDir()))
@@ -688,6 +726,220 @@ function registerIpc(): void {
     try {
       removeBoardEdge(db, id)
       return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Calendário de fantasia e linha do tempo (Fase 3, 0.4.0).
+  ipcMain.handle(CHANNELS.calendarGet, (_e, worldId: string) => {
+    try {
+      return ok(getCalendar(db, worldId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.calendarSave, (_e, worldId: string, calendar: Parameters<typeof saveCalendar>[2]) => {
+    try {
+      return ok(saveCalendar(db, worldId, calendar))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.timelineList, (_e, worldId: string) => {
+    try {
+      return ok(listTimelineEvents(db, worldId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.timelineCreate, (_e, worldId: string, input: Parameters<typeof createTimelineEvent>[2]) => {
+    try {
+      return ok(createTimelineEvent(db, worldId, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.timelineUpdate, (_e, id: string, patch: Parameters<typeof updateTimelineEvent>[2]) => {
+    try {
+      return ok(updateTimelineEvent(db, id, patch))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.timelineRemove, (_e, id: string) => {
+    try {
+      removeTimelineEvent(db, id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Quests e sessões (Fase 3, 0.4.0).
+  ipcMain.handle(CHANNELS.questsList, (_e, worldId: string) => {
+    try {
+      return ok(listQuests(db, worldId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.questsCreate, (_e, worldId: string, input: Parameters<typeof createQuest>[2]) => {
+    try {
+      return ok(createQuest(db, worldId, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.questsUpdate, (_e, id: string, patch: Parameters<typeof updateQuest>[2]) => {
+    try {
+      return ok(updateQuest(db, id, patch))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.questsRemove, (_e, id: string) => {
+    try {
+      removeQuest(db, id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.questCardsList, (_e, questId: string) => {
+    try {
+      return ok(listQuestCards(db, questId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.questCardsAdd, (_e, questId: string, cardId: string) => {
+    try {
+      addQuestCard(db, questId, cardId)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.questCardsRemove, (_e, questId: string, cardId: string) => {
+    try {
+      removeQuestCard(db, questId, cardId)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.sessionsList, (_e, worldId: string) => {
+    try {
+      return ok(listSessions(db, worldId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.sessionsCreate, (_e, worldId: string, input: Parameters<typeof createSession>[2]) => {
+    try {
+      return ok(createSession(db, worldId, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.sessionsUpdate, (_e, id: string, patch: Parameters<typeof updateSession>[2]) => {
+    try {
+      return ok(updateSession(db, id, patch))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.sessionsRemove, (_e, id: string) => {
+    try {
+      removeSession(db, id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Livros, capítulos e revisões (Fase 3, 0.4.0).
+  ipcMain.handle(CHANNELS.booksList, (_e, worldId: string) => {
+    try {
+      return ok(listBooks(db, worldId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.booksCreate, (_e, worldId: string, input: Parameters<typeof createBook>[2]) => {
+    try {
+      return ok(createBook(db, worldId, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.booksUpdate, (_e, id: string, patch: Parameters<typeof updateBook>[2]) => {
+    try {
+      return ok(updateBook(db, id, patch))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.booksRemove, (_e, id: string) => {
+    try {
+      removeBook(db, id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.chaptersList, (_e, bookId: string) => {
+    try {
+      return ok(listChapters(db, bookId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.chaptersCreate, (_e, bookId: string, input: Parameters<typeof createChapter>[2]) => {
+    try {
+      return ok(createChapter(db, bookId, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.chaptersUpdate, (_e, id: string, patch: Parameters<typeof updateChapter>[2]) => {
+    try {
+      return ok(updateChapter(db, id, patch))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.chaptersRemove, (_e, id: string) => {
+    try {
+      removeChapter(db, id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.revisionsList, (_e, chapterId: string) => {
+    try {
+      return ok(listRevisions(db, chapterId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.revisionsRestore, (_e, revisionId: string) => {
+    try {
+      return ok(restoreRevision(db, revisionId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Planilha da ficha do card (Fase 3, 0.4.0).
+  ipcMain.handle(CHANNELS.sheetsGet, (_e, cardId: string) => {
+    try {
+      return ok(getSheet(db, cardId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.sheetsSave, (_e, cardId: string, cells: Parameters<typeof saveSheet>[2]) => {
+    try {
+      return ok(saveSheet(db, cardId, cells))
     } catch (err) {
       return fail(err)
     }
