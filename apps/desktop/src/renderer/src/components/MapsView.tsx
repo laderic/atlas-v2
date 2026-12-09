@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { MapPin, MapStamp, MediaItem, WorldMap } from '@atlas/core'
+import type { MapPin, MapStamp, WorldMap } from '@atlas/core'
 import { MAP_STAMP_CATEGORIES, stampUrl } from '../lib/mapStamps'
 import { mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
+import { ImportByLink } from './ImportByLink'
 
 /**
  * Mapas (Fase 2, 0.3.0): mapas de imagem (foto de fundo + pins de cards)
@@ -21,8 +22,32 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
 
   const [newMapName, setNewMapName] = useState('')
   const [createMode, setCreateMode] = useState<'drawn' | 'image' | null>(null)
-  const [imageChoice, setImageChoice] = useState<string>('')
+  const [selectedBgId, setSelectedBgId] = useState<string>('')
   const [uploading, setUploading] = useState(false)
+  // Tamanho do mapa desenhado (0.3.1, item 6): predefinições + personalizado.
+  const [drawnSize, setDrawnSize] = useState<'small' | 'medium' | 'large' | 'huge' | 'custom'>('medium')
+  const [customWidth, setCustomWidth] = useState('1600')
+  const [customHeight, setCustomHeight] = useState('1200')
+
+  const DRAWN_SIZES = {
+    small: { label: 'Pequeno', width: 800, height: 600 },
+    medium: { label: 'Médio', width: 1600, height: 1200 },
+    large: { label: 'Grande', width: 2400, height: 1800 },
+    huge: { label: 'Enorme', width: 3200, height: 2400 },
+    custom: { label: 'Personalizado', width: 1600, height: 1200 },
+  } as const
+
+  const resolveDrawnSize = (): { width: number; height: number } => {
+    if (drawnSize !== 'custom') {
+      const preset = DRAWN_SIZES[drawnSize]
+      return { width: preset.width, height: preset.height }
+    }
+    const clamp = (value: string, fallback: number) => {
+      const n = Math.round(Number(value))
+      return Number.isFinite(n) ? Math.min(4000, Math.max(400, n)) : fallback
+    }
+    return { width: clamp(customWidth, 1600), height: clamp(customHeight, 1200) }
+  }
   const fileRef = useRef<HTMLInputElement>(null)
 
   // Vista do canvas (pan em px de tela, zoom multiplicador).
@@ -104,9 +129,10 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
   const createDrawnMap = async () => {
     const name = newMapName.trim()
     if (!name) return
+    const { width, height } = resolveDrawnSize()
     try {
       const map = await safeCall('Não foi possível criar o mapa', () =>
-        window.atlas.maps.create({ worldId, name, kind: 'drawn' }),
+        window.atlas.maps.create({ worldId, name, kind: 'drawn', width, height }),
       )
       setMaps((prev) => [...prev, map])
       setActiveMapId(map.id)
@@ -128,7 +154,7 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
       setActiveMapId(map.id)
       setNewMapName('')
       setCreateMode(null)
-      setImageChoice('')
+      setSelectedBgId('')
     } catch {
       // O safeCall já mostrou o toast de erro.
     }
@@ -544,10 +570,7 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
           <button
             className="rounded bg-accent px-3 py-2 text-sm font-medium text-accent-ink disabled:opacity-50"
             disabled={!newMapName.trim()}
-            onClick={() => {
-              setCreateMode('drawn')
-              void createDrawnMap()
-            }}
+            onClick={() => setCreateMode(createMode === 'drawn' ? null : 'drawn')}
           >
             Novo mapa desenhado
           </button>
@@ -558,32 +581,92 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
           >
             Novo mapa de imagem
           </button>
+          {createMode === 'drawn' && (
+            <div className="flex flex-col gap-2 rounded-lg bg-raised p-3">
+              <p className="text-xs text-muted">Tamanho do mapa desenhado:</p>
+              <div className="flex flex-wrap gap-1">
+                {(Object.keys(DRAWN_SIZES) as Array<keyof typeof DRAWN_SIZES>).map((key) => {
+                  const preset = DRAWN_SIZES[key]
+                  return (
+                    <button
+                      key={key}
+                      className={`rounded-full px-2 py-1 text-xs ${drawnSize === key ? 'bg-accent text-accent-ink' : 'bg-panel'}`}
+                      aria-pressed={drawnSize === key}
+                      onClick={() => setDrawnSize(key)}
+                    >
+                      {preset.label}
+                      {key !== 'custom' ? ` ${preset.width}×${preset.height}` : ''}
+                    </button>
+                  )
+                })}
+              </div>
+              {drawnSize === 'custom' && (
+                <div className="flex items-center gap-2 text-sm">
+                  <label className="flex items-center gap-1">
+                    Largura
+                    <input
+                      type="number"
+                      className="w-20 rounded bg-panel px-2 py-1 text-sm outline-none"
+                      value={customWidth}
+                      min={400}
+                      max={4000}
+                      onChange={(e) => setCustomWidth(e.target.value)}
+                      aria-label="Largura personalizada do mapa"
+                    />
+                  </label>
+                  <span className="text-muted">×</span>
+                  <label className="flex items-center gap-1">
+                    Altura
+                    <input
+                      type="number"
+                      className="w-20 rounded bg-panel px-2 py-1 text-sm outline-none"
+                      value={customHeight}
+                      min={400}
+                      max={4000}
+                      onChange={(e) => setCustomHeight(e.target.value)}
+                      aria-label="Altura personalizada do mapa"
+                    />
+                  </label>
+                  <span className="text-xs text-muted">(400–4000)</span>
+                </div>
+              )}
+              <button
+                className="rounded bg-accent px-3 py-1.5 text-sm font-medium text-accent-ink disabled:opacity-50"
+                disabled={!newMapName.trim()}
+                onClick={() => void createDrawnMap()}
+              >
+                Criar mapa desenhado
+              </button>
+            </div>
+          )}
           {createMode === 'image' && (
             <div className="flex flex-col gap-2 rounded-lg bg-raised p-3">
-              <label className="text-xs text-muted" htmlFor="map-bg-select">
-                Imagem de fundo (da biblioteca)
-              </label>
+              <p className="text-xs text-muted">Imagem de fundo — escolha uma da biblioteca:</p>
               {images.length === 0 ? (
-                <p className="text-xs text-muted">Nenhuma imagem na biblioteca ainda — faça upload abaixo.</p>
+                <p className="text-xs text-muted">Nenhuma imagem na biblioteca ainda — faça upload abaixo ou importe por link.</p>
               ) : (
                 <>
-                  <select
-                    id="map-bg-select"
-                    className="rounded bg-panel px-2 py-1.5 text-sm outline-none"
-                    value={imageChoice}
-                    onChange={(e) => setImageChoice(e.target.value)}
-                  >
-                    <option value="">Escolher imagem…</option>
-                    {images.map((m: MediaItem) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name}
-                      </option>
+                  <div className="grid max-h-56 grid-cols-3 content-start gap-1.5 overflow-y-auto pr-1">
+                    {images.map((m) => (
+                      <button
+                        key={m.id}
+                        className={`overflow-hidden rounded-lg border text-left ${
+                          selectedBgId === m.id ? 'border-accent ring-2 ring-accent' : 'border-line hover:border-accent'
+                        }`}
+                        title={m.name}
+                        aria-label={`Usar ${m.name} como fundo do mapa`}
+                        aria-pressed={selectedBgId === m.id}
+                        onClick={() => setSelectedBgId(selectedBgId === m.id ? '' : m.id)}
+                      >
+                        <img src={mediaUrl(m.filePath)} alt={m.name} className="h-16 w-full object-cover" loading="lazy" />
+                        <span className="block truncate px-1 py-0.5 text-[10px] text-muted">{m.name}</span>
+                      </button>
                     ))}
-                  </select>
+                  </div>
                   <button
                     className="rounded bg-accent px-3 py-1.5 text-sm text-accent-ink disabled:opacity-50"
-                    disabled={!imageChoice}
-                    onClick={() => void createImageMap(imageChoice)}
+                    disabled={!selectedBgId || !newMapName.trim()}
+                    onClick={() => void createImageMap(selectedBgId)}
                   >
                     Criar com esta imagem
                   </button>
@@ -605,8 +688,15 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
                 disabled={uploading}
                 onClick={() => fileRef.current?.click()}
               >
-                {uploading ? 'Enviando…' : 'Ou fazer upload de uma imagem…'}
+                {uploading ? 'Enviando…' : 'Ou fazer upload de uma imagem do PC…'}
               </button>
+              <ImportByLink
+                worldId={worldId}
+                onImported={(item) => {
+                  addMediaItem(item)
+                  void createImageMap(item.id)
+                }}
+              />
             </div>
           )}
         </div>
@@ -667,7 +757,7 @@ export function MapsView({ worldId, onOpenCard }: { worldId: string; onOpenCard:
               <button
                 className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-ink disabled:opacity-50"
                 disabled={!newMapName.trim()}
-                onClick={() => void createDrawnMap()}
+                onClick={() => setCreateMode('drawn')}
               >
                 Novo mapa desenhado
               </button>
