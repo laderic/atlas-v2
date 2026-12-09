@@ -20,6 +20,17 @@ jobs:
           node-version: "22"
           cache: npm
 
+      - name: Check workspace
+        shell: pwsh
+        run: |
+          Write-Host "PWD: $PWD"
+          Get-ChildItem -Force | Select-Object Name, Length | Format-Table -AutoSize
+          Write-Host "package-lock.json exists: $(Test-Path package-lock.json)"
+          Write-Host "package.json exists: $(Test-Path package.json)"
+          if (Test-Path package-lock.json) { Get-Content package-lock.json -TotalCount 5 }
+          npm --version
+          node --version
+
       - name: Install dependencies
         run: npm ci
 
