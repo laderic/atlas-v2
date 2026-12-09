@@ -1,4 +1,4 @@
-import { PDFDocument, PDFCheckBox, PDFDropdown, PDFRadioGroup, PDFTextField } from 'pdf-lib'
+import { PDFDocument, PDFCheckBox, PDFDropdown, PDFName, PDFRadioGroup, PDFString, PDFTextField } from 'pdf-lib'
 import type { PdfFormField } from '../types'
 
 /**
@@ -23,6 +23,26 @@ function shortLabel(name: string): string {
   return last.replace(/\[\d+\]/g, '') || name
 }
 
+/**
+ * Rótulo legível do campo (0.4.2): o nome alternativo (`/TU`, o tooltip
+ * que aparece ao passar o mouse no leitor de PDF) quando existir; senão
+ * o nome limpo. Nunca devolve o id críptico (`Text-CxYHzaCh5w`) como
+ * rótulo — quando não há nada legível, o campo é editado em cima do
+ * PDF renderizado, na posição dele, e o rótulo não aparece.
+ */
+function fieldLabel(field: { acroField: { dict: { get(key: unknown): unknown } } }, name: string): string {
+  try {
+    const tu = field.acroField.dict.get(PDFName.of('TU'))
+    if (tu instanceof PDFString) {
+      const text = tu.asString().trim()
+      if (text !== '') return text.slice(0, 200)
+    }
+  } catch {
+    // Sem /TU — cai para o nome limpo.
+  }
+  return shortLabel(name)
+}
+
 export interface PdfInspection {
   /** O PDF tem campos de formulário que dá para preencher? */
   fillable: boolean
@@ -45,16 +65,16 @@ export async function inspectPdfBytes(buffer: Buffer): Promise<PdfInspection> {
     fields = form.getFields().flatMap((field): PdfFormField[] => {
       const name = field.getName()
       if (field instanceof PDFTextField) {
-        return [{ name, label: shortLabel(name), type: 'text', value: field.getText() ?? '' }]
+        return [{ name, label: fieldLabel(field, name), type: 'text', value: field.getText() ?? '' }]
       }
       if (field instanceof PDFCheckBox) {
-        return [{ name, label: shortLabel(name), type: 'checkbox', value: field.isChecked() }]
+        return [{ name, label: fieldLabel(field, name), type: 'checkbox', value: field.isChecked() }]
       }
       if (field instanceof PDFDropdown) {
-        return [{ name, label: shortLabel(name), type: 'dropdown', value: field.getSelected()[0] ?? '', options: field.getOptions() }]
+        return [{ name, label: fieldLabel(field, name), type: 'dropdown', value: field.getSelected()[0] ?? '', options: field.getOptions() }]
       }
       if (field instanceof PDFRadioGroup) {
-        return [{ name, label: shortLabel(name), type: 'radio', value: field.getSelected() ?? '', options: field.getOptions() }]
+        return [{ name, label: fieldLabel(field, name), type: 'radio', value: field.getSelected() ?? '', options: field.getOptions() }]
       }
       // Botões e outros campos não guardam dado de ficha — ignora.
       return []

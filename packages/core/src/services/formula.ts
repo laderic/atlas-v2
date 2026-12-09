@@ -9,8 +9,13 @@
  * - Números com vírgula decimal (1,5) ou ponto (1.5); argumentos
  *   separados por `;` (estilo Excel pt-BR).
  * - Funções: SOMA, MÉDIA, MÁXIMO, MÍNIMO, CONT.NÚM, CONT.VALORES, SE, E,
- *   OU, NÃO, CONCATENAR, ARRED, ABS. Literais: VERDADEIRO, FALSO e texto
- *   entre aspas duplas.
+ *   OU, NÃO, CONCATENAR, ARRED, ABS, INT, ARRED.PARA.BAIXO e
+ *   ARRED.PARA.CIMA. Literais: VERDADEIRO, FALSO e texto entre aspas
+ *   duplas.
+ * - Célula vazia é vazia, não 0 (0.4.2): em conta, comparação ou função,
+ *   um valor vazio propaga em branco (o modificador de um atributo vazio
+ *   fica em branco, não -5); em intervalo (SOMA, MÉDIA…), as células
+ *   vazias são ignoradas, como no Excel.
  * - Qualquer erro de fórmula (sintaxe, divisão por zero, referência
  *   circular, tipo errado) vira `#ERRO` na célula — nunca quebra a
  *   planilha.
@@ -351,6 +356,23 @@ function displayValue(value: CellValue): string {
   return value
 }
 
+/** `true` quando o valor é uma célula vazia (texto vazio) — 0.4.2. */
+function isEmptyValue(value: CellValue): boolean {
+  return typeof value === 'string' && value.trim() === ''
+}
+
+/** Arredonda para baixo (em direção a zero) com `casas` decimais. */
+function roundDownValue(x: number, casas: number): number {
+  const f = 10 ** Math.max(0, Math.floor(casas))
+  return (x < 0 ? Math.ceil(x * f) : Math.floor(x * f)) / f
+}
+
+/** Arredonda para cima (para longe de zero) com `casas` decimais. */
+function roundUpValue(x: number, casas: number): number {
+  const f = 10 ** Math.max(0, Math.floor(casas))
+  return (x < 0 ? Math.floor(x * f) : Math.ceil(x * f)) / f
+}
+
 type Resolver = (ref: string) => CellResult
 
 /** Valores de um intervalo: só entram os valores que existem (célula vazia não conta). */
@@ -369,18 +391,18 @@ function rangeValues(expr: Expr, resolve: Resolver): CellValue[] | null {
   return null
 }
 
-/** Argumentos de função: um intervalo vira vários valores; o resto vira um valor cada. */
+/** Argumentos de função: um intervalo vira vários valores; o resto vira um valor cada. Células vazias são ignoradas (0.4.2). */
 function flattenArgs(args: Expr[], resolve: Resolver): CellValue[] | null {
   const out: CellValue[] = []
   for (const arg of args) {
     if (arg.kind === 'range') {
       const values = rangeValues(arg, resolve)
       if (values === null) return null
-      out.push(...values)
+      out.push(...values.filter((v) => !isEmptyValue(v)))
     } else {
       const r = evalExpr(arg, resolve)
       if (!r.ok) return null
-      out.push(r.value)
+      if (!isEmptyValue(r.value)) out.push(r.value)
     }
   }
   return out
@@ -405,6 +427,8 @@ function callFunction(name: string, args: Expr[], resolve: Resolver): CellResult
       if (args.length !== 3) return { ok: false, error: FORMULA_ERROR }
       const cond = evalExpr(args[0], resolve)
       if (!cond.ok) return cond
+      // Condição vazia não é nem verdadeira nem falsa — fica em branco.
+      if (isEmptyValue(cond.value)) return { ok: true, value: '' }
       const b = toBoolean(cond.value)
       if (b === null) return { ok: false, error: FORMULA_ERROR }
       return evalExpr(args[b ? 1 : 2], resolve)
@@ -414,6 +438,7 @@ function callFunction(name: string, args: Expr[], resolve: Resolver): CellResult
       for (const arg of args) {
         const r = evalExpr(arg, resolve)
         if (!r.ok) return r
+        if (isEmptyValue(r.value)) return { ok: true, value: '' }
         const b = toBoolean(r.value)
         if (b === null) return { ok: false, error: FORMULA_ERROR }
         if (!b) return { ok: true, value: false }
@@ -425,6 +450,7 @@ function callFunction(name: string, args: Expr[], resolve: Resolver): CellResult
       for (const arg of args) {
         const r = evalExpr(arg, resolve)
         if (!r.ok) return r
+        if (isEmptyValue(r.value)) return { ok: true, value: '' }
         const b = toBoolean(r.value)
         if (b === null) return { ok: false, error: FORMULA_ERROR }
         if (b) return { ok: true, value: true }
@@ -436,9 +462,40 @@ function callFunction(name: string, args: Expr[], resolve: Resolver): CellResult
       if (args.length !== 1) return { ok: false, error: FORMULA_ERROR }
       const r = evalExpr(args[0], resolve)
       if (!r.ok) return r
+      if (isEmptyValue(r.value)) return { ok: true, value: '' }
       const b = toBoolean(r.value)
       if (b === null) return { ok: false, error: FORMULA_ERROR }
       return { ok: true, value: !b }
+    }
+    case 'ARRED.PARA.BAIXO':
+    case 'ARRED.PARA.CIMA': {
+      // ROUNDDOWN/ROUNDUP do Excel (0.4.2): 1 ou 2 argumentos (casas
+      // decimais, padrão 0). Valor vazio fica em branco, não 0.
+      if (args.length < 1 || args.length > 2) return { ok: false, error: FORMULA_ERROR }
+      const x = evalExpr(args[0], resolve)
+      if (!x.ok) return x
+      if (isEmptyValue(x.value)) return { ok: true, value: '' }
+      const xn = toNumber(x.value)
+      if (xn === null) return { ok: false, error: FORMULA_ERROR }
+      let casas = 0
+      if (args.length === 2) {
+        const c = evalExpr(args[1], resolve)
+        if (!c.ok) return c
+        if (isEmptyValue(c.value)) return { ok: true, value: '' }
+        const cn = toNumber(c.value)
+        if (cn === null) return { ok: false, error: FORMULA_ERROR }
+        casas = cn
+      }
+      return { ok: true, value: name === 'ARRED.PARA.BAIXO' ? roundDownValue(xn, casas) : roundUpValue(xn, casas) }
+    }
+    case 'INT': {
+      if (args.length !== 1) return { ok: false, error: FORMULA_ERROR }
+      const r = evalExpr(args[0], resolve)
+      if (!r.ok) return r
+      if (isEmptyValue(r.value)) return { ok: true, value: '' }
+      const n = toNumber(r.value)
+      if (n === null) return { ok: false, error: FORMULA_ERROR }
+      return { ok: true, value: Math.floor(n) }
     }
     default:
       break
@@ -488,6 +545,7 @@ function callFunction(name: string, args: Expr[], resolve: Resolver): CellResult
       const x = evalExpr(args[0], resolve)
       const casas = evalExpr(args[1], resolve)
       if (!x.ok || !casas.ok) return { ok: false, error: FORMULA_ERROR }
+      if (isEmptyValue(x.value) || isEmptyValue(casas.value)) return { ok: true, value: '' }
       const xn = toNumber(x.value)
       const cn = toNumber(casas.value)
       if (xn === null || cn === null) return { ok: false, error: FORMULA_ERROR }
@@ -498,6 +556,7 @@ function callFunction(name: string, args: Expr[], resolve: Resolver): CellResult
       if (args.length !== 1) return { ok: false, error: FORMULA_ERROR }
       const r = evalExpr(args[0], resolve)
       if (!r.ok) return r
+      if (isEmptyValue(r.value)) return { ok: true, value: '' }
       const n = toNumber(r.value)
       if (n === null) return { ok: false, error: FORMULA_ERROR }
       return { ok: true, value: Math.abs(n) }
@@ -524,6 +583,7 @@ function evalExpr(expr: Expr, resolve: Resolver): CellResult {
     case 'unary': {
       const r = evalExpr(expr.expr, resolve)
       if (!r.ok) return r
+      if (isEmptyValue(r.value)) return { ok: true, value: '' }
       const n = toNumber(r.value)
       if (n === null) return { ok: false, error: FORMULA_ERROR }
       return { ok: true, value: expr.op === '-' ? -n : n }
@@ -536,11 +596,14 @@ function evalExpr(expr: Expr, resolve: Resolver): CellResult {
         if (!r.ok) return r
         return { ok: true, value: displayValue(l.value) + displayValue(r.value) }
       }
+      const l = evalExpr(expr.left, resolve)
+      const r = evalExpr(expr.right, resolve)
+      if (!l.ok) return l
+      if (!r.ok) return r
+      // Célula vazia em conta ou comparação propaga em branco (0.4.2) —
+      // não vira 0 nem erro: `=A1+1` com A1 vazio fica em branco.
+      if (isEmptyValue(l.value) || isEmptyValue(r.value)) return { ok: true, value: '' }
       if (['=', '<>', '>', '<', '>=', '<='].includes(expr.op)) {
-        const l = evalExpr(expr.left, resolve)
-        const r = evalExpr(expr.right, resolve)
-        if (!l.ok) return l
-        if (!r.ok) return r
         const ln = toNumber(l.value)
         const rn = toNumber(r.value)
         if (ln !== null && rn !== null) {
@@ -560,10 +623,6 @@ function evalExpr(expr: Expr, resolve: Resolver): CellResult {
         if (expr.op === '>=') return { ok: true, value: ls >= rs }
         return { ok: true, value: ls <= rs }
       }
-      const l = evalExpr(expr.left, resolve)
-      const r = evalExpr(expr.right, resolve)
-      if (!l.ok) return l
-      if (!r.ok) return r
       const ln = toNumber(l.value)
       const rn = toNumber(r.value)
       if (ln === null || rn === null) return { ok: false, error: FORMULA_ERROR }

@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3'
-import type { CharacterSheet, CharacterSheetData, CharacterSheetInput, CharacterSheetKind, SimpleSheetData, SpreadsheetSheetData } from '../types'
-import { normalizeSheetCells } from './sheets'
+import type { CharacterSheet, CharacterSheetData, CharacterSheetInput, CharacterSheetKind, SheetFieldKind, SimpleSheetData, SpreadsheetSheetData } from '../types'
+import { normalizeSpreadsheetData } from './sheets'
 import { getSheetTemplate, templateDataCopy } from './sheetTemplates'
 import { newId } from './store'
 
@@ -27,9 +27,13 @@ export const SHEET_KIND_LABELS: Record<CharacterSheetKind, string> = {
 /** No máximo 20 seções e 200 campos por ficha simples. */
 export const SIMPLE_SHEET_MAX_SECTIONS = 20
 export const SIMPLE_SHEET_MAX_FIELDS = 200
-/** No máximo 200 caracteres no rótulo e 2000 no valor de um campo. */
+/** No máximo 200 caracteres no rótulo e 2000 no valor de um campo (10000 em bloco de notas). */
 export const SIMPLE_SHEET_MAX_LABEL_LENGTH = 200
 export const SIMPLE_SHEET_MAX_VALUE_LENGTH = 2000
+export const SIMPLE_SHEET_MAX_NOTES_LENGTH = 10000
+
+/** Tipos de campo válidos (0.4.2); qualquer outro vira 'text'. */
+const SHEET_FIELD_KINDS: SheetFieldKind[] = ['text', 'notes', 'dots', 'number', 'date', 'checkbox', 'select']
 
 function rowToCharacterSheet(row: Record<string, unknown>): CharacterSheet {
   let data: CharacterSheetData
@@ -52,6 +56,34 @@ function rowToCharacterSheet(row: Record<string, unknown>): CharacterSheet {
   }
 }
 
+/** Normaliza UM campo da ficha simples: tipo, bolinhas e opções. */
+export function normalizeSheetField(raw: unknown): { id: string; label: string; kind: SheetFieldKind; value: string; dots?: number; options?: string[] } | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const field = raw as Record<string, unknown>
+  const label = typeof field.label === 'string' ? field.label.trim().slice(0, SIMPLE_SHEET_MAX_LABEL_LENGTH) : ''
+  if (label === '') return null
+  const kind: SheetFieldKind = typeof field.kind === 'string' && (SHEET_FIELD_KINDS as string[]).includes(field.kind) ? (field.kind as SheetFieldKind) : 'text'
+  const maxValue = kind === 'notes' ? SIMPLE_SHEET_MAX_NOTES_LENGTH : SIMPLE_SHEET_MAX_VALUE_LENGTH
+  const value = typeof field.value === 'string' ? field.value.slice(0, maxValue) : typeof field.value === 'number' ? String(field.value) : ''
+  const out: ReturnType<typeof normalizeSheetField> & Record<string, unknown> = {
+    id: typeof field.id === 'string' && field.id !== '' ? field.id : newId(),
+    label,
+    kind,
+    value,
+  }
+  if (kind === 'dots') {
+    const n = typeof field.dots === 'number' && Number.isFinite(field.dots) ? Math.floor(field.dots) : 5
+    out.dots = Math.max(1, Math.min(10, n))
+  }
+  if (kind === 'select') {
+    const options = Array.isArray(field.options)
+      ? (field.options as unknown[]).filter((o): o is string => typeof o === 'string' && o.trim() !== '').map((o) => o.trim().slice(0, 100)).slice(0, 20)
+      : []
+    out.options = options
+  }
+  return out
+}
+
 /** Normaliza os dados da ficha simples: seções com campos de rótulo + valor. */
 export function normalizeSimpleSheetData(raw: unknown): SimpleSheetData {
   if (typeof raw !== 'object' || raw === null) return { sections: [] }
@@ -68,12 +100,9 @@ export function normalizeSimpleSheetData(raw: unknown): SimpleSheetData {
     if (Array.isArray(sec.fields)) {
       for (const f of sec.fields as unknown[]) {
         if (fieldCount >= SIMPLE_SHEET_MAX_FIELDS) break
-        if (typeof f !== 'object' || f === null) continue
-        const field = f as Record<string, unknown>
-        const label = typeof field.label === 'string' ? field.label.trim().slice(0, SIMPLE_SHEET_MAX_LABEL_LENGTH) : ''
-        if (label === '') continue
-        const value = typeof field.value === 'string' ? field.value.slice(0, SIMPLE_SHEET_MAX_VALUE_LENGTH) : typeof field.value === 'number' ? String(field.value) : ''
-        fields.push({ id: typeof field.id === 'string' && field.id !== '' ? field.id : newId(), label, value })
+        const clean = normalizeSheetField(f)
+        if (!clean) continue
+        fields.push(clean)
         fieldCount++
       }
     }
@@ -82,12 +111,9 @@ export function normalizeSimpleSheetData(raw: unknown): SimpleSheetData {
   return { sections }
 }
 
-/** Normaliza os dados da ficha conforme o kind (planilha reusa o normalizador de células). */
+/** Normaliza os dados da ficha conforme o kind (planilha reusa o normalizador de planilha, com layout). */
 export function normalizeCharacterSheetData(kind: CharacterSheetKind, raw: unknown): CharacterSheetData {
-  if (kind === 'planilha') {
-    const obj = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
-    return { cells: normalizeSheetCells(obj.cells) } satisfies SpreadsheetSheetData
-  }
+  if (kind === 'planilha') return normalizeSpreadsheetData(raw)
   if (kind === 'pdf') {
     const obj = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
     const fields: Record<string, string | boolean> = {}
@@ -100,6 +126,34 @@ export function normalizeCharacterSheetData(kind: CharacterSheetKind, raw: unkno
     return { fields }
   }
   return normalizeSimpleSheetData(raw)
+}
+
+/**
+ * Copia uma ficha (0.4.2) — o fluxo "Escolher ficha" do card: a base
+ * continua intacta como modelo e a cópia nasce com o nome do card,
+ * vinculada a ele, com cópia profunda dos dados (mudar a cópia não
+ * mexe na base). Para PDF, `fileMediaId` é a mídia já duplicada (o
+ * main duplica o arquivo antes de chamar); sem ele, a cópia aponta
+ * para o mesmo arquivo da base.
+ */
+export function copyCharacterSheet(
+  db: Database.Database,
+  sourceId: string,
+  opts: { name: string; cardId: string; fileMediaId?: string },
+): CharacterSheet {
+  const source = getCharacterSheet(db, sourceId)
+  if (!source) throw new Error('ficha-not-found')
+  const name = opts.name.trim()
+  if (name === '') throw new Error('ficha-sem-nome')
+  const now = Date.now()
+  const id = newId()
+  const data = JSON.parse(JSON.stringify(source.data)) as CharacterSheetData
+  db.prepare(
+    'INSERT INTO character_sheets (id, world_id, name, kind, template_id, card_id, file_media_id, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  ).run(id, source.worldId, name, source.kind, null, opts.cardId, source.kind === 'pdf' ? (opts.fileMediaId ?? source.fileMediaId) : null, JSON.stringify(data), now, now)
+  const created = getCharacterSheet(db, id)
+  if (!created) throw new Error('ficha-not-found')
+  return created
 }
 
 /** Dados vazios para uma ficha nova do kind. */

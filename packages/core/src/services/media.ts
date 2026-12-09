@@ -48,6 +48,25 @@ export function moveMediaToFolder(db: Database.Database, id: string, folderId: s
   return { ...item, folderId }
 }
 
+/** Tamanho máximo do nome exibido de uma mídia (0.4.2). */
+export const MAX_MEDIA_NAME_LENGTH = 200
+
+/**
+ * Renomeia uma mídia da biblioteca (0.4.2): muda só o nome exibido/guardado
+ * no banco (`media.name`) — o arquivo físico continua com o nome interno
+ * por hash, então capas, fichas e qualquer lugar que mostre a mídia passam
+ * a ver o nome novo sem quebrar nada.
+ */
+export function renameMedia(db: Database.Database, id: string, name: string): MediaItem {
+  const item = getMedia(db, id)
+  if (!item) throw new Error('media-not-found')
+  const clean = name.trim()
+  if (!clean) throw new Error('media-name-empty: o nome não pode ficar vazio')
+  if (clean.length > MAX_MEDIA_NAME_LENGTH) throw new Error('media-name-too-long: o nome passa de 200 caracteres')
+  db.prepare(`UPDATE media SET name = ? WHERE id = ?`).run(clean, id)
+  return { ...item, name: clean }
+}
+
 export function getMedia(db: Database.Database, id: string): MediaItem | null {
   const row = db.prepare(`SELECT * FROM media WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   return row ? rowToMedia(row) : null
