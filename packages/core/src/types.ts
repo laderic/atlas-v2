@@ -337,11 +337,24 @@ export interface ChapterRevision {
 /** Tipo de ficha: simples (campos), planilha (grade) ou PDF importado. */
 export type CharacterSheetKind = 'simples' | 'planilha' | 'pdf'
 
+/**
+ * Tipo de campo da ficha simples (0.4.2) — escolhido na interface de
+ * "+ Campo": texto de 1 linha, bloco de notas (texto longo), bolinhas
+ * clicáveis (ex.: "Carisma ○○○○○"), número, data, caixa de seleção
+ * (sim/não) e lista de opções (seleção única).
+ */
+export type SheetFieldKind = 'text' | 'notes' | 'dots' | 'number' | 'date' | 'checkbox' | 'select'
+
 /** Um campo da ficha simples: rótulo + valor, como as propriedades de um card. */
 export interface SheetField {
   id: string
   label: string
+  kind: SheetFieldKind
   value: string
+  /** Nº de bolinhas (kind 'dots', 1..10, padrão 5). */
+  dots?: number
+  /** Opções (kind 'select'). */
+  options?: string[]
 }
 
 /** Uma seção da ficha simples: título + campos. */
@@ -356,9 +369,40 @@ export interface SimpleSheetData {
   sections: SheetSection[]
 }
 
-/** Dados da ficha em planilha: mapa ref ("A1") -> texto digitado. */
+/**
+ * Estilo visual de uma célula da planilha (0.4.2): o que o .xlsx traz e a
+ * grade do app mostra — negrito, cor do texto, cor de fundo, alinhamento
+ * e bordas finas. Só o que difere do padrão é guardado.
+ */
+export interface SpreadsheetCellStyle {
+  bold?: boolean
+  italic?: boolean
+  /** Cor do texto, '#RRGGBB'. */
+  fontColor?: string
+  fontSize?: number
+  /** Cor de fundo, '#RRGGBB'. */
+  fill?: string
+  align?: 'left' | 'center' | 'right'
+  valign?: 'top' | 'middle' | 'bottom'
+  border?: { top?: boolean; right?: boolean; bottom?: boolean; left?: boolean }
+}
+
+/**
+ * Dados da ficha em planilha: mapa ref ("A1") -> texto digitado, mais o
+ * layout que o .xlsx traz (0.4.2) — mesclagens, larguras de coluna,
+ * alturas de linha e estilos por célula. Sem layout, a grade é a de
+ * sempre (planilha do card, 0.4.0).
+ */
 export interface SpreadsheetSheetData {
   cells: Record<string, string>
+  /** Mesclagens, ex.: ['B1:D1', 'A2:A3']. */
+  merges?: string[]
+  /** Larguras de coluna em px (chave = índice 0-based: '0' = coluna A). */
+  colWidths?: Record<string, number>
+  /** Alturas de linha em px (chave = índice 0-based: '0' = linha 1). */
+  rowHeights?: Record<string, number>
+  /** Estilos por célula (chave = ref, ex.: 'B1'). */
+  styles?: Record<string, SpreadsheetCellStyle>
 }
 
 /** Dados da ficha em PDF: valores preenchidos nos campos do formulário. */
@@ -403,6 +447,10 @@ export interface SheetTemplate {
   name: string
   description: string
   kind: 'simples' | 'planilha'
+  /** Nomes dos tipos de card que este modelo serve (0.4.2) — ex.: a ficha
+   * de Criatura serve para card de Criatura; Personagem e NPC servem para
+   * card de Personagem. Sem isso, o modelo serve para qualquer card. */
+  cardTypes?: string[]
   data: SimpleSheetData | SpreadsheetSheetData
 }
 

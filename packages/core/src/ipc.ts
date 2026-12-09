@@ -111,6 +111,7 @@ export const CHANNELS = {
   fichasImportPdf: 'atlas:fichas:import-pdf',
   fichasPdfFields: 'atlas:fichas:pdf-fields',
   fichasFillPdf: 'atlas:fichas:fill-pdf',
+  fichasCopy: 'atlas:fichas:copy',
   backupNow: 'atlas:backup:now',
   backupExport: 'atlas:backup:export',
   backupImport: 'atlas:backup:import',
@@ -127,6 +128,8 @@ export const CHANNELS = {
   mediaImportUrl: 'atlas:media:import-url',
   mediaRemove: 'atlas:media:remove',
   mediaMove: 'atlas:media:move',
+  /** Renomeia uma mídia da biblioteca (0.4.2): só o nome exibido. */
+  mediaRename: 'atlas:media:rename',
   /** Canal síncrono (sendSync) para o flush do autosave no beforeunload. */
   cardsUpdateSync: 'atlas:cards:update-sync',
 } as const
@@ -186,6 +189,8 @@ export interface AtlasApi {
     remove: (id: string) => Promise<IpcResult<void>>
     /** Move uma mídia para uma pasta da biblioteca (null = sem pasta). */
     move: (id: string, folderId: string | null) => Promise<IpcResult<MediaItem>>
+    /** Renomeia uma mídia da biblioteca — só o nome exibido (0.4.2). */
+    rename: (id: string, name: string) => Promise<IpcResult<MediaItem>>
   }
   backup: {
     now: () => Promise<IpcResult<{ path: string; createdAt: number }>>
@@ -308,7 +313,7 @@ export interface AtlasApi {
     update: (id: string, patch: Partial<{ name: string; cardId: string | null; data: CharacterSheet['data'] }>) => Promise<IpcResult<CharacterSheet>>
     remove: (id: string) => Promise<IpcResult<void>>
     /** Importa um .xlsx como ficha em planilha (fórmulas traduzidas para português). */
-    importXlsx: (worldId: string, input: { filePath: string; name?: string }) => Promise<IpcResult<{ sheet: CharacterSheet; sheetName: string; warnings: XlsxImportWarning[] }>>
+    importXlsx: (worldId: string, input: { filePath: string; name?: string }) => Promise<IpcResult<{ sheet: CharacterSheet; sheetName: string; sheetCount: number; warnings: XlsxImportWarning[] }>>
     /** Exporta a planilha da ficha de volta para .xlsx (diálogo "Salvar como"). */
     exportXlsx: (id: string) => Promise<IpcResult<{ cancelled: boolean; path?: string; warnings: XlsxImportWarning[] }>>
     /** Importa um PDF como ficha (guardado na mídia, com dedup por hash). */
@@ -317,5 +322,12 @@ export interface AtlasApi {
     pdfFields: (id: string) => Promise<IpcResult<{ fields: PdfFormField[]; fillable: boolean; error: string | null }>>
     /** Preenche os campos do PDF e salva os valores na ficha e no arquivo. */
     fillPdf: (id: string, values: Record<string, string | boolean>) => Promise<IpcResult<CharacterSheet>>
+    /**
+     * Copia uma ficha base para um card (0.4.2) — o fluxo "Escolher
+     * ficha": a base continua intacta como modelo e a cópia nasce com o
+     * nome do card, vinculada a ele. Para PDF, o arquivo é duplicado
+     * junto (editar a cópia não mexe na base).
+     */
+    copy: (sourceId: string, input: { name: string; cardId: string }) => Promise<IpcResult<CharacterSheet>>
   }
 }
