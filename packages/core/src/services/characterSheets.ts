@@ -1,0 +1,223 @@
+import type Database from 'better-sqlite3'
+import type { CharacterSheet, CharacterSheetData, CharacterSheetInput, CharacterSheetKind, SimpleSheetData, SpreadsheetSheetData } from '../types'
+import { normalizeSheetCells } from './sheets'
+import { getSheetTemplate, templateDataCopy } from './sheetTemplates'
+import { newId } from './store'
+
+/**
+ * Fichas de personagem do mundo (0.4.1): a seção "Fichas" da barra
+ * lateral. A ficha pode ser:
+ * - 'simples': montada como uma parte de card — seções com campos de
+ *   rótulo + valor, com adicionar/remover campos e seções;
+ * - 'planilha': a grade com as fórmulas em português (mesmo motor da
+ *   planilha do card);
+ * - 'pdf': uma ficha pronta importada de fora (PDF guardado na mídia).
+ *
+ * Os dados ficam em JSON na coluna `data`, conforme o `kind`. A ficha
+ * pode ser criada a partir de um modelo pré-feito (os campos do modelo
+ * são copiados) ou em branco.
+ */
+
+export const SHEET_KIND_LABELS: Record<CharacterSheetKind, string> = {
+  simples: 'Ficha simples',
+  planilha: 'Planilha',
+  pdf: 'PDF importado',
+}
+
+/** No máximo 20 seções e 200 campos por ficha simples. */
+export const SIMPLE_SHEET_MAX_SECTIONS = 20
+export const SIMPLE_SHEET_MAX_FIELDS = 200
+/** No máximo 200 caracteres no rótulo e 2000 no valor de um campo. */
+export const SIMPLE_SHEET_MAX_LABEL_LENGTH = 200
+export const SIMPLE_SHEET_MAX_VALUE_LENGTH = 2000
+
+function rowToCharacterSheet(row: Record<string, unknown>): CharacterSheet {
+  let data: CharacterSheetData
+  try {
+    data = JSON.parse(String(row.data ?? '{}')) as CharacterSheetData
+  } catch {
+    data = { sections: [] }
+  }
+  return {
+    id: String(row.id),
+    worldId: String(row.world_id),
+    name: String(row.name),
+    kind: (row.kind === 'planilha' || row.kind === 'pdf' ? row.kind : 'simples') as CharacterSheetKind,
+    templateId: row.template_id === null || row.template_id === undefined ? null : String(row.template_id),
+    cardId: row.card_id === null || row.card_id === undefined ? null : String(row.card_id),
+    fileMediaId: row.file_media_id === null || row.file_media_id === undefined ? null : String(row.file_media_id),
+    data,
+    createdAt: Number(row.created_at),
+    updatedAt: Number(row.updated_at),
+  }
+}
+
+/** Normaliza os dados da ficha simples: seções com campos de rótulo + valor. */
+export function normalizeSimpleSheetData(raw: unknown): SimpleSheetData {
+  if (typeof raw !== 'object' || raw === null) return { sections: [] }
+  const obj = raw as Record<string, unknown>
+  if (!Array.isArray(obj.sections)) return { sections: [] }
+  const sections: SimpleSheetData['sections'] = []
+  let fieldCount = 0
+  for (const s of obj.sections as unknown[]) {
+    if (sections.length >= SIMPLE_SHEET_MAX_SECTIONS) break
+    if (typeof s !== 'object' || s === null) continue
+    const sec = s as Record<string, unknown>
+    const title = typeof sec.title === 'string' && sec.title.trim() !== '' ? sec.title.trim().slice(0, SIMPLE_SHEET_MAX_LABEL_LENGTH) : 'Seção'
+    const fields: SimpleSheetData['sections'][number]['fields'] = []
+    if (Array.isArray(sec.fields)) {
+      for (const f of sec.fields as unknown[]) {
+        if (fieldCount >= SIMPLE_SHEET_MAX_FIELDS) break
+        if (typeof f !== 'object' || f === null) continue
+        const field = f as Record<string, unknown>
+        const label = typeof field.label === 'string' ? field.label.trim().slice(0, SIMPLE_SHEET_MAX_LABEL_LENGTH) : ''
+        if (label === '') continue
+        const value = typeof field.value === 'string' ? field.value.slice(0, SIMPLE_SHEET_MAX_VALUE_LENGTH) : typeof field.value === 'number' ? String(field.value) : ''
+        fields.push({ id: typeof field.id === 'string' && field.id !== '' ? field.id : newId(), label, value })
+        fieldCount++
+      }
+    }
+    sections.push({ id: typeof sec.id === 'string' && sec.id !== '' ? sec.id : newId(), title, fields })
+  }
+  return { sections }
+}
+
+/** Normaliza os dados da ficha conforme o kind (planilha reusa o normalizador de células). */
+export function normalizeCharacterSheetData(kind: CharacterSheetKind, raw: unknown): CharacterSheetData {
+  if (kind === 'planilha') {
+    const obj = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
+    return { cells: normalizeSheetCells(obj.cells) } satisfies SpreadsheetSheetData
+  }
+  if (kind === 'pdf') {
+    const obj = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {}
+    const fields: Record<string, string | boolean> = {}
+    if (typeof obj.fields === 'object' && obj.fields !== null) {
+      for (const [k, v] of Object.entries(obj.fields as Record<string, unknown>)) {
+        if (typeof v === 'string') fields[k] = v.slice(0, SIMPLE_SHEET_MAX_VALUE_LENGTH)
+        else if (typeof v === 'boolean') fields[k] = v
+      }
+    }
+    return { fields }
+  }
+  return normalizeSimpleSheetData(raw)
+}
+
+/** Dados vazios para uma ficha nova do kind. */
+export function emptyCharacterSheetData(kind: CharacterSheetKind): CharacterSheetData {
+  if (kind === 'planilha') return { cells: {} }
+  if (kind === 'pdf') return { fields: {} }
+  return { sections: [{ id: newId(), title: 'Geral', fields: [] }] }
+}
+
+function assertWorld(db: Database.Database, worldId: string): void {
+  const world = db.prepare(`SELECT id FROM worlds WHERE id = ?`).get(worldId) as { id: string } | undefined
+  if (!world) throw new Error('world-not-found')
+}
+
+export function listCharacterSheets(db: Database.Database, worldId: string): CharacterSheet[] {
+  const rows = db.prepare(`SELECT * FROM character_sheets WHERE world_id = ? ORDER BY created_at`).all(worldId) as Record<string, unknown>[]
+  return rows.map(rowToCharacterSheet)
+}
+
+export function getCharacterSheet(db: Database.Database, id: string): CharacterSheet | null {
+  const row = db.prepare(`SELECT * FROM character_sheets WHERE id = ?`).get(id) as Record<string, unknown> | undefined
+  return row ? rowToCharacterSheet(row) : null
+}
+
+export function createCharacterSheet(db: Database.Database, worldId: string, input: CharacterSheetInput): CharacterSheet {
+  assertWorld(db, worldId)
+  if (typeof input.name !== 'string' || input.name.trim() === '') {
+    throw new Error('ficha-sem-nome: a ficha precisa de um nome')
+  }
+  let kind: CharacterSheetKind = input.kind === 'planilha' || input.kind === 'pdf' ? input.kind : 'simples'
+  let data: CharacterSheetData = emptyCharacterSheetData(kind)
+  let templateId: string | null = null
+  if (input.templateId) {
+    const template = getSheetTemplate(input.templateId)
+    if (!template) throw new Error('modelo-not-found')
+    kind = template.kind
+    data = templateDataCopy(template)
+    templateId = template.id
+  }
+  if (input.data !== undefined) {
+    data = normalizeCharacterSheetData(kind, input.data)
+  }
+  const cardId = input.cardId ?? null
+  if (cardId !== null) {
+    const card = db.prepare(`SELECT id FROM cards WHERE id = ? AND world_id = ?`).get(cardId, worldId) as { id: string } | undefined
+    if (!card) throw new Error('card-not-found')
+  }
+  const now = Date.now()
+  const sheet: CharacterSheet = {
+    id: newId(),
+    worldId,
+    name: input.name.trim(),
+    kind,
+    templateId,
+    cardId,
+    fileMediaId: null,
+    data,
+    createdAt: now,
+    updatedAt: now,
+  }
+  db.prepare(
+    `INSERT INTO character_sheets (id, world_id, name, kind, template_id, card_id, file_media_id, data, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(sheet.id, sheet.worldId, sheet.name, sheet.kind, sheet.templateId, sheet.cardId, sheet.fileMediaId, JSON.stringify(sheet.data), sheet.createdAt, sheet.updatedAt)
+  return sheet
+}
+
+export function updateCharacterSheet(
+  db: Database.Database,
+  id: string,
+  patch: Partial<{ name: string; cardId: string | null; fileMediaId: string | null; data: CharacterSheetData }>,
+): CharacterSheet {
+  const existing = getCharacterSheet(db, id)
+  if (!existing) throw new Error('ficha-not-found')
+  const next: CharacterSheet = {
+    ...existing,
+    name: patch.name !== undefined ? patch.name.trim() : existing.name,
+    cardId: patch.cardId !== undefined ? patch.cardId : existing.cardId,
+    fileMediaId: patch.fileMediaId !== undefined ? patch.fileMediaId : existing.fileMediaId,
+    data: patch.data !== undefined ? normalizeCharacterSheetData(existing.kind, patch.data) : existing.data,
+    updatedAt: Date.now(),
+  }
+  if (next.name === '') throw new Error('ficha-sem-nome: a ficha precisa de um nome')
+  if (next.cardId !== null) {
+    const card = db.prepare(`SELECT id FROM cards WHERE id = ? AND world_id = ?`).get(next.cardId, next.worldId) as { id: string } | undefined
+    if (!card) throw new Error('card-not-found')
+  }
+  if (next.fileMediaId !== null) {
+    const media = db.prepare(`SELECT id FROM media WHERE id = ?`).get(next.fileMediaId) as { id: string } | undefined
+    if (!media) throw new Error('media-not-found')
+  }
+  db.prepare(
+    `UPDATE character_sheets SET name = ?, card_id = ?, file_media_id = ?, data = ?, updated_at = ? WHERE id = ?`,
+  ).run(next.name, next.cardId, next.fileMediaId, JSON.stringify(next.data), next.updatedAt, next.id)
+  return next
+}
+
+/**
+ * Apaga uma ficha. Devolve o caminho relativo do PDF importado quando ele
+ * deve ser apagado do disco junto (só da ficha: nenhuma outra ficha usa
+ * a mesma mídia e nenhum outro registro aponta para o arquivo). O main
+ * apaga o arquivo físico — o núcleo não conhece a pasta de mídia.
+ */
+export function removeCharacterSheet(db: Database.Database, id: string): { filePathToDelete: string | null } {
+  const existing = getCharacterSheet(db, id)
+  if (!existing) return { filePathToDelete: null }
+  let filePathToDelete: string | null = null
+  if (existing.fileMediaId) {
+    const row = db.prepare(`SELECT file_path FROM media WHERE id = ?`).get(existing.fileMediaId) as { file_path: string } | undefined
+    const stillUsedBySheet = (db.prepare(`SELECT COUNT(*) AS n FROM character_sheets WHERE file_media_id = ? AND id <> ?`).get(existing.fileMediaId, id) as { n: number }).n
+    if (stillUsedBySheet === 0) {
+      db.prepare(`DELETE FROM media WHERE id = ?`).run(existing.fileMediaId)
+      if (row) {
+        const mediaStillUsed = (db.prepare(`SELECT COUNT(*) AS n FROM media WHERE file_path = ?`).get(row.file_path) as { n: number }).n
+        if (mediaStillUsed === 0) filePathToDelete = String(row.file_path)
+      }
+    }
+  }
+  db.prepare(`DELETE FROM character_sheets WHERE id = ?`).run(id)
+  return { filePathToDelete }
+}

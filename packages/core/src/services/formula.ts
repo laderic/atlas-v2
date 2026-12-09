@@ -629,6 +629,19 @@ export function evaluateSheet(cells: Record<string, string>): Record<string, Cel
   return out
 }
 
+/**
+ * `true` quando o texto é uma fórmula válida no motor (sintaxe) — sem
+ * avaliar. Usado pela importação de Excel: uma fórmula traduzida que não
+ * passa aqui vira valor calculado, com aviso, em vez de `#ERRO`.
+ */
+export function isValidFormula(formula: string): boolean {
+  const body = formula.trim().startsWith('=') ? formula.trim().slice(1) : formula.trim()
+  if (body === '') return false
+  const tokens = tokenize(body)
+  if (!tokens || tokens.length === 0) return false
+  return new Parser(tokens).parse() !== null
+}
+
 /** Texto a mostrar na célula: o valor calculado, ou #ERRO. */
 export function displayCellValue(result: CellResult | undefined, raw: string | undefined): string {
   if (raw === undefined || raw === '') return ''

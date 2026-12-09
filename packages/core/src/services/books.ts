@@ -212,6 +212,13 @@ export function getRevision(db: Database.Database, id: string): ChapterRevision 
   return row ? rowToRevision(row) : null
 }
 
+/** Apaga UMA revisão (0.4.1): o texto do capítulo não muda, só o snapshot some. */
+export function removeRevision(db: Database.Database, id: string): void {
+  const existing = getRevision(db, id)
+  if (!existing) throw new Error('revisao-not-found')
+  db.prepare(`DELETE FROM chapter_revisions WHERE id = ?`).run(id)
+}
+
 /**
  * Restaura o texto de uma revisão num capítulo. O texto atual é guardado
  * como revisão antes (se for diferente da última), para a restauração

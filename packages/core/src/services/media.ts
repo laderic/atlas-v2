@@ -59,12 +59,20 @@ export function listMedia(db: Database.Database, worldId: string): MediaItem[] {
   return rows.map(rowToMedia)
 }
 
-/** `true` quando a mídia é capa de um mundo ou de um card. */
+/** `true` quando a mídia é capa de um mundo ou de um card — ou o PDF de uma ficha. */
 export function isMediaInUse(db: Database.Database, id: string): boolean {
   const world = db.prepare(`SELECT id FROM worlds WHERE cover_media_id = ?`).get(id)
   if (world) return true
   const card = db.prepare(`SELECT id FROM cards WHERE cover_media_id = ?`).get(id)
-  return Boolean(card)
+  if (card) return true
+  // PDF de ficha importada (0.4.1): a tabela pode não existir em bancos
+  // abertos por fora do `openDatabase`.
+  const tableExists = (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'character_sheets'`).get() as { n: number }).n > 0
+  if (tableExists) {
+    const sheet = db.prepare(`SELECT id FROM character_sheets WHERE file_media_id = ?`).get(id)
+    if (sheet) return true
+  }
+  return false
 }
 
 /**

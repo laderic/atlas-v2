@@ -14,7 +14,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { checkIntegrity, setMeta } from '../db/connection'
-import { ensureBaseSchema } from '../db/migrations'
+import { ensureBaseSchema, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
 import { copyMediaDir } from './media'
 import { indexCard, rowToCard, syncCardLinks } from './store'
 
@@ -23,7 +23,7 @@ export const BACKUP_VERSION = 2
 export const MAX_AUTO_BACKUPS = 7
 
 /** Tabelas incluídas no backup. O restore só aceita colunas que existem (PRAGMA). */
-export const BACKUP_TABLES = ['meta', 'worlds', 'media', 'folders', 'card_types', 'cards', 'card_links', 'tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'world_calendars', 'timeline_events', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'card_sheets'] as const
+export const BACKUP_TABLES = ['meta', 'worlds', 'media', 'folders', 'card_types', 'cards', 'card_links', 'tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'card_sheets', 'character_sheets'] as const
 
 export interface BackupInfo {
   path: string
@@ -164,7 +164,7 @@ export function readWorldTables(db: Database.Database, worldId: string): Record<
   const tables: Record<string, Record<string, unknown>[]> = { meta: [] }
   const world = db.prepare(`SELECT * FROM worlds WHERE id = ?`).get(worldId) as Record<string, unknown> | undefined
   tables.worlds = world ? [world] : []
-  for (const table of ['media', 'folders', 'card_types', 'cards', 'tags', 'maps', 'boards', 'world_calendars', 'timeline_events', 'quests', 'sessions', 'books'] as const) {
+  for (const table of ['media', 'folders', 'card_types', 'cards', 'tags', 'maps', 'boards', 'world_calendars', 'timeline_events', 'quests', 'sessions', 'books', 'character_sheets'] as const) {
     tables[table] = db.prepare(`SELECT * FROM ${table} WHERE world_id = ?`).all(worldId) as Record<string, unknown>[]
   }
   // Capítulos só dos livros deste mundo; revisões só desses capítulos;
@@ -268,7 +268,7 @@ export function verifyBackupZip(zipPath: string): BackupVerification {
     // caminhos `map_paths` (v7, 0.3.4) e para as tabelas da Fase 3
     // (v8, 0.4.0): calendários, eventos, quests, sessões, livros,
     // capítulos e revisões.
-    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'world_calendars', 'timeline_events', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'card_sheets'])
+    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'card_sheets', 'character_sheets'])
     for (const table of BACKUP_TABLES.filter((t) => !optional.has(t))) {
       if (!Array.isArray(manifest.tables[table])) problems.push(`tabela ausente: ${table}`)
     }
@@ -296,6 +296,11 @@ export async function restoreBackupZip(
   if (!verification.ok) {
     throw new Error(`backup-invalido: ${verification.problems.join('; ')}`)
   }
+  // As tabelas do ensure (timeline_events_v1, character_sheets) não nascem
+  // das migrações — um banco recém-migrado pode não tê-las. O restore
+  // garante que existam antes de apagar/inserir, como a abertura do app.
+  ensurePhase3Tables(db)
+  ensureCharacterSheetsTable(db)
   const checkpoint = await autoBackup(db, dataDir)
   const mediaDir = join(dataDir, 'media')
   const tmpDir = mkdtempSync(join(tmpdir(), 'atlas-restore-'))
@@ -320,6 +325,9 @@ export async function restoreBackupZip(
     db.transaction(() => {
       for (const table of BACKUP_TABLES) {
         const cols = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name)
+        // Tabela que não existe no banco de destino (ex.: de versão mais
+        // nova) é pulada — o restore não pode quebrar por ela.
+        if (cols.length === 0) continue
         db.prepare(`DELETE FROM ${table}`).run()
         for (const row of (manifest.tables[table] ?? []) as Record<string, unknown>[]) {
           if ((table === 'worlds' || table === 'cards') && typeof row.cover_media_id === 'string' && row.cover_media_id) {
@@ -425,6 +433,9 @@ export async function importSaveZip(
   }
 
   // Save de um mundo: mescla, sem apagar nada.
+  // Mesmo motivo do restore: garante as tabelas do ensure antes de inserir.
+  ensurePhase3Tables(db)
+  ensureCharacterSheetsTable(db)
   const checkpoint = await autoBackup(db, dataDir)
   const mediaDir = join(dataDir, 'media')
   const tables = manifest.tables
@@ -513,6 +524,9 @@ export async function importSaveZip(
     // Planilha da ficha: a PK é o card (não há coluna `id`); o
     // importSaveRows insere pelas colunas que existem.
     importSaveRows(db, 'card_sheets', rowsOf('card_sheets'))
+    // Fichas de personagem (0.4.1): depois dos cards e da mídia, que a
+    // ficha pode referenciar (card_id e file_media_id).
+    importSaveRows(db, 'character_sheets', rowsOf('character_sheets'))
     // Links: INSERT OR IGNORE (a PK é o trio source/target/relation).
     const linkInsert = db.prepare(
       `INSERT OR IGNORE INTO card_links (source_card_id, target_card_id, relation) VALUES (?, ?, ?)`,
@@ -580,7 +594,7 @@ export function verifyLegacyJson(raw: string): BackupVerification {
     // vale para as tabelas de mapas e quadros (0.3.0), `map_terrain`
     // (0.3.2), a grade `map_terrain_grid` (0.3.3) e os caminhos
     // `map_paths` (0.3.4), e para as tabelas da Fase 3 (0.4.0).
-    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'world_calendars', 'timeline_events', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'card_sheets'])
+    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'card_sheets', 'character_sheets'])
     for (const table of BACKUP_TABLES.filter((t) => !optional.has(t))) {
       if (!Array.isArray(data.tables[table])) problems.push(`tabela ausente: ${table}`)
     }
@@ -615,6 +629,9 @@ export async function restoreLegacyJson(
     db.transaction(() => {
       for (const table of BACKUP_TABLES) {
         const cols = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name)
+        // Tabela que não existe no banco de destino é pulada, como no
+        // restore do ZIP.
+        if (cols.length === 0) continue
         db.prepare(`DELETE FROM ${table}`).run()
         for (const row of (tables[table] ?? []) as Record<string, unknown>[]) {
           if ((table === 'worlds' || table === 'cards') && typeof row.cover_media_id === 'string' && row.cover_media_id) {
