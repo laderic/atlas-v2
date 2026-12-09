@@ -10,7 +10,7 @@
  * desabilitados com "Em breve". Tradução e Oficina não entram na barra —
  * o laderic pediu para ignorá-los.
  */
-export type NavSection = 'mundos' | 'cards' | 'pomodoro' | 'galeria' | 'biblioteca' | 'tags' | 'importar'
+export type NavSection = 'mundos' | 'cards' | 'mapas' | 'quadros' | 'pomodoro' | 'galeria' | 'biblioteca' | 'tags' | 'importar'
 
 interface NavItem {
   id: NavSection | string
@@ -46,7 +46,7 @@ const WORLD_ITEMS: NavItem[] = [
   {
     id: 'mapas',
     label: 'Mapas',
-    available: false,
+    available: true,
     icon: icon('M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z|M9 4v14|M15 6v14'),
   },
   {
@@ -58,7 +58,7 @@ const WORLD_ITEMS: NavItem[] = [
   {
     id: 'quadros',
     label: 'Quadro (canvas)',
-    available: false,
+    available: true,
     icon: icon('M6 6h0|M18 6h0|M12 18h0|M7.5 7.5 10.5 16.5|M16.5 7.5 13.5 16.5|M6 6v0'),
   },
   {
