@@ -13,6 +13,10 @@ module.exports = {
       colors: {
         bg: 'var(--bg)',
         panel: 'var(--panel)',
+        // `surface` é o mesmo painel (0.6.2): o cartão do tutorial usava
+        // `bg-surface` e a cor NÃO existia aqui — o Tailwind gerava classe
+        // vazia e o cartão ficava transparente, deixando o fundo vazar.
+        surface: 'var(--panel)',
         raised: 'var(--raised)',
         line: 'var(--line)',
         ink: 'var(--text)',
