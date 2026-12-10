@@ -1,104 +1,328 @@
-# Atlas (recomeço) — 0.6.0
+# Atlas — app de worldbuilding
 
-App offline de worldbuilding para escritores e mestres de RPG. Recomeço do zero
-com arquitetura limpa, corrigindo desde a fundação os problemas da revisão
-técnica do Atlas original: autosave que perdia edição, falta de backup
-automático, restore destrutivo e zero testes.
+O Atlas é um app para criar e organizar mundos de fantasia — para escritores
+e mestres de RPG. Personagens, lugares, mapas, linhas do tempo, livros e
+fichas, tudo ligado e guardado num só lugar.
 
-> Status: Fase 5 — polimento e distribuição (0.6.0). Sistema de design em
-> todas as telas, home do mundo com o mapa em destaque, tema pergaminho
-> completo, tela Sobre/Licença, ícone novo (pena e bússola) e instalador
-> pronto para assinar quando houver certificado.
+- **Offline:** o Atlas funciona sem internet. (Só o Rádio com YouTube precisa
+  de internet — o resto, não.)
+- **Sem conta:** não precisa criar login nem senha.
+- **Seus dados ficam no seu computador:** nada é enviado para nenhum servidor.
+- **Gratuito:** o Atlas é grátis, e continua grátis — ver
+  [Licença](#licença).
 
-## Estrutura
+Versão atual: **0.6.5**.
 
-```
-packages/core/          Núcleo compartilhado (tipos, banco, backup, autosave)
-  src/types.ts          Tipos de mundos, cards, mídia e IPC
-  src/db/               SQLite: migrações versionadas + integrity_check
-  src/services/         store (mundos/cards/tipos/pastas), backup, media,
-                        autosave, undo, content (Tiptap), links (menções/busca)
-  src/__tests__/        Vitest: migrações, backup/restore, autosave, undo,
-                        conteúdo, menções, busca, tipos/pastas (Fase 1)
-apps/desktop/           Casca Electron + React + TypeScript
-  src/main/             Janela, CSP, IPC tipado, backup automático, protocolo atlas-media://
-  src/preload/          contextBridge (sem expor Node ao renderer)
-  src/renderer/         React: home do mundo com banner, lista de cards com
-                        busca/filtros, editor de card, paleta Ctrl+K
-```
+## Baixar e instalar
 
-O núcleo não importa Electron: é o mesmo código que o mobile (Capacitor, Fase 6)
-vai usar depois. Nada de duas bases divergindo.
+Baixe o instalador na página de Releases:
 
-## Rodar em desenvolvimento
+**[github.com/laderic/atlas-v2/releases](https://github.com/laderic/atlas-v2/releases)**
 
-```bash
-npm install
-npm run dev
-```
+- **Windows:** baixe o arquivo `.exe` e execute. Na primeira instalação, o
+  Windows pode mostrar o aviso do SmartScreen ("O Windows protegeu seu PC")
+  porque o instalador não é assinado — clique em **"Mais informações"** e
+  depois em **"Executar mesmo assim"**.
+- **Linux:** baixe o arquivo `.AppImage`, marque como executável e execute.
 
-Requisitos: Node.js 22 LTS ou superior. Os dados ficam na pasta de dados do usuário
-(`%APPDATA%\atlas-v2\dados\` no Windows, com `atlas.db` e `media/`).
+Seus mundos ficam na pasta de dados do app (`%APPDATA%\atlas-v2\dados\` no
+Windows). Você pode trocar a pasta de dados em Configurações — ver
+[Seus dados e backup](#seus-dados-e-backup).
 
-## Testes e verificação de tipos
+## O que o Atlas faz
 
-```bash
-npm test          # Vitest: migrações, backup/restore, autosave, undo, conteúdo,
-                  # menções/backlinks/tags, busca FTS5, tipos/pastas, estatísticas
-npm run typecheck # tsc --noEmit (main/preload + renderer)
-npm run build:js  # só compila main/preload/renderer (sem empacotar)
-```
+### Mundos
 
-> Nota de plataforma: o `better-sqlite3` é nativo e tem uma ABI por runtime.
-> O `npm run dev` recompila o binário para o Electron (`predev`); o
-> `npm test` prepara sozinho uma cópia com o binário do Node
-> (`scripts/setup-test-sqlite.mjs`, via `pretest`). Não é preciso fazer
-> nada manualmente — só não rode `npm rebuild` à mão.
+- Crie quantos mundos quiser, cada um com nome, descrição e capa.
+- A **home do mundo** mostra o mapa em destaque, os cards em destaque
+  (com capa), os cards fixados com a estrela e os mais recentes, com as
+  contagens por tipo.
+- **Tema por mundo:** Escuro, Claro ou Pergaminho — o tema vale para o app
+  inteiro e fica gravado no mundo.
+- Excluir um mundo faz um backup automático antes, para poder voltar atrás.
 
-## Gerar o instalador Windows
+### Cards
 
-```bash
-npm run build
-```
+Os cards são as peças do mundo: personagens, lugares, magias, criaturas e
+muito mais. Cada card tem título, texto, capa, pasta, tipo e campos próprios
+do tipo.
 
-O instalador sai em `dist/`. **O build do instalador precisa ser feito no
-Windows** (o `electron-builder --win` não empacota no Linux).
+**14 tipos fixos** (não dá para criar tipo novo, de propósito — para não
+ficar bagunçado), cada um com seus campos:
 
-### Assinatura de código (instalador assinado)
+| Tipo | Campos |
+| --- | --- |
+| Personagem | Título, Idade, Nascimento, Ocupação |
+| Lugar | Região, População |
+| Facção | Líder, Sede |
+| Item | Raridade, Valor, Quantidade (Único/Muitos) |
+| Criatura | Habitat, Nível de perigo |
+| Lendas | Origem |
+| Conhecimentos | Fonte |
+| Magia | Tipo, Elemento, Efeito, Custo, Dificuldade |
+| Doença | Sintomas, Transmissão, Cura, Letalidade |
+| Idioma | Alfabeto, Falado por, Origem |
+| Flora | Habitat, Uso, Efeito, Raridade |
+| Artefatos | Poder, Origem, Dono atual, Estado |
+| Profissão | Função, Ferramentas, Requisitos |
+| Religião | Divindade, Crença, Rituais, Símbolo |
 
-O `electron-builder` assina o instalador quando houver um certificado de
-assinatura de código, pelas variáveis de ambiente:
+Também dá para criar um card **Sem tipo**. O tipo Personagem tem ainda o
+campo **Nascimento**, com dia e mês no calendário de fantasia do mundo (e
+ano opcional), que alimenta os aniversários da linha do tempo.
 
-```bash
-CSC_LINK=caminho/para/certificado.pfx CSC_KEY_PASSWORD=senha-do-certificado npm run build
-```
+- **Pastas:** organize os cards em pastas e subpastas, com ordem própria e
+  contagem de cards.
+- **@menções e #tags:** digite `@` no texto para mencionar outro card e `#`
+  para marcar uma tag. A menção vira link (e backlink: o card mencionado
+  mostra quem menciona ele) e a tag vira filtro. Na leitura, a menção é
+  azul e clicável, a tag é laranja e clicável.
+- **Busca:** busca por título, texto e tags (sem acento), com filtros por
+  tipo, pasta e tag. **Ctrl+K** abre a paleta de comandos: buscar cards,
+  trocar de mundo, criar card e fazer backup.
+- **Canon/Rascunho:** cada card é Canon (oficial no mundo) ou Rascunho
+  (ideia ainda). Dá para filtrar a lista por isso. Cards novos começam como
+  Rascunho.
+- **Histórico de versões:** cada edição relevante guarda a versão anterior
+  do card (título, texto, propriedades e tipo). Dá para ver, restaurar e
+  apagar versões. São guardadas **até 5 versões por card** — na 6ª, a mais
+  antiga sai.
+- **Capa:** todo card pode ter uma capa (imagem, GIF ou vídeo). Dá para
+  enviar do PC, escolher da biblioteca ou importar por link.
+- **Inventário:** no editor do card, a seção Inventário lista os cards do
+  tipo Item. Um Item único não pode estar no inventário de dois cards ao
+  mesmo tempo.
+- **Fixar:** a estrela fixa o card na home do mundo.
+- **Imprimir ficha:** imprime o card limpo (nome, capa, tipo, propriedades,
+  texto, tags, inventário e menções) em PDF, sem a interface do app.
+- **Galeria:** grade com todos os cards do mundo, com capa, filtros por
+  tipo e por tag, busca e ordenação.
 
-Sem elas, a build segue sem assinatura — o SmartScreen do Windows avisa na
-primeira instalação, e basta clicar em "Mais informações > Executar mesmo
-assim". O certificado ainda não existe: ele precisa ser comprado de uma
-autoridade certificadora (nenhum foi comprado, pedido ou gerado). Quando
-houver, basta rodar a mesma build com as duas variáveis definidas — nada
-muda no app.
+### Mapas
 
-### Ícone do app
+- **Mapa de imagem:** importa qualquer imagem de fundo e coloca pins sobre
+  ela. Cada pin é ligado a um card — clicar no pin abre o card (1 clique
+  mostra o menu, 2 cliques abrem direto). O pin mostra a capa do card.
+- **Mapa desenhado:** fundo em pergaminho, sem imagem, em vários tamanhos
+  (de 800×600 até 3200×2400, ou personalizado).
+- **Editor de pergaminho com 100 carimbos** desenhados no mesmo traço, em
+  10 categorias: montanhas, floresta, cidades, costa, água, construções,
+  terreno, marcadores, estradas e ornamentos. Escolhe o carimbo, ajusta
+  tamanho e rotação, e coloca no mapa — dá até para pintar vários de uma
+  vez, arrastando como um pincel.
+- **Pincel de terreno:** pinte Terra, Mar, Floresta, Deserto e Neve (com
+  borracha), com as bordas entre terrenos desenhadas sozinhas, no estilo
+  de mapa de fantasia.
+- **Caminhos:** desenhe trilhas, estradas e rios à mão livre, com largura
+  ajustável. **Balde** preenche uma região com um terreno. **Marcação**
+  desenha polígonos, retângulos e círculos para marcar áreas.
+- **Zoom, pan e desfazer:** roda do mouse para zoom, botão do meio do
+  mouse para mover o mapa, Ctrl+Z para desfazer.
+- **Exportar mapa em PNG.**
 
-Pena e bússola (rosa-dos-ventos verde-sálvia com pena cruzada, fundo
-pergaminho — opção 3, escolhida em 2026-12-09). Os arquivos são conversões
-do arquivo-fonte, sem mudar o desenho: `build/icon.ico` (Windows),
-`build/icon.png` (Linux, 512 px) e `atlas-icon.png` (dentro do app, no
-cabeçalho e na tela Sobre).
+### Quadro (canvas livre)
 
-## Backup
+- Canvas livre em tema pergaminho, com zoom e minimapa.
+- Puxe cards já feitos da lista para o quadro, arraste livremente e **ligue
+  um card ao outro** — a ligação vira uma relação de verdade no banco, não
+  só um desenho.
+- Dá para ter **vários quadros** por mundo (um para relações, outro para um
+  plano, outro para o que quiser), com busca de cards por nome, tipo e tag.
+- Ctrl+Z desfaz, e clicar num card abre o menu (abrir, ligar, apagar do
+  quadro).
 
-- **Automático:** ao abrir o app (e best-effort ao fechar), com `db.backup()`
-  — nunca cópia do arquivo `.db` aberto — e no máximo os 7 mais recentes.
-- **Exportar:** backup em `.zip` (tabelas + mídia como entradas, sem base64).
-- **Restaurar:** atômico, com checkpoint do estado atual antes de apagar
-  qualquer coisa; um backup corrompido não destrói os dados.
-- **Compatibilidade:** o Atlas novo lê backups JSON v1 do Atlas antigo.
+### Linha do tempo
+
+- **Calendário de fantasia configurável:** nomes e duração dos meses, dias
+  da semana e luas (com nome e ciclo em dias). Um mundo novo já nasce com
+  12 meses de 30 dias, semana de 7 dias e 1 lua de 28 dias.
+- **Eventos** com título, data de fantasia, descrição e card ligado
+  (opcional), em lista cronológica com o dia da semana.
+- **Aniversários:** a linha do tempo lista os aniversários dos personagens
+  (campo Nascimento), com quantos dias faltam e a idade que farão — a
+  partir da data atual do mundo, que você define no calendário.
+- **Quests e sessões** (seção Eventos): quests com status Ativa, Concluída
+  ou Falhada e cards ligados; registro de sessões de campanha com data,
+  resumo e quest ligada.
+
+### Escrever livros
+
+- Livros com capítulos, contador de palavras e **autosave seguro** (nada se
+  perde ao fechar o app).
+- O editor sugere @menções e #tags ao digitar, e o painel **"Coisas do
+  mundo"** deixa inserir um card ou um evento no texto com um clique.
+- **Revisões de capítulo:** cada mudança relevante guarda um snapshot com
+  data e contagem de palavras. Dá para restaurar e apagar revisões. São
+  guardadas **até 5 revisões por capítulo** — na 6ª, a mais antiga sai.
+- **Exportar livro em PDF** (capa, capítulos cada um numa página, "Página
+  N de M") e em **EPUB**.
+
+### Wiki
+
+- A wiki é a visão de leitura dos cards: barra lateral com busca e árvore
+  de artigos por tipo, painel de leitura com título, capa e propriedades,
+  e links clicáveis para outros artigos. Só leitura — editar é no card.
+- **Exportar a wiki em PDF** — a "bíblia do mundo": capa, sumário com o
+  número da página de cada artigo e todos os cards organizados por tipo.
+
+### Fichas de personagem
+
+- **Modelos prontos:** Ficha de Personagem RPG, Ficha de NPC simples e
+  Ficha de Criatura. Dá para ligar a ficha a um card — o app cria uma
+  cópia com o nome do card, e a base continua intacta como modelo. As
+  cópias ficam na pasta **"Fichas de cards"**.
+- **Campos de vários tipos:** texto, bloco de notas, bolinhas (1 a 10
+  círculos clicáveis), número, data, caixa de seleção (Sim/Não) e lista de
+  opções. Dá para adicionar e remover campos e seções.
+- **Importar ficha pronta:** PDF preenchível (os campos são editáveis em
+  cima do PDF renderizado, e os valores ficam salvos na ficha e dentro do
+  arquivo) ou planilha Excel (.xlsx).
+- **Planilhas com fórmulas em português:** SOMA, MÉDIA, MÁXIMO, MÍNIMO,
+  CONT.NÚM, CONT.VALORES, SE, E, OU, NÃO, CONCATENAR, ARRED, ABS, INT,
+  ARRED.PARA.BAIXO e ARRED.PARA.CIMA — com referências (A1), intervalos
+  (A1:A5), `;` separando argumentos e vírgula como decimal. A planilha
+  importada preserva mesclas, larguras, estilos e nomes definidos, e
+  exporta de volta para `.xlsx`.
+- **Imprimir ficha** com prévia limpa.
+
+### Tags
+
+- Tela de Tags com os modos lista e grade: cada tag mostra quantos cards
+  usam ela e tem uma descrição editável (o que ela significa no seu
+  mundo). Clicar numa tag mostra os cards dela.
+
+### Biblioteca de mídia
+
+- Todas as imagens, GIFs, vídeos e PDFs do mundo num só lugar, com
+  miniaturas, pastas, filtros por tipo e busca.
+- **Importar por link:** cola a URL de uma imagem, GIF ou vídeo e o app
+  baixa e guarda localmente (até 20 MB).
+- **Dedup por conteúdo:** arquivos iguais são guardados uma só vez.
+- Dá para renomear, mover de pasta e excluir (a exclusão é bloqueada se a
+  mídia for capa de um mundo ou de um card).
+
+### Metas diárias
+
+- Todo dia, uma meta aleatória diferente para fazer no app (criar cards,
+  escrever palavras, colocar pins, concluir uma quest, entre outras — são
+  **30 metas**). A meta vale até as 00:00, quando vira outra.
+- O progresso é real: só conta o que você faz depois que o dia começa. A
+  tela mostra a meta de hoje com barra de progresso, o botão "Ir para lá"
+  e o histórico dos últimos 7 dias.
+
+### Rádio
+
+- Ouça música dentro do Atlas, sem deixar outro app aberto. O player fica
+  no topo do app, do lado oposto ao Pomodoro, e a música continua enquanto
+  você usa o app.
+- **Músicas do PC:** escolha arquivos de áudio (mp3, ogg, wav, flac, m4a,
+  aac, opus, webm). Só o caminho fica guardado — os arquivos continuam no
+  seu computador. Se um arquivo sumir, a faixa aparece como indisponível
+  em vez de travar.
+- **Playlists do YouTube:** cole o link de uma playlist ou de um vídeo e
+  ouça dentro do app (precisa de internet). Dá para ter **várias
+  playlists**, cada uma com o nome dela, e apagar qualquer uma. A barra
+  mostra o **título da música que está tocando** e troca sozinha quando a
+  playlist avança. Se um vídeo não puder tocar dentro do app (privado,
+  apagado ou com incorporação desativada), o Rádio pula sozinho para o
+  próximo e avisa — e o botão "Assistir no YouTube" abre no navegador.
+
+### Pomodoro
+
+- Timer de foco dentro do app: 25 min de foco, 5 de pausa curta e 15 de
+  pausa longa (tudo configurável, inclusive a cada quantos ciclos vem a
+  pausa longa).
+- O **mini Pomodoro fica fixo no topo** do app, sempre visível, com o tempo
+  restante e pausar/continuar ali mesmo. Ele não reinicia ao trocar de
+  seção — e, se você fechar o app no meio de um ciclo, continua de onde
+  parou ao reabrir.
+
+### Tutorial guiado
+
+- Guia passo a passo das áreas principais (16 passos): cada passo abre a
+  seção que ensina e destaca onde clicar, com spotlight. Dá para voltar,
+  pular a qualquer momento (botão "Pular" ou tecla Esc) e rever quando
+  quiser, pelo botão "Ver tutorial" na tela Sobre e em Configurações. Na
+  primeira abertura, ele aparece sozinho.
+
+### Temas
+
+- Três temas: **Escuro**, **Claro** e **Pergaminho**. Dá para trocar na
+  home do mundo e em Configurações — aplica no app inteiro na hora e fica
+  gravado.
+
+### Importar e Exportar
+
+- **Salvar mundos em arquivo (.zip):** exporte todos os mundos ou só um
+  mundo, para guardar ou passar para outro computador. O save de um mundo
+  só mescla na importação — entra sem apagar o que já existe.
+- **Importar do Atlas antigo (v1):** pelo backup JSON ou pelo banco
+  `atlas.db` — traz mundos, cards, pastas, tipos, tags e menções. Antes
+  de importar, o app faz um backup automático de segurança.
+- **Exportar livro em PDF e EPUB**, **wiki em PDF** e **mapa em PNG** (ver
+  as seções acima).
+
+### Seus dados e backup
+
+- **Backup automático:** ao abrir o app (e ao fechar, quando dá), com os
+  7 backups mais recentes guardados. Dá para fazer backup na hora pelo
+  botão "Fazer backup agora" e restaurar qualquer backup — o restore é
+  atômico, com checkpoint do estado atual antes de apagar qualquer coisa:
+  um backup corrompido não destrói seus dados.
+- **Pasta de dados:** em Configurações, dá para escolher onde ficam o
+  banco, a mídia e os backups. Serve para sincronizar por Dropbox ou
+  Google Drive, sem conta e sem servidor. Se a pasta escolhida sumir, o
+  app volta sozinho para a pasta padrão e avisa.
+- **Reconstruir índice de busca:** em Configurações, refaz o índice de
+  busca do zero sem apagar nada.
 
 ## Licença
 
-PolyForm Noncommercial 1.0.0. Ver `LICENSE` (código) e `LICENSES.md` (imagens, fontes e dependências).
-O Atlas é gratuito: pode usar, copiar, modificar e distribuir, mas ninguém pode vender o app nem uma versão modificada dele.
-Os 100 carimbos de mapa e o ícone do app são arte original feita para o Atlas.
+O código do Atlas é distribuído sob a **PolyForm Noncommercial 1.0.0** —
+ver o arquivo `LICENSE` na raiz. Em resumo: **o Atlas é gratuito e continua
+gratuito**. Você pode usar, copiar, modificar e distribuir, mas só de
+graça — **ninguém pode vender o Atlas nem uma versão modificada dele**.
+Quem modificar tem que manter gratuito e manter o aviso da licença.
+
+Os 100 carimbos de mapa e o ícone do app (pena e bússola) são arte original
+feita para o Atlas. As dependências de terceiros mantêm as licenças próprias
+de cada uma — ver `LICENSES.md`.
+
+## Reportar um erro ou sugerir algo
+
+Achou um bug ou tem uma ideia? Abra uma
+[issue no GitHub](https://github.com/laderic/atlas-v2/issues) contando o
+que aconteceu (o que você clicou, o que esperava e o que apareceu — um
+print ajuda muito).
+
+## Para desenvolvedores
+
+O Atlas v2 é um recomeço do zero, com núcleo compartilhado e casca Electron:
+
+```
+packages/core/          Núcleo compartilhado (tipos, banco SQLite, backup,
+                        autosave, serviços) — não importa Electron
+apps/desktop/           Casca Electron + React 18 + TypeScript + Tailwind
+```
+
+```bash
+npm install
+npm run dev        # roda o app em desenvolvimento
+npm test           # Vitest (334 testes na 0.6.5)
+npm run typecheck  # tsc --noEmit
+npm run build      # gera o instalador Windows (precisa ser no Windows)
+```
+
+O núcleo não importa Electron: é o mesmo código que a versão mobile vai
+usar depois, sem duas bases divergindo. Detalhes do histórico por versão
+estão no [CHANGELOG.md](CHANGELOG.md).
+
+> Nota: o `better-sqlite3` é nativo e tem uma ABI por runtime. Nunca rode
+> `npm rebuild better-sqlite3` à mão — o `predev` e o `pretest` já
+> preparam o binário certo para cada caso.
+
+## O que vem depois
+
+A versão mobile vem depois do desktop — prática e rápida no celular, com o
+mesmo núcleo e a possibilidade de passar mundos entre o celular e o
+computador por arquivo, sem conta e sem servidor.
