@@ -12,6 +12,9 @@ import type { RadioTrack, YouTubeParsed, YouTubePlaylist } from '@atlas/core'
  * `ytCommand` é um "sino": cada comando para o iframe do YouTube (tocar,
  * pausar, próxima, anterior) incrementa o `nonce`, e o `RadioBar` executa
  * o comando quando o vê mudar — o postMessage para o iframe mora lá.
+ * Quem toca de verdade é o `RadioBar` (o mini player no topo do app, no
+ * lado oposto ao mini Pomodoro, com o `<audio>` das músicas do PC e o
+ * iframe do YouTube); as telas só mandam nele por estas ações.
  *
  * `playing` é o estado REAL do player, não o pedido (0.6.2): no YouTube
  * ele só vira `true` quando o player avisa (`onStateChange = 1`) — antes
@@ -37,6 +40,13 @@ interface RadioPlayerState {
   youtubeUrl: string | null
   /** Nome da playlist/vídeo tocando (para a barra mostrar). */
   youtubeName: string | null
+  /**
+   * Título do vídeo que está tocando AGORA (0.6.5): vem do próprio
+   * player (`getVideoData`) e troca sozinho quando a playlist avança.
+   * `null` enquanto o título real ainda não chegou — aí a barra mostra
+   * o `youtubeName` como provisório.
+   */
+  ytVideoTitle: string | null
   /** A lista de faixas do PC, na ordem da tela do Rádio (próxima/anterior). */
   tracks: RadioTrack[]
   /** Tocando de verdade (no YouTube, só o `onStateChange` do player muda). */
@@ -71,6 +81,7 @@ interface RadioPlayerState {
   setYtNotice: (notice: string | null) => void
   setYtSkips: (skips: number) => void
   setYtWatchUrl: (url: string | null) => void
+  setYtVideoTitle: (title: string | null) => void
   sendYouTubeCommand: (command: YouTubeCommand) => void
 }
 
@@ -81,6 +92,7 @@ export const useRadioPlayer = create<RadioPlayerState>()((set, get) => ({
   youtube: null,
   youtubeUrl: null,
   youtubeName: null,
+  ytVideoTitle: null,
   tracks: [],
   playing: false,
   ytReady: false,
@@ -97,7 +109,7 @@ export const useRadioPlayer = create<RadioPlayerState>()((set, get) => ({
     void window.atlas.radio.setVolume(volume).catch(() => undefined)
   },
   playLocal: (track) => {
-    set({ active: true, source: 'local', track, youtube: null, youtubeUrl: null, youtubeName: null, playing: true, ytReady: false, ytLoading: false, ytError: null, ytNotice: null, ytSkips: 0, ytWatchUrl: null })
+    set({ active: true, source: 'local', track, youtube: null, youtubeUrl: null, youtubeName: null, ytVideoTitle: null, playing: true, ytReady: false, ytLoading: false, ytError: null, ytNotice: null, ytSkips: 0, ytWatchUrl: null })
     void window.atlas.radio.setLastPlayed('local', track.id).catch(() => undefined)
   },
   playYoutube: (playlist) => {
@@ -111,6 +123,7 @@ export const useRadioPlayer = create<RadioPlayerState>()((set, get) => ({
       youtube: playlist.parsed,
       youtubeUrl: playlist.url,
       youtubeName: playlist.name,
+      ytVideoTitle: null,
       playing: false,
       ytReady: false,
       ytLoading: true,
@@ -161,7 +174,7 @@ export const useRadioPlayer = create<RadioPlayerState>()((set, get) => ({
     void window.atlas.radio.setLastPlayed('local', prevTrack.id).catch(() => undefined)
   },
   stop: () => {
-    set({ active: false, source: null, track: null, youtube: null, youtubeUrl: null, youtubeName: null, playing: false, ytReady: false, ytLoading: false, ytError: null, ytNotice: null, ytSkips: 0, ytWatchUrl: null })
+    set({ active: false, source: null, track: null, youtube: null, youtubeUrl: null, youtubeName: null, ytVideoTitle: null, playing: false, ytReady: false, ytLoading: false, ytError: null, ytNotice: null, ytSkips: 0, ytWatchUrl: null })
     void window.atlas.radio.setLastPlayed(null, null).catch(() => undefined)
   },
   setPlaying: (playing) => set({ playing }),
@@ -171,6 +184,7 @@ export const useRadioPlayer = create<RadioPlayerState>()((set, get) => ({
   setYtNotice: (notice) => set({ ytNotice: notice }),
   setYtSkips: (skips) => set({ ytSkips: skips }),
   setYtWatchUrl: (url) => set({ ytWatchUrl: url }),
+  setYtVideoTitle: (title) => set({ ytVideoTitle: title }),
   sendYouTubeCommand: (command) => {
     const nonce = (get().ytCommand?.nonce ?? 0) + 1
     set({ ytCommand: { command, nonce } })
