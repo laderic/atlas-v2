@@ -41,3 +41,30 @@ export function youtubeEmbedUrl(parsed: YouTubeParsed): string {
   }
   return `https://www.youtube-nocookie.com/embed/${parsed.videoId}?enablejsapi=1&rel=0`
 }
+
+/** Nome para mostrar de uma playlist/vídeo quando o título não foi buscado. */
+export function youtubeDisplayName(parsed: YouTubeParsed): string {
+  return parsed.kind === 'playlist' ? `Playlist ${parsed.listId}` : `Vídeo ${parsed.videoId}`
+}
+
+const HTML_ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ' }
+
+/**
+ * Tira o título de uma página do YouTube (o HTML da página da playlist
+ * ou do vídeo). O oEmbed do YouTube NÃO funciona para playlist (devolve
+ * "Bad Request"), mas o `<title>` da página traz o nome — ex.:
+ * "Rick Astley: Official Music Videos - YouTube". Devolve `null` quando
+ * o HTML não tem título aproveitável (página de erro, bloqueio).
+ */
+export function extractYouTubeTitle(html: string): string | null {
+  const match = html.match(/<title[^>]*>([\s\S]*?)<\/title\s*>/i)
+  if (!match) return null
+  let title = match[1].replace(/&#(\d+);/g, (_m, code: string) => {
+    const n = Number(code)
+    return Number.isFinite(n) ? String.fromCodePoint(n) : ''
+  })
+  for (const [entity, char] of Object.entries(HTML_ENTITIES)) title = title.split(entity).join(char)
+  title = title.replace(/\s+/g, ' ').trim().replace(/\s*-\s*YouTube\s*$/i, '').trim()
+  if (!title || /^(youtube|error|not found|página não encontrada)/i.test(title)) return null
+  return title
+}

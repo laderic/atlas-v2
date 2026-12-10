@@ -21,7 +21,7 @@ import { newId } from './store'
  */
 
 /** Quantas versões guardar por card (as mais antigas são apagadas). */
-export const CARD_VERSION_KEEP = 20
+export const CARD_VERSION_KEEP = 5
 /** Tempo mínimo entre versões automáticas (10 minutos). */
 export const CARD_VERSION_MIN_INTERVAL_MS = 10 * 60 * 1000
 /** Diferença mínima de palavras para a mudança no texto contar como relevante. */
@@ -60,7 +60,7 @@ export function latestCardVersion(db: Database.Database, cardId: string): CardVe
 /**
  * Guarda uma versão nova com o snapshot dado, sem perguntar se a mudança
  * é relevante — usado pela restauração, que nunca pode perder o estado
- * atual. Apaga as mais antigas além das 20.
+ * atual. Apaga as mais antigas além das 5.
  */
 export function createCardVersion(db: Database.Database, cardId: string, snapshot: CardSnapshot, now = Date.now()): CardVersion {
   const version: CardVersion = { id: newId(), cardId, ...snapshot, createdAt: now }

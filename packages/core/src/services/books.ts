@@ -20,7 +20,7 @@ export const REVISION_WORD_DIFF = 20
 /** Tempo mínimo entre revisões automáticas (10 minutos). */
 export const REVISION_MIN_INTERVAL_MS = 10 * 60 * 1000
 /** Quantas revisões guardar por capítulo (as mais antigas são apagadas). */
-export const REVISION_KEEP = 50
+export const REVISION_KEEP = 5
 
 function rowToBook(row: Record<string, unknown>): Book {
   return {

@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { newId } from './store'
+import type { FetchImpl } from './radio'
 import type { MediaItem } from '../types'
 
 /**
@@ -170,6 +171,10 @@ export async function importMediaFromUrl(
   mediaDir: string,
   worldId: string,
   rawUrl: string,
+  // Mesmo motivo do título do YouTube em `radio.ts`: o `fetch` global do
+  // main não usa o proxy do sistema e a importação por link falhava atrás
+  // de proxy (0.6.2). O main passa `net.fetch` (rede do Chromium).
+  fetchImpl: FetchImpl = fetch,
 ): Promise<MediaItem> {
   let parsed: URL
   try {
@@ -184,7 +189,7 @@ export async function importMediaFromUrl(
   const timer = setTimeout(() => controller.abort(), 20000)
   let res: Response
   try {
-    res = await fetch(parsed.toString(), {
+    res = await fetchImpl(parsed.toString(), {
       signal: controller.signal,
       redirect: 'follow',
       headers: { 'User-Agent': 'Atlas/0.2.4' },

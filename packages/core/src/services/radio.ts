@@ -1,8 +1,8 @@
 import type Database from 'better-sqlite3'
 import { existsSync } from 'node:fs'
-import type { RadioState, RadioTrack, YouTubeParsed } from '../types'
-import { getAppSetting, setAppSetting, deleteAppSetting } from './appSettings'
-import { parseYouTubeUrl } from './youtube'
+import type { RadioState, RadioTrack, YouTubeParsed, YouTubePlaylist } from '../types'
+import { getAppSetting, setAppSetting } from './appSettings'
+import { extractYouTubeTitle, parseYouTubeUrl } from './youtube'
 
 export { parseYouTubeUrl, youtubeEmbedUrl } from './youtube'
 
@@ -14,10 +14,13 @@ export { parseYouTubeUrl, youtubeEmbedUrl } from './youtube'
  *    continua no computador. A reprodução é pelo protocolo `atlas-audio`
  *    (registrado no main), que só serve arquivos que estão na tabela.
  *    Se o arquivo sumir, o player mostra "indisponível" em vez de travar.
- * b) Playlist do YouTube: o link colado é validado aqui (playlist ou
- *    vídeo único) e tocado embutido no app, pelo embed do YouTube — que
- *    é a única parte do app que precisa de internet. Sem internet, a tela
- *    mostra um aviso claro em vez de tela vazia.
+ * b) Playlists do YouTube (0.6.2: lista, antes era uma só): os links
+ *    colados são validados aqui (playlist ou vídeo único) e tocados
+ *    embutidos no app, pelo embed do YouTube — que é a única parte do
+ *    app que precisa de internet. Sem internet, a tela mostra um aviso
+ *    claro em vez de tela vazia. O nome de cada playlist é buscado na
+ *    página dela (o oEmbed não funciona para playlist) e, sem ele, a
+ *    tela mostra o id.
  *
  * O resto do app continua offline-first: nada aqui toca na rede.
  */
@@ -68,21 +71,108 @@ export function radioTrackExists(path: string): boolean {
   }
 }
 
-export function getYoutubeUrl(db: Database.Database): string | null {
-  return getAppSetting(db, 'radio.youtubeUrl')
+/** Lista de playlists/vídeos do YouTube guardados (0.6.2: lista, antes era um só). */
+export function listYoutubePlaylists(db: Database.Database): YouTubePlaylist[] {
+  const raw = getAppSetting(db, 'radio.youtubePlaylists')
+  if (!raw) return []
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) return []
+    const list: YouTubePlaylist[] = []
+    for (const item of parsed as Record<string, unknown>[]) {
+      if (!item || typeof item !== 'object') continue
+      const url = typeof item.url === 'string' ? item.url : ''
+      const parsedUrl = url ? parseYouTubeUrl(url) : null
+      if (!parsedUrl) continue
+      list.push({
+        id: typeof item.id === 'string' && item.id ? item.id : crypto.randomUUID(),
+        url,
+        name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : null,
+        parsed: parsedUrl,
+      })
+    }
+    return list
+  } catch {
+    return []
+  }
 }
 
-/** Valida e guarda o link da playlist (string vazia limpa). */
-export function setYoutubeUrl(db: Database.Database, raw: string): { url: string; parsed: YouTubeParsed } | null {
+function saveYoutubePlaylists(db: Database.Database, list: YouTubePlaylist[]): void {
+  setAppSetting(db, 'radio.youtubePlaylists', JSON.stringify(list))
+}
+
+/** Adiciona uma playlist/vídeo à lista (link repetido não entra duas vezes). */
+export function addYoutubePlaylist(db: Database.Database, raw: string, name?: string): YouTubePlaylist {
   const trimmed = raw.trim()
-  if (!trimmed) {
-    deleteAppSetting(db, 'radio.youtubeUrl')
-    return null
-  }
+  if (!trimmed) throw new Error('youtube-invalido: cole o link de uma playlist ou de um vídeo do YouTube')
   const parsed = parseYouTubeUrl(trimmed)
   if (!parsed) throw new Error('youtube-invalido: cole o link de uma playlist ou de um vídeo do YouTube')
-  setAppSetting(db, 'radio.youtubeUrl', trimmed)
-  return { url: trimmed, parsed }
+  const list = listYoutubePlaylists(db)
+  const key = (p: YouTubeParsed) => (p.kind === 'playlist' ? `playlist:${p.listId}` : `video:${p.videoId}`)
+  const existing = list.find((p) => key(p.parsed) === key(parsed))
+  if (existing) return existing
+  const item: YouTubePlaylist = { id: crypto.randomUUID(), url: trimmed, name: name?.trim() ? name.trim() : null, parsed }
+  list.push(item)
+  saveYoutubePlaylists(db, list)
+  return item
+}
+
+/** Apaga uma playlist/vídeo da lista. */
+export function removeYoutubePlaylist(db: Database.Database, id: string): void {
+  const list = listYoutubePlaylists(db)
+  saveYoutubePlaylists(db, list.filter((p) => p.id !== id))
+}
+
+/** Renomeia uma playlist/vídeo da lista (nome vazio volta a mostrar o id). */
+export function renameYoutubePlaylist(db: Database.Database, id: string, name: string): YouTubePlaylist | null {
+  const list = listYoutubePlaylists(db)
+  const item = list.find((p) => p.id === id)
+  if (!item) return null
+  item.name = name.trim() ? name.trim() : null
+  saveYoutubePlaylists(db, list)
+  return item
+}
+
+/**
+ * Busca o nome de uma playlist/vídeo do YouTube na página dele (o oEmbed
+ * não funciona para playlist). Devolve `null` sem internet ou quando a
+ * página não traz título — quem chama usa o id como nome nesses casos.
+ * Roda no main (único lugar com rede); o renderer nunca busca direto.
+ *
+ * O `fetchImpl` existe porque o `fetch` global do main (undici do Node 20
+ * do Electron 33) NÃO usa o proxy do sistema: atrás de um proxy (ou de
+ * certificado interceptado) ele falha na hora, e o nome da playlist nunca
+ * vinha (0.6.2). O main passa `net.fetch` (a rede do Chromium, que usa o
+ * proxy e respeita `--ignore-certificate-errors`); os testes usam o
+ * padrão ou um stub.
+ */
+export type FetchImpl = (input: string, init?: RequestInit) => Promise<Response>
+
+export async function fetchYouTubePlaylistTitle(url: string, fetchImpl: FetchImpl = fetch): Promise<string | null> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 8000)
+  try {
+    const res = await fetchImpl(url, { signal: controller.signal, headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36' } })
+    if (!res.ok) return null
+    const html = await res.text()
+    return extractYouTubeTitle(html)
+  } catch {
+    return null
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** Tudo que a tela do Rádio precisa numa só chamada. */
+export function getRadioState(db: Database.Database): RadioState {
+  const last = getRadioLastPlayed(db)
+  return {
+    tracks: listRadioTracks(db),
+    youtubePlaylists: listYoutubePlaylists(db),
+    volume: getRadioVolume(db),
+    lastSource: last.source,
+    lastTrackId: last.trackId,
+  }
 }
 
 export function getRadioVolume(db: Database.Database): number {
@@ -107,19 +197,4 @@ export function getRadioLastPlayed(db: Database.Database): { source: 'local' | '
 export function setRadioLastPlayed(db: Database.Database, source: 'local' | 'youtube' | null, trackId: string | null = null): void {
   setAppSetting(db, 'radio.lastSource', source ?? '')
   setAppSetting(db, 'radio.lastTrackId', trackId ?? '')
-}
-
-/** Tudo que a tela do Rádio precisa numa só chamada. */
-export function getRadioState(db: Database.Database): RadioState {
-  const youtubeUrl = getYoutubeUrl(db)
-  const youtube = youtubeUrl ? parseYouTubeUrl(youtubeUrl) : null
-  const last = getRadioLastPlayed(db)
-  return {
-    tracks: listRadioTracks(db),
-    youtubeUrl: youtubeUrl && youtubeUrl.length > 0 ? youtubeUrl : null,
-    youtube,
-    volume: getRadioVolume(db),
-    lastSource: last.source,
-    lastTrackId: last.trackId,
-  }
 }
