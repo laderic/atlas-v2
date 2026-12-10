@@ -52,6 +52,13 @@ const api: AtlasApi = {
     tagsMeta: (worldId) => ipcRenderer.invoke(CHANNELS.tagsMetaList, worldId),
     setTagDescription: (worldId, tag, description) => ipcRenderer.invoke(CHANNELS.tagsMetaSet, worldId, tag, description),
     updateSync: (id, patch) => ipcRenderer.sendSync(CHANNELS.cardsUpdateSync, id, patch) as boolean,
+    versions: (cardId) => ipcRenderer.invoke(CHANNELS.cardVersionsList, cardId),
+    restoreVersion: (versionId) => ipcRenderer.invoke(CHANNELS.cardVersionsRestore, versionId),
+    removeVersion: (versionId) => ipcRenderer.invoke(CHANNELS.cardVersionsRemove, versionId),
+  },
+  /** Busca (0.6.1). */
+  search: {
+    rebuild: () => ipcRenderer.invoke(CHANNELS.searchRebuild),
   },
   media: {
     get: (id) => ipcRenderer.invoke(CHANNELS.mediaGet, id),
@@ -177,6 +184,25 @@ const api: AtlasApi = {
     get: () => ipcRenderer.invoke(CHANNELS.dataDirGet),
     choose: () => ipcRenderer.invoke(CHANNELS.dataDirChoose),
     reset: () => ipcRenderer.invoke(CHANNELS.dataDirReset),
+  },
+  /** Metas diárias (0.6.1). */
+  dailyGoals: {
+    today: () => ipcRenderer.invoke(CHANNELS.dailyGoalsToday),
+  },
+  /** Rádio (0.6.1). */
+  radio: {
+    state: () => ipcRenderer.invoke(CHANNELS.radioState),
+    pickFiles: () => ipcRenderer.invoke(CHANNELS.radioPickFiles),
+    removeTrack: (id) => ipcRenderer.invoke(CHANNELS.radioRemoveTrack, id),
+    checkTrack: (id) => ipcRenderer.invoke(CHANNELS.radioCheckTrack, id),
+    setYoutube: (url) => ipcRenderer.invoke(CHANNELS.radioSetYoutube, url),
+    setVolume: (volume) => ipcRenderer.invoke(CHANNELS.radioSetVolume, volume),
+    setLastPlayed: (source, trackId) => ipcRenderer.invoke(CHANNELS.radioSetLastPlayed, source, trackId),
+  },
+  /** Configurações do app (0.6.1). */
+  appSettings: {
+    get: (key) => ipcRenderer.invoke(CHANNELS.appSettingsGet, key),
+    set: (key, value) => ipcRenderer.invoke(CHANNELS.appSettingsSet, key, value),
   },
 }
 
