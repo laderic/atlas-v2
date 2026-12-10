@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { youtubeEmbedUrl } from '@atlas/core/browser'
+import { YOUTUBE_MAX_AUTO_SKIPS, youtubeEmbedUrl, youtubePlayerErrorAction, youtubeWatchUrl } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
 import { useRadioPlayer } from '../store/radio'
 import type { NavSection } from './IconNav'
@@ -26,6 +26,16 @@ import type { NavSection } from './IconNav'
  * quando o `onReady` chega, os comandos esperam o player ficar pronto,
  * e o `playing` só vira `true` com o `onStateChange` de verdade — se o
  * player não responder em 12 s, a barra mostra o erro em vez de fingir.
+ *
+ * Por que o play devolvia o erro 153 (0.6.3): o YouTube exige que quem
+ * incorpora o player se identifique pelo cabeçalho HTTP `Referer`, e a
+ * página do app é `file://` — sem Referer, o player recusa tudo com o
+ * 153, até no Windows com internet direta. O main injeta o Referer do
+ * Atlas nas requisições ao YouTube. Se mesmo assim um vídeo não puder
+ * ser tocado aqui (não encontrado, privado, incorporação desativada),
+ * a barra pula para o próximo sozinho numa playlist (até 5 seguidos) e,
+ * quando não dá para pular, mostra o motivo com o botão "Assistir no
+ * YouTube" — o 153 nunca pula, porque é erro do player todo.
  */
 export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSection) => void }) {
   const player = useRadioPlayer()
@@ -167,18 +177,61 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
         // Sem comando pendente, o pedido era tocar: manda o play de
         // verdade (não depende só do `autoplay=1` da URL).
         if (!s.ytCommand) postToYouTube({ event: 'command', func: 'playVideo', args: [] })
+        // E pergunta o estado real do player (0.6.3): com o `autoplay=1`
+        // da URL, o vídeo pode começar a tocar antes de o aperto de mão
+        // `listening` chegar — aí o `onStateChange = 1` já passou e a
+        // barra ficaria em "Pausado" com o vídeo tocando. A resposta vem
+        // como `infoDelivery` (abaixo) e acerta a barra.
+        postToYouTube({ event: 'command', func: 'getPlayerState', args: [] })
         return
       }
       if (data.event === 'onError' && typeof data.info === 'number') {
         s.setYtLoading(false)
         s.setPlaying(false)
-        s.setYtError(
-          data.info === 101 || data.info === 150
-            ? 'Este vídeo não pode ser embutido — tente outra playlist ou vídeo.'
-            : data.info === 100
-              ? 'Este vídeo não foi encontrado ou é privado.'
-              : `O YouTube devolveu o erro ${data.info}.`,
-        )
+        // Erro do player (0.6.3): erro de UM vídeo só (não encontrado,
+        // privado, incorporação desativada) pula para o próximo sozinho
+        // numa playlist; erro do player todo (153: sem identificação do
+        // app; 5: falha do player) não adianta pular — para e explica,
+        // com o botão "Assistir no YouTube". Depois de vários pulos
+        // seguidos, para também, para não atravessar a playlist inteira.
+        const kind = s.youtube?.kind ?? 'video'
+        const decision = youtubePlayerErrorAction(data.info, kind)
+        if (decision.action === 'skip' && s.ytSkips < YOUTUBE_MAX_AUTO_SKIPS) {
+          s.setYtSkips(s.ytSkips + 1)
+          s.setYtNotice(decision.notice)
+          s.sendYouTubeCommand('next')
+        } else if (decision.action === 'skip') {
+          s.setYtNotice(null)
+          s.setYtError('Vários vídeos seguidos não puderam ser tocados dentro do Atlas. Tente outra playlist ou assista no YouTube.')
+          s.setYtWatchUrl(s.youtube ? youtubeWatchUrl(s.youtube) : null)
+        } else {
+          s.setYtNotice(null)
+          s.setYtError(decision.message)
+          s.setYtWatchUrl(s.youtube ? youtubeWatchUrl(s.youtube) : null)
+        }
+        return
+      }
+      if (data.event === 'infoDelivery' && data.info && typeof data.info === 'object') {
+        // Resposta ao `getPlayerState` (0.6.3): o estado real do player,
+        // para a barra não ficar em "Pausado" quando o vídeo já está
+        // tocando (o `onStateChange = 1` pode ter passado antes do
+        // aperto de mão `listening`).
+        const state = (data.info as Record<string, unknown>).playerState
+        if (typeof state === 'number') {
+          if (state === 1) {
+            s.setPlaying(true)
+            s.setYtLoading(false)
+            s.setYtError(null)
+            s.setYtSkips(0)
+            s.setYtNotice(null)
+            s.setYtWatchUrl(null)
+          } else if (state === 2) {
+            s.setPlaying(false)
+            s.setYtLoading(false)
+          } else if (state === 3) {
+            s.setYtLoading(true)
+          }
+        }
         return
       }
       if (data.event !== 'onStateChange' || typeof data.info !== 'number') return
@@ -186,6 +239,10 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
         s.setPlaying(true)
         s.setYtLoading(false)
         s.setYtError(null)
+        // Tocou de verdade: zera os pulos e o aviso (0.6.3).
+        s.setYtSkips(0)
+        s.setYtNotice(null)
+        s.setYtWatchUrl(null)
       } else if (data.info === 2) {
         s.setPlaying(false)
         s.setYtLoading(false)
@@ -211,13 +268,29 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
       ? `Não foi possível tocar: ${audioError}`
       : player.ytError
         ? player.ytError
-        : player.source === 'youtube'
-          ? player.ytLoading
-            ? 'Carregando o player do YouTube…'
-            : player.playing
-              ? 'Tocando dentro do Atlas (precisa de internet)'
-              : 'Pausado — aperte ▶ para tocar'
-          : 'Música do seu PC'
+        : player.ytNotice
+          ? player.ytNotice
+          : player.source === 'youtube'
+            ? player.ytLoading
+              ? 'Carregando o player do YouTube…'
+              : player.playing
+                ? 'Tocando dentro do Atlas (precisa de internet)'
+                : 'Pausado — aperte ▶ para tocar'
+            : 'Música do seu PC'
+
+  // "Assistir no YouTube" (0.6.3): abre a playlist/vídeo no navegador
+  // quando o player não toca dentro do Atlas. Tenta o IPC (só YouTube é
+  // aceito) e, se não abrir, cai para o `window.open` (que o main também
+  // manda para fora do app) — sem estourar erro na tela.
+  const openYoutube = async () => {
+    if (!player.ytWatchUrl) return
+    try {
+      const result = await window.atlas.app.openExternal(player.ytWatchUrl)
+      if (!result.ok || !result.data) window.open(player.ytWatchUrl, '_blank', 'noopener')
+    } catch {
+      window.open(player.ytWatchUrl, '_blank', 'noopener')
+    }
+  }
 
   return (
     <div className="flex shrink-0 items-center gap-3 border-t border-line bg-raised px-4 py-2" role="region" aria-label="Player do Rádio">
@@ -280,6 +353,11 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
       <button className="btn btn-ghost btn-sm shrink-0" onClick={() => onOpenSection('radio')}>
         Abrir rádio
       </button>
+      {player.ytWatchUrl && (
+        <button className="btn btn-ghost btn-sm shrink-0" onClick={() => void openYoutube()}>
+          Assistir no YouTube
+        </button>
+      )}
       <button className="btn btn-ghost btn-sm shrink-0" onClick={() => player.stop()} aria-label="Parar o Rádio">
         ✕
       </button>

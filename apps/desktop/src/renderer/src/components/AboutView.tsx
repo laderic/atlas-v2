@@ -44,10 +44,11 @@ export function AboutView() {
       </div>
 
       <section className="card-surface flex flex-col gap-2 p-5" aria-label="Licença do código">
-        <h3 className="font-serif text-lg">Código — licença MIT</h3>
+        <h3 className="font-serif text-lg">Código — licença PolyForm Noncommercial 1.0.0</h3>
         <p className="text-sm text-muted">
-          O código do Atlas é distribuído sob a licença MIT (arquivo <span className="font-medium text-ink">LICENSE</span> na raiz do projeto): pode usar,
-          copiar, modificar e distribuir, com a condição de manter o aviso de licença.
+          O código do Atlas é distribuído sob a licença PolyForm Noncommercial 1.0.0 (arquivo{' '}
+          <span className="font-medium text-ink">LICENSE</span> na raiz do projeto): pode usar, copiar, modificar e distribuir, só de graça — ninguém
+          pode vender o Atlas nem uma versão modificada dele. Quem mudar o código tem que manter o app gratuito.
         </p>
       </section>
 
@@ -88,7 +89,7 @@ export function AboutView() {
       </section>
 
       <p className="text-xs text-muted">
-        Licenças completas em <span className="font-medium text-ink">LICENSE</span> (código, MIT) e{' '}
+        Licenças completas em <span className="font-medium text-ink">LICENSE</span> (código, PolyForm Noncommercial 1.0.0) e{' '}
         <span className="font-medium text-ink">LICENSES.md</span> (imagens, fontes e dependências).
       </p>
       {version === null && !error && <LoadingState label="Carregando a versão…" lines={1} />}
