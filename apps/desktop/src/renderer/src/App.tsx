@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useUi } from './store/ui'
+import { usePomodoro } from './store/pomodoro'
 import { useWorkspace } from './store/workspace'
 import { AboutView } from './components/AboutView'
 import { BoardView } from './components/BoardView'
@@ -14,6 +15,7 @@ import { Import } from './components/Import'
 import { LoadingState } from './components/LoadingState'
 import { MediaLibrary } from './components/MediaLibrary'
 import { MapsView } from './components/MapsView'
+import { MiniPomodoro } from './components/MiniPomodoro'
 import { Pomodoro } from './components/Pomodoro'
 import { QuestsView } from './components/QuestsView'
 import { RadioBar } from './components/RadioBar'
@@ -57,6 +59,13 @@ export default function App() {
   }
 
   useCommandPaletteShortcut()
+
+  // Relógio do Pomodoro (0.6.2): o timer vive no store e o relógio de 1 s
+  // começa com o app — trocar de seção não para o tempo.
+  const startPomodoroTicker = usePomodoro((s) => s.startTicker)
+  useEffect(() => {
+    startPomodoroTicker()
+  }, [startPomodoroTicker])
 
   useEffect(() => {
     void load()
@@ -198,6 +207,9 @@ export default function App() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
+      {/* Mini Pomodoro fixo no topo (0.6.2): o tempo restante e o
+          pausar/continuar ficam visíveis em todas as telas. */}
+      <MiniPomodoro onOpenSection={setSection} />
       <main className="flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-6">
         {section === 'cards' && activeWorld && (
           <div className="flex items-center gap-2">
