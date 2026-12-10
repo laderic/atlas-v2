@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3'
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { autoBackup } from './backup'
 import { extractTags, setTags } from './content'
@@ -49,6 +49,8 @@ export interface ImportV1Summary {
   mediaImported: number
   tagsImported: number
   ignoredTables: string[]
+  /** Mídias que não puderam ser copiadas (link quebrado, sem permissão…) — a importação seguiu sem elas. */
+  skippedMedia: { path: string; reason: string }[]
   checkpoint: string
 }
 
@@ -145,29 +147,57 @@ function importLegacyTables(
   const ignoredTables = Object.keys(tables).filter((t) => !(V1_TABLES as readonly string[]).includes(t))
 
   // Mídia física primeiro (fora da transação): arquivos por conteúdo.
+  // Resistente (0.6.1): um arquivo problemático não derruba a varredura
+  // inteira — ele é ignorado, o motivo vai para `skippedMedia` e a
+  // importação segue com o resto (a tela mostra o que foi ignorado).
   let mediaImported = 0
+  const skippedMedia: { path: string; reason: string }[] = []
   for (const row of rowsOf('media')) {
     const rel = String(row.file_path ?? '')
     if (!rel) continue
     const dest = safeJoin(mediaDir, rel)
-    if (!dest) continue
+    if (!dest) {
+      skippedMedia.push({ path: rel, reason: 'caminho fora da pasta de mídia — ignorado por segurança' })
+      continue
+    }
     if (existsSync(dest)) continue
     const b64 = mediaFiles[rel]
-    if (b64) {
-      mkdirSync(dirname(dest), { recursive: true })
-      writeFileSync(dest, Buffer.from(b64, 'base64'))
-      mediaImported++
-    } else if (mediaSourceDir) {
-      const src = safeJoin(mediaSourceDir, rel)
-      if (src && existsSync(src)) {
+    try {
+      if (b64) {
         mkdirSync(dirname(dest), { recursive: true })
-        copyFileSync(src, dest)
+        writeFileSync(dest, Buffer.from(b64, 'base64'))
         mediaImported++
+      } else if (mediaSourceDir) {
+        const src = safeJoin(mediaSourceDir, rel)
+        if (!src) {
+          skippedMedia.push({ path: rel, reason: 'caminho fora da pasta de mídia — ignorado por segurança' })
+        } else if (!existsSync(src)) {
+          // Link quebrado aponta para um arquivo que não existe (o
+          // existsSync segue o link e dá falso); arquivo sumido dá o mesmo.
+          let reason = 'arquivo não encontrado na pasta de mídia'
+          try {
+            if (lstatSync(src).isSymbolicLink()) reason = 'link quebrado — aponta para um arquivo que não existe'
+          } catch {
+            // Sumiu entre a checagem e a leitura: fica o motivo padrão.
+          }
+          skippedMedia.push({ path: rel, reason })
+        } else {
+          mkdirSync(dirname(dest), { recursive: true })
+          copyFileSync(src, dest)
+          mediaImported++
+        }
+      } else {
+        skippedMedia.push({ path: rel, reason: 'arquivo de mídia sem origem (nem no backup, nem na pasta ao lado do banco)' })
       }
+    } catch (err) {
+      // Sem permissão de leitura/escrita, disco cheio, etc.: ignora só
+      // este arquivo e segue com o resto.
+      const detail = err instanceof Error ? err.message : String(err)
+      skippedMedia.push({ path: rel, reason: `não foi possível copiar: ${detail}` })
     }
   }
 
-  const summary = { worldsImported: 0, worldsSkipped: 0, cardsImported: 0, typesImported: 0, foldersImported: 0, mediaImported, tagsImported: 0, ignoredTables }
+  const summary = { worldsImported: 0, worldsSkipped: 0, cardsImported: 0, typesImported: 0, foldersImported: 0, mediaImported, tagsImported: 0, ignoredTables, skippedMedia }
   const existingWorldIds = new Set(
     (db.prepare(`SELECT id FROM worlds`).all() as { id: string }[]).map((r) => String(r.id)),
   )

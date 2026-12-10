@@ -3,6 +3,7 @@ import { extractMentions, extractTags, normalizeContentDoc, normalizeTag } from 
 import { isUniqueItem } from './inventory'
 import { parseJson, toJson } from '../parseJson'
 import { parseBirthdayValue } from './calendar'
+import { createCardVersion, getCardVersion, latestCardVersion, maybeCreateCardVersion, snapshotOf, snapshotsEqual } from './cardVersions'
 import type { Card, CardContent, CardField, CardFilters, CardPatch, CardType, CardTypeInput, Folder, FolderInput, World, WorldStats, WorldTheme } from '../types'
 
 export function newId(): string {
@@ -37,15 +38,18 @@ export function removeFromIndex(db: Database.Database, cardId: string): void {
   db.prepare(`DELETE FROM search_index WHERE entity_id = ?`).run(cardId)
 }
 
-/** Reconstrói o índice do zero; usado na abertura se órfãos/faltantes forem detectados. */
-export function rebuildSearchIndex(db: Database.Database): void {
+/** Reconstrói o índice do zero; usado na abertura se órfãos/faltantes forem detectados. Devolve quantos cards foram indexados. */
+export function rebuildSearchIndex(db: Database.Database): number {
+  let indexed = 0
   db.transaction(() => {
     db.exec(`DELETE FROM search_index`)
     const rows = db.prepare(`SELECT * FROM cards`).all() as Record<string, unknown>[]
     for (const row of rows) {
       indexCard(db, rowToCard(row))
+      indexed++
     }
   })()
+  return indexed
 }
 
 /** Verifica órfãos e faltantes por conteúdo, não só por contagem (revisão, item 6). */
@@ -614,6 +618,9 @@ export function createCard(
     properties: input.properties ?? {},
     coverMediaId: input.coverMediaId ?? null,
     pinned: false,
+    // Card novo nasce Rascunho (ainda é ideia); o usuário marca Canon
+    // quando vira oficial no mundo. Cards antigos nascem Canon (v13).
+    status: 'rascunho',
     createdAt: now(),
     updatedAt: now(),
   }
@@ -626,9 +633,9 @@ export function createCard(
   card.properties = cleanProperties(db, card, card.properties)
   db.transaction(() => {
     db.prepare(
-      `INSERT INTO cards (id, world_id, type_id, folder_id, title, content, properties, cover_media_id, pinned, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(card.id, card.worldId, card.typeId, card.folderId, card.title, toJson(card.content), toJson(card.properties), card.coverMediaId, 0, card.createdAt, card.updatedAt)
+      `INSERT INTO cards (id, world_id, type_id, folder_id, title, content, properties, cover_media_id, pinned, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(card.id, card.worldId, card.typeId, card.folderId, card.title, toJson(card.content), toJson(card.properties), card.coverMediaId, 0, card.status, card.createdAt, card.updatedAt)
     indexCard(db, card)
     syncCardLinks(db, card)
   })()
@@ -674,6 +681,7 @@ export function updateCard(db: Database.Database, id: string, patch: CardPatch):
     folderId: patch.folderId !== undefined ? patch.folderId : existing.folderId,
     coverMediaId: patch.coverMediaId !== undefined ? patch.coverMediaId : existing.coverMediaId,
     pinned: patch.pinned !== undefined ? patch.pinned : existing.pinned,
+    status: patch.status !== undefined ? (patch.status === 'rascunho' ? 'rascunho' : 'canon') : existing.status,
     updatedAt: now(),
   }
   if (!updated.title) throw new Error('card-title-required')
@@ -682,18 +690,57 @@ export function updateCard(db: Database.Database, id: string, patch: CardPatch):
     if (!media) throw new Error('cover-media-not-found')
   }
   db.transaction(() => {
+    // Histórico de versões (0.6.1): quando o que importa mudou (título,
+    // texto, propriedades ou tipo), guarda o estado ANTERIOR como versão
+    // antes de aplicar a edição — com a regra anti-spam do autosave
+    // (nada de uma versão por tecla).
+    if (
+      updated.title !== existing.title ||
+      JSON.stringify(updated.content) !== JSON.stringify(existing.content) ||
+      JSON.stringify(updated.properties) !== JSON.stringify(existing.properties) ||
+      updated.typeId !== existing.typeId
+    ) {
+      maybeCreateCardVersion(db, id, snapshotOf(existing), updated.updatedAt)
+    }
     db.prepare(
-      `UPDATE cards SET title = ?, content = ?, properties = ?, type_id = ?, folder_id = ?, cover_media_id = ?, pinned = ?, updated_at = ? WHERE id = ?`,
-    ).run(updated.title, toJson(updated.content), toJson(updated.properties), updated.typeId, updated.folderId, updated.coverMediaId, updated.pinned ? 1 : 0, updated.updatedAt, updated.id)
+      `UPDATE cards SET title = ?, content = ?, properties = ?, type_id = ?, folder_id = ?, cover_media_id = ?, pinned = ?, status = ?, updated_at = ? WHERE id = ?`,
+    ).run(updated.title, toJson(updated.content), toJson(updated.properties), updated.typeId, updated.folderId, updated.coverMediaId, updated.pinned ? 1 : 0, updated.status, updated.updatedAt, updated.id)
     indexCard(db, updated)
     syncCardLinks(db, updated)
   })()
   return updated
 }
 
+/**
+ * Restaura o título, o texto, as propriedades e o tipo de uma versão num
+ * card. O estado atual é guardado como versão antes (para dar para voltar
+ * atrás) e a restauração cria uma versão nova com o conteúdo restaurado —
+ * o histórico nunca é apagado. Pasta, capa e fixado não mudam.
+ */
+export function restoreCardVersion(db: Database.Database, versionId: string): Card {
+  const version = getCardVersion(db, versionId)
+  if (!version) throw new Error('versao-not-found')
+  const card = getCard(db, version.cardId)
+  if (!card) throw new Error('card-not-found')
+  const target = { title: version.title, content: version.content, properties: version.properties, typeId: version.typeId }
+  // Já está nesse estado: nada a fazer, sem versão nova.
+  if (snapshotsEqual(snapshotOf(card), target)) return card
+  // O estado atual vira versão antes de ser substituído.
+  const latest = latestCardVersion(db, card.id)
+  if (!latest || !snapshotsEqual(latest, snapshotOf(card))) {
+    createCardVersion(db, card.id, snapshotOf(card), Date.now())
+  }
+  const restored = updateCard(db, card.id, { title: target.title, content: target.content, properties: target.properties, typeId: target.typeId })
+  // A restauração cria uma versão nova com o conteúdo restaurado.
+  createCardVersion(db, card.id, snapshotOf(restored), Date.now())
+  return restored
+}
+
 export function removeCard(db: Database.Database, id: string): void {
   db.transaction(() => {
     db.prepare(`DELETE FROM cards WHERE id = ?`).run(id)
+    // As versões morrem com o card (o card não existe mais para voltar).
+    db.prepare(`DELETE FROM card_versions WHERE card_id = ?`).run(id)
     removeFromIndex(db, id)
   })()
 }
@@ -793,6 +840,8 @@ export function rowToCard(row: Record<string, unknown>): Card {
     // Bancos antigos ainda sem a coluna (antes da abertura completar):
     // o card nasce desafixado, nunca quebra a leitura.
     pinned: Number(row.pinned ?? 0) === 1,
+    // Mesma ideia: sem a coluna, o card é Canon (já era o mundo).
+    status: row.status === 'rascunho' ? 'rascunho' : 'canon',
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
   }
