@@ -5,12 +5,14 @@ import { join, sep, basename, extname } from 'node:path'
 import { mkdirSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import {
   CHANNELS,
+  RADIO_AUDIO_EXTENSIONS,
   addBoardEdge,
   addBoardNode,
   addMapPath,
   addMapPin,
   addMapStamp,
   addQuestCard,
+  addRadioTrack,
   autoBackup,
   buildBookEpub,
   buildBookPdf,
@@ -39,7 +41,11 @@ import {
   getCard,
   getCharacterSheet,
   getMap,
+  getAppSetting,
   getOrCreateTerrainGrid,
+  getRadioState,
+  getRadioTrack,
+  getTodayGoal,
   deleteMedia,
   dataDirHasDatabase,
   dataDirSize,
@@ -65,6 +71,7 @@ import {
   listBirthdays,
   listCards,
   listCardTypes,
+  listCardVersions,
   listChapters,
   listCharacterSheets,
   listFolders,
@@ -88,12 +95,15 @@ import {
   moveMapPin,
   moveMediaToFolder,
   openDatabase,
+  radioTrackExists,
+  rebuildSearchIndex,
   removeBoard,
   removeBoardEdge,
   removeBoardNode,
   removeBook,
   removeCard,
   removeCardType,
+  removeCardVersion,
   removeCharacterSheet,
   removeChapter,
   removeFolder,
@@ -102,6 +112,7 @@ import {
   removeMapPin,
   removeMapStamp,
   removeMedia,
+  removeRadioTrack,
   renameMedia,
   removeQuest,
   removeQuestCard,
@@ -111,6 +122,7 @@ import {
   restoreMapPath,
   removeWorld,
   restoreCardDelete,
+  restoreCardVersion,
   restoreRevision,
   saveCalendar,
   saveSheet,
@@ -118,6 +130,10 @@ import {
   searchCards,
   serializeGrid,
   deserializeGrid,
+  setAppSetting,
+  setRadioLastPlayed,
+  setRadioVolume,
+  setYoutubeUrl,
   setTagDescription,
   snapshotCardDelete,
   storeMedia,
@@ -152,6 +168,7 @@ import {
 // `app.whenReady` (regra do Electron).
 protocol.registerSchemesAsPrivileged([
   { scheme: 'atlas-media', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: false } },
+  { scheme: 'atlas-audio', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: false } },
 ])
 
 const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif'])
@@ -435,9 +452,41 @@ function registerIpc(): void {
       return fail(err)
     }
   })
+  // Histórico de versões dos cards (0.6.1).
+  ipcMain.handle(CHANNELS.cardVersionsList, (_e, cardId: string) => {
+    try {
+      return ok(listCardVersions(db, cardId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.cardVersionsRestore, (_e, versionId: string) => {
+    try {
+      return ok(restoreCardVersion(db, versionId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.cardVersionsRemove, (_e, versionId: string) => {
+    try {
+      removeCardVersion(db, versionId)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
   ipcMain.handle(CHANNELS.cardsSearch, (_e, worldId: string, query: string) => {
     try {
       return ok(searchCards(db, worldId, query))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Reconstruir o índice de busca do zero (0.6.1): para o caso de ele
+  // dessincronizar sem conserto — o botão fica nas Configurações.
+  ipcMain.handle(CHANNELS.searchRebuild, () => {
+    try {
+      return ok({ indexed: rebuildSearchIndex(db) })
     } catch (err) {
       return fail(err)
     }
@@ -1337,6 +1386,91 @@ function registerIpc(): void {
       return fail(err)
     }
   })
+  // Metas diárias (0.6.1): a meta de hoje, com progresso e histórico.
+  ipcMain.handle(CHANNELS.dailyGoalsToday, () => {
+    try {
+      return ok(getTodayGoal(db))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Rádio (0.6.1): músicas do PC e playlist do YouTube.
+  ipcMain.handle(CHANNELS.radioState, () => {
+    try {
+      return ok(getRadioState(db))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.radioPickFiles, async () => {
+    try {
+      const choice = await dialog.showOpenDialog({
+        title: 'Adicionar músicas ao Rádio',
+        properties: ['openFile', 'multiSelections'],
+        filters: [{ name: 'Áudio', extensions: [...RADIO_AUDIO_EXTENSIONS] }],
+      })
+      if (choice.canceled) return ok({ cancelled: true, added: [] })
+      const added = choice.filePaths.map((filePath) => addRadioTrack(db, { name: basename(filePath), path: filePath }))
+      return ok({ cancelled: false, added })
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.radioRemoveTrack, (_e, id: string) => {
+    try {
+      removeRadioTrack(db, id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.radioCheckTrack, (_e, id: string) => {
+    try {
+      const track = getRadioTrack(db, id)
+      return ok({ exists: track ? radioTrackExists(track.path) : false })
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.radioSetYoutube, (_e, url: string) => {
+    try {
+      return ok(setYoutubeUrl(db, url))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.radioSetVolume, (_e, volume: number) => {
+    try {
+      setRadioVolume(db, volume)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.radioSetLastPlayed, (_e, source: 'local' | 'youtube' | null, trackId?: string | null) => {
+    try {
+      setRadioLastPlayed(db, source, trackId ?? null)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Configurações do app (0.6.1): chave/valor na tabela `meta`.
+  ipcMain.handle(CHANNELS.appSettingsGet, (_e, key: string) => {
+    try {
+      return ok(getAppSetting(db, key))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.appSettingsSet, (_e, key: string, value: string) => {
+    try {
+      setAppSetting(db, key, value)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
 }
 
 async function openDatabaseOrRecover(): Promise<Database.Database> {
@@ -1404,6 +1538,66 @@ function registerMediaProtocol(): void {
   })
 }
 
+/**
+ * Serve `atlas-audio://<id-da-faixa>` a partir do caminho guardado no
+ * banco (Rádio, 0.6.1): só serve arquivos que estão na tabela
+ * `radio_tracks` — o id vem da URL, nunca um caminho cru, então nada
+ * fora da lista do Rádio é servido. Com suporte a `Range` (206), para o
+ * player poder buscar (seek) dentro da música.
+ */
+const AUDIO_MIME: Record<string, string> = {
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.oga': 'audio/ogg',
+  '.wav': 'audio/wav',
+  '.flac': 'audio/flac',
+  '.m4a': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.opus': 'audio/opus',
+  '.webm': 'audio/webm',
+}
+
+function registerAudioProtocol(): void {
+  protocol.handle('atlas-audio', (req) => {
+    try {
+      const url = new URL(req.url)
+      // O navegador normaliza `atlas-audio://<id>` para `atlas-audio://<id>/`
+      // (barra no fim): sem tirar a barra, o id nunca bate com a tabela e
+      // o player recebe 404 (o áudio não tocava no app empacotado).
+      const trackId = decodeURIComponent(`${url.host}${url.pathname}`).replace(/\/+$/, '')
+      const track = getRadioTrack(db, trackId)
+      if (!track) return new Response('música não encontrada', { status: 404 })
+      if (!existsSync(track.path)) return new Response('arquivo não encontrado', { status: 404 })
+      const buffer = readFileSync(track.path)
+      const mime = AUDIO_MIME[extname(track.path).toLowerCase()] ?? 'application/octet-stream'
+      const range = req.headers.get('range')
+      if (range) {
+        const m = /bytes=(\d*)-(\d*)/.exec(range)
+        const start = m && m[1] ? Number(m[1]) : 0
+        const end = m && m[2] ? Math.min(Number(m[2]), buffer.length - 1) : buffer.length - 1
+        if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= buffer.length) {
+          return new Response('intervalo inválido', { status: 416, headers: { 'Content-Range': `bytes */${buffer.length}` } })
+        }
+        const slice = buffer.subarray(start, end + 1)
+        return new Response(new Uint8Array(slice), {
+          status: 206,
+          headers: {
+            'Content-Type': mime,
+            'Content-Length': String(slice.length),
+            'Content-Range': `bytes ${start}-${end}/${buffer.length}`,
+            'Accept-Ranges': 'bytes',
+          },
+        })
+      }
+      return new Response(new Uint8Array(buffer), {
+        headers: { 'Content-Type': mime, 'Content-Length': String(buffer.length), 'Accept-Ranges': 'bytes' },
+      })
+    } catch {
+      return new Response('não encontrado', { status: 404 })
+    }
+  })
+}
+
 function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -1440,6 +1634,7 @@ app.whenReady().then(async () => {
   await autoBackup(db, dataDir()).catch(() => undefined)
   registerIpc()
   registerMediaProtocol()
+  registerAudioProtocol()
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
@@ -1468,7 +1663,7 @@ app.on('ready', () => {
       callback({
         responseHeaders: {
           ...details.responseHeaders,
-          'Content-Security-Policy': ["default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: atlas-media: blob:; media-src 'self' atlas-media: blob:; frame-src 'self' atlas-media: blob:; font-src 'self'; connect-src 'self' atlas-media:"],
+          'Content-Security-Policy': ["default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: atlas-media: blob:; media-src 'self' atlas-media: atlas-audio: blob:; frame-src 'self' atlas-media: blob: https://www.youtube-nocookie.com https://www.youtube.com; font-src 'self'; connect-src 'self' atlas-media:"],
         },
       })
     } else {
