@@ -224,6 +224,49 @@ CREATE TABLE IF NOT EXISTS character_sheets (
     version: 10,
     sql: `ALTER TABLE cards ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;`,
   },
+  // v11 (0.6.1): metas diárias (estado de cada dia, com o baseline das
+  // contagens no começo do dia) e músicas do PC no Rádio (só o caminho —
+  // o arquivo continua no computador do usuário).
+  {
+    version: 11,
+    sql: `
+CREATE TABLE IF NOT EXISTS daily_goals (
+  date TEXT PRIMARY KEY,
+  goal_id TEXT NOT NULL,
+  baseline TEXT NOT NULL,
+  completed INTEGER NOT NULL DEFAULT 0,
+  completed_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS radio_tracks (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  path TEXT NOT NULL,
+  added_at INTEGER NOT NULL
+);`,
+  },
+  // v12 (0.6.1): histórico de versões dos cards — snapshot do título,
+  // do texto, das propriedades e do tipo ANTES de cada edição relevante,
+  // igual às revisões de capítulos.
+  {
+    version: 12,
+    sql: `
+CREATE TABLE IF NOT EXISTS card_versions (
+  id TEXT PRIMARY KEY,
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  content TEXT NOT NULL,
+  properties TEXT NOT NULL,
+  type_id TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_card_versions_card ON card_versions (card_id, created_at DESC);`,
+  },
+  // v13 (0.6.1): status Canon/Rascunho por card. Cards antigos nascem
+  // Canon (já eram o mundo); cards novos nascem Rascunho (createCard).
+  {
+    version: 13,
+    sql: `ALTER TABLE cards ADD COLUMN status TEXT NOT NULL DEFAULT 'canon';`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -268,6 +311,21 @@ export function ensureBaseSchema(db: Database.Database): void {
   db.exec(sql)
   ensureCardCoverColumn(db)
   ensureCardPinnedColumn(db)
+  ensureCardStatusColumn(db)
+}
+
+/**
+ * Garante a coluna `status` em `cards` (migração v13, 0.6.1), mesmo em
+ * bancos cujo `user_version` já passou de 13 — é o caso do banco do Atlas
+ * antigo (`user_version = 10`), em que o `runMigrations` pula a v13 como
+ * pulava as anteriores. Idempotente: só altera quando a coluna não existe.
+ * Cards antigos nascem Canon (já eram o mundo).
+ */
+export function ensureCardStatusColumn(db: Database.Database): void {
+  const cols = db.pragma('table_info(cards)') as { name: string }[]
+  if (!cols.some((c) => c.name === 'status')) {
+    db.exec(`ALTER TABLE cards ADD COLUMN status TEXT NOT NULL DEFAULT 'canon'`)
+  }
 }
 
 /**
@@ -479,4 +537,20 @@ export function ensureCharacterSheetsTable(db: Database.Database): void {
   if (!cols.some((c) => c.name === 'file_media_id')) {
     db.exec(`ALTER TABLE character_sheets ADD COLUMN file_media_id TEXT REFERENCES media(id) ON DELETE SET NULL`)
   }
+}
+
+/**
+ * Garante as tabelas e colunas da 0.6.1 (migrações v11, v12 e v13): metas
+ * diárias, músicas do PC no Rádio, histórico de versões dos cards e
+ * status Canon/Rascunho. Mesmo em bancos cujo `user_version` já passou
+ * de 13 — é o caso do banco do Atlas antigo (`user_version = 10`), em que
+ * o `runMigrations` pula as novas como pulava as anteriores. Idempotente.
+ */
+export function ensure061Tables(db: Database.Database): void {
+  const v11 = MIGRATIONS.find((m) => m.version === 11)
+  if (v11) db.exec(v11.sql)
+  const v12 = MIGRATIONS.find((m) => m.version === 12)
+  if (v12) db.exec(v12.sql)
+  // A v13 é coluna (ALTER TABLE não é idempotente): vai pelo ensure
+  // próprio, dentro do ensureBaseSchema.
 }
