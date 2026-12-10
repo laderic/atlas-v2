@@ -244,13 +244,13 @@ describe('Rádio — link do YouTube', () => {
 describe('Rádio — músicas do PC', () => {
   it('adiciona, lista, não duplica o mesmo caminho e remove', () => {
     const db = openTestDb()
-    const track = addRadioTrack(db, { name: 'Tema de Aethoria', path: '/home/laderic/musicas/tema.mp3' })
+    const track = addRadioTrack(db, { name: 'Tema de Aethoria', path: '/home/usuario/musicas/tema.mp3' })
     expect(track.id).toBeTruthy()
     expect(listRadioTracks(db)).toHaveLength(1)
     // O mesmo caminho não entra duas vezes.
-    expect(addRadioTrack(db, { name: 'Tema de Aethoria (2)', path: '/home/laderic/musicas/tema.mp3' }).id).toBe(track.id)
+    expect(addRadioTrack(db, { name: 'Tema de Aethoria (2)', path: '/home/usuario/musicas/tema.mp3' }).id).toBe(track.id)
     expect(listRadioTracks(db)).toHaveLength(1)
-    addRadioTrack(db, { name: 'Batalha', path: '/home/laderic/musicas/batalha.ogg' })
+    addRadioTrack(db, { name: 'Batalha', path: '/home/usuario/musicas/batalha.ogg' })
     expect(listRadioTracks(db)).toHaveLength(2)
     removeRadioTrack(db, track.id)
     expect(listRadioTracks(db).map((t) => t.name)).toEqual(['Batalha'])
