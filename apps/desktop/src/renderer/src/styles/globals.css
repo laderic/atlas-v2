@@ -181,20 +181,78 @@ body {
   }
 }
 
-/* Impressão da ficha (0.4.0): só a ficha sai no papel — a interface do
-   app some. A prévia (#print-sheet) vira o documento inteiro. */
+/* Impressão da ficha (0.4.0, refeita na 0.6.2): só a ficha sai no papel.
+ *
+ * A ficha vive num portal no <body> (`#print-overlay`, fora do #root),
+ * então o app inteiro some do layout com `display: none` — antes era
+ * só `visibility: hidden` no resto do app, e o conteúdo escondido
+ * continuava ocupando páginas: a ficha, aninhada no fim do fluxo do
+ * editor, saía depois de páginas em branco, e os painéis com `overflow`
+ * cortavam o texto nas quebras de página. Com o app fora do layout, o
+ * PDF sai igual à prévia: quando cabe numa página, sai numa só; quando
+ * não cabe, quebra de forma limpa (título com o bloco, sem cortar linha
+ * no meio, sem página em branco no fim).
+ */
 @media print {
-  html, body, #root { height: auto; overflow: visible; }
-  body { background: #fff; }
-  body * { visibility: hidden; }
-  #print-overlay { position: static; overflow: visible; background: none; padding: 0; }
-  #print-sheet, #print-sheet * { visibility: visible; }
+  @page {
+    size: A4;
+    margin: 15mm;
+  }
+  html, body, #root {
+    height: auto !important;
+    overflow: visible !important;
+  }
+  body {
+    background: #fff !important;
+    color: #000;
+  }
+  #root {
+    display: none !important;
+  }
+  #print-overlay {
+    position: static !important;
+    display: block !important;
+    overflow: visible !important;
+    background: none !important;
+    padding: 0 !important;
+  }
+  #print-overlay .print-controls {
+    display: none !important;
+  }
   #print-sheet {
-    position: static;
-    width: 100%;
-    max-width: none;
-    border-radius: 0;
-    box-shadow: none;
-    padding: 0;
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #fff !important;
+    color: #000 !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  /* Cabeçalho, capa e título de seção não ficam sozinhos no fim da página. */
+  #print-sheet header {
+    break-inside: avoid;
+    break-after: avoid;
+  }
+  #print-sheet img {
+    break-inside: avoid;
+    max-width: 100%;
+  }
+  #print-sheet h2 {
+    break-after: avoid;
+  }
+  /* O texto longo pode quebrar entre páginas, mas sem deixar linha órfã. */
+  #print-sheet p,
+  #print-sheet li,
+  #print-sheet dd,
+  #print-sheet dt {
+    orphans: 3;
+    widows: 3;
   }
 }
