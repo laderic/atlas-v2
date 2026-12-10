@@ -47,6 +47,12 @@ interface RadioPlayerState {
   ytLoading: boolean
   /** O YouTube falhou (sem internet, erro do player) — null quando ok. */
   ytError: string | null
+  /** Aviso passageiro (ex.: "vídeo pulado") — some quando toca de novo. */
+  ytNotice: string | null
+  /** Quantos vídeos seguidos com erro o Rádio já pulou sozinho (0.6.3). */
+  ytSkips: number
+  /** Link para assistir no YouTube quando o player não toca aqui (0.6.3). */
+  ytWatchUrl: string | null
   /** Volume 0..1 — vale para o áudio local e para o YouTube. */
   volume: number
   ytCommand: { command: YouTubeCommand; nonce: number } | null
@@ -62,6 +68,9 @@ interface RadioPlayerState {
   setYtReady: (ready: boolean) => void
   setYtLoading: (loading: boolean) => void
   setYtError: (error: string | null) => void
+  setYtNotice: (notice: string | null) => void
+  setYtSkips: (skips: number) => void
+  setYtWatchUrl: (url: string | null) => void
   sendYouTubeCommand: (command: YouTubeCommand) => void
 }
 
@@ -77,6 +86,9 @@ export const useRadioPlayer = create<RadioPlayerState>()((set, get) => ({
   ytReady: false,
   ytLoading: false,
   ytError: null,
+  ytNotice: null,
+  ytSkips: 0,
+  ytWatchUrl: null,
   volume: 0.8,
   ytCommand: null,
   setTracks: (tracks) => set({ tracks }),
@@ -85,7 +97,7 @@ export const useRadioPlayer = create<RadioPlayerState>()((set, get) => ({
     void window.atlas.radio.setVolume(volume).catch(() => undefined)
   },
   playLocal: (track) => {
-    set({ active: true, source: 'local', track, youtube: null, youtubeUrl: null, youtubeName: null, playing: true, ytReady: false, ytLoading: false, ytError: null })
+    set({ active: true, source: 'local', track, youtube: null, youtubeUrl: null, youtubeName: null, playing: true, ytReady: false, ytLoading: false, ytError: null, ytNotice: null, ytSkips: 0, ytWatchUrl: null })
     void window.atlas.radio.setLastPlayed('local', track.id).catch(() => undefined)
   },
   playYoutube: (playlist) => {
@@ -103,6 +115,9 @@ export const useRadioPlayer = create<RadioPlayerState>()((set, get) => ({
       ytReady: false,
       ytLoading: true,
       ytError: null,
+      ytNotice: null,
+      ytSkips: 0,
+      ytWatchUrl: null,
       ytCommand: null,
     })
     void window.atlas.radio.setLastPlayed('youtube', null).catch(() => undefined)
@@ -146,13 +161,16 @@ export const useRadioPlayer = create<RadioPlayerState>()((set, get) => ({
     void window.atlas.radio.setLastPlayed('local', prevTrack.id).catch(() => undefined)
   },
   stop: () => {
-    set({ active: false, source: null, track: null, youtube: null, youtubeUrl: null, youtubeName: null, playing: false, ytReady: false, ytLoading: false, ytError: null })
+    set({ active: false, source: null, track: null, youtube: null, youtubeUrl: null, youtubeName: null, playing: false, ytReady: false, ytLoading: false, ytError: null, ytNotice: null, ytSkips: 0, ytWatchUrl: null })
     void window.atlas.radio.setLastPlayed(null, null).catch(() => undefined)
   },
   setPlaying: (playing) => set({ playing }),
   setYtReady: (ready) => set({ ytReady: ready }),
   setYtLoading: (loading) => set({ ytLoading: loading }),
   setYtError: (error) => set({ ytError: error }),
+  setYtNotice: (notice) => set({ ytNotice: notice }),
+  setYtSkips: (skips) => set({ ytSkips: skips }),
+  setYtWatchUrl: (url) => set({ ytWatchUrl: url }),
   sendYouTubeCommand: (command) => {
     const nonce = (get().ytCommand?.nonce ?? 0) + 1
     set({ ytCommand: { command, nonce } })
