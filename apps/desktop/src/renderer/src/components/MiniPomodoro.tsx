@@ -8,6 +8,11 @@ import type { NavSection } from './IconNav'
  * pausar/continuar ali mesmo, sem precisar voltar à aba do Pomodoro. O
  * estado vive no store (`store/pomodoro.ts`), então o tempo continua
  * andando ao trocar de seção.
+ *
+ * Só o bloco do Pomodoro (0.6.5): a barra do topo em si vive no `App`,
+ * que põe o Pomodoro de um lado e o mini player do Rádio do outro — o
+ * Rádio saiu de baixo e veio para cima, no lado oposto ao Pomodoro, no
+ * espaço grande que ficava vazio no meio da barra.
  */
 export function MiniPomodoro({ onOpenSection }: { onOpenSection: (section: NavSection) => void }) {
   const mode = usePomodoro((s) => s.mode)
@@ -22,13 +27,12 @@ export function MiniPomodoro({ onOpenSection }: { onOpenSection: (section: NavSe
   })
 
   return (
-    <div className="flex shrink-0 items-center gap-3 border-b border-line bg-panel px-4 py-1.5 text-sm" role="timer" aria-label={`Pomodoro: ${formatPomodoroTime(secondsLeft)} restantes`}>
+    <div className="flex min-w-0 shrink-0 items-center gap-3 text-sm" role="timer" aria-label={`Pomodoro: ${formatPomodoroTime(secondsLeft)} restantes`}>
       <span aria-hidden="true">🍅</span>
       <span className="font-medium">Pomodoro</span>
       <span className="text-muted">{MODE_LABELS[mode]}</span>
       <span className="font-mono font-medium tabular-nums">{formatPomodoroTime(secondsLeft)}</span>
       {finishedMode && <span className="text-accent-text">Tempo! {finishedMode === 'focus' ? 'Hora da pausa.' : 'De volta ao foco.'}</span>}
-      <span className="flex-1" />
       <button className="rounded bg-accent px-3 py-1 text-xs font-medium text-accent-ink" onClick={() => toggle()}>
         {running ? 'Pausar' : secondsLeft < totalSeconds ? 'Continuar' : 'Iniciar'}
       </button>

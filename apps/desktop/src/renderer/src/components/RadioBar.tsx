@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { YOUTUBE_MAX_AUTO_SKIPS, youtubeEmbedUrl, youtubePlayerErrorAction, youtubeWatchUrl } from '@atlas/core/browser'
+import { YOUTUBE_MAX_AUTO_SKIPS, currentYouTubeTitle, extractYouTubeVideoDataTitle, youtubeEmbedUrl, youtubePlayerErrorAction, youtubeWatchUrl } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
 import { useRadioPlayer } from '../store/radio'
 import type { NavSection } from './IconNav'
 
 /**
- * A barra do Rádio (0.6.1, refeita na 0.6.2): fica fixa no rodapé do
- * app, fora de qualquer tela, para a música continuar enquanto o usuário
- * usa o Atlas — trocar de seção não para o som.
+ * A barra do Rádio (0.6.1, refeita na 0.6.2, no topo desde a 0.6.5): mini
+ * player fixo no topo do app, no lado oposto ao mini Pomodoro — o
+ * Pomodoro fica de um lado e o Rádio do outro, no espaço que ficava
+ * vazio no meio da barra de cima. Embaixo não ocupa mais nada. Fica
+ * fora de qualquer tela, para a música continuar enquanto o usuário usa
+ * o Atlas — trocar de seção não para o som.
  *
  * - Música do PC: um `<audio>` apontando para `atlas-audio://<id>` (o
  *   protocolo do main só serve arquivos da tabela do Rádio).
@@ -36,6 +39,14 @@ import type { NavSection } from './IconNav'
  * a barra pula para o próximo sozinho numa playlist (até 5 seguidos) e,
  * quando não dá para pular, mostra o motivo com o botão "Assistir no
  * YouTube" — o 153 nunca pula, porque é erro do player todo.
+ *
+ * Por que o título ficava parado no nome da playlist (0.6.5): a barra
+ * mostrava o nome da playlist buscado antes de tocar, e nada atualizava
+ * quando o vídeo mudava. Agora o título vem do próprio player
+ * (`getVideoData`, que volta como `infoDelivery` com `videoData.title`)
+ * e é pedido de novo sempre que um vídeo começa a tocar — o nome da
+ * playlist só aparece como provisório, enquanto o título real ainda não
+ * chegou. Música local já mostrava a faixa atual (`track.name`).
  */
 export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSection) => void }) {
   const player = useRadioPlayer()
@@ -111,7 +122,13 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
     postToYouTube({ event: 'listening' })
   }
 
-  // Comandos para o iframe do YouTube (tocar, pausar, próxima, anterior):
+  // Pede o título do vídeo que está tocando agora (0.6.5): o player
+  // responde com `infoDelivery` trazendo `videoData.title` — é assim
+  // que a barra sabe qual música está tocando, em vez de mostrar o
+  // nome da playlist o tempo todo.
+  const requestVideoData = () => {
+    postToYouTube({ event: 'command', func: 'getVideoData', args: [] })
+  }
   // só vão quando o player respondeu `onReady` — comando mandado antes
   // disso é descartado pelo player. O `nonce` garante que cada comando
   // vai uma vez só (antes o efeito reenviava a cada mudança de volume).
@@ -181,8 +198,10 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
         // da URL, o vídeo pode começar a tocar antes de o aperto de mão
         // `listening` chegar — aí o `onStateChange = 1` já passou e a
         // barra ficaria em "Pausado" com o vídeo tocando. A resposta vem
-        // como `infoDelivery` (abaixo) e acerta a barra.
+        // como `infoDelivery` (abaixo) e acerta a barra. Junto, pede o
+        // título do vídeo que está tocando (0.6.5).
         postToYouTube({ event: 'command', func: 'getPlayerState', args: [] })
+        requestVideoData()
         return
       }
       if (data.event === 'onError' && typeof data.info === 'number') {
@@ -199,6 +218,10 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
         if (decision.action === 'skip' && s.ytSkips < YOUTUBE_MAX_AUTO_SKIPS) {
           s.setYtSkips(s.ytSkips + 1)
           s.setYtNotice(decision.notice)
+          // O título do vídeo com erro não pode ficar na barra enquanto
+          // o próximo carrega (0.6.5): limpa e volta o nome da playlist
+          // como provisório, até o título do próximo chegar.
+          s.setYtVideoTitle(null)
           s.sendYouTubeCommand('next')
         } else if (decision.action === 'skip') {
           s.setYtNotice(null)
@@ -212,6 +235,11 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
         return
       }
       if (data.event === 'infoDelivery' && data.info && typeof data.info === 'object') {
+        // Título do vídeo que está tocando (0.6.5): a resposta ao
+        // `getVideoData` traz `videoData.title` — é ele que a barra
+        // mostra, e não mais o nome da playlist.
+        const videoTitle = extractYouTubeVideoDataTitle(data.info)
+        if (videoTitle) s.setYtVideoTitle(videoTitle)
         // Resposta ao `getPlayerState` (0.6.3): o estado real do player,
         // para a barra não ficar em "Pausado" quando o vídeo já está
         // tocando (o `onStateChange = 1` pode ter passado antes do
@@ -225,6 +253,10 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
             s.setYtSkips(0)
             s.setYtNotice(null)
             s.setYtWatchUrl(null)
+            // Um vídeo começou a tocar — garante o título dele (0.6.5):
+            // se a playlist avançou sozinha ou pelo botão "Próxima", o
+            // título anterior não pode ficar.
+            requestVideoData()
           } else if (state === 2) {
             s.setPlaying(false)
             s.setYtLoading(false)
@@ -243,6 +275,10 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
         s.setYtSkips(0)
         s.setYtNotice(null)
         s.setYtWatchUrl(null)
+        // E pede o título do vídeo que começou (0.6.5): é aqui que a
+        // barra troca de música quando a playlist avança — sozinha, pelo
+        // botão "Próxima" ou pulando um vídeo com erro.
+        requestVideoData()
       } else if (data.info === 2) {
         s.setPlaying(false)
         s.setYtLoading(false)
@@ -258,9 +294,13 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
 
   if (!player.active) return null
 
+  // Título da barra (0.6.5): o título do vídeo que está tocando agora
+  // ganha do nome da playlist — o nome da playlist só aparece como
+  // provisório, enquanto o título real ainda não chegou. Música local
+  // mostra o nome da faixa atual (troca em avançar/voltar).
   const title =
     player.source === 'youtube'
-      ? (player.youtubeName ?? (player.youtube?.kind === 'playlist' ? 'Playlist do YouTube' : 'Vídeo do YouTube'))
+      ? currentYouTubeTitle(player.ytVideoTitle, player.youtubeName, player.youtube?.kind ?? 'video')
       : (player.track?.name ?? 'Rádio')
   const subtitle = audioMissing
     ? 'Arquivo não encontrado no computador — movido ou apagado. Use “Próxima” para seguir.'
@@ -293,7 +333,7 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
   }
 
   return (
-    <div className="flex shrink-0 items-center gap-3 border-t border-line bg-raised px-4 py-2" role="region" aria-label="Player do Rádio">
+    <div className="flex min-w-0 shrink-0 items-center gap-2" role="region" aria-label="Player do Rádio">
       {/* O <audio> vive sempre montado: desmontar cortaria o som ao trocar de seção. */}
       <audio
         ref={audioRef}
@@ -308,8 +348,8 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
           ref={iframeRef}
           title="Player do YouTube"
           src={`${youtubeEmbedUrl(player.youtube)}&autoplay=1`}
-          width={160}
-          height={90}
+          width={96}
+          height={54}
           allow="autoplay; encrypted-media; picture-in-picture"
           allowFullScreen
           className="shrink-0 rounded"
@@ -323,7 +363,7 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
           }}
         />
       )}
-      <div className="min-w-0 flex-1">
+      <div className="w-56 min-w-0 shrink">
         <p className="truncate text-sm font-medium">{title}</p>
         <p className={`truncate text-xs ${audioMissing || audioError || player.ytError ? 'text-danger' : 'text-muted'}`}>{subtitle}</p>
       </div>

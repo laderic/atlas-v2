@@ -21,8 +21,8 @@ import { LoadingState } from './LoadingState'
  * tela avisa em vez de mostrar uma tela vazia, e o resto do app
  * continua funcionando offline.
  *
- * Quem toca de verdade é a barra fixa no rodapé (`RadioBar`); esta tela
- * só gerencia a biblioteca e manda tocar.
+ * Quem toca de verdade é a barra no topo (`RadioBar`, no lado oposto ao
+ * mini Pomodoro); esta tela só gerencia a biblioteca e manda tocar.
  */
 export function RadioView() {
   const [state, setState] = useState<RadioState | null>(null)
@@ -288,6 +288,9 @@ export function RadioView() {
                     <p className="truncate text-xs text-muted">
                       {item.parsed.kind === 'playlist' ? 'Playlist' : 'Vídeo'} · {item.parsed.kind === 'playlist' ? item.parsed.listId : item.parsed.videoId}
                     </p>
+                    {isCurrent && player.ytVideoTitle && (
+                      <p className="truncate text-xs text-accent">Tocando agora: {player.ytVideoTitle}</p>
+                    )}
                   </div>
                   <div className="flex shrink-0 gap-2">
                     <button className="btn btn-ghost btn-sm" disabled={!online} onClick={() => playYoutube(item)}>
