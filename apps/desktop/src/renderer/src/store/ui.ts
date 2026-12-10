@@ -22,6 +22,14 @@ interface UiState {
    */
   saveStatus: { state: SaveState; at: number | null }
   setSaveStatus: (state: SaveState) => void
+  /**
+   * Tutorial guiado (0.6.1): a sobreposição do tutorial. Quem abre é o
+   * App (primeira abertura da versão) ou o botão "Ver tutorial" (Sobre /
+   * Configurações); quem fecha marca "visto" nas configurações do app.
+   */
+  tutorialOpen: boolean
+  startTutorial: () => void
+  closeTutorial: () => void
 }
 
 let toastTimer: number | undefined
@@ -38,4 +46,7 @@ export const useUi = create<UiState>()((set, get) => ({
   setPaletteOpen: (open) => set({ paletteOpen: open }),
   saveStatus: { state: 'idle', at: null },
   setSaveStatus: (state) => set({ saveStatus: { state, at: state === 'saved' ? Date.now() : get().saveStatus.at } }),
+  tutorialOpen: false,
+  startTutorial: () => set({ tutorialOpen: true }),
+  closeTutorial: () => set({ tutorialOpen: false }),
 }))

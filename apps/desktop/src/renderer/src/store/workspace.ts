@@ -69,6 +69,9 @@ interface WorkspaceState {
   setTypeFilter: (id: string | null) => void
   setFolderFilter: (id: string | null) => void
   setTagFilter: (tag: string | null) => void
+  /** Filtro Canon/Rascunho (0.6.1). */
+  statusFilter: 'canon' | 'rascunho' | null
+  setStatusFilter: (status: 'canon' | 'rascunho' | null) => void
 }
 
 export const useWorkspace = create<WorkspaceState>()((set, get) => ({
@@ -111,7 +114,7 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
   activeWorldId: null,
   setActiveWorld: (id) => {
     if (id === get().activeWorldId) return
-    set({ activeWorldId: id, selectedCardId: null, searchQuery: '', searchResults: null, typeFilter: null, folderFilter: null, tagFilter: null })
+    set({ activeWorldId: id, selectedCardId: null, searchQuery: '', searchResults: null, typeFilter: null, folderFilter: null, tagFilter: null, statusFilter: null })
     if (id) void get().loadWorldData(id)
   },
 
@@ -301,4 +304,6 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
   setTypeFilter: (id) => set({ typeFilter: id }),
   setFolderFilter: (id) => set({ folderFilter: id }),
   setTagFilter: (tag) => set({ tagFilter: tag }),
+  statusFilter: null,
+  setStatusFilter: (status) => set({ statusFilter: status }),
 }))
