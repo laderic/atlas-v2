@@ -4,6 +4,33 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.6.4 — Licença nova: o Atlas continua gratuito, e quem mudar tem que manter gratuito (2026-12-10)
+
+### Alterado
+
+- **Licença do código trocada de MIT para PolyForm Noncommercial 1.0.0.** O laderic viu a licença e pediu que um dos requisitos para mudar coisas no Atlas seja manter ele gratuito — a MIT permitia vender o app ou uma versão modificada dele. Agora o arquivo `LICENSE` na raiz traz o texto oficial da PolyForm Noncommercial 1.0.0 (com o aviso "Copyright (c) 2026 Laderic"): pode usar, copiar, modificar e distribuir, só de graça — ninguém pode vender o Atlas nem uma versão modificada dele. O campo `license` do `package.json` da raiz e do `packages/core` passou para `PolyForm-Noncommercial-1.0.0`, e o `README` e o `LICENSES.md` explicam a regra em português simples.
+- **Tela Sobre/Licença do app mostra a licença nova.** A seção "Código" do Sobre agora diz PolyForm Noncommercial 1.0.0 e explica em português simples que o Atlas é gratuito e que quem modificar tem que manter gratuito. As dependências continuam com as licenças próprias de cada uma — nada nelas mudou.
+- **Limpeza para o público: sem caminho pessoal no código.** Um teste do Rádio usava o caminho `/home/laderic/musicas/...` como exemplo; virou o caminho genérico `/home/usuario/musicas/...`. O teste continua igual, só sem o nome do usuário no caminho.
+
+### Testes
+
+- 328 testes no total (sem teste novo — a troca é só de licença e de texto; o teste do Rádio com o caminho genérico continua passando). `npm run typecheck` passa.
+- Verificação com o app empacotado no Linux: a tela Sobre/Licença mostra "PolyForm Noncommercial 1.0.0" e o resumo em português, o app abre e mostra a versão 0.6.4, e as telas antigas abrem sem erro.
+
+## 0.6.3 — Erro 153 do YouTube: o player toca de verdade, vídeo com erro pula sozinho e "Assistir no YouTube" (2026-12-10)
+
+### Corrigido
+
+- **O play do YouTube devolvia o erro 153 — causa raiz encontrada e corrigida.** O laderic testou a 0.6.2 no Windows e o play da playlist devolveu o mesmo erro 153 que aparecia na VM — ou seja, não era o proxy, como se pensou na 0.6.2. O erro 153 significa, na definição do próprio YouTube, que "o pedido não inclui o cabeçalho HTTP Referer nem identificação equivalente do cliente da API": o player embutido exige que quem o incorpora se identifique pelo `Referer`, e a página do app é `file://` — sem Referer nenhum — então o YouTube recusava o player em qualquer lugar, no Windows e no Linux. Agora o processo principal injeta o `Referer` do Atlas (`https://local.atlas.worldbuilding/`, a identidade do app) nas requisições ao YouTube, sem tocar em nenhum outro site — é o conserto que o próprio YouTube documenta para apps de desktop. Reproduzido antes do conserto no app empacotado no Linux (o player construía, mas devolvia o 153 em ~6 s e nunca tocava) e confirmado depois dele (o vídeo toca de verdade, com o tempo andando e a barra mostrando "Tocando").
+- **Vídeo com erro numa playlist pula sozinho para o próximo.** Quando um vídeo não pode ser tocado dentro do Atlas — não encontrado ou privado (erro 100), incorporação desativada pelo dono (101/150) — a barra pula para o próximo vídeo da playlist sozinha e avisa qual foi o motivo ("Este vídeo não pode ser tocado dentro do Atlas — pulando para o próximo."), em vez de travar. Depois de 5 vídeos seguidos com erro, ela para e explica, para não atravessar a playlist inteira. Num vídeo único não há para onde pular: a barra para e explica o motivo.
+- **A barra não fica mais em "Pausado" com o vídeo tocando.** Com o `autoplay=1` da URL, o vídeo podia começar antes de o aperto de mão `listening` chegar — aí o `onStateChange = 1` já tinha passado e a barra ficava em "Pausado" com o som saindo. Agora, ao ficar pronto, o player responde qual é o estado real dele (`getPlayerState`, via `infoDelivery`) e a barra acerta na hora.
+- **O erro 153 nunca pula — e a barra explica o que fazer.** O 153 é erro do player todo, não de um vídeo: pular não adiantaria, porque todos os vídeos falhariam do mesmo jeito. Quando ele aparece (ou qualquer erro que não dá para pular), a barra mostra a mensagem em português simples e o botão "Assistir no YouTube", que abre a playlist ou o vídeo no navegador. O botão só abre links do YouTube (qualquer outro link é recusado) e, se o navegador não abrir, tenta de novo por outro caminho sem estourar erro na tela.
+
+### Testes
+
+- 8 testes novos em `v064.test.ts` (link de assistir da playlist e do vídeo, só link https do YouTube abre no navegador — outro site, `http:` e `javascript:` recusados —, erro 100/101/150 pula na playlist e para no vídeo único, erro 153 nunca pula, outros erros param com mensagem em português, limite de 5 pulos, embed continua `youtube-nocookie` com a API JS ligada) — 328 testes no total. `npm run typecheck` passa.
+- Verificação com o app empacotado no Linux: 11/11 checks passaram (`~/workspace/atlas-probe-063/probe063.mjs`, contra o AppImage `Atlas-0.6.3.AppImage`, 183 MB, extraído, banco estilo v1). Antes do conserto, o mesmo probe na 0.6.2 reproduziu o 153 (o player construía, devolvia o 153 em ~6 s e nunca tocava — igual ao Windows do laderic). Depois do conserto: a playlist pública (Rick Astley) toca de verdade (tempo do vídeo andando dentro do iframe, sem erro 153) e a barra mostra "Tocando"; o vídeo único também toca (tempo 2,2 s → 5,2 s); erro 150 simulado na playlist pula sozinho com o aviso; erro 153 simulado mostra a mensagem clara com o botão "Assistir no YouTube" (o clique não quebra o app); vídeo inexistente de verdade mostra mensagem clara sem travar; música local toca de verdade (`currentTime` anda); telas antigas (Cards, Mapas, Escrever, Wiki, Tags) abrem sem erro de console/SQL. Duas coisas o probe achou no caminho e foram corrigidas antes do commit: (1) a barra ficava em "Pausado" com o vídeo tocando quando o `autoplay` ganhava do aperto de mão — corrigido com `getPlayerState`/`infoDelivery`; (2) o probe travou sondando o iframe em loop na troca de playlist para vídeo — o harness passou a reutilizar uma sessão só por alvo, com timeout em toda chamada CDP e watchdog. O botão "Assistir no YouTube" abre o navegador de verdade só no Windows (na VM não há navegador padrão — o clique foi conferido sem quebrar o app); o `.exe` gerado pelo workflow também fica para o teste dele.
+
 ## 0.6.2 — Correções do teste da 0.6.1: tutorial opaco, Rádio com várias playlists e YouTube que toca, Pomodoro que sobrevive, capa pela biblioteca, limite de 5 e impressão limpa (2026-12-09)
 
 ### Corrigido

@@ -2,11 +2,13 @@
 
 O que cada parte do Atlas pode e não pode fazer, num só lugar.
 
-## Código — MIT
+## Código — PolyForm Noncommercial 1.0.0
 
 O código do Atlas (núcleo, app desktop e build) é distribuído sob a
-licença MIT — ver `LICENSE` na raiz do projeto. Pode usar, copiar,
-modificar e distribuir, mantendo o aviso de licença.
+licença PolyForm Noncommercial 1.0.0 — ver `LICENSE` na raiz do projeto.
+Pode usar, copiar, modificar e distribuir, só de graça: ninguém pode
+vender o Atlas nem uma versão modificada dele. Quem mudar o código tem
+que manter o app gratuito e manter o aviso da licença junto.
 
 ## Imagens — arte original do Atlas
 

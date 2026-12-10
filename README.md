@@ -99,5 +99,6 @@ cabeçalho e na tela Sobre).
 
 ## Licença
 
-MIT. Ver `LICENSE` (código) e `LICENSES.md` (imagens, fontes e dependências).
+PolyForm Noncommercial 1.0.0. Ver `LICENSE` (código) e `LICENSES.md` (imagens, fontes e dependências).
+O Atlas é gratuito: pode usar, copiar, modificar e distribuir, mas ninguém pode vender o app nem uma versão modificada dele.
 Os 100 carimbos de mapa e o ícone do app são arte original feita para o Atlas.
