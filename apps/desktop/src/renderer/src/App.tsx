@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useUi } from './store/ui'
 import { useWorkspace } from './store/workspace'
 import { AboutView } from './components/AboutView'
@@ -7,6 +7,7 @@ import { CardEditor } from './components/CardEditor'
 import { CardList } from './components/CardList'
 import { CharacterSheetsView } from './components/CharacterSheetsView'
 import { CommandPalette, useCommandPaletteShortcut } from './components/CommandPalette'
+import { DailyGoalsView } from './components/DailyGoalsView'
 import { Gallery } from './components/Gallery'
 import { IconNav, type NavSection } from './components/IconNav'
 import { Import } from './components/Import'
@@ -15,9 +16,12 @@ import { MediaLibrary } from './components/MediaLibrary'
 import { MapsView } from './components/MapsView'
 import { Pomodoro } from './components/Pomodoro'
 import { QuestsView } from './components/QuestsView'
+import { RadioBar } from './components/RadioBar'
+import { RadioView } from './components/RadioView'
 import { SettingsView } from './components/SettingsView'
 import { TagsView } from './components/TagsView'
 import { TimelineView } from './components/TimelineView'
+import { Tutorial } from './components/Tutorial'
 import { WikiView } from './components/WikiView'
 import { WorldBanner } from './components/WorldBanner'
 import { WorldHome } from './components/WorldHome'
@@ -29,6 +33,8 @@ export default function App() {
   const toast = useUi((s) => s.toast)
   const clearToast = useUi((s) => s.clearToast)
   const setPaletteOpen = useUi((s) => s.setPaletteOpen)
+  const startTutorial = useUi((s) => s.startTutorial)
+  const tutorialChecked = useRef(false)
   const [newWorldName, setNewWorldName] = useState('')
   const [newWorldError, setNewWorldError] = useState<string | null>(null)
   // Seção da barra de ícones (0.2.1, ampliada na 0.2.2): Mundos, Cards,
@@ -78,6 +84,20 @@ export default function App() {
     document.documentElement.dataset.theme = activeWorld?.theme ?? 'dark'
   }, [activeWorld?.theme])
 
+  // Tutorial guiado (0.6.1): na primeira abertura desta versão ele aparece
+  // sozinho (com a opção de pular); depois de visto ou pulado, não aparece
+  // sozinho de novo — a escolha fica guardada nas configurações do app.
+  useEffect(() => {
+    if (!loaded || !activeWorld || tutorialChecked.current) return
+    tutorialChecked.current = true
+    window.atlas.appSettings
+      .get('tutorial.seen')
+      .then((result) => {
+        if (result.ok && result.data === null) startTutorial()
+      })
+      .catch(() => undefined)
+  }, [loaded, activeWorld, startTutorial])
+
   if (!loaded) {
     return (
       <div className="flex h-full items-center justify-center bg-bg p-6 text-ink">
@@ -114,7 +134,7 @@ export default function App() {
           <img src="atlas-icon.png" alt="Ícone do Atlas: rosa-dos-ventos com uma pena cruzada" className="h-11 w-11 shrink-0 rounded-lg shadow-sm" />
           <div>
             <h1 className="font-serif text-2xl leading-none">Atlas</h1>
-            <p className="mt-1 text-xs text-muted">Polimento e distribuição (0.6.0)</p>
+            <p className="mt-1 text-xs text-muted">Metas, Rádio e tutorial (0.6.1)</p>
           </div>
         </div>
         <form
@@ -177,6 +197,7 @@ export default function App() {
       </aside>
       )}
 
+      <div className="flex min-w-0 flex-1 flex-col">
       <main className="flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-6">
         {section === 'cards' && activeWorld && (
           <div className="flex items-center gap-2">
@@ -281,6 +302,10 @@ export default function App() {
               <MediaLibrary />
             ) : section === 'pomodoro' ? (
               <Pomodoro />
+            ) : section === 'metas' ? (
+              <DailyGoalsView onOpenSection={setSection} />
+            ) : section === 'radio' ? (
+              <RadioView />
             ) : section === 'tags' ? (
               <TagsView
                 selectedTag={selectedTag}
@@ -354,6 +379,10 @@ export default function App() {
           </div>
         )}
       </main>
+      <RadioBar onOpenSection={setSection} />
+      </div>
+
+      <Tutorial onOpenSection={setSection} />
 
       <CommandPalette />
 
