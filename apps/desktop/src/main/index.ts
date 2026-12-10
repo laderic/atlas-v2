@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3'
 import type { SpreadsheetSheetData } from '@atlas/core'
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, session } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, net, protocol, session, shell } from 'electron'
 import { join, sep, basename, extname } from 'node:path'
 import { mkdirSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import {
@@ -62,6 +62,7 @@ import {
   importSaveZip,
   importMediaFromUrl,
   importXlsxBuffer,
+  isSafeYouTubeExternalUrl,
   inspectPdfBytes,
   isMediaInUse,
   latestAutoBackup,
@@ -337,6 +338,19 @@ function registerIpc(): void {
       return ok(app.getVersion())
     } catch (err) {
       return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.appOpenExternal, async (_e, url: string) => {
+    // Só abre link do YouTube no navegador (botão "Assistir no YouTube"
+    // do Rádio, 0.6.3) — qualquer outra coisa é recusada sem abrir nada.
+    // Devolve `false` quando não abriu (sem navegador no PC, por ex.),
+    // sem estourar erro na tela: a barra mostra o link para copiar.
+    try {
+      if (typeof url !== 'string' || !isSafeYouTubeExternalUrl(url)) return ok(false)
+      await shell.openExternal(url)
+      return ok(true)
+    } catch {
+      return ok(false)
     }
   })
   ipcMain.handle(CHANNELS.worldsUpdate, (_e, id: string, patch: Parameters<typeof updateWorld>[2]) => {
@@ -1713,6 +1727,38 @@ app.on('window-all-closed', () => {
 // "coloquei para tocar e não foi". As respostas https (YouTube) e os
 // protocolos de mídia passam sem o CSP do app.
 app.on('ready', () => {
+  // Identidade do app para o YouTube (0.6.3): o player embutido exige que
+  // quem o incorpora se identifique pelo cabeçalho HTTP `Referer` — sem
+  // ele, o YouTube devolve o erro 153 ("Video player configuration
+  // error") e o vídeo nunca toca. A página do app é `file://` e não manda
+  // Referer nenhum (origem opaca), por isso o 153 acontecia até no
+  // Windows com internet direta — não era o proxy, como se pensou na
+  // 0.6.2. O Electron injeta aqui o Referer do Atlas nas requisições ao
+  // YouTube, sem tocar em nenhum outro site — é o conserto que o próprio
+  // YouTube documenta para apps de desktop.
+  const ATLAS_ORIGIN = 'https://local.atlas.worldbuilding'
+  session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
+    try {
+      if (details.url.startsWith('https://')) {
+        const host = new URL(details.url).hostname
+        const isYouTube =
+          host === 'youtube-nocookie.com' ||
+          host.endsWith('.youtube-nocookie.com') ||
+          host === 'youtube.com' ||
+          host.endsWith('.youtube.com')
+        if (isYouTube) {
+          const referer = details.requestHeaders.Referer ?? details.requestHeaders.referer
+          if (!referer || referer.startsWith('file://')) {
+            callback({ requestHeaders: { ...details.requestHeaders, Referer: `${ATLAS_ORIGIN}/` } })
+            return
+          }
+        }
+      }
+    } catch {
+      // URL esquisita: deixa passar sem mexer.
+    }
+    callback({ requestHeaders: details.requestHeaders })
+  })
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     if (app.isPackaged && details.url.startsWith('file://')) {
       callback({
