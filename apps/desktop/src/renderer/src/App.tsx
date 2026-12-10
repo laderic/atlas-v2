@@ -207,9 +207,15 @@ export default function App() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-      {/* Mini Pomodoro fixo no topo (0.6.2): o tempo restante e o
-          pausar/continuar ficam visíveis em todas as telas. */}
-      <MiniPomodoro onOpenSection={setSection} />
+      {/* Barra do topo (0.6.2, com o Rádio desde a 0.6.5): o mini Pomodoro
+          de um lado e o mini player do Rádio do outro, no espaço que
+          ficava vazio no meio — embaixo não ocupa mais nada. Os dois
+          ficam visíveis em todas as telas e não se sobrepõem. */}
+      <div className="flex shrink-0 items-center gap-3 border-b border-line bg-panel px-4 py-1.5">
+        <MiniPomodoro onOpenSection={setSection} />
+        <span className="min-w-0 flex-1" />
+        <RadioBar onOpenSection={setSection} />
+      </div>
       <main className="flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-6">
         {section === 'cards' && activeWorld && (
           <div className="flex items-center gap-2">
@@ -391,7 +397,6 @@ export default function App() {
           </div>
         )}
       </main>
-      <RadioBar onOpenSection={setSection} />
       </div>
 
       <Tutorial onOpenSection={setSection} />
