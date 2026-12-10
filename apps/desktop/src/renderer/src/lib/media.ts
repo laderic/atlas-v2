@@ -1,7 +1,15 @@
 import type { MediaItem } from '@atlas/core'
 
+/**
+ * URL da mídia no protocolo do app. O host é o fixo `media`, e não o
+ * começo do caminho: o arquivo vive em `media/<2 primeiros do
+ * hash>/<hash><ext>`, e quando os 2 primeiros são só dígitos (ex. `55/...`)
+ * o navegador normaliza o host para IP (`55` vira `0.0.0.55`) e o handler
+ * recebia um caminho que não existe — a capa/miniatura dava 404 (0.6.2).
+ * Com host de letras isso não acontece.
+ */
 export function mediaUrl(filePath: string): string {
-  return `atlas-media://${filePath}`
+  return `atlas-media://media/${filePath}`
 }
 
 const VIDEO_EXTS = new Set(['.mp4', '.webm', '.mov', '.m4v'])
