@@ -47,6 +47,65 @@ export function youtubeDisplayName(parsed: YouTubeParsed): string {
   return parsed.kind === 'playlist' ? `Playlist ${parsed.listId}` : `Vídeo ${parsed.videoId}`
 }
 
+/** Link para assistir no site do YouTube (playlist ou vídeo único). */
+export function youtubeWatchUrl(parsed: YouTubeParsed): string {
+  if (parsed.kind === 'playlist') return `https://www.youtube.com/playlist?list=${parsed.listId}`
+  return `https://www.youtube.com/watch?v=${parsed.videoId}`
+}
+
+/**
+ * Só links do YouTube podem ser abertos no navegador pelo botão
+ * "Assistir no YouTube" — qualquer outra coisa (outro site, `javascript:`)
+ * é recusada, para o botão nunca virar porta de saída para link estranho.
+ */
+export function isSafeYouTubeExternalUrl(raw: string): boolean {
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    return false
+  }
+  if (url.protocol !== 'https:') return false
+  const host = url.hostname.replace(/^www\./, '')
+  return host === 'youtube.com' || host === 'music.youtube.com' || host === 'youtu.be'
+}
+
+/** Quantos vídeos seguidos com erro o Rádio pula sozinho antes de parar (0.6.3). */
+export const YOUTUBE_MAX_AUTO_SKIPS = 5
+
+/**
+ * O que o Rádio faz quando o player do YouTube devolve um erro (0.6.3).
+ * Erro de UM vídeo só (não encontrado, privado, incorporação desativada):
+ * numa playlist, pula para o próximo sozinho; num vídeo único, para e
+ * explica, com o botão "Assistir no YouTube". Erro do PLAYER TODO (153:
+ * sem identificação do app; 5: falha do player): não adianta pular —
+ * todos os vídeos falhariam do mesmo jeito — então para e explica.
+ */
+export type YouTubePlayerErrorAction = { action: 'skip'; notice: string } | { action: 'stop'; message: string }
+
+export function youtubePlayerErrorAction(code: number, kind: 'playlist' | 'video'): YouTubePlayerErrorAction {
+  if (code === 100) {
+    return kind === 'playlist'
+      ? { action: 'skip', notice: 'Este vídeo não foi encontrado ou é privado — pulando para o próximo.' }
+      : { action: 'stop', message: 'Este vídeo não foi encontrado ou é privado.' }
+  }
+  if (code === 101 || code === 150) {
+    return kind === 'playlist'
+      ? { action: 'skip', notice: 'Este vídeo não pode ser tocado dentro do Atlas — pulando para o próximo.' }
+      : { action: 'stop', message: 'Este vídeo não pode ser tocado dentro do Atlas (o dono desativou a incorporação).' }
+  }
+  if (code === 153) {
+    return { action: 'stop', message: 'O YouTube não reconheceu o Atlas (erro 153) — o player não pôde carregar. Tente de novo ou assista no YouTube.' }
+  }
+  if (code === 5) {
+    return { action: 'stop', message: 'O player do YouTube falhou (erro 5) — tente de novo.' }
+  }
+  if (code === 2) {
+    return { action: 'stop', message: 'O YouTube não entendeu o pedido (erro 2) — tente outra playlist ou vídeo.' }
+  }
+  return { action: 'stop', message: `O YouTube devolveu o erro ${code}.` }
+}
+
 const HTML_ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ' }
 
 /**
