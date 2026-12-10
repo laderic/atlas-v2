@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { CharacterSheet, MediaItem, PdfFormField, SheetField, SheetFieldKind, SimpleSheetData, SpreadsheetSheetData } from '@atlas/core'
 import { cellRefName, displayCellValue, evaluateSheet, SHEET_TEMPLATES, spreadsheetBounds, spreadsheetMergeMap } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
@@ -464,9 +465,10 @@ function PrintCharacterSheet({ sheet, onClose }: { sheet: CharacterSheet; onClos
   const bounds = useMemo(() => spreadsheetBounds(sheetData), [sheetData])
   const mergeMap = useMemo(() => spreadsheetMergeMap(sheetData), [sheetData])
 
-  return (
+  // Portal no <body> (0.6.2): igual à ficha do card — ver PrintSheet.
+  return createPortal(
     <div id="print-overlay" className="fixed inset-0 z-50 flex flex-col items-center overflow-auto bg-black/70 p-6" role="dialog" aria-modal="true" aria-label={`Prévia da ficha ${fresh.name}`}>
-      <div className="mb-4 flex w-full max-w-3xl items-center justify-between">
+      <div className="print-controls mb-4 flex w-full max-w-3xl items-center justify-between">
         <h2 className="font-serif text-xl text-white">Prévia da ficha — {fresh.name}</h2>
         <div className="flex gap-2">
           <button className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-ink" onClick={() => window.print()}>
@@ -545,7 +547,8 @@ function PrintCharacterSheet({ sheet, onClose }: { sheet: CharacterSheet; onClos
           </section>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

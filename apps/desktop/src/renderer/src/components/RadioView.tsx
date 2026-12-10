@@ -1,20 +1,24 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { RadioState, RadioTrack, YouTubeParsed } from '@atlas/core'
+import type { RadioState, RadioTrack, YouTubePlaylist } from '@atlas/core'
+import { youtubeDisplayName } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
 import { useRadioPlayer } from '../store/radio'
 import { LoadingState } from './LoadingState'
 
 /**
- * Rádio (0.6.1): duas fontes, sem precisar deixar o YouTube aberto.
+ * Rádio (0.6.1, lista de playlists na 0.6.2): duas fontes, sem precisar
+ * deixar o YouTube aberto.
  *
  * a) Músicas próprias do PC — o botão abre o seletor de arquivos do
  * sistema (mp3 e outros formatos comuns); os caminhos ficam guardados no
  * banco e o player toca dentro do app. Se o arquivo sumir do PC, a faixa
  * aparece como indisponível em vez de travar o app.
  *
- * b) Playlist do YouTube — cola o link, o app guarda e toca a playlist
- * embutida dentro dele. Só o YouTube precisa de internet: sem internet,
- * a tela avisa em vez de mostrar uma tela vazia, e o resto do app
+ * b) Playlists do YouTube — uma LISTA: cola o link, o app busca o nome
+ * da playlist e guarda; dá para adicionar mais de uma, ver o nome de
+ * cada uma, renomear e apagar qualquer uma. Trocar a playlist ativa
+ * toca a escolhida. Só o YouTube precisa de internet: sem internet, a
+ * tela avisa em vez de mostrar uma tela vazia, e o resto do app
  * continua funcionando offline.
  *
  * Quem toca de verdade é a barra fixa no rodapé (`RadioBar`); esta tela
@@ -28,6 +32,9 @@ export function RadioView() {
   const [ytError, setYtError] = useState<string | null>(null)
   const [online, setOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true))
   const [savingYt, setSavingYt] = useState(false)
+  const [removingId, setRemovingId] = useState<string | null>(null)
+  const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [renameDraft, setRenameDraft] = useState('')
 
   const player = useRadioPlayer()
 
@@ -36,7 +43,18 @@ export function RadioView() {
       const data = await safeCall('Não foi possível carregar o Rádio', () => window.atlas.radio.state())
       setState(data)
       setError(null)
-      setYtInput(data.youtubeUrl ?? '')
+      // Playlist migrada da 0.6.1 (ou adicionada sem internet) ainda sem
+      // nome: busca o nome na página dela e guarda, sem travar a tela.
+      for (const item of data.youtubePlaylists) {
+        if (!item.name) {
+          void window.atlas.radio
+            .fetchYoutubeTitle(item.url)
+            .then((result) => {
+              if (result.ok && result.data) void window.atlas.radio.renameYoutube(item.id, result.data).then(() => void load())
+            })
+            .catch(() => undefined)
+        }
+      }
       // Confere quais arquivos ainda existem no PC, sem travar a tela.
       const missing = new Set<string>()
       await Promise.all(
@@ -85,22 +103,14 @@ export function RadioView() {
     await load()
   }
 
-  const saveYoutube = async () => {
+  const addYoutube = async () => {
     setYtError(null)
     const url = ytInput.trim()
-    if (!url) {
-      setSavingYt(true)
-      try {
-        await safeCall('Não foi possível limpar a playlist', () => window.atlas.radio.setYoutube(''))
-        await load()
-      } finally {
-        setSavingYt(false)
-      }
-      return
-    }
+    if (!url) return
     setSavingYt(true)
     try {
-      await safeCall('Não foi possível salvar a playlist', () => window.atlas.radio.setYoutube(url))
+      await safeCall('Não foi possível salvar a playlist', () => window.atlas.radio.addYoutube(url))
+      setYtInput('')
       await load()
     } catch (err) {
       setYtError(err instanceof Error ? err.message : String(err))
@@ -109,9 +119,26 @@ export function RadioView() {
     }
   }
 
-  const playYoutube = () => {
-    if (!state?.youtube || !state.youtubeUrl) return
-    player.playYoutube(state.youtube, state.youtubeUrl)
+  const removeYoutube = async (item: YouTubePlaylist) => {
+    if (removingId !== item.id) {
+      setRemovingId(item.id)
+      return
+    }
+    setRemovingId(null)
+    await safeCall('Não foi possível apagar a playlist', () => window.atlas.radio.removeYoutube(item.id))
+    await load()
+  }
+
+  const submitRename = async (item: YouTubePlaylist) => {
+    const name = renameDraft.trim()
+    setRenamingId(null)
+    if (!name || name === item.name) return
+    await safeCall('Não foi possível renomear a playlist', () => window.atlas.radio.renameYoutube(item.id, name))
+    await load()
+  }
+
+  const playYoutube = (item: YouTubePlaylist) => {
+    player.playYoutube(item)
   }
 
   if (error && !state) {
@@ -137,15 +164,15 @@ export function RadioView() {
     )
   }
 
-  const youtube: YouTubeParsed | null = state.youtube
   const currentTrackId = player.source === 'local' ? player.track?.id : null
+  const currentYoutubeUrl = player.source === 'youtube' ? player.youtubeUrl : null
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto">
       <div>
         <h2 className="font-serif text-2xl">Rádio</h2>
         <p className="mt-1 text-sm text-muted">
-          Ouça suas músicas ou uma playlist do YouTube sem sair do Atlas. Só o YouTube precisa de internet — o resto do app continua offline.
+          Ouça suas músicas ou playlists do YouTube sem sair do Atlas. Só o YouTube precisa de internet — o resto do app continua offline.
         </p>
       </div>
 
@@ -192,11 +219,11 @@ export function RadioView() {
         )}
       </section>
 
-      <section className="card-surface flex flex-col gap-3 p-5" aria-label="Playlist do YouTube">
-        <h3 className="font-serif text-lg">Playlist do YouTube</h3>
+      <section className="card-surface flex flex-col gap-3 p-5" aria-label="Playlists do YouTube">
+        <h3 className="font-serif text-lg">Playlists do YouTube</h3>
         <p className="text-sm text-muted">
-          Cole o link de uma playlist (ou de um vídeo) do YouTube e ouça dentro do Atlas, sem deixar o YouTube aberto. Precisa de internet — só
-          o player do YouTube usa a rede.
+          Cole o link de uma playlist (ou de um vídeo) do YouTube e ouça dentro do Atlas, sem deixar o YouTube aberto. Dá para guardar várias —
+          o app busca o nome de cada uma. Precisa de internet — só o player do YouTube usa a rede.
         </p>
         {!online && (
           <div className="rounded-lg border border-line bg-raised p-3" role="alert">
@@ -213,22 +240,87 @@ export function RadioView() {
             onChange={(e) => setYtInput(e.target.value)}
             placeholder="https://www.youtube.com/playlist?list=…"
             aria-label="Link da playlist do YouTube"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void addYoutube()
+            }}
           />
-          <button className="btn btn-primary btn-sm" onClick={() => void saveYoutube()} disabled={savingYt}>
-            Salvar
+          <button className="btn btn-primary btn-sm" onClick={() => void addYoutube()} disabled={savingYt || !ytInput.trim()}>
+            {savingYt ? 'Adicionando…' : 'Adicionar playlist'}
           </button>
         </div>
         {ytError && <p className="text-sm text-danger">{ytError}</p>}
-        {youtube && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-raised px-3 py-2">
-            <p className="text-sm">
-              {youtube.kind === 'playlist' ? 'Playlist salva' : 'Vídeo salvo'}
-              <span className="text-muted"> · {youtube.kind === 'playlist' ? `lista ${youtube.listId}` : `vídeo ${youtube.videoId}`}</span>
-            </p>
-            <button className="btn btn-ghost btn-sm" disabled={!online} onClick={playYoutube}>
-              Tocar no Rádio
-            </button>
-          </div>
+        {state.youtubePlaylists.length === 0 ? (
+          <p className="text-sm text-muted">Nenhuma playlist ainda. Cole o link acima para adicionar a primeira.</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {state.youtubePlaylists.map((item) => {
+              const isCurrent = currentYoutubeUrl === item.url
+              const renaming = renamingId === item.id
+              return (
+                <li key={item.id} className="flex items-center justify-between gap-3 rounded-lg bg-raised px-3 py-2">
+                  <div className="min-w-0 flex-1">
+                    {renaming ? (
+                      <span className="flex gap-1">
+                        <input
+                          className="min-w-0 flex-1 rounded bg-panel px-2 py-1 text-sm outline-none"
+                          value={renameDraft}
+                          autoFocus
+                          aria-label={`Novo nome de ${item.name ?? youtubeDisplayName(item.parsed)}`}
+                          onChange={(e) => setRenameDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') void submitRename(item)
+                            if (e.key === 'Escape') setRenamingId(null)
+                          }}
+                        />
+                        <button className="shrink-0 rounded bg-accent px-2 py-1 text-sm text-accent-ink" onClick={() => void submitRename(item)}>
+                          Salvar
+                        </button>
+                        <button className="shrink-0 rounded border border-line px-2 py-1 text-sm" onClick={() => setRenamingId(null)}>
+                          ×
+                        </button>
+                      </span>
+                    ) : (
+                      <p className="truncate text-sm font-medium">
+                        {item.name ?? youtubeDisplayName(item.parsed)}
+                        {isCurrent && <span className="ml-2 text-accent">· tocando</span>}
+                      </p>
+                    )}
+                    <p className="truncate text-xs text-muted">
+                      {item.parsed.kind === 'playlist' ? 'Playlist' : 'Vídeo'} · {item.parsed.kind === 'playlist' ? item.parsed.listId : item.parsed.videoId}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 gap-2">
+                    <button className="btn btn-ghost btn-sm" disabled={!online} onClick={() => playYoutube(item)}>
+                      Tocar
+                    </button>
+                    <button
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => {
+                        setRenamingId(item.id)
+                        setRenameDraft(item.name ?? '')
+                      }}
+                    >
+                      Renomear
+                    </button>
+                    {removingId === item.id ? (
+                      <>
+                        <button className="btn btn-danger btn-sm" onClick={() => void removeYoutube(item)}>
+                          Apagar mesmo
+                        </button>
+                        <button className="btn btn-ghost btn-sm" onClick={() => setRemovingId(null)}>
+                          Cancelar
+                        </button>
+                      </>
+                    ) : (
+                      <button className="btn btn-ghost btn-sm" onClick={() => void removeYoutube(item)}>
+                        Apagar
+                      </button>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
         )}
       </section>
     </div>

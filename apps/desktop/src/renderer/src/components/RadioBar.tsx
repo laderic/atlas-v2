@@ -5,9 +5,9 @@ import { useRadioPlayer } from '../store/radio'
 import type { NavSection } from './IconNav'
 
 /**
- * A barra do Rádio (0.6.1): fica fixa no rodapé do app, fora de qualquer
- * tela, para a música continuar enquanto o usuário usa o Atlas — trocar
- * de seção não para o som.
+ * A barra do Rádio (0.6.1, refeita na 0.6.2): fica fixa no rodapé do
+ * app, fora de qualquer tela, para a música continuar enquanto o usuário
+ * usa o Atlas — trocar de seção não para o som.
  *
  * - Música do PC: um `<audio>` apontando para `atlas-audio://<id>` (o
  *   protocolo do main só serve arquivos da tabela do Rádio).
@@ -15,12 +15,26 @@ import type { NavSection } from './IconNav'
  *   player do YouTube pausa se o iframe some da tela, então ele fica
  *   aqui, na barra. Os controles mandam comandos por `postMessage` e o
  *   estado (tocando/pausado) volta por mensagem do iframe.
+ *
+ * Por que o play do YouTube não funcionava (0.6.1): o código marcava
+ * `playing: true` na hora de pedir para tocar, mas o player nunca
+ * avisava nada de volta — o aperto de mão `listening` que a API do
+ * YouTube exige antes de emitir `onReady`/`onStateChange` nunca era
+ * enviado, então o app não sabia que o player estava parado (autoplay
+ * barrado num perfil novo) e a barra mostrava "Tocando" sem som. Agora
+ * o `listening` vai ao carregar o iframe, o `playVideo` só é mandado
+ * quando o `onReady` chega, os comandos esperam o player ficar pronto,
+ * e o `playing` só vira `true` com o `onStateChange` de verdade — se o
+ * player não responder em 12 s, a barra mostra o erro em vez de fingir.
  */
 export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSection) => void }) {
   const player = useRadioPlayer()
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
   const [audioMissing, setAudioMissing] = useState(false)
+  const [audioError, setAudioError] = useState<string | null>(null)
+  /** Nonce do último comando do YouTube já enviado (não reenvia à toa). */
+  const lastSentNonce = useRef(0)
 
   // Volume e lista de faixas guardados no banco, carregados na abertura.
   useEffect(() => {
@@ -37,22 +51,22 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
     }
   }, [])
 
-  // Áudio local: troca de faixa, tocar/pausar e volume.
+  // Áudio local: troca de faixa (só troca a fonte e limpa os erros).
   useEffect(() => {
     const audio = audioRef.current
     if (!audio) return
     if (player.source !== 'local' || !player.track) return
     setAudioMissing(false)
+    setAudioError(null)
     const src = `atlas-audio://${player.track.id}`
     if (audio.getAttribute('src') !== src) {
       audio.src = src
       audio.load()
     }
-    if (player.playing) {
-      void audio.play().catch(() => undefined)
-    }
-  }, [player.source, player.track, player.playing])
+  }, [player.source, player.track])
 
+  // Áudio local: tocar/pausar — o erro do `play()` aparece na barra em
+  // vez de ser engolido (0.6.2).
   useEffect(() => {
     const audio = audioRef.current
     if (!audio) return
@@ -61,7 +75,9 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
       return
     }
     if (player.playing) {
-      void audio.play().catch(() => undefined)
+      void audio.play().catch((err: unknown) => {
+        setAudioError(err instanceof Error ? err.message : 'Não foi possível tocar esta música.')
+      })
     } else {
       audio.pause()
     }
@@ -72,12 +88,28 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
     if (audio) audio.volume = player.volume
   }, [player.volume])
 
-  // Comandos para o iframe do YouTube (tocar, pausar, próxima, anterior,
-  // volume): cada comando novo no store vira um postMessage.
+  const postToYouTube = (message: unknown) => {
+    iframeRef.current?.contentWindow?.postMessage(
+      typeof message === 'string' ? message : JSON.stringify(message),
+      'https://www.youtube-nocookie.com',
+    )
+  }
+
+  // Aperto de mão da API do YouTube (0.6.2): sem o `listening` o player
+  // nunca emite `onReady` nem `onStateChange` — o app ficava surdo.
+  const sendListening = () => {
+    postToYouTube({ event: 'listening' })
+  }
+
+  // Comandos para o iframe do YouTube (tocar, pausar, próxima, anterior):
+  // só vão quando o player respondeu `onReady` — comando mandado antes
+  // disso é descartado pelo player. O `nonce` garante que cada comando
+  // vai uma vez só (antes o efeito reenviava a cada mudança de volume).
   useEffect(() => {
-    const frame = iframeRef.current
     const cmd = player.ytCommand
-    if (!frame || !cmd || player.source !== 'youtube') return
+    if (!cmd || player.source !== 'youtube' || !player.ytReady) return
+    if (lastSentNonce.current === cmd.nonce) return
+    lastSentNonce.current = cmd.nonce
     const func =
       cmd.command === 'play'
         ? 'playVideo'
@@ -89,26 +121,79 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
               ? 'previousVideo'
               : 'setVolume'
     const args = cmd.command === 'setVolume' ? [Math.round(player.volume * 100)] : []
-    frame.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), 'https://www.youtube-nocookie.com')
-  }, [player.ytCommand, player.source, player.volume])
+    postToYouTube({ event: 'command', func, args })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [player.ytCommand, player.ytReady, player.source])
 
-  // Estado do YouTube de volta (tocando/pausado/terminou), via mensagem
-  // do iframe — só aceita mensagem da origem do player embutido.
+  // Volume do YouTube: efeito próprio, sem passar pelo sino de comandos.
+  useEffect(() => {
+    if (player.source !== 'youtube' || !player.ytReady) return
+    postToYouTube({ event: 'command', func: 'setVolume', args: [Math.round(player.volume * 100)] })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [player.volume, player.ytReady, player.source])
+
+  // Se o player do YouTube não responder em 12 s (sem internet, erro de
+  // certificado/rede), mostra o erro em vez de fingir que está tocando.
+  useEffect(() => {
+    if (player.source !== 'youtube') return
+    const timer = window.setTimeout(() => {
+      const s = useRadioPlayer.getState()
+      if (s.source === 'youtube' && !s.ytReady) {
+        s.setYtLoading(false)
+        s.setYtError('Não foi possível carregar o player do YouTube. Verifique a internet e aperte ▶ para tentar de novo.')
+      }
+    }, 12000)
+    return () => window.clearTimeout(timer)
+  }, [player.source, player.youtubeUrl])
+
+  // Estado do YouTube de volta (pronto, tocando/pausado, terminou, erro),
+  // via mensagem do iframe — só aceita mensagem da origem do player.
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== 'https://www.youtube-nocookie.com') return
-      let data: { event?: string; info?: number }
+      let data: { event?: string; info?: number | Record<string, unknown> }
       try {
         data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data
       } catch {
         return
       }
-      if (data.event !== 'onStateChange' || typeof data.info !== 'number') return
       const s = useRadioPlayer.getState()
       if (s.source !== 'youtube') return
-      if (data.info === 1) s.setPlaying(true)
-      else if (data.info === 2) s.setPlaying(false)
-      else if (data.info === 0 && s.youtube?.kind === 'video') s.setPlaying(false)
+      if (data.event === 'onReady') {
+        s.setYtReady(true)
+        s.setYtLoading(false)
+        s.setYtError(null)
+        postToYouTube({ event: 'command', func: 'setVolume', args: [Math.round(s.volume * 100)] })
+        // Sem comando pendente, o pedido era tocar: manda o play de
+        // verdade (não depende só do `autoplay=1` da URL).
+        if (!s.ytCommand) postToYouTube({ event: 'command', func: 'playVideo', args: [] })
+        return
+      }
+      if (data.event === 'onError' && typeof data.info === 'number') {
+        s.setYtLoading(false)
+        s.setPlaying(false)
+        s.setYtError(
+          data.info === 101 || data.info === 150
+            ? 'Este vídeo não pode ser embutido — tente outra playlist ou vídeo.'
+            : data.info === 100
+              ? 'Este vídeo não foi encontrado ou é privado.'
+              : `O YouTube devolveu o erro ${data.info}.`,
+        )
+        return
+      }
+      if (data.event !== 'onStateChange' || typeof data.info !== 'number') return
+      if (data.info === 1) {
+        s.setPlaying(true)
+        s.setYtLoading(false)
+        s.setYtError(null)
+      } else if (data.info === 2) {
+        s.setPlaying(false)
+        s.setYtLoading(false)
+      } else if (data.info === 3) {
+        s.setYtLoading(true)
+      } else if (data.info === 0 && s.youtube?.kind === 'video') {
+        s.setPlaying(false)
+      }
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
@@ -116,7 +201,23 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
 
   if (!player.active) return null
 
-  const title = player.source === 'youtube' ? `YouTube — ${player.youtube?.kind === 'playlist' ? 'playlist' : 'vídeo'}` : (player.track?.name ?? 'Rádio')
+  const title =
+    player.source === 'youtube'
+      ? (player.youtubeName ?? (player.youtube?.kind === 'playlist' ? 'Playlist do YouTube' : 'Vídeo do YouTube'))
+      : (player.track?.name ?? 'Rádio')
+  const subtitle = audioMissing
+    ? 'Arquivo não encontrado no computador — movido ou apagado. Use “Próxima” para seguir.'
+    : audioError
+      ? `Não foi possível tocar: ${audioError}`
+      : player.ytError
+        ? player.ytError
+        : player.source === 'youtube'
+          ? player.ytLoading
+            ? 'Carregando o player do YouTube…'
+            : player.playing
+              ? 'Tocando dentro do Atlas (precisa de internet)'
+              : 'Pausado — aperte ▶ para tocar'
+          : 'Música do seu PC'
 
   return (
     <div className="flex shrink-0 items-center gap-3 border-t border-line bg-raised px-4 py-2" role="region" aria-label="Player do Rádio">
@@ -130,6 +231,7 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
       />
       {player.source === 'youtube' && player.youtube && (
         <iframe
+          key={player.youtubeUrl ?? 'youtube'}
           ref={iframeRef}
           title="Player do YouTube"
           src={`${youtubeEmbedUrl(player.youtube)}&autoplay=1`}
@@ -138,17 +240,19 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
           allow="autoplay; encrypted-media; picture-in-picture"
           allowFullScreen
           className="shrink-0 rounded"
+          onLoad={() => {
+            // O `listening` vai ao carregar e, se o player demorar, vai
+            // de novo 1 s depois — sem ele o player fica mudo.
+            sendListening()
+            window.setTimeout(() => {
+              if (!useRadioPlayer.getState().ytReady) sendListening()
+            }, 1000)
+          }}
         />
       )}
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{title}</p>
-        {audioMissing ? (
-          <p className="truncate text-xs text-danger">
-            Arquivo não encontrado no computador — movido ou apagado. Use “Próxima” para seguir.
-          </p>
-        ) : (
-          <p className="truncate text-xs text-muted">{player.source === 'youtube' ? 'Tocando dentro do Atlas (precisa de internet)' : 'Música do seu PC'}</p>
-        )}
+        <p className={`truncate text-xs ${audioMissing || audioError || player.ytError ? 'text-danger' : 'text-muted'}`}>{subtitle}</p>
       </div>
       <div className="flex shrink-0 items-center gap-1">
         <button className="btn btn-ghost btn-sm" onClick={() => player.prev()} aria-label="Anterior">

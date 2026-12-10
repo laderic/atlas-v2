@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { Card, MediaItem } from '@atlas/core'
 import { docText, extractTags, isFantasyDateValue } from '@atlas/core/browser'
 import { isVideoMedia, mediaUrl } from '../lib/media'
@@ -66,9 +67,15 @@ export function PrintSheet({ card, onClose }: { card: Card; onClose: () => void 
 
   const text = docText(card.content)
 
-  return (
+  // Portal no <body> (0.6.2): a ficha sai do fluxo do app — o CSS de
+  // impressão esconde o app inteiro (`#root { display: none }`) e só a
+  // ficha fica no papel. Antes ela era aninhada no fim do editor e o
+  // `visibility: hidden` do resto do app continuava ocupando páginas:
+  // o PDF saía com páginas em branco antes da ficha e com o texto
+  // cortado nas quebras (os painéis com `overflow` cortavam o fluxo).
+  return createPortal(
     <div id="print-overlay" className="fixed inset-0 z-50 flex flex-col items-center overflow-auto bg-black/70 p-6" role="dialog" aria-modal="true" aria-label={`Prévia da ficha de ${card.title}`}>
-      <div className="mb-4 flex w-full max-w-3xl items-center justify-between">
+      <div className="print-controls mb-4 flex w-full max-w-3xl items-center justify-between">
         <h2 className="font-serif text-xl text-white">Prévia da ficha — {card.title}</h2>
         <div className="flex gap-2">
           <button className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-ink" onClick={() => window.print()}>
@@ -151,6 +158,7 @@ export function PrintSheet({ card, onClose }: { card: Card; onClose: () => void 
           </section>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

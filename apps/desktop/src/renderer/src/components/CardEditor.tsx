@@ -48,6 +48,15 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
   const [coverItem, setCoverItem] = useState<MediaItem | null>(null)
   const [showCoverLibrary, setShowCoverLibrary] = useState(false)
   const coverFileRef = useRef<HTMLInputElement>(null)
+  // Esc fecha o modal de escolher capa (0.6.2).
+  useEffect(() => {
+    if (!showCoverLibrary) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowCoverLibrary(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [showCoverLibrary])
   // Inventário do card (0.2.2): só cards do tipo Item.
   const [inventoryPickerOpen, setInventoryPickerOpen] = useState(false)
   // Imprimir ficha (0.4.0): prévia limpa da ficha do card.
@@ -609,9 +618,41 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
         </div>
         </div>
       </div>
+      {/* Escolher capa da biblioteca (0.6.2): abre um MODAL GRANDE com a
+          biblioteca inteira (grade, busca e filtro) — antes a biblioteca
+          era renderizada espremida numa faixinha de 320px dentro do
+          editor (a grade de 5 colunas, a barra de pastas de 288px e o
+          importar-por-link não cabiam e ficavam cortados). */}
       {showCoverLibrary && (
-        <div className="max-h-80 overflow-auto rounded-lg border border-line p-3">
-          <MediaLibrary onPick={(item) => setCover(item.id)} />
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Escolher capa da biblioteca"
+          onClick={() => setShowCoverLibrary(false)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setShowCoverLibrary(false)
+          }}
+        >
+          <div
+            className="flex h-[85vh] w-[min(1024px,94vw)] flex-col gap-4 overflow-hidden rounded-xl border border-line bg-panel p-5 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex shrink-0 items-center justify-between gap-3">
+              <h2 className="font-serif text-xl">Escolher capa da biblioteca</h2>
+              <button className="rounded border border-line px-3 py-1.5 text-sm" onClick={() => setShowCoverLibrary(false)}>
+                Fechar
+              </button>
+            </div>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <MediaLibrary
+                onPick={(item) => {
+                  setCover(item.id)
+                  setShowCoverLibrary(false)
+                }}
+              />
+            </div>
+          </div>
         </div>
       )}
 

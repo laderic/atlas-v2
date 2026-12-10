@@ -40,6 +40,9 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
   const [folderFilter, setFolderFilter] = useState<string | null>(null)
+  // Busca por nome (0.6.2): no modal de escolher capa, achar a imagem
+  // pelo nome sem rolar a grade inteira.
+  const [nameQuery, setNameQuery] = useState('')
   const [newFolderName, setNewFolderName] = useState('')
   const [moveFor, setMoveFor] = useState<string | null>(null)
   // Renomear (0.4.2): qual item está com o campo de nome aberto e o rascunho.
@@ -98,8 +101,10 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
     if (folderFilter === '') list = list.filter((m) => !m.folderId)
     else if (folderFilter) list = list.filter((m) => m.folderId === folderFilter)
     if (typeFilter !== 'all') list = list.filter((m) => (typeFilter === 'pdf' ? isPdfMedia(m) : !isPdfMedia(m) && mediaKind(m) === typeFilter))
+    const q = nameQuery.trim().toLowerCase()
+    if (q) list = list.filter((m) => m.name.toLowerCase().includes(q))
     return list
-  }, [media, folderFilter, typeFilter])
+  }, [media, folderFilter, typeFilter, nameQuery])
 
   const submitNewFolder = async () => {
     if (!newFolderName.trim() || !activeWorldId) return
@@ -148,8 +153,8 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
         }}
       />
 
-      {/* Filtro por tipo */}
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por tipo de mídia">
+      {/* Filtro por tipo + busca por nome */}
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar por tipo de mídia">
         {TYPE_FILTERS.map((f) => (
           <button
             key={f.id}
@@ -159,6 +164,13 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
             {f.label}
           </button>
         ))}
+        <input
+          className="min-w-40 flex-1 rounded bg-panel px-3 py-1.5 text-sm outline-none sm:max-w-xs"
+          value={nameQuery}
+          onChange={(e) => setNameQuery(e.target.value)}
+          placeholder="Buscar por nome…"
+          aria-label="Buscar mídia por nome"
+        />
       </div>
 
       <div className="flex min-h-0 flex-1 gap-4">
