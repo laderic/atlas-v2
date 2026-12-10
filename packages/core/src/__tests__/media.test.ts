@@ -154,6 +154,28 @@ describe('importar mídia por link (0.2.4)', () => {
     db.close()
   })
 
+  it('aceita um fetch próprio (o main passa o net.fetch do Chromium)', async () => {
+    const db = openTestDb()
+    const mediaDir = mkdtempSync(join(tmpdir(), 'atlas-media-'))
+    const world = createWorld(db, { name: 'Mundo Link' })
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+    const stub = (async () => {
+      return {
+        ok: true,
+        headers: { get: (name: string) => (name.toLowerCase() === 'content-type' ? 'image/png' : name.toLowerCase() === 'content-length' ? String(png.length) : null) },
+        arrayBuffer: async () => png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength),
+      } as unknown as Response
+    }) as unknown as typeof fetch
+    const item = await importMediaFromUrl(db, mediaDir, world.id, 'https://exemplo.com/foto.png', stub)
+    expect(item.name).toBe('foto.png')
+    expect(item.filePath.endsWith('.png')).toBe(true)
+    const failing = (async () => {
+      throw new Error('sem rota')
+    }) as unknown as typeof fetch
+    await expect(importMediaFromUrl(db, mediaDir, world.id, 'https://exemplo.com/outra.png', failing)).rejects.toThrow('download-falhou')
+    db.close()
+  })
+
   it('erros claros: link inválido, 404, arquivo que não é mídia', async () => {
     const db = openTestDb()
     const mediaDir = mkdtempSync(join(tmpdir(), 'atlas-media-'))

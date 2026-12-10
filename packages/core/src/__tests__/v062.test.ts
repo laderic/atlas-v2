@@ -38,8 +38,8 @@ const textB = 'palavra '.repeat(30).trim()
 describe('migração v12/v13 — versões dos cards e status Canon/Rascunho (0.6.1)', () => {
   it('a versão mais recente é 13 e as tabelas/colunas novas existem', () => {
     const db = openTestDb()
-    expect(LATEST_VERSION).toBe(13)
-    expect(currentVersion(db)).toBe(13)
+    expect(LATEST_VERSION).toBe(14)
+    expect(currentVersion(db)).toBe(14)
     const tables = (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as { name: string }[]).map((t) => t.name)
     expect(tables).toContain('card_versions')
     const cols = (db.pragma('table_info(cards)') as { name: string }[]).map((c) => c.name)
@@ -68,7 +68,7 @@ describe('migração v12/v13 — versões dos cards e status Canon/Rascunho (0.6
     ensure061Tables(db)
     ensureCardStatusColumn(db)
     ensureCardStatusColumn(db)
-    expect(currentVersion(db)).toBe(13)
+    expect(currentVersion(db)).toBe(14)
     db.close()
   })
 })
@@ -133,7 +133,7 @@ describe('histórico de versões dos cards', () => {
     db.close()
   })
 
-  it('guarda no máximo 20 versões por card (as mais antigas somem)', () => {
+  it('guarda no máximo 5 versões por card (as mais antigas somem)', () => {
     const db = openTestDb()
     const world = createWorld(db, { name: 'Aethoria' })
     const card = createCard(db, { worldId: world.id, title: 'Vicente', content: docFromText(textA) })
@@ -141,9 +141,9 @@ describe('histórico de versões dos cards', () => {
       createCardVersion(db, card.id, snapshotOf({ ...card, title: `Versão ${i}` }), 1000 + i)
     }
     const versions = listCardVersions(db, card.id)
-    expect(versions).toHaveLength(20)
+    expect(versions).toHaveLength(5)
     expect(versions[0].title).toBe('Versão 24')
-    expect(versions[19].title).toBe('Versão 5')
+    expect(versions[4].title).toBe('Versão 20')
     db.close()
   })
 

@@ -10,7 +10,7 @@ import { getAppSetting, isTutorialSeen, markTutorialSeen, setAppSetting } from '
 import { readTables, verifyBackupZip } from '@atlas/core/services/backup'
 import { createBook, createChapter, updateChapter } from '@atlas/core/services/books'
 import { DAILY_GOALS, computeCounts, getTodayGoal, listGoalHistory, localDateString, pickGoalIndex, previousDateString } from '@atlas/core/services/dailyGoals'
-import { addRadioTrack, getRadioState, getYoutubeUrl, listRadioTracks, parseYouTubeUrl, radioTrackExists, removeRadioTrack, setYoutubeUrl, youtubeEmbedUrl } from '@atlas/core/services/radio'
+import { addRadioTrack, addYoutubePlaylist, getRadioState, listRadioTracks, listYoutubePlaylists, parseYouTubeUrl, radioTrackExists, removeRadioTrack, removeYoutubePlaylist, renameYoutubePlaylist, youtubeEmbedUrl } from '@atlas/core/services/radio'
 import { createCard, createWorld, listCardTypes, updateCard } from '@atlas/core/services/store'
 
 function openTestDb(): Database.Database {
@@ -24,8 +24,8 @@ function openTestDb(): Database.Database {
 describe('migração v11 — metas diárias e Rádio (0.6.1)', () => {
   it('a versão mais recente é 11 e as tabelas novas existem', () => {
     const db = openTestDb()
-    expect(LATEST_VERSION).toBe(13)
-    expect(currentVersion(db)).toBe(13)
+    expect(LATEST_VERSION).toBe(14)
+    expect(currentVersion(db)).toBe(14)
     const tables = (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as { name: string }[]).map((r) => r.name)
     expect(tables).toContain('daily_goals')
     expect(tables).toContain('radio_tracks')
@@ -226,15 +226,17 @@ describe('Rádio — link do YouTube', () => {
     expect(youtubeEmbedUrl({ kind: 'video', videoId: 'dQw4w9WgXcQ' })).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?enablejsapi=1&rel=0')
   })
 
-  it('guardar e limpar o link da playlist', () => {
+  it('guardar e limpar o link da playlist (0.6.1: lista com um item)', () => {
     const db = openTestDb()
-    expect(getYoutubeUrl(db)).toBeNull()
-    const saved = setYoutubeUrl(db, 'https://www.youtube.com/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf')
-    expect(saved?.parsed).toEqual({ kind: 'playlist', listId: 'PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf' })
-    expect(getYoutubeUrl(db)).toContain('list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf')
-    expect(() => setYoutubeUrl(db, 'https://www.google.com/')).toThrow('youtube-invalido')
-    expect(setYoutubeUrl(db, '  ')).toBeNull()
-    expect(getYoutubeUrl(db)).toBeNull()
+    expect(listYoutubePlaylists(db)).toHaveLength(0)
+    const saved = addYoutubePlaylist(db, 'https://www.youtube.com/playlist?list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf')
+    expect(saved.parsed).toEqual({ kind: 'playlist', listId: 'PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf' })
+    expect(listYoutubePlaylists(db)).toHaveLength(1)
+    expect(listYoutubePlaylists(db)[0].url).toContain('list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf')
+    expect(() => addYoutubePlaylist(db, 'https://www.google.com/')).toThrow('youtube-invalido')
+    expect(() => addYoutubePlaylist(db, '  ')).toThrow('youtube-invalido')
+    removeYoutubePlaylist(db, saved.id)
+    expect(listYoutubePlaylists(db)).toHaveLength(0)
     db.close()
   })
 })
@@ -258,10 +260,11 @@ describe('Rádio — músicas do PC', () => {
   it('o estado do rádio junta faixas, playlist e volume', () => {
     const db = openTestDb()
     addRadioTrack(db, { name: 'Tema', path: '/tmp/tema.mp3' })
-    setYoutubeUrl(db, 'https://youtu.be/dQw4w9WgXcQ')
+    addYoutubePlaylist(db, 'https://youtu.be/dQw4w9WgXcQ')
     const state = getRadioState(db)
     expect(state.tracks).toHaveLength(1)
-    expect(state.youtube).toEqual({ kind: 'video', videoId: 'dQw4w9WgXcQ' })
+    expect(state.youtubePlaylists).toHaveLength(1)
+    expect(state.youtubePlaylists[0].parsed).toEqual({ kind: 'video', videoId: 'dQw4w9WgXcQ' })
     expect(state.volume).toBe(0.8)
     expect(state.lastSource).toBeNull()
     db.close()
