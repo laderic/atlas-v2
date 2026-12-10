@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { safeCall } from '../lib/safeApi'
+import { useUi } from '../store/ui'
 import { LoadingState } from './LoadingState'
 
 /**
@@ -10,6 +11,7 @@ import { LoadingState } from './LoadingState'
 export function AboutView() {
   const [version, setVersion] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const startTutorial = useUi((s) => s.startTutorial)
 
   useEffect(() => {
     let alive = true
@@ -64,6 +66,16 @@ export function AboutView() {
           As fontes são só as do sistema (serifada de livro para a lore e a escrita, sans limpa para a interface) — nada é baixado. O Atlas é offline, sem
           conta e sem servidor: mundos, cards, mapas e backups ficam no seu computador.
         </p>
+      </section>
+
+      <section className="card-surface flex flex-col gap-2 p-5" aria-label="Tutorial guiado">
+        <h3 className="font-serif text-lg">Tutorial guiado</h3>
+        <p className="text-sm text-muted">Um passeio passo a passo pelas áreas do app, destacando onde apertar em cada uma. Dá para pular a qualquer momento.</p>
+        <div>
+          <button className="btn btn-primary btn-sm mt-1" onClick={startTutorial}>
+            Ver tutorial
+          </button>
+        </div>
       </section>
 
       <section className="card-surface flex flex-col gap-2 p-5" aria-label="Instalador">

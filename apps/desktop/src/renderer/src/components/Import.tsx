@@ -277,6 +277,18 @@ export function Import() {
             {summary.ignoredTables.length > 0 && (
               <li>Partes da v1 que a v2 ainda não tem e foram ignoradas: {summary.ignoredTables.join(', ')}</li>
             )}
+            {summary.skippedMedia.length > 0 && (
+              <li>
+                Arquivos de mídia ignorados ({summary.skippedMedia.length}) — a importação seguiu sem eles:
+                <ul className="mt-1 list-disc pl-5">
+                  {summary.skippedMedia.map((s) => (
+                    <li key={s.path}>
+                      {s.path} — {s.reason}
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            )}
           </ul>
           <p className="mt-2 text-xs text-muted">Backup de segurança feito antes da importação: {summary.checkpoint}</p>
         </div>

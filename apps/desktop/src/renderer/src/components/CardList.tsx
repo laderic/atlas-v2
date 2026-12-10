@@ -27,6 +27,8 @@ export function CardList() {
     setTypeFilter,
     setFolderFilter,
     setTagFilter,
+    statusFilter,
+    setStatusFilter,
     selectedCardId,
     selectCard,
     createCard,
@@ -52,8 +54,9 @@ export function CardList() {
     if (folderFilter) list = list.filter((c) => c.folderId === folderFilter)
     else if (folderFilter === '') list = list.filter((c) => c.folderId === null)
     if (tagFilter) list = list.filter((c) => extractTags(c.content).includes(tagFilter))
+    if (statusFilter) list = list.filter((c) => c.status === statusFilter)
     return list
-  }, [searchResults, cards, typeFilter, folderFilter, tagFilter])
+  }, [searchResults, cards, typeFilter, folderFilter, tagFilter, statusFilter])
 
   const typeOf = (card: Card) => cardTypes.find((t) => t.id === card.typeId)
 
@@ -62,7 +65,7 @@ export function CardList() {
   // Sem busca nem filtro, a lista é a árvore: pastas (com subpastas) e, no
   // fim, os cards sem pasta. Com busca/filtro, achata a lista (o filtro
   // manda) — é o comportamento esperado.
-  const filtering = searchQuery.trim() !== '' || searchResults !== null || typeFilter !== null || folderFilter !== null || tagFilter !== null
+  const filtering = searchQuery.trim() !== '' || searchResults !== null || typeFilter !== null || folderFilter !== null || tagFilter !== null || statusFilter !== null
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [newFolderParent, setNewFolderParent] = useState<string | null | undefined>(undefined)
   const [newFolderName, setNewFolderName] = useState('')
@@ -313,6 +316,16 @@ export function CardList() {
               #{t.tag} ({t.count})
             </option>
           ))}
+        </select>
+        <select
+          className="rounded bg-panel px-2 py-1.5 text-sm outline-none"
+          value={statusFilter ?? 'todos'}
+          onChange={(e) => setStatusFilter(e.target.value === 'todos' ? null : (e.target.value as 'canon' | 'rascunho'))}
+          aria-label="Filtrar por status"
+        >
+          <option value="todos">Canon e rascunhos</option>
+          <option value="canon">Só Canon</option>
+          <option value="rascunho">Só Rascunhos</option>
         </select>
       </div>
 

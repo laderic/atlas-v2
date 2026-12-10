@@ -9,9 +9,10 @@
  * (importar do Atlas antigo). Metas, Rádio, Wiki e Configurações aparecem
  * desabilitados com "Em breve". Tradução e Oficina não entram na barra —
  * o laderic pediu para ignorá-los. Na 0.4.0 entram Linha do tempo,
- * Escrever livros, Eventos (quests/sessões) e Wiki.
+ * Escrever livros, Eventos (quests/sessões) e Wiki. Na 0.6.1 entram Metas
+ * diárias e Rádio (antes desabilitados).
  */
-export type NavSection = 'mundos' | 'cards' | 'mapas' | 'timeline' | 'quadros' | 'escrita' | 'fichas' | 'pomodoro' | 'galeria' | 'biblioteca' | 'tags' | 'eventos' | 'wiki' | 'importar' | 'configuracoes' | 'sobre'
+export type NavSection = 'mundos' | 'cards' | 'mapas' | 'timeline' | 'quadros' | 'escrita' | 'fichas' | 'pomodoro' | 'metas' | 'radio' | 'galeria' | 'biblioteca' | 'tags' | 'eventos' | 'wiki' | 'importar' | 'configuracoes' | 'sobre'
 
 interface NavItem {
   id: NavSection | string
@@ -97,14 +98,14 @@ const TOOL_ITEMS: NavItem[] = [
   },
   {
     id: 'metas',
-    label: 'Metas',
-    available: false,
+    label: 'Metas diárias',
+    available: true,
     icon: icon('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z|M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z|M12 13h0'),
   },
   {
     id: 'radio',
     label: 'Rádio',
-    available: false,
+    available: true,
     icon: icon('M4 10a8 8 0 0 1 16 0v4a2 2 0 0 1-2 2h-2v3h-4v-3H6a2 2 0 0 1-2-2v-4Z|M12 2v2'),
   },
   {
@@ -150,6 +151,7 @@ function NavButton({ item, section, onSelect }: { item: NavItem; section: NavSec
   return (
     <button
       key={item.id}
+      data-nav={item.id}
       className={`flex h-11 w-11 items-center justify-center rounded-lg ${
         active ? 'bg-raised text-accent' : item.available ? 'text-muted hover:bg-raised hover:text-ink' : 'cursor-not-allowed text-muted opacity-40'
       }`}

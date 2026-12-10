@@ -62,6 +62,11 @@ export function CardObject({
                 ★ Fixado
               </span>
             )}
+            {card.status === 'rascunho' && (
+              <span className="shrink-0 rounded-full bg-raised px-2 py-0.5 text-xs font-medium text-muted" title="Ainda é ideia — não é oficial no mundo">
+                Rascunho
+              </span>
+            )}
           </span>
           {type && <span className="mt-0.5 block text-xs text-muted">{type.name}</span>}
           {excerpt && <span className="mt-1 block truncate text-sm text-muted">{excerpt}</span>}

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import type { WorldTheme } from '@atlas/core'
 import { safeCall } from '../lib/safeApi'
 import { useUi } from '../store/ui'
+import { useWorkspace } from '../store/workspace'
 import { LoadingState } from './LoadingState'
 
 /**
@@ -10,7 +12,17 @@ import { LoadingState } from './LoadingState'
  * exemplo dentro do Dropbox ou do Google Drive, e o app migra os dados e
  * reinicia nela. Se a pasta escolhida sumir, o app volta para a padrão e
  * avisa (o aviso aparece aqui e no toast da abertura).
+ *
+ * Tema (0.6.1): o tema é do mundo ativo (Escuro, Claro ou Pergaminho) e
+ * vale para o app inteiro — trocar aqui aplica na hora e grava no mundo,
+ * então vale ao reabrir o app. O mesmo seletor existe na home do mundo.
  */
+
+const THEMES: { id: WorldTheme; label: string }[] = [
+  { id: 'dark', label: 'Escuro' },
+  { id: 'light', label: 'Claro' },
+  { id: 'parchment', label: 'Pergaminho' },
+]
 
 interface DataDirInfo {
   dataDir: string
@@ -29,6 +41,13 @@ export function SettingsView() {
   const [info, setInfo] = useState<DataDirInfo | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  // Reconstruir o índice de busca (0.6.1).
+  const [rebuilding, setRebuilding] = useState(false)
+  const [rebuildResult, setRebuildResult] = useState<string | null>(null)
+  // Tema do mundo ativo (0.6.1): trocar aqui aplica no app inteiro na
+  // hora (o App espelha o tema do mundo ativo) e grava no banco.
+  const activeWorld = useWorkspace((s) => s.worlds.find((w) => w.id === s.activeWorldId) ?? null)
+  const updateWorld = useWorkspace((s) => s.updateWorld)
 
   const load = async () => {
     setLoading(true)
@@ -76,6 +95,18 @@ export function SettingsView() {
     }
   }
 
+  const rebuildIndex = async () => {
+    if (rebuilding) return
+    setRebuilding(true)
+    setRebuildResult(null)
+    try {
+      const result = await safeCall('Não foi possível reconstruir o índice de busca', () => window.atlas.search.rebuild())
+      setRebuildResult(`Índice refeito: ${result.indexed} ${result.indexed === 1 ? 'card indexado' : 'cards indexados'}.`)
+    } finally {
+      setRebuilding(false)
+    }
+  }
+
   if (loading || !info) {
     return <LoadingState label="Carregando as configurações…" lines={3} />
   }
@@ -83,6 +114,29 @@ export function SettingsView() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto">
       <h2 className="font-serif text-2xl">Configurações</h2>
+
+      <section className="card-surface flex flex-col gap-3 p-5" aria-label="Tema">
+        <h3 className="font-serif text-lg">Tema</h3>
+        <p className="text-sm text-muted">
+          O tema é do mundo ativo e vale para o app inteiro — troca na hora e fica gravado, valendo ao reabrir o Atlas.
+        </p>
+        {activeWorld ? (
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Escolher o tema">
+            {THEMES.map((t) => (
+              <button
+                key={t.id}
+                className={`btn btn-sm ${activeWorld.theme === t.id ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => void updateWorld(activeWorld.id, { theme: t.id })}
+                aria-pressed={activeWorld.theme === t.id}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-muted">Crie um mundo para escolher o tema.</p>
+        )}
+      </section>
 
       {info.notice && (
         <div className="rounded-lg border border-line bg-raised p-4" role="alert">
@@ -117,6 +171,32 @@ export function SettingsView() {
           sincronizar entre computadores, escolha uma pasta dentro do Dropbox ou do Google Drive — o banco usa WAL, que aguenta a sincronização, mas
           se a nuvem travar o arquivo no meio de uma escrita o app pode falhar ao abrir: nesse caso, pause a sincronização e reabra o Atlas.
         </p>
+      </section>
+
+      <section className="card-surface flex flex-col gap-3 p-5" aria-label="Busca">
+        <h3 className="font-serif text-lg">Busca</h3>
+        <p className="text-sm text-muted">
+          Se a busca parar de achar cards que existem, o índice pode ter dessincronizado. Reconstruir refaz o índice do zero — não apaga nada,
+          só reindexa todos os cards.
+        </p>
+        <div>
+          <button className="btn btn-primary btn-sm" onClick={() => void rebuildIndex()} disabled={rebuilding}>
+            {rebuilding ? 'Reconstruindo…' : 'Reconstruir índice de busca'}
+          </button>
+        </div>
+        {rebuildResult && <p className="text-sm text-muted">{rebuildResult}</p>}
+      </section>
+
+      <section className="card-surface flex flex-col gap-3 p-5" aria-label="Tutorial guiado">
+        <h3 className="font-serif text-lg">Tutorial guiado</h3>
+        <p className="text-sm text-muted">
+          Um passeio passo a passo pelas áreas do app, destacando onde apertar em cada uma. Dá para pular a qualquer momento.
+        </p>
+        <div>
+          <button className="btn btn-primary btn-sm" onClick={() => useUi.getState().startTutorial()}>
+            Ver tutorial
+          </button>
+        </div>
       </section>
 
       <section className="card-surface flex flex-col gap-3 p-5" aria-label="Exportações">

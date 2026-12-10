@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Card, CardContent, CharacterSheet, MediaItem, WorldCalendar } from '@atlas/core'
+import type { Card, CardContent, CardVersion, CharacterSheet, MediaItem, WorldCalendar } from '@atlas/core'
 import { addMention, asDoc, docText, extractTags, findTrigger, inventoryCandidates, inventoryOf, normalizeTag, removeMention, replaceRange, setBodyText, setTags, SHEET_TEMPLATES, type TextTrigger, type TiptapNode } from '@atlas/core/browser'
 import { useCardAutosave } from '../lib/autosave'
 import { isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
+import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
-import { ConfirmButton } from './ConfirmDialog'
+import { ConfirmButton, ConfirmDialog } from './ConfirmDialog'
 import { DateFieldInput } from './DateFieldInput'
 import { ImportByLink } from './ImportByLink'
 import { MediaLibrary } from './MediaLibrary'
@@ -28,7 +29,7 @@ const SAVE_LABEL: Record<string, string> = {
  */
 export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }: { card: Card; onClose: () => void; onOpenCard: (id: string) => void; onOpenTag: (tag: string) => void; onOpenSheet: (sheetId: string) => void }) {
   const { cardTypes, folders, cards, tags: worldTags, tagMeta, patchCardLocal, removeCard } = useWorkspace()
-  const { stage, status } = useCardAutosave(card.id)
+  const { stage, flush, status } = useCardAutosave(card.id)
   const textRef = useRef<HTMLTextAreaElement | null>(null)
 
   const [title, setTitle] = useState(card.title)
@@ -58,6 +59,36 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
   // Calendário do mundo (0.4.4): o campo de data (ex.: Nascimento) usa os
   // meses do calendário; sem ele, o campo vira dia/mês/ano simples.
   const [calendar, setCalendar] = useState<WorldCalendar | null>(null)
+  // Histórico de versões (0.6.1): snapshots do estado anterior a cada edição.
+  const [versions, setVersions] = useState<CardVersion[]>([])
+  const [showVersions, setShowVersions] = useState(false)
+  const [viewingVersion, setViewingVersion] = useState<CardVersion | null>(null)
+  const [versionToDelete, setVersionToDelete] = useState<CardVersion | null>(null)
+
+  const loadVersions = async () => {
+    const list = await safeCall('Não foi possível carregar as versões', () => window.atlas.cards.versions(card.id))
+    setVersions(list)
+  }
+
+  /** Restaura uma versão: grava a edição pendente antes, para não perder nada. */
+  const restoreVersion = async (version: CardVersion) => {
+    await flush()
+    const restored = await safeCall('Não foi possível restaurar a versão', () => window.atlas.cards.restoreVersion(version.id))
+    setTitle(restored.title)
+    setDoc(restored.content)
+    setProperties(restored.properties)
+    patchCardLocal(restored.id, restored)
+    setViewingVersion(null)
+    await loadVersions()
+    useUi.getState().showToast('Versão restaurada — o estado anterior foi guardado como versão.')
+  }
+
+  const deleteVersion = async () => {
+    if (!versionToDelete) return
+    await safeCall('Não foi possível apagar a versão', () => window.atlas.cards.removeVersion(versionToDelete.id))
+    setVersions((prev) => prev.filter((v) => v.id !== versionToDelete.id))
+    setVersionToDelete(null)
+  }
 
   const type = cardTypes.find((t) => t.id === card.typeId) ?? null
   const tags = extractTags(doc)
@@ -103,8 +134,11 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
     setShowCoverLibrary(false)
     setInventoryPickerOpen(false)
     setSheetPickerOpen(false)
+    setShowVersions(false)
+    setViewingVersion(null)
     void loadLinks()
     void loadSheets()
+    void loadVersions()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [card.id])
 
@@ -439,6 +473,22 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
               }}
             />
           </span>
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="text-muted">Status</span>
+          <select
+            className="rounded bg-panel px-3 py-2 outline-none"
+            value={card.status}
+            onChange={(e) => {
+              const status = e.target.value === 'rascunho' ? 'rascunho' : 'canon'
+              stage({ status })
+              patchCardLocal(card.id, { status })
+            }}
+            aria-label="Status do card"
+          >
+            <option value="canon">Canon — oficial no mundo</option>
+            <option value="rascunho">Rascunho — ainda é ideia</option>
+          </select>
         </label>
         </div>
       {type && type.schema.length > 0 && (
@@ -899,6 +949,84 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
           </div>
         )}
       </div>
+
+      {/* Histórico de versões (0.6.1): o estado do card antes de cada
+          edição relevante. Ver mostra o texto e as propriedades da versão;
+          Restaurar volta o card para ela (e guarda o estado atual como
+          versão, para dar para voltar atrás); Excluir apaga só a versão. */}
+      <div>
+        <span className="text-sm text-muted">Versões</span>
+        <div className="mt-1">
+          <button
+            className="rounded border border-line px-3 py-1.5 text-sm"
+            onClick={() => void (async () => { await loadVersions(); setShowVersions((v) => !v) })()}
+          >
+            {showVersions ? 'Esconder versões' : `Ver versões (${versions.length})`}
+          </button>
+        </div>
+        {showVersions && (
+          <div className="mt-2 flex flex-col gap-2 rounded-xl border border-line bg-panel p-3">
+            {versions.length === 0 ? (
+              <p className="text-sm text-muted">Nenhuma versão ainda — elas aparecem quando você edita e salva uma mudança maior.</p>
+            ) : (
+              versions.map((v) => (
+                <div key={v.id} className="rounded bg-raised px-3 py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm">
+                        {new Date(v.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                        {v.title ? ` · ${v.title}` : ''}
+                      </p>
+                      <p className="truncate text-xs text-muted">
+                        {docText(v.content).slice(0, 80)}
+                        {docText(v.content).length > 80 ? '…' : ''}
+                      </p>
+                    </div>
+                    <span className="flex shrink-0 gap-2">
+                      <button className="rounded border border-line px-3 py-1 text-sm" onClick={() => setViewingVersion(viewingVersion?.id === v.id ? null : v)}>
+                        {viewingVersion?.id === v.id ? 'Fechar' : 'Ver'}
+                      </button>
+                      <button className="rounded border border-line px-3 py-1 text-sm" onClick={() => void restoreVersion(v)}>
+                        Restaurar
+                      </button>
+                      <button
+                        className="rounded border border-line px-3 py-1 text-sm text-danger"
+                        onClick={() => setVersionToDelete(v)}
+                        aria-label={`Apagar versão de ${new Date(v.createdAt).toLocaleString('pt-BR')}`}
+                      >
+                        Excluir
+                      </button>
+                    </span>
+                  </div>
+                  {viewingVersion?.id === v.id && (
+                    <div className="mt-2 border-t border-line pt-2">
+                      <p className="whitespace-pre-wrap text-sm">{docText(v.content) || '(sem texto)'}</p>
+                      {Object.keys(v.properties).length > 0 && (
+                        <ul className="mt-2 flex flex-col gap-1 text-xs text-muted">
+                          {Object.entries(v.properties).map(([key, value]) => (
+                            <li key={key}>
+                              {key}: {String(value ?? '')}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+      {versionToDelete !== null && (
+        <ConfirmDialog
+          title="Apagar versão?"
+          message={`A versão de ${new Date(versionToDelete.createdAt).toLocaleString('pt-BR')} será apagada. O card não muda.`}
+          confirmLabel="Apagar"
+          onCancel={() => setVersionToDelete(null)}
+          onConfirm={() => void deleteVersion()}
+        />
+      )}
 
       <div className="mt-auto border-t border-line pt-4">
         <ConfirmButton
