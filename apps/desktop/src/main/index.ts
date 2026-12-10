@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3'
 import type { SpreadsheetSheetData } from '@atlas/core'
-import { app, BrowserWindow, dialog, ipcMain, protocol } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, net, protocol, session } from 'electron'
 import { join, sep, basename, extname } from 'node:path'
 import { mkdirSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import {
@@ -13,6 +13,8 @@ import {
   addMapStamp,
   addQuestCard,
   addRadioTrack,
+  addYoutubePlaylist,
+  fetchYouTubePlaylistTitle,
   autoBackup,
   buildBookEpub,
   buildBookPdf,
@@ -89,6 +91,7 @@ import {
   listTimelineEvents,
   listWorldTags,
   listWorlds,
+  listYoutubePlaylists,
   migrateDataDir,
   moveBoardNode,
   moveFolder,
@@ -113,7 +116,9 @@ import {
   removeMapStamp,
   removeMedia,
   removeRadioTrack,
+  removeYoutubePlaylist,
   renameMedia,
+  renameYoutubePlaylist,
   removeQuest,
   removeQuestCard,
   removeRevision,
@@ -133,7 +138,6 @@ import {
   setAppSetting,
   setRadioLastPlayed,
   setRadioVolume,
-  setYoutubeUrl,
   setTagDescription,
   snapshotCardDelete,
   storeMedia,
@@ -162,6 +166,14 @@ import {
   type IpcResult,
   type MediaItem,
 } from '@atlas/core'
+
+// Reprodução automática (0.6.2): o player do YouTube e o `<audio>` das
+// músicas do PC só tocam quando o usuário aperta play — mas o Chromium
+// pode barrar o play disparado por efeito (o clique que montou o player
+// já passou) num perfil novo, sem engajamento com o site. Deixar a
+// política explícita aqui vale para o app inteiro; o gesto do usuário
+// continua sendo o que inicia o som.
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
 
 // Protocolo de mídia local: as imagens de capa/banner são servidas da pasta
 // de dados, sem expor o disco inteiro. Precisa ser registrado antes do
@@ -586,7 +598,7 @@ function registerIpc(): void {
     try {
       const world = getWorld(db, input.worldId)
       if (!world) throw new Error('world-not-found')
-      const item = await importMediaFromUrl(db, mediaDir(), input.worldId, input.url)
+      const item = await importMediaFromUrl(db, mediaDir(), input.worldId, input.url, net.fetch)
       return ok(item)
     } catch (err) {
       return fail(err)
@@ -1432,9 +1444,40 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.radioSetYoutube, (_e, url: string) => {
+  ipcMain.handle(CHANNELS.radioAddYoutube, async (_e, url: string) => {
     try {
-      return ok(setYoutubeUrl(db, url))
+      const item = addYoutubePlaylist(db, url)
+      // O nome da playlist é buscado na página dela (best-effort, sem
+      // internet ou com a página sem título o nome fica vazio e a tela
+      // mostra o id) — nunca trava a adição.
+      if (!item.name) {
+        const title = await fetchYouTubePlaylistTitle(item.url, net.fetch)
+        if (title) renameYoutubePlaylist(db, item.id, title)
+      }
+      const saved = listYoutubePlaylists(db).find((p) => p.id === item.id)
+      return ok(saved ?? item)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.radioRemoveYoutube, (_e, id: string) => {
+    try {
+      removeYoutubePlaylist(db, id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.radioRenameYoutube, (_e, id: string, name: string) => {
+    try {
+      return ok(renameYoutubePlaylist(db, id, name))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.radioFetchYoutubeTitle, async (_e, url: string) => {
+    try {
+      return ok(await fetchYouTubePlaylistTitle(url, net.fetch))
     } catch (err) {
       return fail(err)
     }
@@ -1524,7 +1567,13 @@ function registerMediaProtocol(): void {
   protocol.handle('atlas-media', (req) => {
     try {
       const url = new URL(req.url)
-      const rel = decodeURIComponent(`${url.host}${url.pathname}`)
+      // Formato novo (0.6.2): `atlas-media://media/<filePath>` — o host
+      // fixo `media` evita a normalização para IP (ver `mediaUrl`). O
+      // formato antigo (`atlas-media://<filePath>`) continua aceito.
+      const rel =
+        url.host === 'media'
+          ? decodeURIComponent(url.pathname.replace(/^\/+/, ''))
+          : decodeURIComponent(`${url.host}${url.pathname}`)
       const abs = join(mediaDir(), rel)
       const root = mediaDir() + sep
       if (!abs.startsWith(root)) return new Response('proibido', { status: 403 })
@@ -1654,12 +1703,18 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
 
-// CSP no modo empacotado.
-import { session } from 'electron'
-
+// CSP no modo empacotado — SÓ nas páginas do próprio app (file://).
+// Aplicar em todas as respostas quebrava o player do YouTube (0.6.2):
+// o CSP ia junto no documento do iframe e `script-src 'self'` bloqueava
+// os scripts inline do embed (que constroem o player — sem eles não há
+// `YT`, vídeo, `onReady` nem som), `font-src 'self'` bloqueava as fontes,
+// `img-src` os thumbnails, `media-src` o vídeo e `connect-src` os dados.
+// O player carregava os .js e ficava parado, sem erro visível — era o
+// "coloquei para tocar e não foi". As respostas https (YouTube) e os
+// protocolos de mídia passam sem o CSP do app.
 app.on('ready', () => {
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-    if (app.isPackaged) {
+    if (app.isPackaged && details.url.startsWith('file://')) {
       callback({
         responseHeaders: {
           ...details.responseHeaders,
