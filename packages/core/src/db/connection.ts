@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { ensureBaseSchema, ensureCharacterSheetsTable, ensure061Tables, ensureMapPathsTable, ensureMapsTables, ensureMapStampFlipColumn, ensureMediaFolderColumn, ensurePhase3Tables, ensureTagsTable, ensureTerrainGridTable, ensureTerrainTable, runMigrations } from './migrations'
+import { ensureBaseSchema, ensureCharacterSheetsTable, ensure061Tables, ensure062, ensureMapPathsTable, ensureMapsTables, ensureMapStampFlipColumn, ensureMediaFolderColumn, ensurePhase3Tables, ensureTagsTable, ensureTerrainGridTable, ensureTerrainTable, runMigrations } from './migrations'
 import { ensureDefaultCardTypes, normalizeLegacyTypes, normalizeMentionContent, normalizeQuantityField } from '../services/store'
 
 export class IntegrityError extends Error {
@@ -54,6 +54,8 @@ export function openDatabase(dbPath: string): Database.Database {
   ensureCharacterSheetsTable(db)
   // Metas diárias e músicas do PC no Rádio (0.6.1).
   ensure061Tables(db)
+  // Lista de playlists do Rádio e limite de 5 versões/revisões (0.6.2).
+  ensure062(db)
   if (!checkIntegrity(db)) {
     db.close()
     throw new IntegrityError()

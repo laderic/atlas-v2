@@ -1,5 +1,7 @@
 import type Database from 'better-sqlite3'
 import { SCHEMA_V1 } from './schema'
+import { deleteAppSetting, getAppSetting, setAppSetting } from '../services/appSettings'
+import { parseYouTubeUrl } from '../services/youtube'
 
 export interface Migration {
   version: number
@@ -266,6 +268,18 @@ CREATE INDEX IF NOT EXISTS idx_card_versions_card ON card_versions (card_id, cre
   {
     version: 13,
     sql: `ALTER TABLE cards ADD COLUMN status TEXT NOT NULL DEFAULT 'canon';`,
+  },
+  // v14 (0.6.2): o limite de versões por card (20 → 5) e de revisões por
+  // capítulo (50 → 5) passa a valer também para o que já existe, e a
+  // playlist única do Rádio vira lista — tudo pelo `ensure062`, em JS,
+  // chamado na abertura do banco (DEPOIS do `ensurePhase3Tables`, que
+  // cria `chapter_revisions` nos bancos antigos). Não dá para pôr o
+  // DELETE aqui: o `runMigrations` roda antes dos ensures, e num banco
+  // estilo v1 a tabela ainda não existe quando a v14 rodaria — o DELETE
+  // quebraria a abertura com "no such table: chapter_revisions".
+  {
+    version: 14,
+    sql: `-- v14 (0.6.2): ver ensure062 em migrations.ts.`,
   },
 ]
 
@@ -553,4 +567,50 @@ export function ensure061Tables(db: Database.Database): void {
   if (v12) db.exec(v12.sql)
   // A v13 é coluna (ALTER TABLE não é idempotente): vai pelo ensure
   // próprio, dentro do ensureBaseSchema.
+}
+
+/**
+ * Garante a 0.6.2 (migração v14) em qualquer banco, mesmo nos que o
+ * `runMigrations` pula — é o caso do banco do Atlas antigo
+ * (`user_version = 10`). Idempotente: roda em toda abertura.
+ *
+ * - A playlist única do Rádio (`radio.youtubeUrl`, 0.6.1) vira o
+ *   primeiro item da lista (`radio.youtubePlaylists`), sem perder o link
+ *   — o nome é buscado depois, na tela do Rádio.
+ * - Versões de cards e revisões de capítulos além de 5 por card/capítulo
+ *   são aparadas (o prune em SQL no fim desta função).
+ */
+export function ensure062(db: Database.Database): void {
+  const legacy = getAppSetting(db, 'radio.youtubeUrl')
+  if (legacy) {
+    const parsed = parseYouTubeUrl(legacy)
+    if (parsed) {
+      const existing = getAppSetting(db, 'radio.youtubePlaylists')
+      if (!existing) {
+        setAppSetting(
+          db,
+          'radio.youtubePlaylists',
+          JSON.stringify([{ id: crypto.randomUUID(), url: legacy.trim(), name: null, parsed }]),
+        )
+      }
+    }
+    deleteAppSetting(db, 'radio.youtubeUrl')
+  }
+  const v14 = MIGRATIONS.find((m) => m.version === 14)
+  if (v14) db.exec(v14.sql)
+  // Apaga as versões/revisões além de 5 por card/capítulo (o SQL da v14
+  // não pode fazer isso — ver o comentário da migração). Só apara quando
+  // a tabela existe (banco estilo v1 ainda não tem `card_versions` nem
+  // `chapter_revisions` antes dos ensures — o `IF EXISTS` não vale para
+  // DELETE, então confere antes).
+  for (const table of ['card_versions', 'chapter_revisions']) {
+    const row = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`).get(table) as { name: string } | undefined
+    if (!row) continue
+    const key = table === 'card_versions' ? 'card_id' : 'chapter_id'
+    db.exec(`DELETE FROM ${table} WHERE id NOT IN (
+      SELECT id FROM ${table} AS t
+      WHERE t.${key} = ${table}.${key}
+      ORDER BY t.created_at DESC, t.rowid DESC LIMIT 5
+    )`)
+  }
 }
