@@ -152,6 +152,8 @@ export const CHANNELS = {
   dataDirReset: 'atlas:data-dir:reset',
   /** Versão do app (0.6.0, tela Sobre). */
   appVersion: 'atlas:app:version',
+  /** Abrir link do YouTube no navegador (botão "Assistir no YouTube", 0.6.3). */
+  appOpenExternal: 'atlas:app:open-external',
   /** Metas diárias (0.6.1): a meta de hoje, com progresso e histórico. */
   dailyGoalsToday: 'atlas:daily-goals:today',
   /** Rádio (0.6.1): músicas do PC e playlist do YouTube. */
@@ -175,6 +177,8 @@ export interface AtlasApi {
   /** Versão do app (do package.json, via `app.getVersion()` no main). */
   app: {
     version: () => Promise<IpcResult<string>>
+    /** Abre um link do YouTube no navegador (só YouTube é aceito). */
+    openExternal: (url: string) => Promise<IpcResult<boolean>>
   }
   worlds: {
     list: () => Promise<IpcResult<World[]>>
