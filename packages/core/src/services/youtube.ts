@@ -109,6 +109,38 @@ export function youtubePlayerErrorAction(code: number, kind: 'playlist' | 'video
 const HTML_ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ' }
 
 /**
+ * Título do vídeo que está tocando agora, a partir da resposta do player
+ * (0.6.5). Quando o app pede `getVideoData` ao player embutido, a resposta
+ * vem como `infoDelivery` com `info.videoData = { video_id, author,
+ * title }`. Devolve `null` quando a resposta não traz um título
+ * aproveitável (player ainda carregando, formato inesperado, título
+ * vazio) — aí a barra continua mostrando o nome da playlist como
+ * provisório, e troca quando o título real chegar.
+ */
+export function extractYouTubeVideoDataTitle(info: unknown): string | null {
+  if (!info || typeof info !== 'object') return null
+  const videoData = (info as Record<string, unknown>).videoData
+  if (!videoData || typeof videoData !== 'object') return null
+  const title = (videoData as Record<string, unknown>).title
+  if (typeof title !== 'string') return null
+  const cleaned = title.replace(/\s+/g, ' ').trim()
+  return cleaned ? cleaned : null
+}
+
+/**
+ * O título que a barra do Rádio mostra (0.6.5): o título do vídeo que
+ * está tocando agora ganha do nome da playlist — o nome da playlist só
+ * aparece como provisório, enquanto o título real ainda não chegou, ou
+ * quando o player não informou nenhum. Nunca devolve vazio: sem título
+ * de vídeo nem nome de playlist, cai no genérico.
+ */
+export function currentYouTubeTitle(videoTitle: string | null, playlistName: string | null, kind: 'playlist' | 'video'): string {
+  if (videoTitle && videoTitle.trim()) return videoTitle.trim()
+  if (playlistName && playlistName.trim()) return playlistName.trim()
+  return kind === 'playlist' ? 'Playlist do YouTube' : 'Vídeo do YouTube'
+}
+
+/**
  * Tira o título de uma página do YouTube (o HTML da página da playlist
  * ou do vídeo). O oEmbed do YouTube NÃO funciona para playlist (devolve
  * "Bad Request"), mas o `<title>` da página traz o nome — ex.:
