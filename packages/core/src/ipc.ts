@@ -4,7 +4,7 @@
  * usa `safeApi` (toast + estado de erro) e nunca deixa uma falha silenciosa
  * virar tela vazia (revisão, item 5).
  */
-import type { Board, BoardEdge, BoardNode, Book, Card, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, World, WorldCalendar, WorldHomeData, WorldMap, WorldStats, YouTubeParsed } from './types'
+import type { Board, BoardEdge, BoardNode, Book, Card, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, World, WorldCalendar, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
 import type { ImportV1Summary } from './services/importV1'
 import type { SaveImportSummary } from './services/backup'
 import type { XlsxImportWarning } from './services/excelSheet'
@@ -159,7 +159,11 @@ export const CHANNELS = {
   radioPickFiles: 'atlas:radio:pick-files',
   radioRemoveTrack: 'atlas:radio:remove-track',
   radioCheckTrack: 'atlas:radio:check-track',
-  radioSetYoutube: 'atlas:radio:set-youtube',
+  /** Rádio (0.6.2): lista de playlists do YouTube (antes era uma só). */
+  radioAddYoutube: 'atlas:radio:add-youtube',
+  radioRemoveYoutube: 'atlas:radio:remove-youtube',
+  radioRenameYoutube: 'atlas:radio:rename-youtube',
+  radioFetchYoutubeTitle: 'atlas:radio:fetch-youtube-title',
   radioSetVolume: 'atlas:radio:set-volume',
   radioSetLastPlayed: 'atlas:radio:set-last-played',
   /** Configurações do app (0.6.1): chave/valor na tabela `meta`. */
@@ -404,7 +408,7 @@ export interface AtlasApi {
   dailyGoals: {
     today: () => Promise<IpcResult<DailyGoalToday>>
   }
-  /** Rádio (0.6.1): músicas do PC e playlist do YouTube. */
+  /** Rádio (0.6.1): músicas do PC e playlists do YouTube (0.6.2: lista). */
   radio: {
     /** Tudo que a tela do Rádio precisa numa só chamada. */
     state: () => Promise<IpcResult<RadioState>>
@@ -414,8 +418,14 @@ export interface AtlasApi {
     removeTrack: (id: string) => Promise<IpcResult<void>>
     /** O arquivo da música ainda existe no PC? */
     checkTrack: (id: string) => Promise<IpcResult<{ exists: boolean }>>
-    /** Valida e guarda o link da playlist ('' limpa). */
-    setYoutube: (url: string) => Promise<IpcResult<{ url: string; parsed: YouTubeParsed } | null>>
+    /** Valida o link, busca o nome da playlist e adiciona à lista. */
+    addYoutube: (url: string) => Promise<IpcResult<YouTubePlaylist>>
+    /** Tira uma playlist/vídeo da lista. */
+    removeYoutube: (id: string) => Promise<IpcResult<void>>
+    /** Renomeia uma playlist/vídeo da lista ('' volta a mostrar o id). */
+    renameYoutube: (id: string, name: string) => Promise<IpcResult<YouTubePlaylist | null>>
+    /** Busca o nome de uma playlist/vídeo na página dele (null sem título). */
+    fetchYoutubeTitle: (url: string) => Promise<IpcResult<string | null>>
     /** Volume 0..1 — vale para as músicas do PC e para o YouTube. */
     setVolume: (volume: number) => Promise<IpcResult<void>>
     /** Lembra o que estava tocando, para continuar na próxima abertura. */

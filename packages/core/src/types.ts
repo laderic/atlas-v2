@@ -679,11 +679,21 @@ export interface RadioTrack {
 /** Link do YouTube entendido pelo Rádio: playlist inteira ou um vídeo só. */
 export type YouTubeParsed = { kind: 'playlist'; listId: string } | { kind: 'video'; videoId: string }
 
+/** Uma playlist (ou vídeo) do YouTube guardada no Rádio. */
+export interface YouTubePlaylist {
+  id: string
+  /** O link colado pelo usuário, como ele colou. */
+  url: string
+  /** Nome da playlist/vídeo (buscado na página do YouTube quando dá; null = mostra o id). */
+  name: string | null
+  parsed: YouTubeParsed
+}
+
 /** Tudo que a tela do Rádio precisa numa só chamada. */
 export interface RadioState {
   tracks: RadioTrack[]
-  youtubeUrl: string | null
-  youtube: YouTubeParsed | null
+  /** Playlists/vídeos do YouTube guardados (0.6.2: lista, antes era um só). */
+  youtubePlaylists: YouTubePlaylist[]
   /** Volume 0..1 — vale para as músicas do PC e para o YouTube. */
   volume: number
   lastSource: 'local' | 'youtube' | null
