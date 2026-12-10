@@ -4,6 +4,18 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.6.5 — Título do Rádio acompanha a música atual, e o player foi para o topo (2026-12-10)
+
+### Corrigido
+
+- **O título do Rádio ficava parado no nome da playlist.** O laderic testou a 0.6.3 no Windows e o YouTube estava funcionando, mas o título na barra pegava o título de uma música e ficava parado nele. Agora o título vem do próprio player (`getVideoData`, que devolve o título do vídeo que está tocando) e é pedido de novo sempre que um vídeo começa — quando a playlist avança (sozinha, pelo botão "Próxima" ou pulando um vídeo com erro), a barra troca para o título da música nova. O nome da playlist só aparece como provisório, enquanto o título real ainda não chegou, e nunca fica título vazio ou travado no anterior. A tela do Rádio também mostra "Tocando agora: <título>" embaixo da playlist que está tocando. Música local já mostrava a faixa atual e continua igual (troca em avançar/voltar).
+- **O player do Rádio saiu de baixo e foi para cima, no lado oposto ao Pomodoro.** A barra ficava fixa embaixo e ocupava espaço ali; em cima, do lado do mini Pomodoro, tinha um espaço grande vazio. Agora os dois ficam na mesma barra do topo: o Pomodoro de um lado e o mini player do Rádio do outro, compacto (título da música atual, play/pause, avançar/voltar, volume e abrir a tela do Rádio), sem sobrepor o Pomodoro nem o conteúdo das telas — e a parte de baixo do app ficou livre. Continua funcionando igual: YouTube com Referer, pulo de vídeo com erro, várias playlists e música local.
+
+### Testes
+
+- 6 testes novos em `v065.test.ts` (título do vídeo a partir da resposta do player, sem título aproveitável, título do vídeo ganha do nome da playlist, nome da playlist como provisório, genérico quando não há nada) — 334 testes no total. `npm run typecheck` passa.
+- Verificação com o app empacotado no Linux: 9/9 checks passaram (`~/workspace/atlas-probe-065/probe065.mjs`, contra o AppImage `Atlas-0.6.5.AppImage`, 183 MB, extraído, banco estilo v1). A playlist pública toca de verdade e a barra mostra o título do vídeo atual ("Rick Astley - Never Gonna Give You Up (Official Animated Video)"); ao avançar, o título troca sozinho para o próximo ("Rick Astley - Raindrops (Official Video)"); a tela do Rádio mostra "Tocando agora: Rick Astley - Raindrops (Official Video)"; o Rádio está no topo, na mesma fileira do Pomodoro e à direita dele (topo 6 px, Pomodoro termina em 470 px, Rádio começa em 543 px), e a parte de baixo fica livre; música local troca o título ao avançar ("Tema de teste" → "Batalha de teste"); telas antigas (Cards, Mapas, Escrever, Wiki, Tags) abrem sem erro de console/SQL.
+
 ## 0.6.4 — Licença nova: o Atlas continua gratuito, e quem mudar tem que manter gratuito (2026-12-10)
 
 ### Alterado
