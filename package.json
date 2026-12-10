@@ -38,6 +38,7 @@
   "productName": "Atlas",
   "scripts": {
     "build": "npm run build:core && electron-vite build && electron-builder --win --publish never",
+    "build:linux": "npm run build:core && electron-vite build && electron-builder --linux --publish never",
     "build:core": "tsc -p packages/core/tsconfig.json",
     "build:js": "npm run build:core && electron-vite build",
     "dev": "electron-vite dev",
@@ -49,7 +50,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json"
   },
-  "version": "0.6.0",
+  "version": "0.6.1",
   "workspaces": [
     "packages/*",
     "apps/*"

@@ -25,6 +25,8 @@ linux:
   target: AppImage
   # Ícone do AppImage e da janela no Linux (0.6.0): mesmo desenho, em PNG.
   icon: build/icon.png
+  # Categoria do atalho no desktop Linux (0.6.1, preparação do Release).
+  category: Utility
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
