@@ -74,6 +74,9 @@ export interface FolderInput {
 /** Documento de conteúdo no formato Tiptap JSON (o editor é o mesmo nos dois). */
 export type CardContent = Record<string, unknown>
 
+/** O que já é oficial no mundo (Canon) e o que ainda é ideia (Rascunho) — 0.6.1. */
+export type CardStatus = 'canon' | 'rascunho'
+
 export interface Card {
   id: string
   worldId: string
@@ -86,11 +89,30 @@ export interface Card {
   coverMediaId: string | null
   /** Fixado na home do mundo (0.6.0, migração v10). */
   pinned: boolean
+  /** Canon (oficial no mundo) ou Rascunho (ainda é ideia) — 0.6.1, migração v13. */
+  status: CardStatus
   createdAt: number
   updatedAt: number
 }
 
-export type CardPatch = Partial<Pick<Card, 'title' | 'content' | 'properties' | 'typeId' | 'folderId' | 'coverMediaId' | 'pinned'>>
+export type CardPatch = Partial<Pick<Card, 'title' | 'content' | 'properties' | 'typeId' | 'folderId' | 'coverMediaId' | 'pinned' | 'status'>>
+
+/**
+ * Uma versão (snapshot) do conteúdo e das propriedades de um card, com
+ * data (0.6.1): igual às revisões de capítulos, mas guardando a versão
+ * ANTERIOR a cada edição — título, texto, propriedades e tipo. Pasta,
+ * capa e fixado não entram: restaurar uma versão não move o card de
+ * pasta nem muda a capa.
+ */
+export interface CardVersion {
+  id: string
+  cardId: string
+  title: string
+  content: CardContent
+  properties: Record<string, unknown>
+  typeId: string | null
+  createdAt: number
+}
 
 export interface Folder {
   id: string
@@ -580,4 +602,90 @@ export function isIpcError(value: unknown): value is IpcError {
     typeof (value as IpcError).code === 'string' &&
     typeof (value as IpcError).message === 'string'
   )
+}
+
+/* ---------------- metas diárias (0.6.1) ---------------- */
+
+/** Chave de contagem do app — cada meta mede o crescimento de uma delas. */
+export type DailyGoalMetric =
+  | 'cards'
+  | 'personagem'
+  | 'lugar'
+  | 'magia'
+  | 'criatura'
+  | 'words'
+  | 'pins'
+  | 'stamps'
+  | 'events'
+  | 'quests'
+  | 'questsDone'
+  | 'sessions'
+  | 'pinned'
+  | 'maps'
+  | 'tagsInUse'
+  | 'sheets'
+  | 'books'
+  | 'chapters'
+  | 'boards'
+  | 'boardNodes'
+  | 'boardEdges'
+  | 'media'
+  | 'worlds'
+  | 'covers'
+  | 'paths'
+
+export type DailyGoalCounts = Record<DailyGoalMetric, number>
+
+/** Um dos 30 tipos de meta diária (0.6.1). */
+export interface DailyGoalDef {
+  id: string
+  title: string
+  description: string
+  metric: DailyGoalMetric
+  target: number
+  /** Seção do app onde a meta se cumpre — o "Ir para lá" da tela de Metas. */
+  section: string
+}
+
+/** A meta de hoje, com o progresso medido contra o baseline do dia. */
+export interface DailyGoalToday {
+  /** Data local (AAAA-MM-DD) — a meta vale até as 00:00. */
+  date: string
+  goal: DailyGoalDef
+  /** Quanto já foi feito hoje (diferença entre agora e o baseline). */
+  progress: number
+  done: boolean
+  completedAt: number | null
+  history: DailyGoalHistoryEntry[]
+}
+
+/** Um dia do histórico (meta e se foi cumprida) — sem progresso, que só vale no dia. */
+export interface DailyGoalHistoryEntry {
+  date: string
+  goal: DailyGoalDef
+  done: boolean
+}
+
+/* ---------------- rádio (0.6.1) ---------------- */
+
+/** Uma música do PC guardada no Rádio (só o caminho — o arquivo fica no computador). */
+export interface RadioTrack {
+  id: string
+  name: string
+  path: string
+  addedAt: number
+}
+
+/** Link do YouTube entendido pelo Rádio: playlist inteira ou um vídeo só. */
+export type YouTubeParsed = { kind: 'playlist'; listId: string } | { kind: 'video'; videoId: string }
+
+/** Tudo que a tela do Rádio precisa numa só chamada. */
+export interface RadioState {
+  tracks: RadioTrack[]
+  youtubeUrl: string | null
+  youtube: YouTubeParsed | null
+  /** Volume 0..1 — vale para as músicas do PC e para o YouTube. */
+  volume: number
+  lastSource: 'local' | 'youtube' | null
+  lastTrackId: string | null
 }

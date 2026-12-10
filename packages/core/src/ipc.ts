@@ -4,7 +4,7 @@
  * usa `safeApi` (toast + estado de erro) e nunca deixa uma falha silenciosa
  * virar tela vazia (revisão, item 5).
  */
-import type { Board, BoardEdge, BoardNode, Book, Card, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, World, WorldCalendar, WorldHomeData, WorldMap, WorldStats } from './types'
+import type { Board, BoardEdge, BoardNode, Book, Card, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, World, WorldCalendar, WorldHomeData, WorldMap, WorldStats, YouTubeParsed } from './types'
 import type { ImportV1Summary } from './services/importV1'
 import type { SaveImportSummary } from './services/backup'
 import type { XlsxImportWarning } from './services/excelSheet'
@@ -33,6 +33,8 @@ export const CHANNELS = {
   cardsRemove: 'atlas:cards:remove',
   cardsRestore: 'atlas:cards:restore',
   cardsSearch: 'atlas:cards:search',
+  /** Reconstrói o índice de busca do zero (0.6.1). */
+  searchRebuild: 'atlas:search:rebuild',
   cardsMentions: 'atlas:cards:mentions',
   cardsBacklinks: 'atlas:cards:backlinks',
   cardsTags: 'atlas:cards:tags',
@@ -100,6 +102,10 @@ export const CHANNELS = {
   revisionsRestore: 'atlas:books:revisions-restore',
   /** Apaga UMA revisão (0.4.1). */
   revisionsRemove: 'atlas:books:revisions-remove',
+  /** Histórico de versões dos cards (0.6.1). */
+  cardVersionsList: 'atlas:cards:versions-list',
+  cardVersionsRestore: 'atlas:cards:versions-restore',
+  cardVersionsRemove: 'atlas:cards:versions-remove',
   /** Canal síncrono (sendSync) para o flush do autosave do capítulo no beforeunload. */
   chaptersUpdateSync: 'atlas:books:chapters-update-sync',
   sheetsGet: 'atlas:sheets:get',
@@ -146,6 +152,19 @@ export const CHANNELS = {
   dataDirReset: 'atlas:data-dir:reset',
   /** Versão do app (0.6.0, tela Sobre). */
   appVersion: 'atlas:app:version',
+  /** Metas diárias (0.6.1): a meta de hoje, com progresso e histórico. */
+  dailyGoalsToday: 'atlas:daily-goals:today',
+  /** Rádio (0.6.1): músicas do PC e playlist do YouTube. */
+  radioState: 'atlas:radio:state',
+  radioPickFiles: 'atlas:radio:pick-files',
+  radioRemoveTrack: 'atlas:radio:remove-track',
+  radioCheckTrack: 'atlas:radio:check-track',
+  radioSetYoutube: 'atlas:radio:set-youtube',
+  radioSetVolume: 'atlas:radio:set-volume',
+  radioSetLastPlayed: 'atlas:radio:set-last-played',
+  /** Configurações do app (0.6.1): chave/valor na tabela `meta`. */
+  appSettingsGet: 'atlas:app-settings:get',
+  appSettingsSet: 'atlas:app-settings:set',
 } as const
 
 export interface AtlasApi {
@@ -194,6 +213,17 @@ export interface AtlasApi {
     setTagDescription: (worldId: string, tag: string, description: string) => Promise<IpcResult<TagMeta>>
     /** Salva de forma síncrona (beforeunload). Devolve `true` se salvou. */
     updateSync: (id: string, patch: CardPatch) => boolean
+    /** Histórico de versões do card (0.6.1), da mais recente para a mais antiga. */
+    versions: (cardId: string) => Promise<IpcResult<CardVersion[]>>
+    /** Restaura uma versão no card (cria uma versão nova com o conteúdo restaurado). */
+    restoreVersion: (versionId: string) => Promise<IpcResult<Card>>
+    /** Apaga UMA versão (0.6.1) — o card não muda. */
+    removeVersion: (versionId: string) => Promise<IpcResult<void>>
+  }
+  /** Busca (0.6.1): reconstruir o índice do zero. */
+  search: {
+    /** Refaz o índice de busca do zero; devolve quantos cards foram indexados. */
+    rebuild: () => Promise<IpcResult<{ indexed: number }>>
   }
   media: {
     get: (id: string) => Promise<IpcResult<MediaItem | null>>
@@ -369,5 +399,31 @@ export interface AtlasApi {
     choose: () => Promise<IpcResult<{ cancelled: boolean; dataDir?: string; filesCopied?: number; error?: string }>>
     /** Volta para a pasta padrão (migra de volta e reinicia o app). */
     reset: () => Promise<IpcResult<{ cancelled: boolean; dataDir?: string; filesCopied?: number; error?: string }>>
+  }
+  /** Metas diárias (0.6.1): a meta de hoje, com progresso e histórico de 7 dias. */
+  dailyGoals: {
+    today: () => Promise<IpcResult<DailyGoalToday>>
+  }
+  /** Rádio (0.6.1): músicas do PC e playlist do YouTube. */
+  radio: {
+    /** Tudo que a tela do Rádio precisa numa só chamada. */
+    state: () => Promise<IpcResult<RadioState>>
+    /** Abre o seletor de arquivos de áudio e adiciona os escolhidos. */
+    pickFiles: () => Promise<IpcResult<{ cancelled: boolean; added: RadioTrack[] }>>
+    /** Tira uma música da lista (o arquivo no PC não é apagado). */
+    removeTrack: (id: string) => Promise<IpcResult<void>>
+    /** O arquivo da música ainda existe no PC? */
+    checkTrack: (id: string) => Promise<IpcResult<{ exists: boolean }>>
+    /** Valida e guarda o link da playlist ('' limpa). */
+    setYoutube: (url: string) => Promise<IpcResult<{ url: string; parsed: YouTubeParsed } | null>>
+    /** Volume 0..1 — vale para as músicas do PC e para o YouTube. */
+    setVolume: (volume: number) => Promise<IpcResult<void>>
+    /** Lembra o que estava tocando, para continuar na próxima abertura. */
+    setLastPlayed: (source: 'local' | 'youtube' | null, trackId?: string | null) => Promise<IpcResult<void>>
+  }
+  /** Configurações do app (0.6.1): chave/valor — tutorial visto, e o que o Rádio guarda. */
+  appSettings: {
+    get: (key: string) => Promise<IpcResult<string | null>>
+    set: (key: string, value: string) => Promise<IpcResult<void>>
   }
 }
