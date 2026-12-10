@@ -189,13 +189,16 @@ const api: AtlasApi = {
   dailyGoals: {
     today: () => ipcRenderer.invoke(CHANNELS.dailyGoalsToday),
   },
-  /** Rádio (0.6.1). */
+  /** Rádio (0.6.1; playlists em lista na 0.6.2). */
   radio: {
     state: () => ipcRenderer.invoke(CHANNELS.radioState),
     pickFiles: () => ipcRenderer.invoke(CHANNELS.radioPickFiles),
     removeTrack: (id) => ipcRenderer.invoke(CHANNELS.radioRemoveTrack, id),
     checkTrack: (id) => ipcRenderer.invoke(CHANNELS.radioCheckTrack, id),
-    setYoutube: (url) => ipcRenderer.invoke(CHANNELS.radioSetYoutube, url),
+    addYoutube: (url) => ipcRenderer.invoke(CHANNELS.radioAddYoutube, url),
+    removeYoutube: (id) => ipcRenderer.invoke(CHANNELS.radioRemoveYoutube, id),
+    renameYoutube: (id, name) => ipcRenderer.invoke(CHANNELS.radioRenameYoutube, id, name),
+    fetchYoutubeTitle: (url) => ipcRenderer.invoke(CHANNELS.radioFetchYoutubeTitle, url),
     setVolume: (volume) => ipcRenderer.invoke(CHANNELS.radioSetVolume, volume),
     setLastPlayed: (source, trackId) => ipcRenderer.invoke(CHANNELS.radioSetLastPlayed, source, trackId),
   },
