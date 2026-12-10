@@ -16,6 +16,7 @@ import { CHANNELS, type AtlasApi } from '@atlas/core/ipc'
 const api: AtlasApi = {
   app: {
     version: () => ipcRenderer.invoke(CHANNELS.appVersion),
+    openExternal: (url) => ipcRenderer.invoke(CHANNELS.appOpenExternal, url),
   },
   worlds: {
     list: () => ipcRenderer.invoke(CHANNELS.worldsList),
