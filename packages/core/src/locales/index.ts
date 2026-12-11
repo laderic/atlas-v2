@@ -28,6 +28,7 @@ import { enMain, ptMain } from './main'
 import { enMaps, ptMaps } from './maps'
 import { enMedia, ptMedia } from './media'
 import { enMisc, ptMisc } from './misc'
+import { enMobile, ptMobile } from './mobile'
 import { enNav, ptNav } from './nav'
 import { enPomodoro, ptPomodoro } from './pomodoro'
 import { enRadio, ptRadio } from './radio'
@@ -80,6 +81,7 @@ export const pt = {
   ...ptMaps,
   ...ptMedia,
   ...ptMisc,
+  ...ptMobile,
   ...ptNav,
   ...ptPomodoro,
   ...ptRadio,
@@ -114,6 +116,7 @@ export const en: Record<TKey, string> = {
   ...enMaps,
   ...enMedia,
   ...enMisc,
+  ...enMobile,
   ...enNav,
   ...enPomodoro,
   ...enRadio,
