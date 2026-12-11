@@ -4,6 +4,25 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.6.11 — Redimensionar texto/foto e editar rótulo de ligação no quadro (2026-12-11)
+
+### Novo
+
+- **Texto, foto e card em branco redimensionam arrastando a borda ou o canto.** Era a limitação que sobrou da 0.6.8 (tamanho fixo). Agora cada um desses nós tem uma alça na borda direita (muda a largura) e uma bolinha no canto inferior direito (muda largura e altura). No texto, as linhas quebram na nova largura e a altura é mínima — o conteúdo pode crescer além dela sem ser cortado. Na foto, a proporção original é mantida nos dois arrastos e a imagem aparece inteira, sem distorcer nem cortar. O tamanho fica salvo no nó (banco v17) e persiste ao fechar e reabrir o quadro; apagar e desfazer com Ctrl+Z traz o nó de volta com o tamanho, e o Ctrl+Z também desfaz o próprio redimensionar. Limites: largura de 140 a 640 px e altura de 64 a 720 px. O card normal continua no tamanho padrão de mini-card (160×116), como sempre.
+- **Dá para editar o rótulo de uma ligação que já existe.** Antes o rótulo só era definido na hora de ligar. Agora, clicar na linha seleciona a ligação e a faixa de seleção mostra um campo com o rótulo atual: editar e apertar Enter (ou "Salvar rótulo") salva, deixar vazio apaga o rótulo, Esc volta ao que estava, e dois cliques na linha já focam o campo. Vale para os dois tipos de ligação — card com card (relação de verdade) e as do quadro (em branco/texto/imagem). O Ctrl+Z desfaz a edição do rótulo.
+- **Quadros antigos abrem iguais.** A migração v17 só acrescenta `width`/`height` aos nós, preenchendo o tamanho que cada tipo já tinha na tela (card 160×116, em branco 200×100, texto 200×80, imagem 220×160) — nenhum quadro muda de aparência ao atualizar. Bancos estilo v1 também abrem normalmente, e backup/save antigos (sem as colunas novas) restauram com o tamanho padrão.
+- **Textos traduzidos.** As dicas das alças, o campo de editar rótulo e os erros novos (tamanho fora dos limites, rótulo longo demais, ligação não encontrada) estão em português e inglês; as dicas do quadro também mencionam o redimensionar e a edição de rótulo nos dois idiomas.
+
+### Limitações
+
+- **O card normal não redimensiona** — ele continua como mini-card padrão do quadro. Só texto, foto e card em branco têm alça.
+- **O rótulo tem no máximo 200 caracteres**, na criação e na edição.
+
+### Testes
+
+- 12 testes novos em `v0611.test.ts` (migração v17 com quadro da 0.6.10 e normalização de valores ausentes/fora dos limites, tamanhos padrão, redimensionar persistindo e sobrevivendo a mover/apagar/restaurar, card em branco redimensionado mantendo o tamanho ao virar texto/foto, recusas — card normal, nó inexistente, tamanho fora dos limites —, editar/apagar rótulo nos dois tipos de ligação sem tocar em `card_links`, recusas de rótulo, tamanho no backup/save, traduções) — 423 testes no total. `npm run typecheck` passa.
+- Verificação com o app empacotado no Linux: 20/20 checks passaram (`~/workspace/atlas-probe-0611/probe0611.mjs`, contra o AppImage `Atlas-0.6.11.AppImage`, 176 MB, banco estilo v1, cliques e arrastos reais de mouse via CDP). Quadro antigo abre com os rótulos "conhece" e "sobre"; arrastar a borda do texto leva a largura de 200 para 290 no banco e na tela sem mover o nó; arrastar o canto da foto (quadrada) leva de 220 para 290×290 mantendo a proporção; arrastar o canto do card em branco redimensiona para 250×140 e o Ctrl+Z volta a 200×100; clicar na linha card-card edita o rótulo de "conhece" para "mora em", e na linha do quadro de "sobre" para "anotação", com o Desfazer voltando para "sobre"; ligar em branco → imagem, arrastar nó e arrastar o fundo continuam funcionando; fechar e reabrir mantém os tamanhos redimensionados e os rótulos editados; telas antigas sem erro de console/SQL. (Nas primeiras rodadas a sonda tinha um seletor de retângulo montado errado e o canto da foto ficava embaixo do minimapa — corrigida a sonda, a rodada final passou 20/20.)
+
 ## 0.6.10 — Ligações do card em branco, texto e imagem no quadro (2026-12-11)
 
 ### Novo
