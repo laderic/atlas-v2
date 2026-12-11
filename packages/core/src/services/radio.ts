@@ -221,18 +221,31 @@ export function setRadioPlaybackPrefs(db: Database.Database, prefs: { shuffle: b
 }
 
 /**
- * Títulos dos vídeos da playlist (0.6.12): o player informa os ids e o
- * título de cada um vem do oEmbed do YouTube, buscado no main com
- * `net.fetch` (o fetch global não usa o proxy do sistema). Os títulos
- * ficam em cache no banco (`radio.ytTitles`, id → título) para a lista
- * não buscar tudo de novo a cada abertura — playlist grande não trava a
- * tela: no máximo `RADIO_YT_TITLES_PER_CALL` ids por chamada, poucos
- * pedidos por vez, e o que não deu para buscar volta `null` (a tela
- * mostra o id e tenta de novo na próxima abertura).
+ * Títulos dos vídeos da playlist (0.6.12, carregamento progressivo na
+ * 0.6.13): o player informa os ids e o título de cada um vem do oEmbed
+ * do YouTube, buscado no main com `net.fetch` (o fetch global não usa o
+ * proxy do sistema). Os títulos ficam em cache no banco
+ * (`radio.ytTitles`, id → título) para a lista não buscar tudo de novo
+ * a cada abertura.
+ *
+ * A 0.6.12 buscava em lotes de 200 e a tela só atualizava quando o lote
+ * inteiro terminava: numa playlist de 200 músicas, a lista ficava só
+ * com os ids por muito tempo (ou para sempre, se os pedidos falhavam).
+ * Agora a tela pede em lotes pequenos (`RADIO_YT_TITLES_BATCH`, do
+ * começo da playlist) e mostra cada lote assim que ele volta; aqui no
+ * núcleo, poucos pedidos por vez e espaçados, para o oEmbed não
+ * limitar os pedidos seguidos do mesmo IP — e um 429 (limite) ganha
+ * uma segunda tentativa depois de uma espera. O que mesmo assim não
+ * vier volta `null` e a tela tenta de novo numa passada seguinte, em
+ * vez de ficar como id até reabrir o app.
  */
 export const RADIO_YT_TITLES_PER_CALL = 200
 export const RADIO_YT_TITLES_CACHE_MAX = 500
+const RADIO_YT_TITLES_CONCURRENCY = 2
+const RADIO_YT_TITLES_SPACING_MS = 120
 const VIDEO_ID_RE = /^[\w-]{11}$/
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export function getCachedYouTubeTitles(db: Database.Database): Record<string, string> {
   const raw = getAppSetting(db, 'radio.ytTitles')
@@ -267,22 +280,31 @@ export function cacheYouTubeTitles(db: Database.Database, titles: Record<string,
 async function fetchOneYouTubeTitle(videoId: string, fetchImpl: FetchImpl): Promise<string | null> {
   const url = youtubeOEmbedUrl(videoId)
   if (!url) return null
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 6000)
-  try {
-    const res = await fetchImpl(url, { signal: controller.signal, headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36' } })
-    if (!res.ok) return null
-    return parseYouTubeOEmbedTitle(await res.json().catch(() => null))
-  } catch {
-    return null
-  } finally {
-    clearTimeout(timer)
+  // Duas tentativas: a segunda só quando o oEmbed limita os pedidos
+  // (429) ou o servidor tropeça (5xx) — depois de uma espera, para o
+  // limite respirar. Vídeo privado/apagado (401/404) não adianta repetir.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 6000)
+    try {
+      const res = await fetchImpl(url, { signal: controller.signal, headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36' } })
+      if (res.ok) return parseYouTubeOEmbedTitle(await res.json().catch(() => null))
+      if (res.status !== 429 && res.status < 500) return null
+    } catch {
+      // Timeout/rede: a tela tenta de novo na passada seguinte.
+      return null
+    } finally {
+      clearTimeout(timer)
+    }
+    if (attempt === 0) await sleep(1500)
   }
+  return null
 }
 
 /**
  * Títulos para os ids pedidos: primeiro o cache, depois o oEmbed só para
- * os que faltam (4 pedidos por vez). Devolve id → título (ou `null`).
+ * os que faltam (poucos pedidos por vez, espaçados — 0.6.13). Devolve
+ * id → título (ou `null` para o que não deu para buscar agora).
  */
 export async function fetchYouTubeVideoTitles(
   db: Database.Database,
@@ -305,9 +327,12 @@ export async function fetchYouTubeVideoTitles(
       const title = await fetchOneYouTubeTitle(id, fetchImpl)
       out[id] = title
       if (title) found[id] = title
+      // Espaça os pedidos: 200 oEmbed seguidos do mesmo IP é o caminho
+      // para o YouTube limitar (429) e a lista ficar só com ids.
+      if (cursor < missing.length) await sleep(RADIO_YT_TITLES_SPACING_MS)
     }
   }
-  await Promise.all(Array.from({ length: Math.min(4, missing.length) }, worker))
+  await Promise.all(Array.from({ length: Math.min(RADIO_YT_TITLES_CONCURRENCY, missing.length) }, worker))
   if (Object.keys(found).length > 0) cacheYouTubeTitles(db, found)
   return out
 }

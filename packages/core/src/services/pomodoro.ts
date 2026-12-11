@@ -23,9 +23,11 @@ export interface PomodoroSettings {
   long: number
   /** A cada quantos ciclos de foco vem uma pausa longa. */
   cyclesBeforeLong: number
+  /** Som de aviso ao trocar de fase (0.6.13); o aviso visual fica sempre. */
+  sound: boolean
 }
 
-export const DEFAULT_POMODORO_SETTINGS: PomodoroSettings = { focus: 25, short: 5, long: 15, cyclesBeforeLong: 4 }
+export const DEFAULT_POMODORO_SETTINGS: PomodoroSettings = { focus: 25, short: 5, long: 15, cyclesBeforeLong: 4, sound: true }
 
 /** O estado do Pomodoro guardado (localStorage, via store do renderer). */
 export interface PomodoroState {
@@ -103,5 +105,7 @@ export function normalizePomodoroSettings(raw: unknown): PomodoroSettings {
     short: num(parsed.short, 5, 1, 60),
     long: num(parsed.long, 15, 1, 120),
     cyclesBeforeLong: num(parsed.cyclesBeforeLong, 4, 1, 12),
+    // Ligado por padrão (0.6.13): só desliga quem desmarcou de propósito.
+    sound: parsed.sound !== false,
   }
 }

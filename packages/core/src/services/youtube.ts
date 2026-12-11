@@ -221,3 +221,18 @@ export function youtubeOEmbedUrl(videoId: string): string | null {
   if (!VIDEO_ID_RE.test(videoId)) return null
   return `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`
 }
+
+/**
+ * Quantos ids a tela pede por vez ao buscar os títulos (0.6.13): lote
+ * pequeno, do começo da playlist, para os primeiros nomes aparecerem
+ * rápido em vez de esperar a playlist inteira (200 músicas) terminar.
+ */
+export const RADIO_YT_TITLES_BATCH = 20
+
+/** Divide os ids em lotes pequenos, na ordem da playlist. */
+export function youTubeTitleBatches(videoIds: string[], batchSize: number = RADIO_YT_TITLES_BATCH): string[][] {
+  const size = Math.max(1, Math.floor(batchSize) || RADIO_YT_TITLES_BATCH)
+  const batches: string[][] = []
+  for (let i = 0; i < videoIds.length; i += size) batches.push(videoIds.slice(i, i + size))
+  return batches
+}
