@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RadioState, RadioTrack, YouTubePlaylist } from '@atlas/core'
+import { formatRadioTime } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
 import { useT } from '../store/locale'
 import { useRadioPlayer } from '../store/radio'
@@ -22,8 +23,225 @@ import { LoadingState } from './LoadingState'
  * continua funcionando offline.
  *
  * Quem toca de verdade é a barra no topo (`RadioBar`, no lado oposto ao
- * mini Pomodoro); esta tela só gerencia a biblioteca e manda tocar.
+ * mini Pomodoro); esta tela gerencia a biblioteca e manda tocar.
+ *
+ * Player de verdade (0.6.12): o painel "Tocando agora" no topo da aba
+ * tem lista de músicas (clicar toca), aleatório, repetir (tudo/uma),
+ * próxima/anterior, barra de progresso arrastável e volume — nos dois
+ * modos. O mini player do topo continua simples. Na playlist do
+ * YouTube, os ids das faixas vêm do player e os títulos são buscados no
+ * main (oEmbed, com cache no banco).
  */
+
+/**
+ * Painel do player na aba Rádio (0.6.12): controles completos e lista de
+ * músicas da fonte ativa. Quem toca continua sendo o `RadioBar`; aqui só
+ * se manda nele pela store.
+ */
+function RadioPlayerPanel({ tracks, unavailable }: { tracks: RadioTrack[]; unavailable: Set<string> }) {
+  const t = useT()
+  const player = useRadioPlayer()
+  const [dragTime, setDragTime] = useState<number | null>(null)
+  const [ytTitles, setYtTitles] = useState<Record<string, string | null>>({})
+  const titlesRequestedFor = useRef<string>('')
+
+  const ytIds = player.source === 'youtube' ? player.ytPlaylistIds : []
+  const ytIdsKey = ytIds.join(',')
+
+  // Títulos das faixas do YouTube: busca no main (oEmbed com cache), em
+  // lotes, sem travar a tela — a lista aparece com os ids e os nomes vão
+  // chegando. Playlist trocou, busca de novo só o que falta.
+  useEffect(() => {
+    if (!ytIdsKey) return
+    if (titlesRequestedFor.current === ytIdsKey) return
+    titlesRequestedFor.current = ytIdsKey
+    let cancelled = false
+    const ids = ytIdsKey.split(',')
+    void (async () => {
+      for (let i = 0; i < ids.length; i += 200) {
+        try {
+          const result = await window.atlas.radio.fetchYoutubeVideoTitles(ids.slice(i, i + 200))
+          if (cancelled) return
+          if (result.ok) setYtTitles((prev) => ({ ...prev, ...result.data }))
+        } catch {
+          // Sem título a lista mostra o id — não é erro para a tela.
+        }
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [ytIdsKey])
+
+  if (!player.active) {
+    return (
+      <section className="card-surface flex flex-col gap-2 p-5" aria-label={t('radio.player.title')}>
+        <h3 className="font-serif text-lg">{t('radio.player.title')}</h3>
+        <p className="text-sm text-muted">{t('radio.player.empty')}</p>
+      </section>
+    )
+  }
+
+  const nowTitle =
+    player.source === 'youtube'
+      ? player.ytVideoTitle?.trim() || player.youtubeName?.trim() || t('radio.youtube.fallbackPlaylist')
+      : (player.track?.name ?? t('nav.radio'))
+  const duration = player.position.duration
+  const shownTime = dragTime ?? player.position.currentTime
+  const repeatLabel =
+    player.repeat === 'all' ? t('radio.player.repeatAll') : player.repeat === 'one' ? t('radio.player.repeatOne') : t('radio.player.repeatOff')
+
+  const localQueue =
+    player.source === 'local'
+      ? (player.queueOrder.length === tracks.length ? player.queueOrder : tracks.map((_, i) => i))
+          .map((trackIdx, queuePos) => ({ track: tracks[trackIdx], queuePos }))
+          .filter((item) => item.track)
+      : []
+
+  return (
+    <section className="card-surface flex flex-col gap-3 p-5" aria-label={t('radio.player.title')}>
+      <div className="min-w-0">
+        <h3 className="font-serif text-lg">{t('radio.player.title')}</h3>
+        <p className="truncate text-sm font-medium" title={nowTitle}>
+          {nowTitle}
+          {player.playing && <span className="ml-2 text-accent">{t('radio.nowPlaying')}</span>}
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          className={`btn btn-sm ${player.shuffle ? 'bg-accent text-accent-ink' : 'btn-ghost'}`}
+          aria-pressed={player.shuffle}
+          aria-label={player.shuffle ? t('radio.player.shuffleOn') : t('radio.player.shuffleOff')}
+          title={player.shuffle ? t('radio.player.shuffleOn') : t('radio.player.shuffleOff')}
+          onClick={() => player.toggleShuffle()}
+        >
+          🔀 {t('radio.player.shuffle')}
+        </button>
+        <button className="btn btn-ghost btn-sm" aria-label={t('radio.bar.prev')} title={t('radio.bar.prev')} onClick={() => player.prev()}>
+          ⏮
+        </button>
+        <button
+          className="btn btn-primary btn-sm"
+          aria-label={player.playing ? t('radio.bar.pause') : t('radio.bar.play')}
+          onClick={() => player.toggle()}
+        >
+          {player.playing ? '⏸' : '▶'}
+        </button>
+        <button className="btn btn-ghost btn-sm" aria-label={t('radio.bar.next')} title={t('radio.bar.next')} onClick={() => player.next()}>
+          ⏭
+        </button>
+        <button
+          className={`btn btn-sm ${player.repeat !== 'off' ? 'bg-accent text-accent-ink' : 'btn-ghost'}`}
+          aria-pressed={player.repeat !== 'off'}
+          aria-label={repeatLabel}
+          title={repeatLabel}
+          onClick={() => player.cycleRepeat()}
+        >
+          {player.repeat === 'one' ? '🔂' : '🔁'} {repeatLabel}
+        </button>
+        <label className="ml-auto flex items-center gap-2 text-xs text-muted">
+          {t('radio.player.volume')}
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={Math.round(player.volume * 100)}
+            onChange={(e) => player.setVolume(Number(e.target.value) / 100)}
+            aria-label={t('radio.bar.volume')}
+            className="w-28"
+          />
+        </label>
+      </div>
+
+      <div className="flex items-center gap-2 text-xs text-muted">
+        <span className="w-10 text-right tabular-nums">{formatRadioTime(shownTime)}</span>
+        <input
+          type="range"
+          min={0}
+          max={Math.max(duration, 0)}
+          step={0.1}
+          value={Math.min(shownTime, Math.max(duration, 0))}
+          disabled={duration <= 0}
+          aria-label={t('radio.player.progress')}
+          className="flex-1"
+          onChange={(e) => setDragTime(Number(e.target.value))}
+          onPointerUp={() => {
+            if (dragTime !== null) player.seekTo(dragTime)
+            setDragTime(null)
+          }}
+          onKeyUp={() => {
+            if (dragTime !== null) player.seekTo(dragTime)
+            setDragTime(null)
+          }}
+          onBlur={() => setDragTime(null)}
+        />
+        <span className="w-10 tabular-nums">{formatRadioTime(duration)}</span>
+      </div>
+
+      <div>
+        <p className="text-sm font-medium">
+          {t('radio.player.queueTitle')}
+          {player.source === 'youtube' && ytIds.length > 0 && (
+            <span className="ml-2 text-xs font-normal text-muted">{t('radio.player.queueCount', { count: ytIds.length })}</span>
+          )}
+          {player.source === 'local' && localQueue.length > 0 && (
+            <span className="ml-2 text-xs font-normal text-muted">{t('radio.player.queueCount', { count: localQueue.length })}</span>
+          )}
+        </p>
+        {player.source === 'local' ? (
+          <ol className="mt-2 flex max-h-72 flex-col gap-1 overflow-auto">
+            {localQueue.map(({ track, queuePos }) => {
+              const isCurrent = player.track?.id === track.id
+              const missing = unavailable.has(track.id)
+              return (
+                <li key={`${track.id}-${queuePos}`}>
+                  <button
+                    className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm ${isCurrent ? 'bg-accent/15 font-medium' : 'bg-raised'}`}
+                    disabled={missing}
+                    aria-label={t('radio.player.playTrack', { name: track.name })}
+                    aria-current={isCurrent || undefined}
+                    onClick={() => player.playLocalAtQueuePosition(queuePos)}
+                  >
+                    <span className="w-6 shrink-0 text-xs text-muted">{queuePos + 1}</span>
+                    <span className="min-w-0 flex-1 truncate">{track.name}</span>
+                    {isCurrent && <span className="shrink-0 text-accent">{player.playing ? '▶' : '⏸'}</span>}
+                    {missing && <span className="shrink-0 text-xs text-danger">{t('radio.local.missing')}</span>}
+                  </button>
+                </li>
+              )
+            })}
+          </ol>
+        ) : ytIds.length === 0 ? (
+          <p className="mt-2 text-sm text-muted">{player.ytLoading ? t('radio.player.queueLoading') : t('radio.player.queueEmpty')}</p>
+        ) : (
+          <ol className="mt-2 flex max-h-72 flex-col gap-1 overflow-auto">
+            {ytIds.map((videoId, index) => {
+              const isCurrent =
+                player.ytPlaylistIndex !== null ? index === player.ytPlaylistIndex : videoId === player.ytCurrentVideoId
+              const name = ytTitles[videoId] ?? (isCurrent ? player.ytVideoTitle : null) ?? videoId
+              return (
+                <li key={`${videoId}-${index}`}>
+                  <button
+                    className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm ${isCurrent ? 'bg-accent/15 font-medium' : 'bg-raised'}`}
+                    aria-label={t('radio.player.playTrack', { name })}
+                    aria-current={isCurrent || undefined}
+                    onClick={() => player.playYoutubeAt(index)}
+                  >
+                    <span className="w-6 shrink-0 text-xs text-muted">{index + 1}</span>
+                    <span className="min-w-0 flex-1 truncate">{name}</span>
+                    {isCurrent && <span className="shrink-0 text-accent">{player.playing ? '▶' : '⏸'}</span>}
+                  </button>
+                </li>
+              )
+            })}
+          </ol>
+        )}
+      </div>
+    </section>
+  )
+}
+
 export function RadioView() {
   const t = useT()
   const [state, setState] = useState<RadioState | null>(null)
@@ -176,6 +394,8 @@ export function RadioView() {
         <h2 className="font-serif text-2xl">{t('nav.radio')}</h2>
         <p className="mt-1 text-sm text-muted">{t('radio.intro')}</p>
       </div>
+
+      <RadioPlayerPanel tracks={state.tracks} unavailable={unavailable} />
 
       <section className="card-surface flex flex-col gap-3 p-5" aria-label={t('radio.local.title')}>
         <div className="flex flex-wrap items-center justify-between gap-2">

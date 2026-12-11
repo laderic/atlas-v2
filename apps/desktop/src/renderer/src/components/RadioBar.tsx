@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { YOUTUBE_MAX_AUTO_SKIPS, extractYouTubeVideoDataTitle, youtubeEmbedUrl, youtubePlayerErrorAction, youtubeWatchUrl } from '@atlas/core/browser'
+import { YOUTUBE_MAX_AUTO_SKIPS, extractYouTubePlayerInfo, youtubeEmbedUrl, youtubePlayerErrorAction, youtubeWatchUrl } from '@atlas/core/browser'
 import { useLocale, useT } from '../store/locale'
 import { safeCall } from '../lib/safeApi'
 import { useRadioPlayer } from '../store/radio'
@@ -83,6 +83,7 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
         if (cancelled) return
         useRadioPlayer.getState().setTracks(s.tracks)
         useRadioPlayer.getState().setVolume(s.volume)
+        useRadioPlayer.getState().hydratePlaybackPrefs({ shuffle: s.shuffle, repeat: s.repeat })
       })
       .catch(() => undefined)
     return () => {
@@ -120,7 +121,11 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
     } else {
       audio.pause()
     }
-  }, [player.playing, player.source])
+    // `player.track` nas dependências (0.6.12): trocar de faixa com o
+    // player já tocando troca a fonte e dá `load()` no efeito acima —
+    // sem chamar `play()` de novo a faixa nova ficava pausada no começo
+    // (a sonda pegou: "Próxima" com aleatório caía numa faixa parada).
+  }, [player.playing, player.source, player.track])
 
   useEffect(() => {
     const audio = audioRef.current
@@ -164,11 +169,41 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
             ? 'nextVideo'
             : cmd.command === 'prev'
               ? 'previousVideo'
-              : 'setVolume'
-    const args = cmd.command === 'setVolume' ? [Math.round(player.volume * 100)] : []
+              : cmd.command === 'playAt'
+                ? 'playVideoAt'
+                : cmd.command === 'shuffle'
+                  ? 'setShuffle'
+                  : cmd.command === 'loop'
+                    ? 'setLoop'
+                    : 'setVolume'
+    const args =
+      cmd.command === 'setVolume'
+        ? [Math.round(player.volume * 100)]
+        : cmd.command === 'playAt' || cmd.command === 'shuffle' || cmd.command === 'loop'
+          ? [cmd.value]
+          : []
     postToYouTube({ event: 'command', func, args })
+    // Trocar de faixa pelo clique na lista (0.6.12): pede o título novo
+    // quando o vídeo começar (o `onStateChange` também pede).
+    if (cmd.command === 'playAt' || cmd.command === 'next' || cmd.command === 'prev') requestVideoData()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [player.ytCommand, player.ytReady, player.source])
+
+  // Pular na música (0.6.12): a barra de progresso da aba Rádio pede
+  // pela store e quem executa é aqui, onde moram o `<audio>` e o iframe.
+  const lastSeekNonce = useRef(0)
+  useEffect(() => {
+    const req = player.seekRequest
+    if (!req || lastSeekNonce.current === req.nonce) return
+    lastSeekNonce.current = req.nonce
+    if (player.source === 'local' && audioRef.current) {
+      audioRef.current.currentTime = req.seconds
+      if (player.playing) void audioRef.current.play().catch(() => undefined)
+    } else if (player.source === 'youtube' && player.ytReady) {
+      postToYouTube({ event: 'command', func: 'seekTo', args: [req.seconds, true] })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [player.seekRequest, player.source, player.ytReady])
 
   // Volume do YouTube: efeito próprio, sem passar pelo sino de comandos.
   useEffect(() => {
@@ -176,6 +211,31 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
     postToYouTube({ event: 'command', func: 'setVolume', args: [Math.round(player.volume * 100)] })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [player.volume, player.ytReady, player.source])
+
+  // Progresso e lista da playlist (0.6.12): pergunta ao player de meio
+  // em meio segundo onde ele está — as respostas voltam como
+  // `infoDelivery` e alimentam a barra de progresso e a lista de
+  // músicas da aba Rádio. Repetir UMA no YouTube também mora aqui:
+  // perto do fim da faixa, volta ao começo antes de o player avançar
+  // sozinho para a próxima (o `setLoop` repete a playlist inteira, que
+  // é o repetir TUDO).
+  useEffect(() => {
+    if (player.source !== 'youtube' || !player.ytReady) return
+    const timer = window.setInterval(() => {
+      const s = useRadioPlayer.getState()
+      if (s.source !== 'youtube' || !s.ytReady) return
+      postToYouTube({ event: 'command', func: 'getCurrentTime', args: [] })
+      postToYouTube({ event: 'command', func: 'getDuration', args: [] })
+      postToYouTube({ event: 'command', func: 'getPlaylistIndex', args: [] })
+      if (s.ytPlaylistIds.length === 0) postToYouTube({ event: 'command', func: 'getPlaylist', args: [] })
+      const { currentTime, duration } = s.position
+      if (s.repeat === 'one' && s.playing && duration > 2 && currentTime > 1 && duration - currentTime <= 0.8) {
+        s.seekTo(0)
+      }
+    }, 500)
+    return () => window.clearInterval(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [player.source, player.ytReady])
 
   // Se o player do YouTube não responder em 12 s (sem internet, erro de
   // certificado/rede), mostra o erro em vez de fingir que está tocando.
@@ -209,9 +269,20 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
         s.setYtLoading(false)
         s.setYtError(null)
         postToYouTube({ event: 'command', func: 'setVolume', args: [Math.round(s.volume * 100)] })
+        // Aleatório e repetir guardados valem desde o começo (0.6.12):
+        // repetir tudo é o loop do player; repetir uma é tratado no fim
+        // da faixa, então o loop fica desligado nesse modo.
+        postToYouTube({ event: 'command', func: 'setShuffle', args: [s.shuffle] })
+        postToYouTube({ event: 'command', func: 'setLoop', args: [s.repeat === 'all'] })
+        // Lista de músicas da playlist (0.6.12): os ids vêm do player;
+        // os títulos a aba busca no main (oEmbed com cache).
+        postToYouTube({ event: 'command', func: 'getPlaylist', args: [] })
+        postToYouTube({ event: 'command', func: 'getPlaylistIndex', args: [] })
         // Sem comando pendente, o pedido era tocar: manda o play de
-        // verdade (não depende só do `autoplay=1` da URL).
-        if (!s.ytCommand) postToYouTube({ event: 'command', func: 'playVideo', args: [] })
+        // verdade (não depende só do `autoplay=1` da URL). Comando
+        // pendente que não é pausa (aleatório ligado antes de carregar,
+        // por exemplo) também não pode segurar o play.
+        if (!s.ytCommand || s.ytCommand.command !== 'pause') postToYouTube({ event: 'command', func: 'playVideo', args: [] })
         // E pergunta o estado real do player (0.6.3): com o `autoplay=1`
         // da URL, o vídeo pode começar a tocar antes de o aperto de mão
         // `listening` chegar — aí o `onStateChange = 1` já passou e a
@@ -255,9 +326,21 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
       if (data.event === 'infoDelivery' && data.info && typeof data.info === 'object') {
         // Título do vídeo que está tocando (0.6.5): a resposta ao
         // `getVideoData` traz `videoData.title` — é ele que a barra
-        // mostra, e não mais o nome da playlist.
-        const videoTitle = extractYouTubeVideoDataTitle(data.info)
-        if (videoTitle) s.setYtVideoTitle(videoTitle)
+        // mostra, e não mais o nome da playlist. Progresso, lista de
+        // ids e índice da playlist (0.6.12) vêm na mesma mensagem.
+        const info = extractYouTubePlayerInfo(data.info)
+        if (info.title) s.setYtVideoTitle(info.title)
+        if (info.playlist) s.setYtPlaylist(info.playlist, info.playlistIndex)
+        else if (info.playlistIndex !== undefined) s.setYtPlaylistIndex(info.playlistIndex)
+        if (info.videoId && info.videoId !== s.ytCurrentVideoId) {
+          // Faixa nova: o progresso recomeça (a duração nova chega na
+          // próxima resposta, se não veio nesta).
+          s.setYtCurrentVideoId(info.videoId)
+          s.setPosition({ currentTime: info.currentTime ?? 0, duration: info.duration ?? 0 })
+        } else {
+          if (info.currentTime !== undefined) s.setPosition({ currentTime: info.currentTime })
+          if (info.duration !== undefined) s.setPosition({ duration: info.duration })
+        }
         // Resposta ao `getPlayerState` (0.6.3): o estado real do player,
         // para a barra não ficar em "Pausado" quando o vídeo já está
         // tocando (o `onStateChange = 1` pode ter passado antes do
@@ -302,8 +385,20 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
         s.setYtLoading(false)
       } else if (data.info === 3) {
         s.setYtLoading(true)
-      } else if (data.info === 0 && s.youtube?.kind === 'video') {
-        s.setPlaying(false)
+      } else if (data.info === 0) {
+        // Fim da faixa (0.6.12): repetir UMA volta ao começo da mesma
+        // faixa (na playlist, pelo índice — o player pode já ter
+        // avançado); vídeo único sem repetir para, como antes. No meio
+        // da playlist o avanço é do próprio player.
+        if (s.repeat === 'one') {
+          if (s.youtube?.kind === 'playlist' && s.ytPlaylistIndex !== null) s.playYoutubeAt(s.ytPlaylistIndex)
+          else {
+            s.seekTo(0)
+            s.sendYouTubeCommand('play')
+          }
+        } else if (s.youtube?.kind === 'video') {
+          s.setPlaying(false)
+        }
       }
     }
     window.addEventListener('message', onMessage)
@@ -357,7 +452,9 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
       {/* O <audio> vive sempre montado: desmontar cortaria o som ao trocar de seção. */}
       <audio
         ref={audioRef}
-        onEnded={() => useRadioPlayer.getState().next()}
+        onEnded={() => useRadioPlayer.getState().next(true)}
+        onLoadedMetadata={(e) => useRadioPlayer.getState().setPosition({ duration: e.currentTarget.duration || 0 })}
+        onTimeUpdate={(e) => useRadioPlayer.getState().setPosition({ currentTime: e.currentTarget.currentTime })}
         onError={() => {
           if (player.source === 'local' && player.track) setAudioMissing(true)
         }}
