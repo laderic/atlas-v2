@@ -3,10 +3,14 @@ import { translateError, type Locale, type SqliteDatabase } from '@atlas/core'
 
 export type Route =
   | { name: 'worlds' }
-  | { name: 'world'; worldId: string }
+  | { name: 'world'; worldId: string; tag?: string }
   | { name: 'card'; worldId: string; cardId: string; edit?: boolean }
   | { name: 'search'; worldId?: string }
   | { name: 'more'; worldId?: string }
+  | { name: 'timeline'; worldId: string }
+  | { name: 'books'; worldId: string }
+  | { name: 'book'; worldId: string; bookId: string }
+  | { name: 'chapter'; worldId: string; bookId: string; chapterId: string }
 
 export type Translate = (key: string, vars?: Record<string, string | number>) => string
 
