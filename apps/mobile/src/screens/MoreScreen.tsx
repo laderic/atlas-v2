@@ -5,7 +5,7 @@ import { getWorldById } from '../lib/queries'
 import { exportWorld } from '../lib/transfer'
 import { Sheet } from '../components/ui'
 
-export const MOBILE_VERSION = '0.7.0'
+export const MOBILE_VERSION = '0.7.1'
 
 export function MoreScreen({ worldId }: { worldId?: string }) {
   const { db, t, locale, setLocale, navigate, rev, changed, showToast, triggerImport } = useApp()
@@ -37,6 +37,22 @@ export function MoreScreen({ worldId }: { worldId?: string }) {
       {world ? (
         <div className="more-row">
           <h3>{world.name}</h3>
+          <div className="btn-stack" style={{ marginTop: 0, marginBottom: 10 }}>
+            <button
+              type="button"
+              className="btn btn--soft"
+              onClick={() => navigate({ name: 'timeline', worldId: world.id })}
+            >
+              ◷ {t('mobile.nav.timeline')}
+            </button>
+            <button
+              type="button"
+              className="btn btn--soft"
+              onClick={() => navigate({ name: 'books', worldId: world.id })}
+            >
+              📖 {t('mobile.nav.writing')}
+            </button>
+          </div>
           <div className="btn-stack" style={{ marginTop: 0 }}>
             <button type="button" className="btn btn--soft" onClick={() => void doExport()}>
               ↗ {t('mobile.world.export')}

@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react'
 import {
   createCard,
+  extractTags,
   listCardTypes,
   listCards,
+  listWorldTags,
   removeWorld,
   searchCards,
 } from '@atlas/core'
@@ -12,10 +14,11 @@ import { exportWorld } from '../lib/transfer'
 import { Cover, Sheet, SheetAction } from '../components/ui'
 import { CardRow } from '../components/CardRow'
 
-export function WorldScreen({ worldId }: { worldId: string }) {
+export function WorldScreen({ worldId, initialTag }: { worldId: string; initialTag?: string }) {
   const { db, t, locale, navigate, rev, changed, showToast } = useApp()
   const [query, setQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState<string | null>(null)
+  const [tagFilter, setTagFilter] = useState<string | null>(initialTag ?? null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [newCardOpen, setNewCardOpen] = useState(false)
@@ -26,10 +29,15 @@ export function WorldScreen({ worldId }: { worldId: string }) {
   const types = useMemo(() => listCardTypes(db, worldId), [db, worldId, rev])
   const typeName = useMemo(() => new Map(types.map((ty) => [ty.id, ty.name])), [types])
 
+  const worldTags = useMemo(() => listWorldTags(db, worldId), [db, worldId, rev])
   const cards = useMemo(() => {
     const base = query.trim() ? searchCards(db, worldId, query) : listCards(db, worldId)
-    return typeFilter ? base.filter((c) => c.typeId === typeFilter) : base
-  }, [db, worldId, rev, query, typeFilter])
+    return base.filter(
+      (c) =>
+        (!typeFilter || c.typeId === typeFilter) &&
+        (!tagFilter || extractTags(c.content).includes(tagFilter)),
+    )
+  }, [db, worldId, rev, query, typeFilter, tagFilter])
 
   if (!world) {
     return (
@@ -131,10 +139,25 @@ export function WorldScreen({ worldId }: { worldId: string }) {
         ))}
       </div>
 
+      {worldTags.length > 0 ? (
+        <div className="chips-row" role="tablist" aria-label={t('mobile.world.filterByTag')}>
+          {worldTags.map(({ tag, count }) => (
+            <button
+              key={tag}
+              type="button"
+              className={`chip chip--small${tagFilter === tag ? ' chip--active' : ''}`}
+              onClick={() => setTagFilter(tagFilter === tag ? null : tag)}
+            >
+              #{tag} ({count})
+            </button>
+          ))}
+        </div>
+      ) : null}
+
       <div className="screen-pad">
         {cards.length === 0 ? (
           <p className="empty-note">
-            {query.trim() || typeFilter ? t('mobile.world.noResults') : t('mobile.world.noCards')}
+            {query.trim() || typeFilter || tagFilter ? t('mobile.world.noResults') : t('mobile.world.noCards')}
           </p>
         ) : (
           <div className="card-list">
@@ -205,6 +228,24 @@ export function WorldScreen({ worldId }: { worldId: string }) {
 
       {menuOpen ? (
         <Sheet title={world.name} onClose={() => setMenuOpen(false)}>
+          <SheetAction
+            icon="◷"
+            label={t('mobile.nav.timeline')}
+            hint={t('mobile.more.timelineHint')}
+            onClick={() => {
+              setMenuOpen(false)
+              navigate({ name: 'timeline', worldId })
+            }}
+          />
+          <SheetAction
+            icon="📖"
+            label={t('mobile.nav.writing')}
+            hint={t('mobile.more.writingHint')}
+            onClick={() => {
+              setMenuOpen(false)
+              navigate({ name: 'books', worldId })
+            }}
+          />
           <SheetAction
             icon="↗"
             label={t('mobile.world.export')}
