@@ -1,0 +1,30 @@
+/**
+ * Entry do núcleo para o mobile (0.7.0) — tudo que roda sem Node.
+ *
+ * O `index.ts` exporta também os serviços de desktop (better-sqlite3,
+ * `node:fs`, adm-zip), que não existem no WebView do celular. O
+ * `browser.ts` é o entry do renderer do desktop (só tipos e funções
+ * puras de tela). Este entry é o do app mobile: os serviços de verdade
+ * (mundos, cards, busca, transferência de mundo) sobre a interface
+ * `SqliteDatabase`, que no celular é implementada pelo adaptador WASM.
+ *
+ * Regra: nada importado daqui pode importar `node:*`, better-sqlite3 ou
+ * adm-zip, nem transitivamente. Se um serviço novo entrar, confira os
+ * imports dele antes.
+ */
+export * from './types'
+export * from './parseJson'
+export * from './locales'
+export * from './db/database'
+export * from './db/initialize'
+export * from './db/migrations'
+export * from './services/appSettings'
+export * from './services/calendar'
+export * from './services/cardVersions'
+export * from './services/content'
+export * from './services/inventory'
+export * from './services/links'
+export * from './services/store'
+export * from './services/tags'
+export * from './services/undo'
+export * from './services/worldTransfer'
