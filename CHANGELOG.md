@@ -4,6 +4,32 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.6.10 — Ligações do card em branco, texto e imagem no quadro (2026-12-11)
+
+### Novo
+
+- **O card em branco agora também tem ligações.** Faltou na 0.6.8: o card em branco (e o texto e a imagem que nascem dele) não ligava com nada — só card com card ligava. Agora, no modo **Ligar**, qualquer item do quadro liga com qualquer outro: em branco com card, texto com imagem, imagem com em branco, em qualquer combinação. O menu do nó ("Ligar a outro item") também aparece para todos os tipos de nó, e o rótulo da ligação vale igual para todos — a linha é desenhada entre os centros dos itens, com o rótulo no meio.
+- **Selecionar e apagar igual às ligações de card.** Clicar na linha seleciona a ligação (a faixa mostra os dois extremos, ex.: "Nota da sonda → Imagem"), o botão "Remover ligação" apaga, e a tecla **Delete** também apaga a ligação selecionada (com confirmação). O Ctrl+Z desfaz criar e apagar ligação — e traz um nó apagado de volta com as ligações dele.
+- **Apagar um nó apaga as ligações dele junto**, como já acontecia com os cards.
+
+### Não mudou
+
+- **Card com card continua relação de verdade.** Ligação entre dois cards continua em `card_links` (aparece nos backlinks, como sempre). As ligações que envolvem em branco, texto ou imagem vivem só no quadro (tabela nova `board_node_edges`, banco v16) — não viram relação nem aparecem fora do quadro.
+- **Não dá para ligar um item nele mesmo nem duplicar a mesma ligação no mesmo sentido** (o sentido contrário é outra ligação, e pode). A duplicada agora avisa na tela em vez de falhar em silêncio, inclusive entre cards.
+- **Quadros antigos abrem iguais.** A migração v16 só cria a tabela nova (vazia); nós e ligações que já existiam não mudam. Bancos estilo v1 também abrem normalmente.
+- **Backup e save do mundo levam as ligações novas junto**, como levam as de card.
+- **Textos traduzidos.** O modo Ligar agora fala de "item" em vez de só "card", em português e inglês ("Ligar: clique no primeiro item" / "Link: click the first item"), e os erros novos (duplicada, item consigo mesmo, item fora do quadro) também estão nos dois idiomas.
+
+### Limitações
+
+- **O rótulo é o do campo "Rótulo da ligação" na hora de ligar** — igual às ligações de card, não dá para editar o rótulo de uma ligação que já existe (apagar e religar com outro rótulo funciona, e o Ctrl+Z desfaz).
+- **A linha sai do centro aproximado do item.** Texto e imagem têm altura aproximada no cálculo do centro (o texto cresce com o conteúdo), então a linha pode não sair do meio exato de um texto muito longo.
+
+### Testes
+
+- 13 testes novos em `v0610.test.ts` (migração v16 com quadro antigo e banco estilo v1, ligações em todas as combinações sem tocar em `card_links`, recusas — consigo mesmo, duplicada, nó de outro quadro, card com card na tabela nova —, apagar nó levando as ligações, restaurar com Ctrl+Z, apagar o quadro, backup/save com a tabela nova, traduções) — 411 testes no total. `npm run typecheck` passa.
+- Verificação com o app empacotado no Linux: 19/19 checks passaram (`~/workspace/atlas-probe-0610/probe0610.mjs`, contra o AppImage `Atlas-0.6.10.AppImage`, banco estilo v1, cliques reais de mouse via CDP como na sonda da 0.6.9). Quadro antigo com 2 cards e a aresta "conhece" abre intacto; no modo Ligar, clique real no card em branco e depois no card cria a ligação com o rótulo "aponta" desenhado na linha; texto → imagem cria a ligação "ilustra"; repetir a mesma ligação é recusado com aviso na tela; clique real na linha seleciona, Delete apaga (com confirmação) e Ctrl+Z traz de volta com o rótulo; arrastar nó e arrastar o fundo continuam funcionando; fechar e reabrir mantém os 5 nós, a aresta antiga e as 2 ligações novas desenhadas; telas antigas sem erro de console/SQL. (Na primeira rodada a sonda clicou no item da barra lateral com o mesmo título do card em vez do nó no canvas — corrigida a sonda, a segunda rodada passou 19/19.)
+
 ## 0.6.9 — Correção do botão "Colocar foto" do card em branco (2026-12-11)
 
 ### Corrigido
