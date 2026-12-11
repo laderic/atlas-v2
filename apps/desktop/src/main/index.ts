@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3'
+import type { ContextMenuParams, MenuItemConstructorOptions, WebContents } from 'electron'
 import type { SpreadsheetSheetData } from '@atlas/core'
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, shell } from 'electron'
 import { join, sep, basename, extname } from 'node:path'
 import { mkdirSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import {
@@ -14,6 +15,7 @@ import {
   addQuestCard,
   addRadioTrack,
   addYoutubePlaylist,
+  buildSpellcheckMenuItems,
   fetchYouTubePlaylistTitle,
   autoBackup,
   buildBookEpub,
@@ -141,6 +143,7 @@ import {
   setRadioVolume,
   setTagDescription,
   snapshotCardDelete,
+  SPELLCHECK_LANGUAGE,
   storeMedia,
   updateBoard,
   updateBook,
@@ -1661,6 +1664,46 @@ function registerAudioProtocol(): void {
   })
 }
 
+/**
+ * Menu do botão direito nos campos de texto (0.6.6): sugestões do
+ * corretor para a palavra errada, "Adicionar ao dicionário" e as ações
+ * de edição normais. O Electron não mostra menu nenhum sozinho — sem
+ * isso, o botão direito nas áreas de escrita não fazia nada (nem
+ * corrigir, nem copiar/colar). Só vale para campo editável: fora dele o
+ * clique direito continua sem menu, como antes. A lista vem de
+ * `buildSpellcheckMenuItems` (core, testável); aqui só vira item de
+ * `Menu` do Electron.
+ */
+function buildTextContextMenu(contents: WebContents, params: ContextMenuParams): Electron.Menu {
+  const items = buildSpellcheckMenuItems({
+    misspelledWord: params.misspelledWord,
+    dictionarySuggestions: params.dictionarySuggestions,
+    editFlags: params.editFlags,
+  })
+  const template: MenuItemConstructorOptions[] = items.map((item) => {
+    switch (item.kind) {
+      case 'suggestion':
+        return { label: item.label, click: () => contents.replaceMisspelling(item.suggestion) }
+      case 'add-word':
+        return {
+          label: item.label,
+          click: () => session.defaultSession.addWordToSpellCheckerDictionary(item.word),
+        }
+      case 'separator':
+        return { type: 'separator' }
+      case 'cut':
+        return { label: item.label, role: 'cut', enabled: item.enabled }
+      case 'copy':
+        return { label: item.label, role: 'copy', enabled: item.enabled }
+      case 'paste':
+        return { label: item.label, role: 'paste', enabled: item.enabled }
+      case 'select-all':
+        return { label: item.label, role: 'selectAll', enabled: item.enabled }
+    }
+  })
+  return Menu.buildFromTemplate(template)
+}
+
 function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -1673,11 +1716,20 @@ function createWindow(): void {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      // Corretor ortográfico (0.6.6): sublinhar palavra errada nas
+      // áreas de texto. O padrão do Electron já é `true`, mas fica
+      // explícito aqui — sem ele, o `spellCheck` dos campos não faz
+      // nada. O dicionário pt-BR é configurado no `app.on('ready')`.
+      spellcheck: true,
       preload: join(__dirname, '../preload/index.js'),
     },
   })
   mainWindow.on('closed', () => {
     mainWindow = null
+  })
+  mainWindow.webContents.on('context-menu', (_event, params) => {
+    if (!params.isEditable || !mainWindow) return
+    buildTextContextMenu(mainWindow.webContents, params).popup({ window: mainWindow })
   })
   if (isDev) {
     mainWindow.loadURL('http://localhost:5173')
@@ -1727,6 +1779,18 @@ app.on('window-all-closed', () => {
 // "coloquei para tocar e não foi". As respostas https (YouTube) e os
 // protocolos de mídia passam sem o CSP do app.
 app.on('ready', () => {
+  // Corretor ortográfico pt-BR (0.6.6): o Chromium baixa o dicionário
+  // pt-BR na primeira vez que há internet e guarda em
+  // `<userData>/Dictionaries` — depois disso o corretor funciona
+  // offline. Sem internet o download só falha em silêncio (nada é
+  // sublinhado até o dicionário chegar) e o app abre normal: nunca
+  // trava a abertura por isso. Os campos de texto pedem o corretor com
+  // `spellCheck` + `lang="pt-BR"` no renderer.
+  try {
+    session.defaultSession.setSpellCheckerLanguages([SPELLCHECK_LANGUAGE])
+  } catch {
+    // Sem dicionário: o app segue sem sublinhar.
+  }
   // Identidade do app para o YouTube (0.6.3): o player embutido exige que
   // quem o incorpora se identifique pelo cabeçalho HTTP `Referer` — sem
   // ele, o YouTube devolve o erro 153 ("Video player configuration
