@@ -16,6 +16,8 @@ import {
   addRadioTrack,
   addYoutubePlaylist,
   buildSpellcheckMenuItems,
+  addBlankNode,
+  addImageNode,
   fetchYouTubePlaylistTitle,
   autoBackup,
   buildBookEpub,
@@ -129,6 +131,7 @@ import {
   removeSession,
   removeTimelineEvent,
   restoreMapPath,
+  restoreBoardNode,
   removeWorld,
   restoreCardDelete,
   restoreCardVersion,
@@ -140,6 +143,8 @@ import {
   serializeGrid,
   deserializeGrid,
   setAppSetting,
+  setImageNode,
+  setTextNode,
   setRadioLastPlayed,
   setRadioVolume,
   setTagDescription,
@@ -929,6 +934,41 @@ function registerIpc(): void {
   ipcMain.handle(CHANNELS.boardNodesAdd, (_e, input: Parameters<typeof addBoardNode>[1]) => {
     try {
       return ok(addBoardNode(db, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.boardNodesAddBlank, (_e, input: Parameters<typeof addBlankNode>[1]) => {
+    try {
+      return ok(addBlankNode(db, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.boardNodesAddImage, (_e, input: Parameters<typeof addImageNode>[1]) => {
+    try {
+      return ok(addImageNode(db, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.boardNodesSetText, (_e, id: string, text: string) => {
+    try {
+      return ok(setTextNode(db, id, text))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.boardNodesSetImage, (_e, id: string, mediaId: string) => {
+    try {
+      return ok(setImageNode(db, id, mediaId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.boardNodesRestore, (_e, node: Parameters<typeof restoreBoardNode>[1]) => {
+    try {
+      return ok(restoreBoardNode(db, node))
     } catch (err) {
       return fail(err)
     }
