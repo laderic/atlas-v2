@@ -59,8 +59,18 @@ A pasta `android/` não fica no repositório nesta fase: o workflow
 `.github/workflows/build-mobile.yml` gera ela com `cap add android`,
 grava o versionCode crescente (`scripts/set-android-version.mjs`),
 aplica o ícone pena-e-bússola versionado em `resources/android/res/`
-(`scripts/apply-android-icon.mjs`), compila o APK debug e publica
+(`scripts/apply-android-icon.mjs`), assina com a chave de teste fixa
+(`scripts/apply-android-signing.mjs`), compila o APK debug e publica
 como artifact `atlas-mobile-apk`.
+
+**Assinatura do APK de teste:** a chave fica versionada em
+`resources/android-signing/atlas-debug.p12`, com a senha padrão de
+debug (`android`). Ela existe só para toda build de teste ter a
+mesma assinatura — sem isso, cada build no CI gerava uma chave nova
+e o Android recusava instalar por cima da versão anterior
+(conflito de pacote), obrigando a desinstalar e perder os dados.
+Não é chave de publicação: se um dia o Atlas for para uma loja, a
+chave oficial fica guardada fora do repositório.
 Para gerar localmente é preciso JDK 21 e o Android SDK:
 
 ```sh
