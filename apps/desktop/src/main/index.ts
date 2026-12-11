@@ -134,6 +134,9 @@ import {
   removeSession,
   removeTimelineEvent,
   restoreMapPath,
+  resizeBoardNode,
+  setBoardEdgeLabel,
+  setBoardNodeEdgeLabel,
   restoreBoardNode,
   removeWorld,
   restoreCardDelete,
@@ -983,6 +986,13 @@ function registerIpc(): void {
       return fail(err)
     }
   })
+  ipcMain.handle(CHANNELS.boardNodesResize, (_e, id: string, width: number, height: number) => {
+    try {
+      return ok(resizeBoardNode(db, id, width, height))
+    } catch (err) {
+      return fail(err)
+    }
+  })
   ipcMain.handle(CHANNELS.boardNodesRemove, (_e, id: string) => {
     try {
       removeBoardNode(db, id)
@@ -1013,6 +1023,13 @@ function registerIpc(): void {
       return fail(err)
     }
   })
+  ipcMain.handle(CHANNELS.boardEdgesSetLabel, (_e, id: string, label: string | null) => {
+    try {
+      return ok(setBoardEdgeLabel(db, id, label))
+    } catch (err) {
+      return fail(err)
+    }
+  })
   ipcMain.handle(CHANNELS.boardNodeEdgesList, (_e, boardId: string) => {
     try {
       return ok(listBoardNodeEdges(db, boardId))
@@ -1031,6 +1048,13 @@ function registerIpc(): void {
     try {
       removeBoardNodeEdge(db, id)
       return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.boardNodeEdgesSetLabel, (_e, id: string, label: string | null) => {
+    try {
+      return ok(setBoardNodeEdgeLabel(db, id, label))
     } catch (err) {
       return fail(err)
     }
