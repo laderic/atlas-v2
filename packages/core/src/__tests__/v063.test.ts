@@ -162,8 +162,8 @@ describe('revisões de capítulos — no máximo 5 (0.6.2)', () => {
 
 describe('Pomodoro — o tempo anda fora da tela (0.6.2)', () => {
   it('o período tem os minutos configurados', () => {
-    expect(pomodoroPeriodSeconds('focus', { focus: 25, short: 5, long: 15, cyclesBeforeLong: 4 })).toBe(1500)
-    expect(pomodoroPeriodSeconds('short', { focus: 25, short: 5, long: 15, cyclesBeforeLong: 4 })).toBe(300)
+    expect(pomodoroPeriodSeconds('focus', { focus: 25, short: 5, long: 15, cyclesBeforeLong: 4, sound: true })).toBe(1500)
+    expect(pomodoroPeriodSeconds('short', { focus: 25, short: 5, long: 15, cyclesBeforeLong: 4, sound: true })).toBe(300)
   })
 
   it('parado, os segundos não andam', () => {
@@ -217,7 +217,8 @@ describe('Pomodoro — o tempo anda fora da tela (0.6.2)', () => {
       short: 60,
       long: 15,
       cyclesBeforeLong: 1,
+      sound: true,
     })
-    expect(normalizePomodoroSettings(null)).toEqual({ focus: 25, short: 5, long: 15, cyclesBeforeLong: 4 })
+    expect(normalizePomodoroSettings(null)).toEqual({ focus: 25, short: 5, long: 15, cyclesBeforeLong: 4, sound: true })
   })
 })
