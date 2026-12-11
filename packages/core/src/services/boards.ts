@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3'
+import { BOARD_NODE_DEFAULT_SIZES, BOARD_NODE_SIZE_LIMITS } from '../types'
 import type { Board, BoardEdge, BoardNode, BoardNodeEdge } from '../types'
 import type { Locale } from '../locales'
 import { translate } from '../locales'
@@ -18,6 +19,10 @@ import { newId } from './store'
  * tem ligações. Card com card continua sendo a aresta de verdade acima;
  * qualquer ligação envolvendo um nó que não é card vive só no quadro, na
  * tabela `board_node_edges` (por nó, sem tocar em `card_links`).
+ *
+ * 0.6.11: texto, imagem e card em branco redimensionam arrastando a
+ * borda/canto (tamanho salvo em `width`/`height`, banco v17) e o rótulo
+ * de uma ligação já criada pode ser editado, nos dois tipos de ligação.
  */
 
 function now(): number {
@@ -39,16 +44,33 @@ export function rowToBoard(row: Record<string, unknown>): Board {
 const NODE_KINDS = new Set(['card', 'blank', 'text', 'image'])
 
 export function rowToBoardNode(row: Record<string, unknown>): BoardNode {
-  const kind = String(row.kind ?? 'card')
+  const kind = (NODE_KINDS.has(String(row.kind ?? 'card')) ? String(row.kind ?? 'card') : 'card') as BoardNode['kind']
+  const fallback = BOARD_NODE_DEFAULT_SIZES[kind]
+  const width = Number(row.width)
+  const height = Number(row.height)
   return {
     id: String(row.id),
     boardId: String(row.board_id),
     cardId: (row.card_id as string | null) ?? null,
-    kind: (NODE_KINDS.has(kind) ? kind : 'card') as BoardNode['kind'],
+    kind,
     text: (row.text as string | null) ?? null,
     mediaId: (row.media_id as string | null) ?? null,
     x: Number(row.x),
     y: Number(row.y),
+    // Backup antigo pode não ter as colunas: vale o tamanho padrão do
+    // tipo (o ensure0611 também preenche no banco, na abertura).
+    width:
+      kind === 'card'
+        ? fallback.width
+        : Number.isFinite(width) && width >= BOARD_NODE_SIZE_LIMITS.minWidth && width <= BOARD_NODE_SIZE_LIMITS.maxWidth
+          ? width
+          : fallback.width,
+    height:
+      kind === 'card'
+        ? fallback.height
+        : Number.isFinite(height) && height >= BOARD_NODE_SIZE_LIMITS.minHeight && height <= BOARD_NODE_SIZE_LIMITS.maxHeight
+          ? height
+          : fallback.height,
   }
 }
 
@@ -156,8 +178,8 @@ export function addBoardNode(db: Database.Database, input: { boardId: string; ca
     db.prepare(`UPDATE board_nodes SET x = ?, y = ? WHERE id = ?`).run(input.x, input.y, String(existing.id))
     return { ...rowToBoardNode(existing), x: input.x, y: input.y }
   }
-  const node: BoardNode = { id: newId(), boardId: input.boardId, cardId: input.cardId, kind: 'card', text: null, mediaId: null, x: input.x, y: input.y }
-  db.prepare(`INSERT INTO board_nodes (id, board_id, card_id, kind, x, y) VALUES (?, ?, ?, 'card', ?, ?)`).run(node.id, node.boardId, node.cardId, node.x, node.y)
+  const node: BoardNode = { id: newId(), boardId: input.boardId, cardId: input.cardId, kind: 'card', text: null, mediaId: null, x: input.x, y: input.y, ...BOARD_NODE_DEFAULT_SIZES.card }
+  db.prepare(`INSERT INTO board_nodes (id, board_id, card_id, kind, x, y, width, height) VALUES (?, ?, ?, 'card', ?, ?, ?, ?)`).run(node.id, node.boardId, node.cardId, node.x, node.y, node.width, node.height)
   return node
 }
 
@@ -170,8 +192,8 @@ export function addBlankNode(db: Database.Database, input: { boardId: string; x:
   const board = getBoard(db, input.boardId)
   if (!board) throw new Error('board-not-found')
   checkPosition(input.x, input.y)
-  const node: BoardNode = { id: newId(), boardId: input.boardId, cardId: null, kind: 'blank', text: null, mediaId: null, x: input.x, y: input.y }
-  db.prepare(`INSERT INTO board_nodes (id, board_id, kind, x, y) VALUES (?, ?, 'blank', ?, ?)`).run(node.id, node.boardId, node.x, node.y)
+  const node: BoardNode = { id: newId(), boardId: input.boardId, cardId: null, kind: 'blank', text: null, mediaId: null, x: input.x, y: input.y, ...BOARD_NODE_DEFAULT_SIZES.blank }
+  db.prepare(`INSERT INTO board_nodes (id, board_id, kind, x, y, width, height) VALUES (?, ?, 'blank', ?, ?, ?, ?)`).run(node.id, node.boardId, node.x, node.y, node.width, node.height)
   return node
 }
 
@@ -189,9 +211,9 @@ export function addImageNode(db: Database.Database, input: { boardId: string; x:
   if (!board) throw new Error('board-not-found')
   checkPosition(input.x, input.y)
   checkImageForBoard(db, board, input.mediaId)
-  const node: BoardNode = { id: newId(), boardId: input.boardId, cardId: null, kind: 'image', text: null, mediaId: input.mediaId, x: input.x, y: input.y }
-  db.prepare(`INSERT INTO board_nodes (id, board_id, kind, media_id, x, y) VALUES (?, ?, 'image', ?, ?, ?)`).run(
-    node.id, node.boardId, node.mediaId, node.x, node.y,
+  const node: BoardNode = { id: newId(), boardId: input.boardId, cardId: null, kind: 'image', text: null, mediaId: input.mediaId, x: input.x, y: input.y, ...BOARD_NODE_DEFAULT_SIZES.image }
+  db.prepare(`INSERT INTO board_nodes (id, board_id, kind, media_id, x, y, width, height) VALUES (?, ?, 'image', ?, ?, ?, ?, ?)`).run(
+    node.id, node.boardId, node.mediaId, node.x, node.y, node.width, node.height,
   )
   return node
 }
@@ -225,8 +247,20 @@ export function setImageNode(db: Database.Database, id: string, mediaId: string)
   const board = getBoard(db, node.boardId)
   if (!board) throw new Error('board-not-found')
   checkImageForBoard(db, board, mediaId)
-  db.prepare(`UPDATE board_nodes SET kind = 'image', media_id = ? WHERE id = ?`).run(mediaId, id)
-  return { ...node, kind: 'image', mediaId }
+  // Card em branco no tamanho padrão vira foto no tamanho padrão de
+  // imagem; se o usuário já redimensionou o em branco, o tamanho dele
+  // fica (foi escolha dele). Trocar a foto de um nó de imagem também
+  // mantém o tamanho.
+  const size =
+    node.kind === 'blank' &&
+    node.width === BOARD_NODE_DEFAULT_SIZES.blank.width &&
+    node.height === BOARD_NODE_DEFAULT_SIZES.blank.height
+      ? BOARD_NODE_DEFAULT_SIZES.image
+      : { width: node.width, height: node.height }
+  db.prepare(`UPDATE board_nodes SET kind = 'image', media_id = ?, width = ?, height = ? WHERE id = ?`).run(
+    mediaId, size.width, size.height, id,
+  )
+  return { ...node, kind: 'image', mediaId, ...size }
 }
 
 /**
@@ -237,10 +271,27 @@ export function setImageNode(db: Database.Database, id: string, mediaId: string)
 export function restoreBoardNode(db: Database.Database, node: BoardNode): BoardNode {
   const board = getBoard(db, node.boardId)
   if (!board) throw new Error('board-not-found')
-  db.prepare(`INSERT INTO board_nodes (id, board_id, card_id, kind, text, media_id, x, y) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(
-    node.id, node.boardId, node.cardId, node.kind, node.text, node.mediaId, node.x, node.y,
+  // O tamanho volta junto (0.6.11); objeto antigo sem width/height (ou
+  // fora dos limites) cai no padrão do tipo, igual ao rowToBoardNode.
+  const restored = rowToBoardNode({
+    id: node.id,
+    board_id: node.boardId,
+    card_id: node.cardId,
+    kind: node.kind,
+    text: node.text,
+    media_id: node.mediaId,
+    x: node.x,
+    y: node.y,
+    width: node.width,
+    height: node.height,
+  })
+  db.prepare(
+    `INSERT INTO board_nodes (id, board_id, card_id, kind, text, media_id, x, y, width, height) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    restored.id, restored.boardId, restored.cardId, restored.kind, restored.text, restored.mediaId,
+    restored.x, restored.y, restored.width, restored.height,
   )
-  return node
+  return restored
 }
 
 export function moveBoardNode(db: Database.Database, id: string, x: number, y: number): BoardNode {
@@ -249,6 +300,33 @@ export function moveBoardNode(db: Database.Database, id: string, x: number, y: n
   if (!row) throw new Error('node-not-found')
   db.prepare(`UPDATE board_nodes SET x = ?, y = ? WHERE id = ?`).run(x, y, id)
   return { ...rowToBoardNode(row), x, y }
+}
+
+/**
+ * Redimensiona um nó de texto, imagem ou card em branco (0.6.11) —
+ * arrastar a borda/canto no quadro. O card normal mantém o tamanho
+ * padrão de mini-card e é recusado aqui. Tamanho fora dos limites
+ * também é recusado (a interface já limita durante o arrasto; isto é a
+ * trava do banco).
+ */
+export function resizeBoardNode(db: Database.Database, id: string, width: number, height: number): BoardNode {
+  const node = getBoardNode(db, id)
+  if (!node) throw new Error('node-not-found')
+  if (node.kind === 'card') throw new Error('node-nao-redimensiona: card do quadro mantém o tamanho padrão')
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width < BOARD_NODE_SIZE_LIMITS.minWidth ||
+    width > BOARD_NODE_SIZE_LIMITS.maxWidth ||
+    height < BOARD_NODE_SIZE_LIMITS.minHeight ||
+    height > BOARD_NODE_SIZE_LIMITS.maxHeight
+  ) {
+    throw new Error('node-tamanho-invalido: tamanho fora dos limites do quadro')
+  }
+  const cleanWidth = Math.round(width)
+  const cleanHeight = Math.round(height)
+  db.prepare(`UPDATE board_nodes SET width = ?, height = ? WHERE id = ?`).run(cleanWidth, cleanHeight, id)
+  return { ...node, width: cleanWidth, height: cleanHeight }
 }
 
 export function removeBoardNode(db: Database.Database, id: string): void {
@@ -291,7 +369,7 @@ export function addBoardEdge(
   if (both.n < 2) throw new Error('edge-card-fora-do-quadro: os dois cards precisam estar no quadro para serem ligados')
   const duplicate = db.prepare(`SELECT id FROM board_edges WHERE board_id = ? AND source_card_id = ? AND target_card_id = ?`).get(input.boardId, input.sourceCardId, input.targetCardId)
   if (duplicate) throw new Error('edge-duplicada: esses dois já estão ligados nesse sentido')
-  const label = input.label?.trim() ? input.label.trim() : null
+  const label = cleanEdgeLabel(input.label ?? null)
   const edge: BoardEdge = { id: newId(), boardId: input.boardId, sourceCardId: input.sourceCardId, targetCardId: input.targetCardId, label }
   db.transaction(() => {
     // A aresta e o link real entram juntos — ou os dois, ou nenhum.
@@ -303,6 +381,29 @@ export function addBoardEdge(
     )
   })()
   return edge
+}
+
+const MAX_EDGE_LABEL_LENGTH = 200
+
+function cleanEdgeLabel(label: string | null): string | null {
+  const clean = label?.trim() ? label.trim() : null
+  if (clean && clean.length > MAX_EDGE_LABEL_LENGTH) {
+    throw new Error('edge-rotulo-longo: o rótulo da ligação é longo demais')
+  }
+  return clean
+}
+
+/**
+ * Edita o rótulo de uma ligação card-card já criada (0.6.11). Rótulo
+ * vazio apaga o rótulo. A relação em `card_links` não muda — o rótulo
+ * vive só na aresta do quadro, como na criação.
+ */
+export function setBoardEdgeLabel(db: Database.Database, id: string, label: string | null): BoardEdge {
+  const row = db.prepare(`SELECT * FROM board_edges WHERE id = ?`).get(id) as Record<string, unknown> | undefined
+  if (!row) throw new Error('edge-not-found')
+  const clean = cleanEdgeLabel(label)
+  db.prepare(`UPDATE board_edges SET label = ? WHERE id = ?`).run(clean, id)
+  return { ...rowToBoardEdge(row), label: clean }
 }
 
 export function removeBoardEdge(db: Database.Database, id: string): void {
@@ -348,12 +449,24 @@ export function addBoardNodeEdge(
     .prepare(`SELECT id FROM board_node_edges WHERE board_id = ? AND from_node_id = ? AND to_node_id = ?`)
     .get(input.boardId, input.fromNodeId, input.toNodeId)
   if (duplicate) throw new Error('edge-duplicada: esses dois já estão ligados nesse sentido')
-  const label = input.label?.trim() ? input.label.trim() : null
+  const label = cleanEdgeLabel(input.label ?? null)
   const edge: BoardNodeEdge = { id: newId(), boardId: input.boardId, fromNodeId: input.fromNodeId, toNodeId: input.toNodeId, label }
   db.prepare(`INSERT INTO board_node_edges (id, board_id, from_node_id, to_node_id, label) VALUES (?, ?, ?, ?, ?)`).run(
     edge.id, edge.boardId, edge.fromNodeId, edge.toNodeId, edge.label,
   )
   return edge
+}
+
+/**
+ * Edita o rótulo de uma ligação do quadro já criada (0.6.11) — as que
+ * envolvem card em branco, texto ou imagem. Rótulo vazio apaga.
+ */
+export function setBoardNodeEdgeLabel(db: Database.Database, id: string, label: string | null): BoardNodeEdge {
+  const row = db.prepare(`SELECT * FROM board_node_edges WHERE id = ?`).get(id) as Record<string, unknown> | undefined
+  if (!row) throw new Error('edge-not-found')
+  const clean = cleanEdgeLabel(label)
+  db.prepare(`UPDATE board_node_edges SET label = ? WHERE id = ?`).run(clean, id)
+  return { ...rowToBoardNodeEdge(row), label: clean }
 }
 
 export function removeBoardNodeEdge(db: Database.Database, id: string): void {

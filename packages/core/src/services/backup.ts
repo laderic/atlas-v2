@@ -14,7 +14,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { checkIntegrity, setMeta } from '../db/connection'
-import { ensureBaseSchema, ensure061Tables, ensure0610, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
+import { ensureBaseSchema, ensure061Tables, ensure0610, ensure0611, ensure068, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
 import { copyMediaDir } from './media'
 import { indexCard, rowToCard, syncCardLinks } from './store'
 
@@ -311,7 +311,9 @@ export async function restoreBackupZip(
   ensurePhase3Tables(db)
   ensureCharacterSheetsTable(db)
   ensure061Tables(db)
+  ensure068(db)
   ensure0610(db)
+  ensure0611(db)
   const checkpoint = await autoBackup(db, dataDir)
   const mediaDir = join(dataDir, 'media')
   const tmpDir = mkdtempSync(join(tmpdir(), 'atlas-restore-'))
@@ -359,6 +361,9 @@ export async function restoreBackupZip(
         if (mediaExists) db.prepare(`UPDATE ${c.table} SET cover_media_id = ? WHERE id = ?`).run(c.cover, c.id)
       }
     })()
+    // Backup antigo não tem width/height nos nós do quadro: preenche o
+    // tamanho padrão de cada tipo (0.6.11), sem tocar no resto.
+    ensure0611(db)
     // Só agora a mídia vai para o lugar, preservando a árvore por conteúdo.
     cpSync(tmpMedia, mediaDir, { recursive: true, force: true })
     if (!checkIntegrity(db)) {
@@ -448,7 +453,9 @@ export async function importSaveZip(
   ensurePhase3Tables(db)
   ensureCharacterSheetsTable(db)
   ensure061Tables(db)
+  ensure068(db)
   ensure0610(db)
+  ensure0611(db)
   const checkpoint = await autoBackup(db, dataDir)
   const mediaDir = join(dataDir, 'media')
   const tables = manifest.tables
@@ -572,6 +579,8 @@ export async function importSaveZip(
     }
   })()
 
+  // Save antigo não tem width/height nos nós do quadro (0.6.11).
+  ensure0611(db)
   // Reindexa os cards importados (o índice FTS5 não vem no backup) e
   // resincroniza os links de menção.
   for (const cardId of importedCardIds) {
