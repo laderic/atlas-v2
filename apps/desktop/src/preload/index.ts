@@ -213,6 +213,8 @@ const api: AtlasApi = {
     fetchYoutubeTitle: (url) => ipcRenderer.invoke(CHANNELS.radioFetchYoutubeTitle, url),
     setVolume: (volume) => ipcRenderer.invoke(CHANNELS.radioSetVolume, volume),
     setLastPlayed: (source, trackId) => ipcRenderer.invoke(CHANNELS.radioSetLastPlayed, source, trackId),
+    setPlaybackPrefs: (prefs) => ipcRenderer.invoke(CHANNELS.radioSetPlaybackPrefs, prefs),
+    fetchYoutubeVideoTitles: (videoIds) => ipcRenderer.invoke(CHANNELS.radioFetchYoutubeVideoTitles, videoIds),
   },
   /** Configurações do app (0.6.1). */
   appSettings: {
