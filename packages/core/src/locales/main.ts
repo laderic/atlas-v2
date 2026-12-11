@@ -1,0 +1,41 @@
+/** Textos dos diálogos nativos do processo principal (Electron). */
+
+export const ptMain = {
+  'main.dialog.exportSaveAll': 'Exportar save — todos os mundos',
+  'main.dialog.exportSaveWorld': 'Exportar save — {name}',
+  'main.dialog.exportSheetXlsx': 'Exportar ficha para Excel',
+  'main.dialog.exportBookPdf': 'Exportar livro — {name}',
+  'main.dialog.exportBookEpub': 'Exportar livro — {name}',
+  'main.dialog.exportWikiPdf': 'Exportar wiki — {name}',
+  'main.dialog.chooseDataDir': 'Escolher pasta de dados',
+  'main.dialog.addRadioMusic': 'Adicionar músicas ao Rádio',
+  'main.dialog.filter.save': 'Save do Atlas',
+  'main.dialog.filter.spreadsheet': 'Planilha do Excel',
+  'main.dialog.filter.pdf': 'PDF',
+  'main.dialog.filter.epub': 'EPUB',
+  'main.dialog.filter.audio': 'Áudio',
+  'main.dialog.corruptDb.title': 'Atlas — banco de dados corrompido',
+  'main.dialog.corruptDb.message': 'O banco de dados não passou na verificação de integridade.',
+  'main.dialog.corruptDb.restore': 'Restaurar o backup mais recente',
+  'main.dialog.corruptDb.quit': 'Sair sem abrir',
+} as const
+
+export const enMain = {
+  'main.dialog.exportSaveAll': 'Export save — all worlds',
+  'main.dialog.exportSaveWorld': 'Export save — {name}',
+  'main.dialog.exportSheetXlsx': 'Export sheet to Excel',
+  'main.dialog.exportBookPdf': 'Export book — {name}',
+  'main.dialog.exportBookEpub': 'Export book — {name}',
+  'main.dialog.exportWikiPdf': 'Export wiki — {name}',
+  'main.dialog.chooseDataDir': 'Choose data folder',
+  'main.dialog.addRadioMusic': 'Add music to the Radio',
+  'main.dialog.filter.save': 'Atlas save',
+  'main.dialog.filter.spreadsheet': 'Excel spreadsheet',
+  'main.dialog.filter.pdf': 'PDF',
+  'main.dialog.filter.epub': 'EPUB',
+  'main.dialog.filter.audio': 'Audio',
+  'main.dialog.corruptDb.title': 'Atlas — corrupt database',
+  'main.dialog.corruptDb.message': 'The database did not pass the integrity check.',
+  'main.dialog.corruptDb.restore': 'Restore the most recent backup',
+  'main.dialog.corruptDb.quit': 'Quit without opening',
+} as const
