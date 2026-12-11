@@ -121,6 +121,9 @@ const api: AtlasApi = {
     edges: (boardId) => ipcRenderer.invoke(CHANNELS.boardEdgesList, boardId),
     addEdge: (input) => ipcRenderer.invoke(CHANNELS.boardEdgesAdd, input),
     removeEdge: (id) => ipcRenderer.invoke(CHANNELS.boardEdgesRemove, id),
+    nodeEdges: (boardId) => ipcRenderer.invoke(CHANNELS.boardNodeEdgesList, boardId),
+    addNodeEdge: (input) => ipcRenderer.invoke(CHANNELS.boardNodeEdgesAdd, input),
+    removeNodeEdge: (id) => ipcRenderer.invoke(CHANNELS.boardNodeEdgesRemove, id),
   },
   calendar: {
     get: (worldId) => ipcRenderer.invoke(CHANNELS.calendarGet, worldId),
