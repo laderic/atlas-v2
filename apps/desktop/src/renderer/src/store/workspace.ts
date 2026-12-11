@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { Card, CardType, CardTypeInput, Folder, FolderInput, MediaItem, TagMeta, World } from '@atlas/core'
+import { missingMediaIds } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
 import { useUi } from './ui'
 
@@ -47,6 +48,8 @@ interface WorkspaceState {
   loadMedia: (worldId: string) => Promise<void>
   removeMediaItem: (id: string) => Promise<void>
   addMediaItem: (item: MediaItem) => void
+  /** Busca mídias por id e soma à lista do mundo (0.6.6). */
+  ensureMediaItems: (ids: (string | null | undefined)[]) => Promise<void>
   /** Pastas da biblioteca de mídia (scope 'media', 0.2.3). */
   mediaFolders: Folder[]
   loadMediaFolders: (worldId: string) => Promise<void>
@@ -248,6 +251,28 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
   },
   addMediaItem: (item) => {
     set({ media: [item, ...get().media.filter((m) => m.id !== item.id)] })
+  },
+  ensureMediaItems: async (ids) => {
+    // A capa de um card pode apontar para uma mídia fora da lista do
+    // mundo — importada por link antes da lista recarregar, ou gravada
+    // com outro mundo — e sem ela o pin, os Destaques e a lista mostram
+    // só a letra ou o ícone, embora a capa exista no banco (a tela do
+    // card carrega por `media.get(id)` direto e sempre mostra). Buscar
+    // por id aqui faz a foto aparecer em todo lugar, sem depender só
+    // da lista filtrada por mundo. Mídia que não existe mais é só
+    // ignorada — a capa continua sem foto, sem erro na tela.
+    const missing = missingMediaIds(get().media, ids)
+    if (missing.length === 0) return
+    const found: MediaItem[] = []
+    for (const id of missing) {
+      try {
+        const item = await safeCall('Não foi possível carregar a mídia', () => window.atlas.media.get(id))
+        if (item) found.push(item)
+      } catch {
+        // Sem a mídia, a capa continua sem foto.
+      }
+    }
+    if (found.length > 0) set({ media: [...found, ...get().media] })
   },
   mediaFolders: [],
   loadMediaFolders: async (worldId) => {
