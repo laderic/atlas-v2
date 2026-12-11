@@ -79,6 +79,11 @@ export function listMedia(db: Database.Database, worldId: string): MediaItem[] {
   return rows.map(rowToMedia)
 }
 
+// Ids de mídia fora da lista do mundo (0.6.6): vive em `mediaList.ts`
+// (puro, sem Node) para o renderer usar — reexportado aqui para quem
+// já importa de `services/media`.
+export { missingMediaIds } from './mediaList'
+
 /** `true` quando a mídia é capa de um mundo ou de um card — ou o PDF de uma ficha. */
 export function isMediaInUse(db: Database.Database, id: string): boolean {
   const world = db.prepare(`SELECT id FROM worlds WHERE cover_media_id = ?`).get(id)
