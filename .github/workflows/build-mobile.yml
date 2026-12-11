@@ -36,6 +36,14 @@ jobs:
           npm run test --workspace=@atlas/mobile
           npm run typecheck --workspace=@atlas/mobile
 
+      - name: Build map stamps (WebP)
+        # Os 100 carimbos do mapa desenhado são PNG de 20 MB no desktop;
+        # no celular eles entram como WebP pequeno, gerado aqui a partir
+        # dos mesmos arquivos (a pasta gerada não fica no repositório).
+        run: |
+          pip install --quiet pillow
+          python3 apps/mobile/scripts/build-map-stamps.py
+
       - name: Build mobile web app
         run: npm run build --workspace=@atlas/mobile
 
@@ -60,6 +68,13 @@ jobs:
         # mobile: 0.7.2 → 702, sempre maior que o da versão passada.
         working-directory: apps/mobile
         run: node scripts/set-android-version.mjs
+
+      - name: Apply app icon (pena e bússola)
+        # O projeto Android nasce com o ícone padrão do Capacitor; o
+        # ícone oficial fica versionado em apps/mobile/resources/ e é
+        # aplicado aqui, igual ao versionCode acima.
+        working-directory: apps/mobile
+        run: node scripts/apply-android-icon.mjs
 
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
