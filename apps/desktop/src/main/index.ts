@@ -20,6 +20,7 @@ import {
   addBlankNode,
   addImageNode,
   fetchYouTubePlaylistTitle,
+  fetchYouTubeVideoTitles,
   autoBackup,
   buildBookEpub,
   buildBookPdf,
@@ -152,6 +153,7 @@ import {
   setImageNode,
   setTextNode,
   setRadioLastPlayed,
+  setRadioPlaybackPrefs,
   setRadioVolume,
   setTagDescription,
   snapshotCardDelete,
@@ -1630,6 +1632,25 @@ function registerIpc(): void {
     try {
       setRadioLastPlayed(db, source, trackId ?? null)
       return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Rádio (0.6.12): aleatório e repetir persistem, como o volume.
+  ipcMain.handle(CHANNELS.radioSetPlaybackPrefs, (_e, prefs: { shuffle: boolean; repeat: 'off' | 'all' | 'one' }) => {
+    try {
+      setRadioPlaybackPrefs(db, prefs)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Títulos dos vídeos da playlist (0.6.12): oEmbed pelo `net.fetch`
+  // (a rede do Chromium, com o proxy do sistema), com cache no banco —
+  // o renderer nunca busca direto.
+  ipcMain.handle(CHANNELS.radioFetchYoutubeVideoTitles, async (_e, videoIds: string[]) => {
+    try {
+      return ok(await fetchYouTubeVideoTitles(db, Array.isArray(videoIds) ? videoIds : [], net.fetch))
     } catch (err) {
       return fail(err)
     }
