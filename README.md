@@ -11,7 +11,9 @@ fichas, tudo ligado e guardado num só lugar.
 - **Gratuito:** o Atlas é grátis, e continua grátis — ver
   [Licença](#licença).
 
-Versão atual: **0.6.5**.
+Versão atual: **0.6.7** — interface em português e inglês.
+
+_English? See [Atlas in English](#atlas-in-english) below._
 
 ## Baixar e instalar
 
@@ -251,6 +253,17 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   home do mundo e em Configurações — aplica no app inteiro na hora e fica
   gravado.
 
+### Idioma
+
+- O Atlas fala **português e inglês**. Em **Configurações → Idioma**, dá
+  para trocar entre Português e English — a interface inteira muda na
+  hora, sem reiniciar, e a escolha fica salva. Só a interface muda de
+  idioma: o que você escreveu (títulos, textos, nomes de mundos e livros)
+  continua como está. Mundos novos criados em inglês já nascem com os 14
+  tipos em inglês; mundos antigos mantêm os nomes em português. O
+  corretor acompanha o idioma: em português corrige em pt-BR, em inglês
+  corrige em en-US.
+
 ### Importar e Exportar
 
 - **Salvar mundos em arquivo (.zip):** exporte todos os mundos ou só um
@@ -308,7 +321,7 @@ apps/desktop/           Casca Electron + React 18 + TypeScript + Tailwind
 ```bash
 npm install
 npm run dev        # roda o app em desenvolvimento
-npm test           # Vitest (334 testes na 0.6.5)
+npm test           # Vitest (382 testes na 0.6.7)
 npm run typecheck  # tsc --noEmit
 npm run build      # gera o instalador Windows (precisa ser no Windows)
 ```
@@ -326,3 +339,100 @@ estão no [CHANGELOG.md](CHANGELOG.md).
 A versão mobile vem depois do desktop — prática e rápida no celular, com o
 mesmo núcleo e a possibilidade de passar mundos entre o celular e o
 computador por arquivo, sem conta e sem servidor.
+
+---
+
+## Atlas in English
+
+**Atlas** is an offline worldbuilding app for writers and RPG game masters.
+Create and organize fantasy worlds — characters, places, maps, timelines,
+books and character sheets, all linked and stored in one place.
+
+- **Offline:** Atlas works without internet. (Only YouTube playback in the
+  Radio needs internet.)
+- **No account:** no login, no password.
+- **Your data stays on your computer:** nothing is sent to any server.
+- **Free:** Atlas is free, and it stays free — see [License](#license).
+
+Current version: **0.6.7** — the interface is available in Portuguese and
+English.
+
+### Download and install
+
+Download the installer from the Releases page:
+
+**[github.com/laderic/atlas-v2/releases](https://github.com/laderic/atlas-v2/releases)**
+
+- **Windows:** download the `.exe` file and run it. On first install,
+  Windows may show the SmartScreen warning ("Windows protected your PC")
+  because the installer is unsigned — click **"More info"** and then
+  **"Run anyway"**.
+- **Linux:** download the `.AppImage` file, mark it as executable and run
+  it.
+
+Your worlds are stored in the app's data folder. You can change the data
+folder in Settings — this also lets you sync through Dropbox or Google
+Drive, with no account and no server.
+
+### What Atlas does
+
+- **Worlds:** create as many worlds as you like, each with a name,
+  description and cover. The world home shows the featured map,
+  highlighted and pinned cards, and recent cards.
+- **Cards:** the building blocks of a world — characters, places, magic,
+  creatures and more. **14 fixed card types**, each with its own fields,
+  plus folders, @mentions and #tags with backlinks, full-text search
+  (Ctrl+K), Canon/Draft status, version history (up to 5 versions per
+  card), covers, inventory and printable card sheets.
+- **Maps:** image maps with pins linked to cards (the pin shows the card's
+  cover), and drawn parchment maps with a terrain brush, 100 hand-drawn
+  stamps in 10 categories, freehand paths, and PNG export.
+- **Boards:** a free canvas where you can pull in existing cards and link
+  them — a link becomes a real relationship in the database.
+- **Timeline:** a configurable fantasy calendar (months, weekdays, moons),
+  events, character birthdays, quests and campaign sessions.
+- **Writing:** books with chapters, word count, safe autosave, chapter
+  revisions (up to 5 per chapter), and PDF and EPUB export.
+- **Wiki:** a read-only view of your cards, organized by type, with PDF
+  export — the "world bible".
+- **Character sheets:** ready-made templates, many field types,
+  fillable-PDF and Excel import, spreadsheet formulas and `.xlsx` export.
+- **Media library:** images, GIFs, videos and PDFs in one place, with
+  import by link (up to 20 MB) and content-based deduplication.
+- **Daily goals:** a different random goal every day (30 goals), with real
+  progress and a 7-day history.
+- **Radio:** listen to music inside Atlas — audio files from your PC, or
+  YouTube playlists and videos (internet required), with the current song
+  title in the bar.
+- **Pomodoro:** a focus timer with a mini timer pinned to the top of the
+  app.
+- **Guided tutorial:** a 16-step tour of the app, with a spotlight on each
+  step.
+- **Themes:** Dark, Light and Parchment.
+- **Import and export:** world saves as `.zip` files, import from the old
+  Atlas v1 (JSON backup or `atlas.db`), book PDF/EPUB, wiki PDF and map
+  PNG export.
+- **Data and backup:** automatic backups (7 most recent), atomic restore,
+  a custom data folder, and a search-index rebuild.
+
+### Language
+
+Atlas speaks **Português and English**. To switch, go to **Settings →
+Language** and choose your language — the whole interface changes
+instantly, without restarting, and your choice is saved. Only the
+interface changes language: everything you wrote (card titles, texts,
+world names, books) stays exactly as you wrote it. New worlds created in
+English are born with the 14 card types in English; existing worlds keep
+the names they already have. The spellchecker follows the language:
+pt-BR in Portuguese, en-US in English.
+
+### License
+
+Atlas is distributed under the **PolyForm Noncommercial License 1.0.0** —
+see the `LICENSE` file. In short: **Atlas is free and stays free**. You
+may use, copy, modify and distribute it, but only for free — **nobody may
+sell Atlas or a modified version of it**. Modifications must stay free and
+keep the license notice.
+
+Found a bug or have an idea? Open an
+[issue on GitHub](https://github.com/laderic/atlas-v2/issues).
