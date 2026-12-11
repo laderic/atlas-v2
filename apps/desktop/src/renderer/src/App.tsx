@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { translateError } from '@atlas/core/locales'
 import { useUi } from './store/ui'
+import { useLocale, useT } from './store/locale'
 import { usePomodoro } from './store/pomodoro'
 import { useWorkspace } from './store/workspace'
 import { AboutView } from './components/AboutView'
@@ -31,6 +33,8 @@ import { WritingView } from './components/WritingView'
 import './styles/globals.css'
 
 export default function App() {
+  const t = useT()
+  const locale = useLocale((s) => s.locale)
   const { worlds, loaded, loadError, load, createWorld, activeWorldId, setActiveWorld, selectedCardId, selectCard, worldDataError, loadWorldData, setTagFilter } = useWorkspace()
   const toast = useUi((s) => s.toast)
   const clearToast = useUi((s) => s.clearToast)
@@ -52,6 +56,13 @@ export default function App() {
   // Mapa a abrir na seção Mapas, vindo do "Abrir mapa" da home (0.6.0).
   const [focusMapId, setFocusMapId] = useState<string | null>(null)
   const saveStatus = useUi((s) => s.saveStatus)
+
+  // Idioma da interface (0.6.7): carrega a escolha guardada antes de
+  // mostrar o app — sem ela, tudo nasce em português.
+  const loadLocale = useLocale((s) => s.load)
+  useEffect(() => {
+    void loadLocale()
+  }, [loadLocale])
 
   const openMap = (mapId: string) => {
     if (mapId) setFocusMapId(mapId)
@@ -115,7 +126,7 @@ export default function App() {
             <img src="atlas-icon.png" alt="" className="h-12 w-12 rounded-lg" />
             <span className="font-serif text-2xl">Atlas</span>
           </div>
-          <LoadingState label="Carregando o Atlas…" lines={3} />
+          <LoadingState label={t('home.loading')} lines={3} />
         </div>
       </div>
     )
@@ -125,10 +136,10 @@ export default function App() {
   if (loadError) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 bg-bg p-6 text-center text-ink">
-        <h1 className="font-serif text-2xl">Não foi possível abrir o Atlas</h1>
-        <p className="text-muted">{loadError}</p>
+        <h1 className="font-serif text-2xl">{t('home.loadError.title')}</h1>
+        <p className="text-muted">{translateError(locale, loadError)}</p>
         <button className="rounded bg-accent px-5 py-2.5 font-medium text-accent-ink" onClick={() => void load()}>
-          Tentar de novo
+          {t('common.retry')}
         </button>
       </div>
     )
@@ -140,10 +151,10 @@ export default function App() {
       {section === 'mundos' && (
       <aside className="flex w-64 shrink-0 flex-col gap-3 border-r border-line bg-panel p-4">
         <div className="flex items-center gap-3">
-          <img src="atlas-icon.png" alt="Ícone do Atlas: rosa-dos-ventos com uma pena cruzada" className="h-11 w-11 shrink-0 rounded-lg shadow-sm" />
+          <img src="atlas-icon.png" alt={t('home.logoAlt')} className="h-11 w-11 shrink-0 rounded-lg shadow-sm" />
           <div>
             <h1 className="font-serif text-2xl leading-none">Atlas</h1>
-            <p className="mt-1 text-xs text-muted">Metas, Rádio e tutorial (0.6.1)</p>
+            <p className="mt-1 text-xs text-muted">{t('home.sidebar.subtitle')}</p>
           </div>
         </div>
         <form
@@ -165,15 +176,15 @@ export default function App() {
             className="min-w-0 flex-1 rounded bg-raised px-3 py-2 text-ink outline-none"
             value={newWorldName}
             onChange={(e) => setNewWorldName(e.target.value)}
-            placeholder="Novo mundo…"
-            aria-label="Nome do novo mundo"
+            placeholder={t('home.newWorld.placeholder')}
+            aria-label={t('home.newWorld.aria')}
           />
-          <button className="rounded bg-accent px-3 py-2 text-accent-ink" type="submit" aria-label="Criar mundo">
+          <button className="rounded bg-accent px-3 py-2 text-accent-ink" type="submit" aria-label={t('home.newWorld.createAria')}>
             +
           </button>
         </form>
         {newWorldError && <p className="text-xs text-danger">{newWorldError}</p>}
-        <nav className="flex flex-col gap-1" aria-label="Mundos">
+        <nav className="flex flex-col gap-1" aria-label={t('nav.mundos')}>
           {worlds.map((world) => (
             <button
               key={world.id}
@@ -183,24 +194,24 @@ export default function App() {
               {world.name}
             </button>
           ))}
-          {worlds.length === 0 && <p className="text-sm text-muted">Nenhum mundo ainda.</p>}
+          {worlds.length === 0 && <p className="text-sm text-muted">{t('home.noWorlds')}</p>}
         </nav>
         <div className="mt-auto flex flex-col gap-2">
           <button
             className="w-full rounded border border-line px-3 py-2 text-sm"
             onClick={() => setPaletteOpen(true)}
           >
-            Comandos… (Ctrl+K)
+            {t('home.commands')}
           </button>
           <button
             className="w-full rounded border border-line px-3 py-2 text-sm"
             onClick={async () => {
               const result = await window.atlas.backup.now()
-              if (result.ok) useUi.getState().showToast(`Backup automático feito em ${result.data.path}`)
-              else useUi.getState().showToast(`Backup falhou: ${result.error.message}`)
+              if (result.ok) useUi.getState().showToast(t('home.backupDone', { path: result.data.path }))
+              else useUi.getState().showToast(t('home.backupFailed', { error: result.error.message }))
             }}
           >
-            Fazer backup agora
+            {t('home.backupNow')}
           </button>
         </div>
       </aside>
@@ -220,7 +231,7 @@ export default function App() {
         {section === 'cards' && activeWorld && (
           <div className="flex items-center gap-2">
             <label className="text-sm text-muted" htmlFor="world-select">
-              Mundo
+              {t('home.worldLabel')}
             </label>
             <select
               id="world-select"
@@ -246,12 +257,12 @@ export default function App() {
             {section !== 'biblioteca' && <WorldBanner world={activeWorld} />}
             {worldDataError && (
               <div className="rounded-lg bg-raised p-4">
-                <p className="text-danger">Não foi possível carregar os dados do mundo: {worldDataError}</p>
+                <p className="text-danger">{t('home.worldDataError', { error: worldDataError })}</p>
                 <button
                   className="mt-2 rounded bg-accent px-4 py-2 text-accent-ink"
                   onClick={() => void loadWorldData(activeWorld.id)}
                 >
-                  Tentar de novo
+                  {t('common.retry')}
                 </button>
               </div>
             )}
@@ -354,10 +365,10 @@ export default function App() {
               />
             ) : (
               <div className="flex min-h-0 flex-1 gap-4">
-                <section className="flex w-[380px] shrink-0 flex-col" aria-label="Cards do mundo">
+                <section className="flex w-[380px] shrink-0 flex-col" aria-label={t('home.cardsAria')}>
                   <CardList />
                 </section>
-                <section className="flex min-w-0 flex-1 flex-col rounded-xl border border-line bg-panel p-5" aria-label="Detalhes">
+                <section className="flex min-w-0 flex-1 flex-col rounded-xl border border-line bg-panel p-5" aria-label={t('home.detailsAria')}>
                   {selectedCard ? (
                     <CardEditor
                       key={selectedCard.id}
@@ -392,8 +403,8 @@ export default function App() {
           </>
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
-            <h2 className="font-serif text-3xl">Crie seu primeiro mundo</h2>
-            <p className="text-muted">Mundos e cards são o coração do Atlas — o resto chega nas próximas fases.</p>
+            <h2 className="font-serif text-3xl">{t('home.empty.title')}</h2>
+            <p className="text-muted">{t('home.empty.hint')}</p>
           </div>
         )}
       </main>
@@ -413,10 +424,10 @@ export default function App() {
           role="status"
         >
           {saveStatus.state === 'saving'
-            ? 'Salvando…'
+            ? t('common.save.saving')
             : saveStatus.state === 'saved'
-              ? `Salvo às ${new Date(saveStatus.at ?? Date.now()).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
-              : 'Não salvo — tente de novo'}
+              ? t('common.save.savedAt', { time: new Date(saveStatus.at ?? Date.now()).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) })
+              : t('common.save.error')}
         </div>
       )}
 
@@ -434,7 +445,7 @@ export default function App() {
               {toast.action.label}
             </button>
           )}
-          <button className="shrink-0 text-muted" onClick={clearToast} aria-label="Fechar aviso">
+          <button className="shrink-0 text-muted" onClick={clearToast} aria-label={t('home.toast.close')}>
             ×
           </button>
         </div>
