@@ -239,28 +239,28 @@ export interface BackupVerification {
   problems: string[]
 }
 
-/** Valida um backup SEM aplicar nada (revisão, gap 5). */
+/** Valida um backup SEM aplicar nada (revisão, gap 5). Problemas são CÓDIGOS (0.6.7) — o renderer traduz cada um pelo `translateError`. */
 export function verifyBackupZip(zipPath: string): BackupVerification {
   const problems: string[] = []
-  if (!existsSync(zipPath)) return { ok: false, problems: ['arquivo não encontrado'] }
+  if (!existsSync(zipPath)) return { ok: false, problems: ['arquivo-not-found'] }
   let manifest: BackupManifest
   try {
     const zip = new AdmZip(zipPath)
     const entry = zip.getEntry('tables.json')
-    if (!entry) return { ok: false, problems: ['tables.json ausente'] }
+    if (!entry) return { ok: false, problems: ['backup-manifest-ausente'] }
     manifest = JSON.parse(entry.getData().toString('utf-8')) as BackupManifest
   } catch {
-    return { ok: false, problems: ['arquivo ZIP inválido ou corrompido'] }
+    return { ok: false, problems: ['backup-zip-invalido'] }
   }
-  if (manifest.format !== BACKUP_FORMAT) problems.push(`formato inválido: ${String(manifest.format)}`)
-  if (manifest.version !== BACKUP_VERSION) problems.push(`versão não suportada: ${String(manifest.version)}`)
+  if (manifest.format !== BACKUP_FORMAT) problems.push('backup-formato-invalido')
+  if (manifest.version !== BACKUP_VERSION) problems.push('backup-versao-nao-suportada')
   // scope ausente = backup completo antigo; 'world' precisa dizer qual mundo.
   if (manifest.scope !== undefined && manifest.scope !== 'full' && manifest.scope !== 'world') {
-    problems.push(`escopo inválido: ${String(manifest.scope)}`)
+    problems.push('backup-escopo-invalido')
   }
-  if (manifest.scope === 'world' && typeof manifest.worldId !== 'string') problems.push('save de mundo sem worldId')
+  if (manifest.scope === 'world' && typeof manifest.worldId !== 'string') problems.push('backup-mundo-sem-id')
   if (!manifest.tables || typeof manifest.tables !== 'object') {
-    problems.push('tabelas ausentes')
+    problems.push('backup-tabelas-ausentes')
   } else {
     // 'tags' é opcional: backups da 0.2.2 e anteriores não a tinham (v3).
     // As tabelas de mapas e quadros também são opcionais: saves da 0.2.6
@@ -273,7 +273,7 @@ export function verifyBackupZip(zipPath: string): BackupVerification {
     // (v11, 0.6.1): backups anteriores não as tinham.
     const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'card_versions', 'card_sheets', 'character_sheets', 'daily_goals', 'radio_tracks'])
     for (const table of BACKUP_TABLES.filter((t) => !optional.has(t))) {
-      if (!Array.isArray(manifest.tables[table])) problems.push(`tabela ausente: ${table}`)
+      if (!Array.isArray(manifest.tables[table])) problems.push('backup-tabela-ausente')
     }
   }
   return { ok: problems.length === 0, problems }
@@ -355,7 +355,7 @@ export async function restoreBackupZip(
     // Só agora a mídia vai para o lugar, preservando a árvore por conteúdo.
     cpSync(tmpMedia, mediaDir, { recursive: true, force: true })
     if (!checkIntegrity(db)) {
-      throw new Error('integrity-check-failed após o restore')
+      throw new Error('integrity-check-failed: a verificação de integridade falhou após o restore')
     }
   } catch (err) {
     rmSync(tmpDir, { recursive: true, force: true })
@@ -584,16 +584,16 @@ export interface LegacyBackupV1 {
   mediaFiles?: { path: string; data: string }[]
 }
 
-/** Valida um backup JSON v1 do Atlas antigo antes de apagar qualquer coisa. */
+/** Valida um backup JSON v1 do Atlas antigo antes de apagar qualquer coisa. Problemas são CÓDIGOS (0.6.7). */
 export function verifyLegacyJson(raw: string): BackupVerification {
   const problems: string[] = []
   let data: LegacyBackupV1
   try {
     data = JSON.parse(raw) as LegacyBackupV1
   } catch {
-    return { ok: false, problems: ['JSON inválido'] }
+    return { ok: false, problems: ['backup-json-invalido'] }
   }
-  if (!data.tables || typeof data.tables !== 'object') problems.push('tabelas ausentes')
+  if (!data.tables || typeof data.tables !== 'object') problems.push('backup-tabelas-ausentes')
   else {
     // `tags` é opcional aqui: backups da v1 sem ela (ou v2 antigas) ainda
     // restauram — o restore trata tabelas ausentes como vazias. O mesmo
@@ -603,12 +603,12 @@ export function verifyLegacyJson(raw: string): BackupVerification {
     // as metas diárias e o Rádio (0.6.1).
     const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'card_versions', 'card_sheets', 'character_sheets', 'daily_goals', 'radio_tracks'])
     for (const table of BACKUP_TABLES.filter((t) => !optional.has(t))) {
-      if (!Array.isArray(data.tables[table])) problems.push(`tabela ausente: ${table}`)
+      if (!Array.isArray(data.tables[table])) problems.push('backup-tabela-ausente')
     }
   }
   for (const file of data.mediaFiles ?? []) {
     if (typeof file.data !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(file.data)) {
-      problems.push(`mídia com base64 inválido: ${file.path}`)
+      problems.push('backup-midia-base64-invalido')
       break
     }
   }
@@ -662,7 +662,7 @@ export async function restoreLegacyJson(
       mkdirSync(dirname(dest), { recursive: true })
       writeFileSync(dest, Buffer.from(file.data, 'base64'))
     }
-    if (!checkIntegrity(db)) throw new Error('integrity-check-failed após o restore')
+    if (!checkIntegrity(db)) throw new Error('integrity-check-failed: a verificação de integridade falhou após o restore')
   } catch (err) {
     rmSync(tmpDir, { recursive: true, force: true })
     throw err

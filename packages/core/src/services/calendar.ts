@@ -1,4 +1,6 @@
 import type { CardBirthdayValue, FantasyDate, FantasyMoon, WorldCalendar } from '../types'
+import type { Locale } from '../locales'
+import { translate } from '../locales'
 
 /**
  * Calendário de fantasia (Fase 3, 0.4.0) — lógica pura, sem banco nem Node.
@@ -17,12 +19,28 @@ export const DEFAULT_MONTH_NAMES = [
 /** Dias da semana padrão: 7 dias. */
 export const DEFAULT_WEEKDAYS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'] as const
 
-/** Calendário padrão de um mundo novo. */
-export function defaultCalendar(): WorldCalendar {
+/** Meses padrão em inglês (0.6.7): 12 meses de 30 dias. */
+export const DEFAULT_MONTH_NAMES_EN = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+] as const
+
+/** Dias da semana padrão em inglês (0.6.7): 7 dias. */
+export const DEFAULT_WEEKDAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const
+
+/**
+ * Calendário padrão de um mundo novo (0.6.7): os nomes padrão dos meses
+ * (e dos dias da semana e da lua) vêm no idioma. Só vale para mundos
+ * novos — os meses de um calendário já gravado no banco NÃO mudam, são
+ * conteúdo do mundo.
+ */
+export function defaultCalendar(locale: Locale = 'pt-BR'): WorldCalendar {
+  const months = locale === 'en' ? DEFAULT_MONTH_NAMES_EN : DEFAULT_MONTH_NAMES
+  const weekdays = locale === 'en' ? DEFAULT_WEEKDAYS_EN : DEFAULT_WEEKDAYS
   return {
-    months: DEFAULT_MONTH_NAMES.map((name) => ({ name, days: 30 })),
-    weekdays: [...DEFAULT_WEEKDAYS],
-    moons: [{ name: 'Lua', cycleDays: 28 }],
+    months: months.map((name) => ({ name, days: 30 })),
+    weekdays: [...weekdays],
+    moons: [{ name: locale === 'en' ? 'Moon' : 'Lua', cycleDays: 28 }],
     currentDate: null,
   }
 }
@@ -58,18 +76,38 @@ export function fantasyWeekday(calendar: WorldCalendar, date: FantasyDate): stri
   return calendar.weekdays[((n % calendar.weekdays.length) + calendar.weekdays.length) % calendar.weekdays.length]
 }
 
-/** "15 de Março, ano 342" — com o dia da semana quando o calendário tem. */
-export function formatFantasyDate(calendar: WorldCalendar, date: FantasyDate): string {
+/**
+ * "15 de Março, ano 342" — com o dia da semana quando o calendário tem.
+ * Em inglês (0.6.7): "Sunday, March 15, year 342". Os nomes de mês e de
+ * dia da semana são os do calendário (conteúdo do mundo) — o idioma só
+ * muda o formato. Sem `locale`, o português fica exatamente como antes.
+ */
+export function formatFantasyDate(calendar: WorldCalendar, date: FantasyDate, locale: Locale = 'pt-BR'): string {
   const month = calendar.months[date.month]
-  const monthName = month ? month.name : `Mês ${date.month + 1}`
+  const monthName = month ? month.name : locale === 'en' ? `Month ${date.month + 1}` : `Mês ${date.month + 1}`
   const weekday = fantasyWeekday(calendar, date)
+  if (locale === 'en') {
+    return weekday ? `${weekday}, ${monthName} ${date.day}, year ${date.year}` : `${monthName} ${date.day}, year ${date.year}`
+  }
   return weekday ? `${weekday}, ${date.day} de ${monthName}, ano ${date.year}` : `${date.day} de ${monthName}, ano ${date.year}`
 }
 
-/** "15 de Março" — ou "15 de Março, ano 320" quando o ano é conhecido (aniversário com ano de nascimento). */
-export function formatFantasyDateShort(calendar: WorldCalendar, date: { day: number; month: number; year?: number | null }): string {
+/**
+ * "15 de Março" — ou "15 de Março, ano 320" quando o ano é conhecido
+ * (aniversário com ano de nascimento). Em inglês (0.6.7): "March 15"
+ * (ou "March 15, year 320"). Sem `locale`, o português fica exatamente
+ * como antes.
+ */
+export function formatFantasyDateShort(
+  calendar: WorldCalendar,
+  date: { day: number; month: number; year?: number | null },
+  locale: Locale = 'pt-BR',
+): string {
   const month = calendar.months[date.month]
-  const monthName = month ? month.name : `Mês ${date.month + 1}`
+  const monthName = month ? month.name : locale === 'en' ? `Month ${date.month + 1}` : `Mês ${date.month + 1}`
+  if (locale === 'en') {
+    return date.year ? `${monthName} ${date.day}, year ${date.year}` : `${monthName} ${date.day}`
+  }
   return date.year ? `${date.day} de ${monthName}, ano ${date.year}` : `${date.day} de ${monthName}`
 }
 
@@ -113,19 +151,19 @@ export function daysUntilMonthDay(calendar: WorldCalendar, from: FantasyDate, mo
   const targetDoy = fantasyDayNumber(calendar, { day, month, year: 1 })
   return (((targetDoy - todayDoy) % yearDays) + yearDays) % yearDays
 }
-export function moonPhase(moon: FantasyMoon, absoluteDay: number): string {
+export function moonPhase(moon: FantasyMoon, absoluteDay: number, locale: Locale = 'pt-BR'): string {
   if (!moon.cycleDays || moon.cycleDays < 2) return ''
   const pos = (((absoluteDay % moon.cycleDays) + moon.cycleDays) % moon.cycleDays) / moon.cycleDays
-  if (pos < 0.125 || pos >= 0.875) return 'Nova'
-  if (pos < 0.375) return 'Crescente'
-  if (pos < 0.625) return 'Cheia'
-  return 'Minguante'
+  if (pos < 0.125 || pos >= 0.875) return translate(locale, 'timeline.moonPhase.new')
+  if (pos < 0.375) return translate(locale, 'timeline.moonPhase.waxing')
+  if (pos < 0.625) return translate(locale, 'timeline.moonPhase.full')
+  return translate(locale, 'timeline.moonPhase.waning')
 }
 
 /** Fase de cada lua do calendário numa data. */
-export function moonPhases(calendar: WorldCalendar, date: FantasyDate): { name: string; phase: string }[] {
+export function moonPhases(calendar: WorldCalendar, date: FantasyDate, locale: Locale = 'pt-BR'): { name: string; phase: string }[] {
   const absolute = fantasyDayNumber(calendar, date)
-  return calendar.moons.map((moon) => ({ name: moon.name, phase: moonPhase(moon, absolute) }))
+  return calendar.moons.map((moon) => ({ name: moon.name, phase: moonPhase(moon, absolute, locale) }))
 }
 
 /**

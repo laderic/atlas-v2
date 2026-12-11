@@ -29,6 +29,17 @@ export type CellResult =
 
 export const FORMULA_ERROR = '#ERRO'
 
+/**
+ * Erro de fórmula (0.6.7): o `error` do CellResult vem no formato
+ * `codigo: mensagem em português` — os códigos vivem em
+ * `locales/errors.ts` (`errors.formula-*`) e o renderer exibe com
+ * `translateError`. A célula continua mostrando `#ERRO` (ver
+ * `displayCellValue`); o código só aparece onde o erro é explicado.
+ */
+function formulaError(code: string, message: string): CellResult {
+  return { ok: false, error: `${code}: ${message}` }
+}
+
 /** Colunas de A até ZZ (702 colunas). */
 export const SHEET_MAX_COL = 702
 /** Linhas de 1 até 1000. */
@@ -375,33 +386,33 @@ function roundUpValue(x: number, casas: number): number {
 
 type Resolver = (ref: string) => CellResult
 
-/** Valores de um intervalo: só entram os valores que existem (célula vazia não conta). */
-function rangeValues(expr: Expr, resolve: Resolver): CellValue[] | null {
+/** Valores de um intervalo: só entram os valores que existem (célula vazia não conta). Devolve o erro da célula que falhou, para o código chegar a quem chamou. */
+function rangeValues(expr: Expr, resolve: Resolver): CellValue[] | CellResult {
   if (expr.kind === 'range') {
     const refs = expandRange(`${expr.from}:${expr.to}`)
-    if (!refs) return null
+    if (!refs) return formulaError('formula-ref', 'referência de célula inválida')
     const values: CellValue[] = []
     for (const ref of refs) {
       const r = resolve(ref)
-      if (!r.ok) return null
+      if (!r.ok) return r
       values.push(r.value)
     }
     return values
   }
-  return null
+  return formulaError('formula-ref', 'referência de célula inválida')
 }
 
-/** Argumentos de função: um intervalo vira vários valores; o resto vira um valor cada. Células vazias são ignoradas (0.4.2). */
-function flattenArgs(args: Expr[], resolve: Resolver): CellValue[] | null {
+/** Argumentos de função: um intervalo vira vários valores; o resto vira um valor cada. Células vazias são ignoradas (0.4.2). Devolve o erro do argumento que falhou, para o código chegar a quem chamou. */
+function flattenArgs(args: Expr[], resolve: Resolver): CellValue[] | CellResult {
   const out: CellValue[] = []
   for (const arg of args) {
     if (arg.kind === 'range') {
       const values = rangeValues(arg, resolve)
-      if (values === null) return null
+      if (!Array.isArray(values)) return values
       out.push(...values.filter((v) => !isEmptyValue(v)))
     } else {
       const r = evalExpr(arg, resolve)
-      if (!r.ok) return null
+      if (!r.ok) return r
       if (!isEmptyValue(r.value)) out.push(r.value)
     }
   }
@@ -424,106 +435,109 @@ function callFunction(name: string, args: Expr[], resolve: Resolver): CellResult
   // vale 1, não #ERRO.
   switch (name) {
     case 'SE': {
-      if (args.length !== 3) return { ok: false, error: FORMULA_ERROR }
+      if (args.length !== 3) return formulaError('formula-args', 'número de argumentos errado')
       const cond = evalExpr(args[0], resolve)
       if (!cond.ok) return cond
       // Condição vazia não é nem verdadeira nem falsa — fica em branco.
       if (isEmptyValue(cond.value)) return { ok: true, value: '' }
       const b = toBoolean(cond.value)
-      if (b === null) return { ok: false, error: FORMULA_ERROR }
+      if (b === null) return formulaError('formula-type', 'tipo de valor errado para a fórmula')
       return evalExpr(args[b ? 1 : 2], resolve)
     }
     case 'E': {
-      if (args.length === 0) return { ok: false, error: FORMULA_ERROR }
+      if (args.length === 0) return formulaError('formula-args', 'número de argumentos errado')
       for (const arg of args) {
         const r = evalExpr(arg, resolve)
         if (!r.ok) return r
         if (isEmptyValue(r.value)) return { ok: true, value: '' }
         const b = toBoolean(r.value)
-        if (b === null) return { ok: false, error: FORMULA_ERROR }
+        if (b === null) return formulaError('formula-type', 'tipo de valor errado para a fórmula')
         if (!b) return { ok: true, value: false }
       }
       return { ok: true, value: true }
     }
     case 'OU': {
-      if (args.length === 0) return { ok: false, error: FORMULA_ERROR }
+      if (args.length === 0) return formulaError('formula-args', 'número de argumentos errado')
       for (const arg of args) {
         const r = evalExpr(arg, resolve)
         if (!r.ok) return r
         if (isEmptyValue(r.value)) return { ok: true, value: '' }
         const b = toBoolean(r.value)
-        if (b === null) return { ok: false, error: FORMULA_ERROR }
+        if (b === null) return formulaError('formula-type', 'tipo de valor errado para a fórmula')
         if (b) return { ok: true, value: true }
       }
       return { ok: true, value: false }
     }
     case 'NÃO':
     case 'NAO': {
-      if (args.length !== 1) return { ok: false, error: FORMULA_ERROR }
+      if (args.length !== 1) return formulaError('formula-args', 'número de argumentos errado')
       const r = evalExpr(args[0], resolve)
       if (!r.ok) return r
       if (isEmptyValue(r.value)) return { ok: true, value: '' }
       const b = toBoolean(r.value)
-      if (b === null) return { ok: false, error: FORMULA_ERROR }
+      if (b === null) return formulaError('formula-type', 'tipo de valor errado para a fórmula')
       return { ok: true, value: !b }
     }
     case 'ARRED.PARA.BAIXO':
     case 'ARRED.PARA.CIMA': {
       // ROUNDDOWN/ROUNDUP do Excel (0.4.2): 1 ou 2 argumentos (casas
       // decimais, padrão 0). Valor vazio fica em branco, não 0.
-      if (args.length < 1 || args.length > 2) return { ok: false, error: FORMULA_ERROR }
+      if (args.length < 1 || args.length > 2) return formulaError('formula-args', 'número de argumentos errado')
       const x = evalExpr(args[0], resolve)
       if (!x.ok) return x
       if (isEmptyValue(x.value)) return { ok: true, value: '' }
       const xn = toNumber(x.value)
-      if (xn === null) return { ok: false, error: FORMULA_ERROR }
+      if (xn === null) return formulaError('formula-type', 'tipo de valor errado para a fórmula')
       let casas = 0
       if (args.length === 2) {
         const c = evalExpr(args[1], resolve)
         if (!c.ok) return c
         if (isEmptyValue(c.value)) return { ok: true, value: '' }
         const cn = toNumber(c.value)
-        if (cn === null) return { ok: false, error: FORMULA_ERROR }
+        if (cn === null) return formulaError('formula-type', 'tipo de valor errado para a fórmula')
         casas = cn
       }
       return { ok: true, value: name === 'ARRED.PARA.BAIXO' ? roundDownValue(xn, casas) : roundUpValue(xn, casas) }
     }
     case 'INT': {
-      if (args.length !== 1) return { ok: false, error: FORMULA_ERROR }
+      if (args.length !== 1) return formulaError('formula-args', 'número de argumentos errado')
       const r = evalExpr(args[0], resolve)
       if (!r.ok) return r
       if (isEmptyValue(r.value)) return { ok: true, value: '' }
       const n = toNumber(r.value)
-      if (n === null) return { ok: false, error: FORMULA_ERROR }
+      if (n === null) return formulaError('formula-type', 'tipo de valor errado para a fórmula')
       return { ok: true, value: Math.floor(n) }
     }
     default:
       break
   }
   const flat = flattenArgs(args, resolve)
-  if (flat === null) return { ok: false, error: FORMULA_ERROR }
+  if (!Array.isArray(flat)) return flat
   switch (name) {
     case 'SOMA': {
       const nums = numbersOf(flat)
-      if (nums === null) return { ok: false, error: FORMULA_ERROR }
+      if (nums === null) return formulaError('formula-type', 'tipo de valor errado para a fórmula')
       return { ok: true, value: nums.reduce((a, b) => a + b, 0) }
     }
     case 'MÉDIA':
     case 'MEDIA': {
       const nums = numbersOf(flat.filter((v) => !(typeof v === 'string' && v.trim() === '')))
-      if (nums === null || nums.length === 0) return { ok: false, error: FORMULA_ERROR }
+      if (nums === null) return formulaError('formula-type', 'tipo de valor errado para a fórmula')
+      if (nums.length === 0) return formulaError('formula-empty', 'sem valores para calcular')
       return { ok: true, value: nums.reduce((a, b) => a + b, 0) / nums.length }
     }
     case 'MÁXIMO':
     case 'MAXIMO': {
       const nums = numbersOf(flat)
-      if (nums === null || nums.length === 0) return { ok: false, error: FORMULA_ERROR }
+      if (nums === null) return formulaError('formula-type', 'tipo de valor errado para a fórmula')
+      if (nums.length === 0) return formulaError('formula-empty', 'sem valores para calcular')
       return { ok: true, value: Math.max(...nums) }
     }
     case 'MÍNIMO':
     case 'MINIMO': {
       const nums = numbersOf(flat)
-      if (nums === null || nums.length === 0) return { ok: false, error: FORMULA_ERROR }
+      if (nums === null) return formulaError('formula-type', 'tipo de valor errado para a fórmula')
+      if (nums.length === 0) return formulaError('formula-empty', 'sem valores para calcular')
       return { ok: true, value: Math.min(...nums) }
     }
     case 'CONT.NÚM':
@@ -541,28 +555,29 @@ function callFunction(name: string, args: Expr[], resolve: Resolver): CellResult
       return { ok: true, value: flat.map(displayValue).join('') }
     }
     case 'ARRED': {
-      if (args.length !== 2) return { ok: false, error: FORMULA_ERROR }
+      if (args.length !== 2) return formulaError('formula-args', 'número de argumentos errado')
       const x = evalExpr(args[0], resolve)
       const casas = evalExpr(args[1], resolve)
-      if (!x.ok || !casas.ok) return { ok: false, error: FORMULA_ERROR }
+      if (!x.ok) return x
+      if (!casas.ok) return casas
       if (isEmptyValue(x.value) || isEmptyValue(casas.value)) return { ok: true, value: '' }
       const xn = toNumber(x.value)
       const cn = toNumber(casas.value)
-      if (xn === null || cn === null) return { ok: false, error: FORMULA_ERROR }
+      if (xn === null || cn === null) return formulaError('formula-type', 'tipo de valor errado para a fórmula')
       const f = 10 ** Math.max(0, Math.floor(cn))
       return { ok: true, value: Math.round(xn * f) / f }
     }
     case 'ABS': {
-      if (args.length !== 1) return { ok: false, error: FORMULA_ERROR }
+      if (args.length !== 1) return formulaError('formula-args', 'número de argumentos errado')
       const r = evalExpr(args[0], resolve)
       if (!r.ok) return r
       if (isEmptyValue(r.value)) return { ok: true, value: '' }
       const n = toNumber(r.value)
-      if (n === null) return { ok: false, error: FORMULA_ERROR }
+      if (n === null) return formulaError('formula-type', 'tipo de valor errado para a fórmula')
       return { ok: true, value: Math.abs(n) }
     }
     default:
-      return { ok: false, error: FORMULA_ERROR }
+      return formulaError('formula-unknown-function', 'função desconhecida')
   }
 }
 
@@ -577,7 +592,7 @@ function evalExpr(expr: Expr, resolve: Resolver): CellResult {
     case 'ref':
       return resolve(expr.name)
     case 'range':
-      return { ok: false, error: FORMULA_ERROR }
+      return formulaError('formula-ref', 'referência de célula inválida')
     case 'call':
       return callFunction(expr.name, expr.args, resolve)
     case 'unary': {
@@ -585,7 +600,7 @@ function evalExpr(expr: Expr, resolve: Resolver): CellResult {
       if (!r.ok) return r
       if (isEmptyValue(r.value)) return { ok: true, value: '' }
       const n = toNumber(r.value)
-      if (n === null) return { ok: false, error: FORMULA_ERROR }
+      if (n === null) return formulaError('formula-type', 'tipo de valor errado para a fórmula')
       return { ok: true, value: expr.op === '-' ? -n : n }
     }
     case 'binary': {
@@ -625,15 +640,15 @@ function evalExpr(expr: Expr, resolve: Resolver): CellResult {
       }
       const ln = toNumber(l.value)
       const rn = toNumber(r.value)
-      if (ln === null || rn === null) return { ok: false, error: FORMULA_ERROR }
+      if (ln === null || rn === null) return formulaError('formula-type', 'tipo de valor errado para a fórmula')
       if (expr.op === '+') return { ok: true, value: ln + rn }
       if (expr.op === '-') return { ok: true, value: ln - rn }
       if (expr.op === '*') return { ok: true, value: ln * rn }
       if (expr.op === '/') {
-        if (rn === 0) return { ok: false, error: FORMULA_ERROR }
+        if (rn === 0) return formulaError('formula-div-zero', 'divisão por zero')
         return { ok: true, value: ln / rn }
       }
-      return { ok: false, error: FORMULA_ERROR }
+      return formulaError('formula-syntax', 'sintaxe da fórmula inválida')
     }
   }
 }
@@ -644,11 +659,11 @@ function evalExpr(expr: Expr, resolve: Resolver): CellResult {
  */
 export function evaluateFormula(formula: string, getCell: (ref: string) => CellResult): CellResult {
   const body = formula.trim().startsWith('=') ? formula.trim().slice(1) : formula.trim()
-  if (body === '') return { ok: false, error: FORMULA_ERROR }
+  if (body === '') return formulaError('formula-syntax', 'sintaxe da fórmula inválida')
   const tokens = tokenize(body)
-  if (!tokens || tokens.length === 0) return { ok: false, error: FORMULA_ERROR }
+  if (!tokens || tokens.length === 0) return formulaError('formula-syntax', 'sintaxe da fórmula inválida')
   const ast = new Parser(tokens).parse()
-  if (!ast) return { ok: false, error: FORMULA_ERROR }
+  if (!ast) return formulaError('formula-syntax', 'sintaxe da fórmula inválida')
   return evalExpr(ast, getCell)
 }
 
@@ -663,7 +678,7 @@ export function evaluateSheet(cells: Record<string, string>): Record<string, Cel
   const resolve = (ref: string): CellResult => {
     const name = ref.toUpperCase()
     if (name in out) return out[name]
-    if (evaluating.has(name)) return { ok: false, error: FORMULA_ERROR }
+    if (evaluating.has(name)) return formulaError('formula-circular', 'referência circular entre células')
     const raw = cells[name]
     if (raw === undefined || raw.trim() === '') return { ok: true, value: '' }
     if (!raw.trim().startsWith('=')) {

@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
 import type { DailyGoalCounts, DailyGoalDef, DailyGoalHistoryEntry, DailyGoalMetric, DailyGoalToday } from '../types'
+import { translate, type Locale } from '../locales'
 import { countWords } from './calendar'
 import { extractTags } from './content'
 
@@ -21,36 +22,36 @@ import { extractTags } from './content'
  */
 
 export const DAILY_GOALS: DailyGoalDef[] = [
-  { id: 'criar-card-1', title: 'Crie 1 card', description: 'Dê vida a uma ideia nova: um personagem, um lugar, um objeto — qualquer card vale.', metric: 'cards', target: 1, section: 'cards' },
-  { id: 'criar-3-cards', title: 'Crie 3 cards', description: 'Três ideias novas no mundo hoje. Vale qualquer tipo de card.', metric: 'cards', target: 3, section: 'cards' },
-  { id: 'criar-personagem', title: 'Crie 1 card de Personagem', description: 'Um rosto novo para o mundo: crie um card do tipo Personagem.', metric: 'personagem', target: 1, section: 'cards' },
-  { id: 'criar-lugar', title: 'Crie 1 card de Lugar', description: 'Um canto novo no mapa: crie um card do tipo Lugar.', metric: 'lugar', target: 1, section: 'cards' },
-  { id: 'criar-magia', title: 'Crie 1 card de Magia', description: 'Uma magia, um feitiço ou um poder novo: crie um card do tipo Magia.', metric: 'magia', target: 1, section: 'cards' },
-  { id: 'criar-criatura', title: 'Crie 1 card de Criatura', description: 'Um bicho, um monstro ou uma fera nova: crie um card do tipo Criatura.', metric: 'criatura', target: 1, section: 'cards' },
-  { id: 'escrever-100', title: 'Escreva 100 palavras num capítulo', description: 'Só 100 palavras — um parágrafo já basta. Abra um capítulo e escreva.', metric: 'words', target: 100, section: 'escrita' },
-  { id: 'escrever-300', title: 'Escreva 300 palavras num capítulo', description: 'Trezentas palavras de história hoje. Vale em qualquer livro ou capítulo.', metric: 'words', target: 300, section: 'escrita' },
-  { id: 'escrever-500', title: 'Escreva 500 palavras num capítulo', description: 'Um bom pedaço de capítulo: 500 palavras novas hoje.', metric: 'words', target: 500, section: 'escrita' },
-  { id: 'pins-3', title: 'Adicione 3 pins num mapa', description: 'Marque 3 cards no mapa: escolha um mapa e coloque os pins.', metric: 'pins', target: 3, section: 'mapas' },
-  { id: 'carimbos-5', title: 'Coloque 5 carimbos no mapa desenhado', description: 'Cinco montanhas, árvores, vilas — o que o mapa pedir.', metric: 'stamps', target: 5, section: 'mapas' },
-  { id: 'carimbos-10', title: 'Coloque 10 carimbos no mapa desenhado', description: 'Dez carimbos hoje: o mapa vai ficando com cara de mundo.', metric: 'stamps', target: 10, section: 'mapas' },
-  { id: 'evento-1', title: 'Crie 1 evento na linha do tempo', description: 'Um acontecimento na história do mundo, com data no calendário de fantasia.', metric: 'events', target: 1, section: 'timeline' },
-  { id: 'eventos-2', title: 'Crie 2 eventos na linha do tempo', description: 'Dois momentos da história do mundo, com data no calendário.', metric: 'events', target: 2, section: 'timeline' },
-  { id: 'quest-1', title: 'Crie 1 quest', description: 'Uma missão nova para a campanha, com título e descrição.', metric: 'quests', target: 1, section: 'eventos' },
-  { id: 'quest-concluir', title: 'Conclua 1 quest', description: 'Feche um arco: marque uma quest ativa como concluída.', metric: 'questsDone', target: 1, section: 'eventos' },
-  { id: 'sessao-1', title: 'Registre 1 sessão de campanha', description: 'Anote o que aconteceu na mesa: registre uma sessão, com resumo.', metric: 'sessions', target: 1, section: 'eventos' },
-  { id: 'fixar-1', title: 'Fixe 1 card na home', description: 'Escolha um card importante e fixe com a estrela — ele aparece na home do mundo.', metric: 'pinned', target: 1, section: 'mundos' },
-  { id: 'mapa-1', title: 'Crie 1 mapa', description: 'Um mapa novo: de imagem ou desenhado em pergaminho.', metric: 'maps', target: 1, section: 'mapas' },
-  { id: 'tag-1', title: 'Use 1 tag nova num card', description: 'Marque um card com uma #tag que ainda não existia no mundo.', metric: 'tagsInUse', target: 1, section: 'cards' },
-  { id: 'ficha-1', title: 'Crie 1 ficha de personagem', description: 'Uma ficha nova: de modelo, ou importada de PDF ou Excel.', metric: 'sheets', target: 1, section: 'fichas' },
-  { id: 'livro-1', title: 'Crie 1 livro', description: 'Comece um livro novo na seção Escrever.', metric: 'books', target: 1, section: 'escrita' },
-  { id: 'capitulo-1', title: 'Crie 1 capítulo', description: 'Um capítulo novo em qualquer livro do mundo.', metric: 'chapters', target: 1, section: 'escrita' },
-  { id: 'quadro-1', title: 'Crie 1 quadro', description: 'Um quadro novo no canvas livre — para relações, planos ou o que quiser.', metric: 'boards', target: 1, section: 'quadros' },
-  { id: 'quadro-cards-2', title: 'Coloque 2 cards no quadro', description: 'Arraste 2 cards para o quadro e veja o mundo se ligando.', metric: 'boardNodes', target: 2, section: 'quadros' },
-  { id: 'quadro-ligar', title: 'Ligue 2 cards no quadro', description: 'Uma ligação de verdade entre dois cards no quadro.', metric: 'boardEdges', target: 1, section: 'quadros' },
-  { id: 'midia-1', title: 'Adicione 1 imagem à biblioteca', description: 'Uma imagem nova na biblioteca de mídia do mundo.', metric: 'media', target: 1, section: 'biblioteca' },
-  { id: 'mundo-1', title: 'Crie 1 mundo', description: 'Um mundo novinho em folha — toda saga começa num primeiro mundo.', metric: 'worlds', target: 1, section: 'mundos' },
-  { id: 'capa-1', title: 'Coloque capa em 1 card', description: 'Escolha um card sem capa e envie uma imagem para ele.', metric: 'covers', target: 1, section: 'cards' },
-  { id: 'caminho-1', title: 'Desenhe 1 caminho no mapa', description: 'Uma trilha, uma estrada ou um rio no mapa, com a ferramenta Caminho.', metric: 'paths', target: 1, section: 'mapas' },
+  { id: 'criar-card-1', titleKey: 'goals.daily.criar-card-1.title', descriptionKey: 'goals.daily.criar-card-1.description', title: 'Crie 1 card', description: 'Dê vida a uma ideia nova: um personagem, um lugar, um objeto — qualquer card vale.', metric: 'cards', target: 1, section: 'cards' },
+  { id: 'criar-3-cards', titleKey: 'goals.daily.criar-3-cards.title', descriptionKey: 'goals.daily.criar-3-cards.description', title: 'Crie 3 cards', description: 'Três ideias novas no mundo hoje. Vale qualquer tipo de card.', metric: 'cards', target: 3, section: 'cards' },
+  { id: 'criar-personagem', titleKey: 'goals.daily.criar-personagem.title', descriptionKey: 'goals.daily.criar-personagem.description', title: 'Crie 1 card de Personagem', description: 'Um rosto novo para o mundo: crie um card do tipo Personagem.', metric: 'personagem', target: 1, section: 'cards' },
+  { id: 'criar-lugar', titleKey: 'goals.daily.criar-lugar.title', descriptionKey: 'goals.daily.criar-lugar.description', title: 'Crie 1 card de Lugar', description: 'Um canto novo no mapa: crie um card do tipo Lugar.', metric: 'lugar', target: 1, section: 'cards' },
+  { id: 'criar-magia', titleKey: 'goals.daily.criar-magia.title', descriptionKey: 'goals.daily.criar-magia.description', title: 'Crie 1 card de Magia', description: 'Uma magia, um feitiço ou um poder novo: crie um card do tipo Magia.', metric: 'magia', target: 1, section: 'cards' },
+  { id: 'criar-criatura', titleKey: 'goals.daily.criar-criatura.title', descriptionKey: 'goals.daily.criar-criatura.description', title: 'Crie 1 card de Criatura', description: 'Um bicho, um monstro ou uma fera nova: crie um card do tipo Criatura.', metric: 'criatura', target: 1, section: 'cards' },
+  { id: 'escrever-100', titleKey: 'goals.daily.escrever-100.title', descriptionKey: 'goals.daily.escrever-100.description', title: 'Escreva 100 palavras num capítulo', description: 'Só 100 palavras — um parágrafo já basta. Abra um capítulo e escreva.', metric: 'words', target: 100, section: 'escrita' },
+  { id: 'escrever-300', titleKey: 'goals.daily.escrever-300.title', descriptionKey: 'goals.daily.escrever-300.description', title: 'Escreva 300 palavras num capítulo', description: 'Trezentas palavras de história hoje. Vale em qualquer livro ou capítulo.', metric: 'words', target: 300, section: 'escrita' },
+  { id: 'escrever-500', titleKey: 'goals.daily.escrever-500.title', descriptionKey: 'goals.daily.escrever-500.description', title: 'Escreva 500 palavras num capítulo', description: 'Um bom pedaço de capítulo: 500 palavras novas hoje.', metric: 'words', target: 500, section: 'escrita' },
+  { id: 'pins-3', titleKey: 'goals.daily.pins-3.title', descriptionKey: 'goals.daily.pins-3.description', title: 'Adicione 3 pins num mapa', description: 'Marque 3 cards no mapa: escolha um mapa e coloque os pins.', metric: 'pins', target: 3, section: 'mapas' },
+  { id: 'carimbos-5', titleKey: 'goals.daily.carimbos-5.title', descriptionKey: 'goals.daily.carimbos-5.description', title: 'Coloque 5 carimbos no mapa desenhado', description: 'Cinco montanhas, árvores, vilas — o que o mapa pedir.', metric: 'stamps', target: 5, section: 'mapas' },
+  { id: 'carimbos-10', titleKey: 'goals.daily.carimbos-10.title', descriptionKey: 'goals.daily.carimbos-10.description', title: 'Coloque 10 carimbos no mapa desenhado', description: 'Dez carimbos hoje: o mapa vai ficando com cara de mundo.', metric: 'stamps', target: 10, section: 'mapas' },
+  { id: 'evento-1', titleKey: 'goals.daily.evento-1.title', descriptionKey: 'goals.daily.evento-1.description', title: 'Crie 1 evento na linha do tempo', description: 'Um acontecimento na história do mundo, com data no calendário de fantasia.', metric: 'events', target: 1, section: 'timeline' },
+  { id: 'eventos-2', titleKey: 'goals.daily.eventos-2.title', descriptionKey: 'goals.daily.eventos-2.description', title: 'Crie 2 eventos na linha do tempo', description: 'Dois momentos da história do mundo, com data no calendário.', metric: 'events', target: 2, section: 'timeline' },
+  { id: 'quest-1', titleKey: 'goals.daily.quest-1.title', descriptionKey: 'goals.daily.quest-1.description', title: 'Crie 1 quest', description: 'Uma missão nova para a campanha, com título e descrição.', metric: 'quests', target: 1, section: 'eventos' },
+  { id: 'quest-concluir', titleKey: 'goals.daily.quest-concluir.title', descriptionKey: 'goals.daily.quest-concluir.description', title: 'Conclua 1 quest', description: 'Feche um arco: marque uma quest ativa como concluída.', metric: 'questsDone', target: 1, section: 'eventos' },
+  { id: 'sessao-1', titleKey: 'goals.daily.sessao-1.title', descriptionKey: 'goals.daily.sessao-1.description', title: 'Registre 1 sessão de campanha', description: 'Anote o que aconteceu na mesa: registre uma sessão, com resumo.', metric: 'sessions', target: 1, section: 'eventos' },
+  { id: 'fixar-1', titleKey: 'goals.daily.fixar-1.title', descriptionKey: 'goals.daily.fixar-1.description', title: 'Fixe 1 card na home', description: 'Escolha um card importante e fixe com a estrela — ele aparece na home do mundo.', metric: 'pinned', target: 1, section: 'mundos' },
+  { id: 'mapa-1', titleKey: 'goals.daily.mapa-1.title', descriptionKey: 'goals.daily.mapa-1.description', title: 'Crie 1 mapa', description: 'Um mapa novo: de imagem ou desenhado em pergaminho.', metric: 'maps', target: 1, section: 'mapas' },
+  { id: 'tag-1', titleKey: 'goals.daily.tag-1.title', descriptionKey: 'goals.daily.tag-1.description', title: 'Use 1 tag nova num card', description: 'Marque um card com uma #tag que ainda não existia no mundo.', metric: 'tagsInUse', target: 1, section: 'cards' },
+  { id: 'ficha-1', titleKey: 'goals.daily.ficha-1.title', descriptionKey: 'goals.daily.ficha-1.description', title: 'Crie 1 ficha de personagem', description: 'Uma ficha nova: de modelo, ou importada de PDF ou Excel.', metric: 'sheets', target: 1, section: 'fichas' },
+  { id: 'livro-1', titleKey: 'goals.daily.livro-1.title', descriptionKey: 'goals.daily.livro-1.description', title: 'Crie 1 livro', description: 'Comece um livro novo na seção Escrever.', metric: 'books', target: 1, section: 'escrita' },
+  { id: 'capitulo-1', titleKey: 'goals.daily.capitulo-1.title', descriptionKey: 'goals.daily.capitulo-1.description', title: 'Crie 1 capítulo', description: 'Um capítulo novo em qualquer livro do mundo.', metric: 'chapters', target: 1, section: 'escrita' },
+  { id: 'quadro-1', titleKey: 'goals.daily.quadro-1.title', descriptionKey: 'goals.daily.quadro-1.description', title: 'Crie 1 quadro', description: 'Um quadro novo no canvas livre — para relações, planos ou o que quiser.', metric: 'boards', target: 1, section: 'quadros' },
+  { id: 'quadro-cards-2', titleKey: 'goals.daily.quadro-cards-2.title', descriptionKey: 'goals.daily.quadro-cards-2.description', title: 'Coloque 2 cards no quadro', description: 'Arraste 2 cards para o quadro e veja o mundo se ligando.', metric: 'boardNodes', target: 2, section: 'quadros' },
+  { id: 'quadro-ligar', titleKey: 'goals.daily.quadro-ligar.title', descriptionKey: 'goals.daily.quadro-ligar.description', title: 'Ligue 2 cards no quadro', description: 'Uma ligação de verdade entre dois cards no quadro.', metric: 'boardEdges', target: 1, section: 'quadros' },
+  { id: 'midia-1', titleKey: 'goals.daily.midia-1.title', descriptionKey: 'goals.daily.midia-1.description', title: 'Adicione 1 imagem à biblioteca', description: 'Uma imagem nova na biblioteca de mídia do mundo.', metric: 'media', target: 1, section: 'biblioteca' },
+  { id: 'mundo-1', titleKey: 'goals.daily.mundo-1.title', descriptionKey: 'goals.daily.mundo-1.description', title: 'Crie 1 mundo', description: 'Um mundo novinho em folha — toda saga começa num primeiro mundo.', metric: 'worlds', target: 1, section: 'mundos' },
+  { id: 'capa-1', titleKey: 'goals.daily.capa-1.title', descriptionKey: 'goals.daily.capa-1.description', title: 'Coloque capa em 1 card', description: 'Escolha um card sem capa e envie uma imagem para ele.', metric: 'covers', target: 1, section: 'cards' },
+  { id: 'caminho-1', titleKey: 'goals.daily.caminho-1.title', descriptionKey: 'goals.daily.caminho-1.description', title: 'Desenhe 1 caminho no mapa', description: 'Uma trilha, uma estrada ou um rio no mapa, com a ferramenta Caminho.', metric: 'paths', target: 1, section: 'mapas' },
 ]
 
 const METRIC_KEYS: DailyGoalMetric[] = [
@@ -59,6 +60,18 @@ const METRIC_KEYS: DailyGoalMetric[] = [
 
 export function goalById(id: string): DailyGoalDef {
   return DAILY_GOALS.find((g) => g.id === id) ?? DAILY_GOALS[0]
+}
+
+/**
+ * Título e descrição da meta no idioma (0.6.7): o texto vem do
+ * dicionário pelas chaves da definição — nunca do `title`/`description`
+ * gravados, que ficam em português.
+ */
+export function goalText(locale: Locale, def: DailyGoalDef): { title: string; description: string } {
+  return {
+    title: translate(locale, def.titleKey),
+    description: translate(locale, def.descriptionKey),
+  }
 }
 
 /** Data local no formato AAAA-MM-DD (a meta vira à meia-noite local). */

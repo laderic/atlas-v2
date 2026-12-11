@@ -3,6 +3,8 @@ import ExcelJS from 'exceljs'
 import { evaluateSheet, isValidFormula, type CellResult } from './formula'
 import { normalizeHexColor, normalizeSpreadsheetData, spreadsheetMergeMap, SHEET_MAX_CELLS, SHEET_MAX_LAYOUT_COLS, SHEET_MAX_LAYOUT_ROWS, SHEET_MAX_MERGES, SHEET_MAX_STYLES } from './sheets'
 import type { SpreadsheetCellStyle, SpreadsheetSheetData } from '../types'
+import type { Locale } from '../locales'
+import { translate } from '../locales'
 
 /**
  * Importar e exportar planilha em Excel (.xlsx) — 0.4.1, reescrito na
@@ -670,12 +672,12 @@ function atlasResultToXlsxValue(result: CellResult | undefined, raw: string): st
  * tradução viram o valor calculado. Devolve o buffer e os avisos (refs
  * que perderam a fórmula).
  */
-export async function exportXlsxBuffer(data: SpreadsheetSheetData): Promise<{ buffer: Buffer; warnings: XlsxImportWarning[] }> {
+export async function exportXlsxBuffer(data: SpreadsheetSheetData, locale: Locale = 'pt-BR'): Promise<{ buffer: Buffer; warnings: XlsxImportWarning[] }> {
   const clean = normalizeSpreadsheetData(data)
   const results = evaluateSheet(clean.cells)
   const warnings: XlsxImportWarning[] = []
   const wb = new ExcelJS.Workbook()
-  const ws = wb.addWorksheet('Ficha')
+  const ws = wb.addWorksheet(translate(locale, 'sheets.xlsx.tabName'))
   for (const [idx, px] of Object.entries(clean.colWidths ?? {})) {
     ws.getColumn(Number(idx) + 1).width = pxToExcelWidth(px)
   }

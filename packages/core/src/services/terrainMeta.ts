@@ -1,4 +1,6 @@
 import type { TerrainKind } from '../types'
+import type { Locale } from '../locales'
+import { enTerrain, ptTerrain } from '../locales/terrain'
 
 /**
  * Metadados dos terrenos do pincel de mapa (0.3.2) — sem dependência de
@@ -24,8 +26,22 @@ export function terrainColor(kind: TerrainKind): string {
   return TERRAIN_KINDS.find((t) => t.kind === kind)?.color ?? '#d8c49a'
 }
 
-export function terrainLabel(kind: TerrainKind): string {
-  return TERRAIN_KINDS.find((t) => t.kind === kind)?.label ?? kind
+/**
+ * Rótulo do terreno no idioma (0.6.7).
+ *
+ * A chamada antiga `terrainLabel(kind)` continua valendo e devolve o
+ * rótulo em português (o que está no `TERRAIN_KINDS`); a nova é
+ * `terrainLabel(locale, kind)`. Terreno desconhecido devolve o próprio
+ * kind — nunca quebra a tela.
+ */
+export function terrainLabel(locale: Locale, kind: TerrainKind): string
+export function terrainLabel(kind: TerrainKind): string
+export function terrainLabel(localeOrKind: Locale | TerrainKind, kind?: TerrainKind): string {
+  if (kind === undefined) {
+    return TERRAIN_KINDS.find((t) => t.kind === localeOrKind)?.label ?? localeOrKind
+  }
+  const dict: Record<string, string> = localeOrKind === 'en' ? enTerrain : ptTerrain
+  return dict[`terrain.${kind}`] ?? TERRAIN_KINDS.find((t) => t.kind === kind)?.label ?? kind
 }
 
 /* ---------------- grade de terreno (0.3.3) ---------------- */

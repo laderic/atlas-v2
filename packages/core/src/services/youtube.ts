@@ -1,4 +1,5 @@
 import type { YouTubeParsed } from '../types'
+import { translate, type Locale } from '../locales'
 
 /**
  * Links do YouTube (0.6.1): só manipulação de texto, sem Node nem banco —
@@ -43,8 +44,10 @@ export function youtubeEmbedUrl(parsed: YouTubeParsed): string {
 }
 
 /** Nome para mostrar de uma playlist/vídeo quando o título não foi buscado. */
-export function youtubeDisplayName(parsed: YouTubeParsed): string {
-  return parsed.kind === 'playlist' ? `Playlist ${parsed.listId}` : `Vídeo ${parsed.videoId}`
+export function youtubeDisplayName(parsed: YouTubeParsed, locale: Locale = 'pt-BR'): string {
+  return parsed.kind === 'playlist'
+    ? translate(locale, 'radio.youtube.displayPlaylist', { id: parsed.listId })
+    : translate(locale, 'radio.youtube.displayVideo', { id: parsed.videoId })
 }
 
 /** Link para assistir no site do YouTube (playlist ou vídeo único). */
@@ -83,27 +86,27 @@ export const YOUTUBE_MAX_AUTO_SKIPS = 5
  */
 export type YouTubePlayerErrorAction = { action: 'skip'; notice: string } | { action: 'stop'; message: string }
 
-export function youtubePlayerErrorAction(code: number, kind: 'playlist' | 'video'): YouTubePlayerErrorAction {
+export function youtubePlayerErrorAction(code: number, kind: 'playlist' | 'video', locale: Locale = 'pt-BR'): YouTubePlayerErrorAction {
   if (code === 100) {
     return kind === 'playlist'
-      ? { action: 'skip', notice: 'Este vídeo não foi encontrado ou é privado — pulando para o próximo.' }
-      : { action: 'stop', message: 'Este vídeo não foi encontrado ou é privado.' }
+      ? { action: 'skip', notice: translate(locale, 'radio.youtube.error.notFoundSkip') }
+      : { action: 'stop', message: translate(locale, 'radio.youtube.error.notFoundStop') }
   }
   if (code === 101 || code === 150) {
     return kind === 'playlist'
-      ? { action: 'skip', notice: 'Este vídeo não pode ser tocado dentro do Atlas — pulando para o próximo.' }
-      : { action: 'stop', message: 'Este vídeo não pode ser tocado dentro do Atlas (o dono desativou a incorporação).' }
+      ? { action: 'skip', notice: translate(locale, 'radio.youtube.error.embedSkip') }
+      : { action: 'stop', message: translate(locale, 'radio.youtube.error.embedStop') }
   }
   if (code === 153) {
-    return { action: 'stop', message: 'O YouTube não reconheceu o Atlas (erro 153) — o player não pôde carregar. Tente de novo ou assista no YouTube.' }
+    return { action: 'stop', message: translate(locale, 'radio.youtube.error.153') }
   }
   if (code === 5) {
-    return { action: 'stop', message: 'O player do YouTube falhou (erro 5) — tente de novo.' }
+    return { action: 'stop', message: translate(locale, 'radio.youtube.error.5') }
   }
   if (code === 2) {
-    return { action: 'stop', message: 'O YouTube não entendeu o pedido (erro 2) — tente outra playlist ou vídeo.' }
+    return { action: 'stop', message: translate(locale, 'radio.youtube.error.2') }
   }
-  return { action: 'stop', message: `O YouTube devolveu o erro ${code}.` }
+  return { action: 'stop', message: translate(locale, 'radio.youtube.error.unknown', { code }) }
 }
 
 const HTML_ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ' }
@@ -134,10 +137,10 @@ export function extractYouTubeVideoDataTitle(info: unknown): string | null {
  * quando o player não informou nenhum. Nunca devolve vazio: sem título
  * de vídeo nem nome de playlist, cai no genérico.
  */
-export function currentYouTubeTitle(videoTitle: string | null, playlistName: string | null, kind: 'playlist' | 'video'): string {
+export function currentYouTubeTitle(videoTitle: string | null, playlistName: string | null, kind: 'playlist' | 'video', locale: Locale = 'pt-BR'): string {
   if (videoTitle && videoTitle.trim()) return videoTitle.trim()
   if (playlistName && playlistName.trim()) return playlistName.trim()
-  return kind === 'playlist' ? 'Playlist do YouTube' : 'Vídeo do YouTube'
+  return kind === 'playlist' ? translate(locale, 'radio.youtube.fallbackPlaylist') : translate(locale, 'radio.youtube.fallbackVideo')
 }
 
 /**

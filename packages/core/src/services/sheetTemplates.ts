@@ -1,4 +1,8 @@
 import type { SheetField, SheetFieldKind, SheetTemplate, SimpleSheetData } from '../types'
+import type { Locale } from '../locales'
+import { translate } from '../locales'
+import { enSheets, ptSheets } from '../locales/sheetsData'
+import { cardTypeKeyFromName } from './store'
 
 /**
  * Modelos pré-feitos de ficha (0.4.1, revistos na 0.4.2) — constantes do
@@ -126,9 +130,73 @@ export function getSheetTemplate(id: string): SheetTemplate | null {
   return SHEET_TEMPLATES.find((t) => t.id === id) ?? null
 }
 
-/** Cópia profunda dos dados de um modelo, para a ficha nascer independente dele. */
-export function templateDataCopy(template: SheetTemplate): SimpleSheetData | { cells: Record<string, string> } {
-  return JSON.parse(JSON.stringify(template.data)) as SimpleSheetData | { cells: Record<string, string> }
+/* ---------------- localização (0.6.7) ---------------- */
+
+/** Texto do dicionário de modelos, ou o texto original quando não há chave. */
+function sheetText(locale: Locale, key: string, fallback: string): string {
+  const dict: Record<string, string> = locale === 'en' ? enSheets : ptSheets
+  return dict[key] ?? fallback
+}
+
+/**
+ * O modelo com nome, descrição, títulos de seção, rótulos de campo e
+ * opções traduzidos (0.6.7) — cópia nova, o `SHEET_TEMPLATES` original
+ * continua em português. Sem a chave no dicionário (modelo novo, por
+ * exemplo), o texto fica o original em português.
+ */
+export function localizeSheetTemplate(locale: Locale, template: SheetTemplate): SheetTemplate {
+  const base = `sheets.template.${template.id}`
+  const data = template.data
+  if (!('sections' in data)) return { ...template }
+  return {
+    ...template,
+    name: sheetText(locale, `${base}.name`, template.name),
+    description: sheetText(locale, `${base}.description`, template.description),
+    data: {
+      sections: data.sections.map((section) => ({
+        ...section,
+        title: sheetText(locale, `${base}.${section.id}.title`, section.title),
+        fields: section.fields.map((field) => ({
+          ...field,
+          label: sheetText(locale, `${base}.${section.id}.${field.id}.label`, field.label),
+          options: field.options?.map((opt, i) =>
+            sheetText(locale, `${base}.${section.id}.${field.id}.option.${i}`, opt),
+          ),
+        })),
+      })),
+    },
+  }
+}
+
+/** Todos os modelos no idioma (0.6.7). */
+export function localizedSheetTemplates(locale: Locale): SheetTemplate[] {
+  return SHEET_TEMPLATES.map((t) => localizeSheetTemplate(locale, t))
+}
+
+/** Cópia profunda dos dados de um modelo, para a ficha nascer independente dele. No idioma (0.6.7): rótulos de seção e campo já nascem traduzidos. */
+export function templateDataCopy(template: SheetTemplate, locale: Locale = 'pt-BR'): SimpleSheetData | { cells: Record<string, string> } {
+  return JSON.parse(JSON.stringify(localizeSheetTemplate(locale, template).data)) as SimpleSheetData | { cells: Record<string, string> }
+}
+
+/**
+ * O modelo serve para um card deste tipo? Compara pela CHAVE estável do
+ * tipo (0.6.7): o nome do tipo pode estar em pt-BR (mundos antigos) ou
+ * em en (mundos novos) e o modelo guarda os tipos em português.
+ */
+export function templateAppliesToCardType(template: SheetTemplate, cardTypeName: string): boolean {
+  const types = template.cardTypes ?? []
+  if (types.length === 0) return true
+  const key = cardTypeKeyFromName(cardTypeName)
+  if (key === null) return types.includes(cardTypeName)
+  return types.some((n) => cardTypeKeyFromName(n) === key)
+}
+
+/** Nomes dos tipos do modelo no idioma (0.6.7). */
+export function templateCardTypeNames(locale: Locale, template: SheetTemplate): string[] {
+  return (template.cardTypes ?? []).map((n) => {
+    const key = cardTypeKeyFromName(n)
+    return key ? translate(locale, `cardtype.${key}.name`) : n
+  })
 }
 
 /**

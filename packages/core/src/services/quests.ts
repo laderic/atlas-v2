@@ -1,5 +1,7 @@
 import type Database from 'better-sqlite3'
 import type { Quest, QuestStatus, Session } from '../types'
+import type { Locale } from '../locales'
+import { translate } from '../locales'
 import { newId } from './store'
 
 /**
@@ -15,10 +17,10 @@ export function isValidQuestStatus(status: string): status is QuestStatus {
   return (QUEST_STATUSES as readonly string[]).includes(status)
 }
 
-export function questStatusLabel(status: QuestStatus): string {
-  if (status === 'concluida') return 'Concluída'
-  if (status === 'falhada') return 'Falhada'
-  return 'Ativa'
+export function questStatusLabel(status: QuestStatus, locale: Locale = 'pt-BR'): string {
+  if (status === 'concluida') return translate(locale, 'quests.status.completed')
+  if (status === 'falhada') return translate(locale, 'quests.status.failed')
+  return translate(locale, 'quests.status.active')
 }
 
 function rowToQuest(row: Record<string, unknown>): Quest {

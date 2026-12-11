@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3'
+import { translate, type Locale } from '../locales'
 import { extractMentions, extractTags, normalizeContentDoc, normalizeTag } from './content'
 import { isUniqueItem } from './inventory'
 import { parseJson, toJson } from '../parseJson'
@@ -209,13 +210,16 @@ export function normalizeMentionContent(db: Database.Database): void {
  */
 export function ensureDefaultCardTypes(db: Database.Database): void {
   const worlds = db.prepare(`SELECT id FROM worlds`).all() as { id: string }[]
-  const find = db.prepare(`SELECT id FROM card_types WHERE world_id = ? AND LOWER(TRIM(name)) = ?`)
+  // Casa pelo ÍCONE (0.6.7), nunca pelo nome: mundos criados em inglês
+  // têm os tipos com o nome em inglês, e casar por nome duplicaria os
+  // tipos. Cada tipo padrão tem um ícone único.
+  const find = db.prepare(`SELECT id FROM card_types WHERE world_id = ? AND icon = ?`)
   const ins = db.prepare(
     `INSERT INTO card_types (id, world_id, name, icon, color, schema) VALUES (?, ?, ?, ?, ?, ?)`,
   )
   for (const world of worlds) {
     for (const t of DEFAULT_CARD_TYPES) {
-      if (find.get(world.id, t.name.toLowerCase())) continue
+      if (find.get(world.id, t.icon)) continue
       ins.run(newId(), world.id, t.name, t.icon, t.color, toJson(applyQuantityRule(t.name, t.schema)))
     }
   }
@@ -224,10 +228,10 @@ export function ensureDefaultCardTypes(db: Database.Database): void {
   // existia em mundos criados depois). Completa os campos que faltam em
   // cada tipo padrão existente, sem apagar os campos que já estão lá nem
   // os tipos customizados. Idempotente: rodar de novo não faz nada.
-  const existing = db.prepare(`SELECT id, name, schema FROM card_types`).all() as Record<string, unknown>[]
+  const existing = db.prepare(`SELECT id, icon, schema FROM card_types`).all() as Record<string, unknown>[]
   const update = db.prepare(`UPDATE card_types SET schema = ? WHERE id = ?`)
   for (const row of existing) {
-    const def = DEFAULT_CARD_TYPES.find((t) => t.name.toLowerCase() === String(row.name).trim().toLowerCase())
+    const def = DEFAULT_CARD_TYPES.find((t) => t.icon === String(row.icon))
     if (!def) continue
     const schema = parseJson<CardType['schema']>(String(row.schema ?? '[]'), [])
     const keys = new Set(schema.map((f) => f.key))
@@ -238,72 +242,72 @@ export function ensureDefaultCardTypes(db: Database.Database): void {
 }
 
 /** Tipos padrão de um mundo novo — os mesmos do Atlas antigo. */
-export const DEFAULT_CARD_TYPES: { name: string; icon: string; color: string; schema: CardType['schema'] }[] = [
-  { name: 'Personagem', icon: 'user', color: '#e0a96d', schema: [
+export const DEFAULT_CARD_TYPES: { key: string; name: string; icon: string; color: string; schema: CardType['schema'] }[] = [
+  { key: 'personagem', name: 'Personagem', icon: 'user', color: '#e0a96d', schema: [
     { key: 'titulo', label: 'Título', kind: 'text' },
     { key: 'idade', label: 'Idade', kind: 'number' },
     { key: 'nascimento', label: 'Nascimento', kind: 'date' },
     { key: 'ocupacao', label: 'Ocupação', kind: 'text' },
   ] },
-  { name: 'Lugar', icon: 'map-pin', color: '#7fb7a4', schema: [
+  { key: 'lugar', name: 'Lugar', icon: 'map-pin', color: '#7fb7a4', schema: [
     { key: 'regiao', label: 'Região', kind: 'text' },
     { key: 'populacao', label: 'População', kind: 'number' },
   ] },
-  { name: 'Facção', icon: 'flag', color: '#b58ad6', schema: [
+  { key: 'faccao', name: 'Facção', icon: 'flag', color: '#b58ad6', schema: [
     { key: 'lider', label: 'Líder', kind: 'text' },
     { key: 'sede', label: 'Sede', kind: 'text' },
   ] },
-  { name: 'Item', icon: 'gem', color: '#e0c76d', schema: [
+  { key: 'item', name: 'Item', icon: 'gem', color: '#e0c76d', schema: [
     { key: 'raridade', label: 'Raridade', kind: 'text' },
     { key: 'valor', label: 'Valor', kind: 'number' },
     QTY_FIELD,
   ] },
-  { name: 'Criatura', icon: 'paw-print', color: '#e07a6b', schema: [
+  { key: 'criatura', name: 'Criatura', icon: 'paw-print', color: '#e07a6b', schema: [
     { key: 'habitat', label: 'Habitat', kind: 'text' },
     { key: 'perigo', label: 'Nível de perigo', kind: 'number' },
   ] },
-  { name: 'Lendas', icon: 'book-open', color: '#c9a86a', schema: [
+  { key: 'lendas', name: 'Lendas', icon: 'book-open', color: '#c9a86a', schema: [
     { key: 'origem', label: 'Origem', kind: 'text' },
   ] },
-  { name: 'Conhecimentos', icon: 'scroll', color: '#8fb7d6', schema: [
+  { key: 'conhecimentos', name: 'Conhecimentos', icon: 'scroll', color: '#8fb7d6', schema: [
     { key: 'fonte', label: 'Fonte', kind: 'text' },
   ] },
-  { name: 'Magia', icon: 'sparkles', color: '#a78bfa', schema: [
+  { key: 'magia', name: 'Magia', icon: 'sparkles', color: '#a78bfa', schema: [
     { key: 'tipo', label: 'Tipo', kind: 'text' },
     { key: 'elemento', label: 'Elemento', kind: 'text' },
     { key: 'efeito', label: 'Efeito', kind: 'text' },
     { key: 'custo', label: 'Custo', kind: 'text' },
     { key: 'dificuldade', label: 'Dificuldade', kind: 'text' },
   ] },
-  { name: 'Doença', icon: 'pill', color: '#e8a33d', schema: [
+  { key: 'doenca', name: 'Doença', icon: 'pill', color: '#e8a33d', schema: [
     { key: 'sintomas', label: 'Sintomas', kind: 'text' },
     { key: 'transmissao', label: 'Transmissão', kind: 'text' },
     { key: 'cura', label: 'Cura', kind: 'text' },
     { key: 'letalidade', label: 'Letalidade', kind: 'text' },
   ] },
-  { name: 'Idioma', icon: 'languages', color: '#6ea8d8', schema: [
+  { key: 'idioma', name: 'Idioma', icon: 'languages', color: '#6ea8d8', schema: [
     { key: 'alfabeto', label: 'Alfabeto', kind: 'text' },
     { key: 'falado_por', label: 'Falado por', kind: 'text' },
     { key: 'origem', label: 'Origem', kind: 'text' },
   ] },
-  { name: 'Flora', icon: 'leaf', color: '#7fb069', schema: [
+  { key: 'flora', name: 'Flora', icon: 'leaf', color: '#7fb069', schema: [
     { key: 'habitat', label: 'Habitat', kind: 'text' },
     { key: 'uso', label: 'Uso', kind: 'text' },
     { key: 'efeito', label: 'Efeito', kind: 'text' },
     { key: 'raridade', label: 'Raridade', kind: 'text' },
   ] },
-  { name: 'Artefatos', icon: 'shield', color: '#d4af37', schema: [
+  { key: 'artefatos', name: 'Artefatos', icon: 'shield', color: '#d4af37', schema: [
     { key: 'poder', label: 'Poder', kind: 'text' },
     { key: 'origem', label: 'Origem', kind: 'text' },
     { key: 'dono_atual', label: 'Dono atual', kind: 'text' },
     { key: 'estado', label: 'Estado', kind: 'text' },
   ] },
-  { name: 'Profissão', icon: 'briefcase', color: '#b08968', schema: [
+  { key: 'profissao', name: 'Profissão', icon: 'briefcase', color: '#b08968', schema: [
     { key: 'funcao', label: 'Função', kind: 'text' },
     { key: 'ferramentas', label: 'Ferramentas', kind: 'text' },
     { key: 'requisitos', label: 'Requisitos', kind: 'text' },
   ] },
-  { name: 'Religião', icon: 'temple', color: '#e5d3a1', schema: [
+  { key: 'religiao', name: 'Religião', icon: 'temple', color: '#e5d3a1', schema: [
     { key: 'divindade', label: 'Divindade', kind: 'text' },
     { key: 'crenca', label: 'Crença', kind: 'text' },
     { key: 'rituais', label: 'Rituais', kind: 'text' },
@@ -311,7 +315,49 @@ export const DEFAULT_CARD_TYPES: { name: string; icon: string; color: string; sc
   ] },
 ]
 
-export function createWorld(db: Database.Database, input: { name: string; description?: string; theme?: WorldTheme }): World {
+/**
+ * Chave estável do tipo de card a partir do nome dele, em pt-BR ou en
+ * (0.6.7): os modelos de ficha guardam os tipos em português, mas o tipo
+ * do card pode estar nomeado em inglês (mundos novos). Tipo criado pelo
+ * usuário (sem chave) devolve `null`.
+ */
+export function cardTypeKeyFromName(name: string): string | null {
+  for (const t of DEFAULT_CARD_TYPES) {
+    if (t.name === name) return t.key
+    if (translate('en', `cardtype.${t.key}.name`) === name) return t.key
+  }
+  return null
+}
+
+/**
+ * Tipos padrão no idioma (0.6.7): mesmo `key`/ícone/cor/schema do
+ * `DEFAULT_CARD_TYPES`, mas com nome e rótulos dos campos traduzidos.
+ * Usado só na criação de mundos NOVOS — mundos que já existem mantêm os
+ * nomes que já têm gravados.
+ */
+export function defaultCardTypes(locale: Locale): { key: string; name: string; icon: string; color: string; schema: CardType['schema'] }[] {
+  return DEFAULT_CARD_TYPES.map((t) => ({
+    key: t.key,
+    name: translate(locale, `cardtype.${t.key}.name`),
+    icon: t.icon,
+    color: t.color,
+    schema: t.schema.map((f) => {
+      if (f.key === QTY_FIELD.key) {
+        return {
+          ...f,
+          label: translate(locale, 'cardtype.item.field.quantidade'),
+          options: [
+            translate(locale, 'cardtype.item.field.quantidade.option.single'),
+            translate(locale, 'cardtype.item.field.quantidade.option.many'),
+          ],
+        }
+      }
+      return { ...f, label: translate(locale, `cardtype.${t.key}.field.${f.key}`) }
+    }),
+  }))
+}
+
+export function createWorld(db: Database.Database, input: { name: string; description?: string; theme?: WorldTheme; locale?: Locale }): World {
   const world: World = {
     id: newId(),
     name: input.name.trim(),
@@ -328,11 +374,12 @@ export function createWorld(db: Database.Database, input: { name: string; descri
       `INSERT INTO worlds (id, name, description, theme, settings, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
     ).run(world.id, world.name, world.description, world.theme, toJson(world.settings), world.createdAt, world.updatedAt)
     // Mundo novo já nasce com os tipos padrão — sem eles, o criador teria
-    // que configurar tudo antes do primeiro card.
+    // que configurar tudo antes do primeiro card. No idioma escolhido
+    // (0.6.7): mundos novos em inglês nascem com os tipos em inglês.
     const ins = db.prepare(
       `INSERT INTO card_types (id, world_id, name, icon, color, schema) VALUES (?, ?, ?, ?, ?, ?)`,
     )
-    for (const t of DEFAULT_CARD_TYPES) {
+    for (const t of defaultCardTypes(input.locale ?? 'pt-BR')) {
       ins.run(newId(), world.id, t.name, t.icon, t.color, toJson(t.schema))
     }
   })()

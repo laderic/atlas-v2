@@ -61,15 +61,16 @@ function isInside(child: string, parent: string): boolean {
 }
 
 /**
- * Valida a pasta escolhida. Retorna o motivo em pt-BR ou `null` se ok.
- * A nova pasta não pode ser a atual, nem ficar dentro dela, nem contê-la
- * (mover uma pasta para dentro dela mesma corromperia os dados).
+ * Valida a pasta escolhida. Retorna o CÓDIGO do motivo (0.6.7) ou `null`
+ * se ok — o renderer traduz o código pelo `translateError`. A nova pasta
+ * não pode ser a atual, nem ficar dentro dela, nem contê-la (mover uma
+ * pasta para dentro dela mesma corromperia os dados).
  */
 export function validateDataDirTarget(target: string, currentDataDir: string): string | null {
-  if (!isAbsolute(target)) return 'Escolha uma pasta com caminho completo.'
-  if (samePath(target, currentDataDir)) return 'Essa já é a pasta de dados atual.'
-  if (isInside(target, currentDataDir)) return 'A nova pasta não pode ficar dentro da pasta de dados atual.'
-  if (isInside(currentDataDir, target)) return 'A nova pasta não pode conter a pasta de dados atual.'
+  if (!isAbsolute(target)) return 'pasta-caminho-incompleto'
+  if (samePath(target, currentDataDir)) return 'pasta-ja-atual'
+  if (isInside(target, currentDataDir)) return 'pasta-dentro-da-atual'
+  if (isInside(currentDataDir, target)) return 'pasta-contem-atual'
   return null
 }
 
@@ -100,7 +101,7 @@ function countFiles(dir: string): number {
  */
 export function migrateDataDir(sourceDir: string, targetDir: string): { filesCopied: number } {
   if (!existsSync(join(sourceDir, 'atlas.db'))) {
-    throw new Error('A pasta atual não tem um atlas.db para migrar.')
+    throw new Error('pasta-atual-sem-banco: a pasta atual não tem um atlas.db para migrar')
   }
   mkdirSync(targetDir, { recursive: true })
   const sourceCount = countFiles(sourceDir)
@@ -108,13 +109,13 @@ export function migrateDataDir(sourceDir: string, targetDir: string): { filesCop
   const copiedDb = join(targetDir, 'atlas.db')
   const db = new Database(copiedDb, { readonly: true })
   try {
-    if (!checkIntegrity(db)) throw new Error('A cópia do banco não passou na verificação de integridade.')
+    if (!checkIntegrity(db)) throw new Error('pasta-copia-integridade: a cópia do banco não passou na verificação de integridade')
   } finally {
     db.close()
   }
   const copiedCount = countFiles(targetDir)
   if (copiedCount < sourceCount) {
-    throw new Error('Nem todos os arquivos foram copiados para a nova pasta.')
+    throw new Error('pasta-copia-incompleta: nem todos os arquivos foram copiados para a nova pasta')
   }
   return { filesCopied: copiedCount }
 }

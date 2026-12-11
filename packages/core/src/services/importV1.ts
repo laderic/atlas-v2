@@ -157,7 +157,7 @@ function importLegacyTables(
     if (!rel) continue
     const dest = safeJoin(mediaDir, rel)
     if (!dest) {
-      skippedMedia.push({ path: rel, reason: 'caminho fora da pasta de mídia — ignorado por segurança' })
+      skippedMedia.push({ path: rel, reason: 'midia-fora-da-pasta' })
       continue
     }
     if (existsSync(dest)) continue
@@ -170,13 +170,13 @@ function importLegacyTables(
       } else if (mediaSourceDir) {
         const src = safeJoin(mediaSourceDir, rel)
         if (!src) {
-          skippedMedia.push({ path: rel, reason: 'caminho fora da pasta de mídia — ignorado por segurança' })
+          skippedMedia.push({ path: rel, reason: 'midia-fora-da-pasta' })
         } else if (!existsSync(src)) {
           // Link quebrado aponta para um arquivo que não existe (o
           // existsSync segue o link e dá falso); arquivo sumido dá o mesmo.
-          let reason = 'arquivo não encontrado na pasta de mídia'
+          let reason = 'midia-arquivo-nao-encontrado'
           try {
-            if (lstatSync(src).isSymbolicLink()) reason = 'link quebrado — aponta para um arquivo que não existe'
+            if (lstatSync(src).isSymbolicLink()) reason = 'midia-link-quebrado'
           } catch {
             // Sumiu entre a checagem e a leitura: fica o motivo padrão.
           }
@@ -187,13 +187,12 @@ function importLegacyTables(
           mediaImported++
         }
       } else {
-        skippedMedia.push({ path: rel, reason: 'arquivo de mídia sem origem (nem no backup, nem na pasta ao lado do banco)' })
+        skippedMedia.push({ path: rel, reason: 'midia-sem-origem' })
       }
-    } catch (err) {
+    } catch {
       // Sem permissão de leitura/escrita, disco cheio, etc.: ignora só
       // este arquivo e segue com o resto.
-      const detail = err instanceof Error ? err.message : String(err)
-      skippedMedia.push({ path: rel, reason: `não foi possível copiar: ${detail}` })
+      skippedMedia.push({ path: rel, reason: 'midia-copia-falhou' })
     }
   }
 
@@ -360,7 +359,7 @@ export async function importLegacyV1Json(db: Database.Database, dataDir: string,
  * `media/` irmã do arquivo .db, se existir.
  */
 export async function importLegacyV1Db(db: Database.Database, dataDir: string, v1DbPath: string): Promise<ImportV1Summary> {
-  if (!existsSync(v1DbPath)) throw new Error('arquivo não encontrado')
+  if (!existsSync(v1DbPath)) throw new Error('arquivo-not-found: arquivo não encontrado')
   const checkpoint = await autoBackup(db, dataDir)
   const mediaSourceDir = join(dirname(v1DbPath), 'media')
   db.exec(`ATTACH DATABASE '${v1DbPath.replace(/'/g, "''")}' AS v1db`)
@@ -372,7 +371,7 @@ export async function importLegacyV1Db(db: Database.Database, dataDir: string, v
       tables[table] = db.prepare(`SELECT * FROM v1db."${table}"`).all() as Record<string, unknown>[]
     }
     if (!Array.isArray(tables.worlds) || !Array.isArray(tables.cards)) {
-      throw new Error('não é um banco do Atlas (faltam as tabelas worlds/cards)')
+      throw new Error('nao-e-banco-atlas: não é um banco do Atlas (faltam as tabelas worlds/cards)')
     }
     const summary = importLegacyTables(db, dataDir, tables, {}, existsSync(mediaSourceDir) ? mediaSourceDir : null)
     return { ...summary, checkpoint: checkpoint.path }

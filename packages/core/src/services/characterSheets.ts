@@ -1,5 +1,7 @@
 import type Database from 'better-sqlite3'
 import type { CharacterSheet, CharacterSheetData, CharacterSheetInput, CharacterSheetKind, SheetFieldKind, SimpleSheetData, SpreadsheetSheetData } from '../types'
+import type { Locale } from '../locales'
+import { translate } from '../locales'
 import { normalizeSpreadsheetData } from './sheets'
 import { getSheetTemplate, templateDataCopy } from './sheetTemplates'
 import { newId } from './store'
@@ -156,11 +158,11 @@ export function copyCharacterSheet(
   return created
 }
 
-/** Dados vazios para uma ficha nova do kind. */
-export function emptyCharacterSheetData(kind: CharacterSheetKind): CharacterSheetData {
+/** Dados vazios para uma ficha nova do kind. A seção inicial nasce no idioma (0.6.7). */
+export function emptyCharacterSheetData(kind: CharacterSheetKind, locale: Locale = 'pt-BR'): CharacterSheetData {
   if (kind === 'planilha') return { cells: {} }
   if (kind === 'pdf') return { fields: {} }
-  return { sections: [{ id: newId(), title: 'Geral', fields: [] }] }
+  return { sections: [{ id: newId(), title: translate(locale, 'sheets.newSheet.generalSection'), fields: [] }] }
 }
 
 function assertWorld(db: Database.Database, worldId: string): void {
@@ -183,14 +185,15 @@ export function createCharacterSheet(db: Database.Database, worldId: string, inp
   if (typeof input.name !== 'string' || input.name.trim() === '') {
     throw new Error('ficha-sem-nome: a ficha precisa de um nome')
   }
+  const locale: Locale = input.locale ?? 'pt-BR'
   let kind: CharacterSheetKind = input.kind === 'planilha' || input.kind === 'pdf' ? input.kind : 'simples'
-  let data: CharacterSheetData = emptyCharacterSheetData(kind)
+  let data: CharacterSheetData = emptyCharacterSheetData(kind, locale)
   let templateId: string | null = null
   if (input.templateId) {
     const template = getSheetTemplate(input.templateId)
     if (!template) throw new Error('modelo-not-found')
     kind = template.kind
-    data = templateDataCopy(template)
+    data = templateDataCopy(template, locale)
     templateId = template.id
   }
   if (input.data !== undefined) {

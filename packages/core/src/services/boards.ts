@@ -1,5 +1,7 @@
 import type Database from 'better-sqlite3'
 import type { Board, BoardEdge, BoardNode } from '../types'
+import type { Locale } from '../locales'
+import { translate } from '../locales'
 import { newId } from './store'
 
 /**
@@ -63,14 +65,14 @@ export function createBoard(db: Database.Database, input: { worldId: string; nam
 }
 
 /**
- * Garante que o mundo tenha ao menos um quadro ("Quadro" é o padrão) —
- * o item Quadro da barra abre direto, sem o usuário ter que criar nada.
- * Idempotente.
+ * Garante que o mundo tenha ao menos um quadro (o nome padrão segue o
+ * idioma, 0.6.7) — o item Quadro da barra abre direto, sem o usuário ter
+ * que criar nada. Idempotente.
  */
-export function ensureBoard(db: Database.Database, worldId: string): Board {
+export function ensureBoard(db: Database.Database, worldId: string, locale: Locale = 'pt-BR'): Board {
   const existing = listBoards(db, worldId)
   if (existing.length > 0) return existing[0]
-  return createBoard(db, { worldId, name: 'Quadro' })
+  return createBoard(db, { worldId, name: translate(locale, 'board.defaultName') })
 }
 
 export function updateBoard(db: Database.Database, id: string, patch: Partial<Pick<Board, 'name'>>): Board {

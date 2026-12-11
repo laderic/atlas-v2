@@ -1,5 +1,7 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
 import type { Book, Chapter, World } from '../types'
+import type { Locale } from '../locales'
+import { enExports, ptExports } from '../locales/exports'
 import { asDoc, extractTags, type TiptapNode } from './content'
 import { isFantasyDateValue } from './calendar'
 import { createZipBuffer } from './zip'
@@ -164,17 +166,25 @@ function drawParagraph(layout: PdfLayout, text: string): void {
 }
 
 /** Rodapé "Página N de M" em todas as páginas a partir da segunda. */
-function addFooters(layout: PdfLayout): void {
+function addFooters(layout: PdfLayout, locale: Locale = 'pt-BR'): void {
   const pages = layout.doc.getPages()
   for (let i = 1; i < pages.length; i++) {
-    const label = `Página ${i + 1} de ${pages.length}`
+    const label = pdfText(locale, 'pdf.page', { page: i + 1, total: pages.length })
     const width = layout.regular.widthOfTextAtSize(label, 9)
     pages[i].drawText(label, { x: (PAGE_W - width) / 2, y: 30, font: layout.regular, size: 9, color: GRAY })
   }
 }
 
-function formatExportDate(date = new Date()): string {
-  return date.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })
+/** Texto da moldura do documento no idioma (0.6.7): cai para o português quando falta a chave. */
+function pdfText(locale: Locale, key: string, vars?: Record<string, string | number>): string {
+  const dict: Record<string, string> = locale === 'en' ? enExports : ptExports
+  const raw = dict[key] ?? (ptExports as Record<string, string>)[key] ?? key
+  if (!vars) return raw
+  return raw.replace(/\{(\w+)\}/g, (_, name: string) => (vars[name] === undefined ? `{${name}}` : String(vars[name])))
+}
+
+function formatExportDate(date = new Date(), locale: Locale = 'pt-BR'): string {
+  return date.toLocaleDateString(locale === 'en' ? 'en-US' : 'pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })
 }
 
 /* ---------------- livro em PDF ---------------- */
@@ -187,13 +197,14 @@ export interface BookCoverImage {
 export async function buildBookPdf(
   book: Book,
   chapters: Chapter[],
-  opts: { worldName: string; coverImage?: BookCoverImage; generatedAt?: Date },
+  opts: { worldName: string; coverImage?: BookCoverImage; generatedAt?: Date; locale?: Locale },
 ): Promise<Uint8Array> {
+  const locale = opts.locale ?? 'pt-BR'
   const doc = await PDFDocument.create()
   doc.setTitle(book.title)
   doc.setAuthor('Atlas')
   doc.setSubject(opts.worldName)
-  doc.setKeywords(['Atlas', opts.worldName, 'livro'])
+  doc.setKeywords(['Atlas', opts.worldName, pdfText(locale, 'pdf.book.keyword')])
   const layout = await newLayout(doc)
 
   // Capa: título, mundo, imagem de capa do mundo (se houver) e data.
@@ -211,25 +222,32 @@ export async function buildBookPdf(
       // Capa ilegível não pode derrubar a exportação.
     }
   }
-  drawLines(layout, [`Exportado pelo Atlas — ${formatExportDate(opts.generatedAt)}`], layout.regular, 10, 14, { centered: true, color: GRAY })
+  drawLines(
+    layout,
+    [pdfText(locale, 'pdf.exportedBy', { date: formatExportDate(opts.generatedAt, locale) })],
+    layout.regular,
+    10,
+    14,
+    { centered: true, color: GRAY },
+  )
 
   // Capítulos: cada um começa numa página nova.
   const ordered = [...chapters].sort((a, b) => a.position - b.position || a.createdAt - b.createdAt)
   if (ordered.length === 0) {
     newPage(layout)
-    drawLines(layout, ['Este livro ainda não tem capítulos.'], layout.italic, BODY_SIZE, BODY_LEADING, { color: GRAY })
+    drawLines(layout, [pdfText(locale, 'pdf.book.noChapters')], layout.italic, BODY_SIZE, BODY_LEADING, { color: GRAY })
   }
   for (const chapter of ordered) {
     newPage(layout)
     drawHeading(layout, chapter.title, 20, 14)
     const paragraphs = splitParagraphs(chapter.content)
     if (paragraphs.length === 0) {
-      drawLines(layout, ['(capítulo vazio)'], layout.italic, BODY_SIZE, BODY_LEADING, { color: GRAY })
+      drawLines(layout, [pdfText(locale, 'pdf.book.emptyChapter')], layout.italic, BODY_SIZE, BODY_LEADING, { color: GRAY })
     }
     for (const paragraph of paragraphs) drawParagraph(layout, paragraph)
   }
 
-  addFooters(layout)
+  addFooters(layout, locale)
   return doc.save()
 }
 
@@ -243,12 +261,13 @@ export interface EpubChapterInput {
 export function buildBookEpub(
   book: Book,
   chapters: Chapter[],
-  opts: { worldName: string; generatedAt?: Date },
+  opts: { worldName: string; generatedAt?: Date; locale?: Locale },
 ): Buffer {
+  const locale = opts.locale ?? 'pt-BR'
   const items: EpubChapterInput[] =
     chapters.length > 0
       ? [...chapters].sort((a, b) => a.position - b.position || a.createdAt - b.createdAt)
-      : [{ title: 'Sem capítulos ainda', content: '' }]
+      : [{ title: pdfText(locale, 'pdf.book.noChaptersEpub'), content: '' }]
   const modified = (opts.generatedAt ?? new Date()).toISOString().replace(/\.\d{3}Z$/, 'Z')
   const bookId = `atlas-livro-${book.id}`
 
@@ -256,7 +275,7 @@ export function buildBookEpub(
     const file = `chapter-${i + 1}.xhtml`
     const paragraphs = splitParagraphs(chapter.content)
     const body = paragraphs.length > 0 ? paragraphs.map((p) => `    <p>${escapeXml(p)}</p>`).join('\n') : '    <p> </p>'
-    const xhtml = `<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="pt-BR" lang="pt-BR">\n  <head>\n    <title>${escapeXml(chapter.title)}</title>\n    <link rel="stylesheet" type="text/css" href="style.css" />\n  </head>\n  <body>\n    <h1>${escapeXml(chapter.title)}</h1>\n${body}\n  </body>\n</html>\n`
+    const xhtml = `<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="${locale}" lang="${locale}">\n  <head>\n    <title>${escapeXml(chapter.title)}</title>\n    <link rel="stylesheet" type="text/css" href="style.css" />\n  </head>\n  <body>\n    <h1>${escapeXml(chapter.title)}</h1>\n${body}\n  </body>\n</html>\n`
     return { id: `ch${i + 1}`, file, title: chapter.title, xhtml }
   })
 
@@ -269,10 +288,10 @@ export function buildBookEpub(
     ...chapterFiles.map((c) => `    <item id="${c.id}" href="${c.file}" media-type="application/xhtml+xml" />`),
   ].join('\n')
   const spineItems = chapterFiles.map((c) => `    <itemref idref="${c.id}" />`).join('\n')
-  const opf = `<?xml version="1.0" encoding="UTF-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" unique-identifier="bookid" version="3.0">\n  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">\n    <dc:identifier id="bookid">${escapeXml(bookId)}</dc:identifier>\n    <dc:title>${escapeXml(book.title)}</dc:title>\n    <dc:language>pt-BR</dc:language>\n    <dc:creator>Atlas</dc:creator>\n    <dc:subject>${escapeXml(opts.worldName)}</dc:subject>\n    <meta property="dcterms:modified">${modified}</meta>\n  </metadata>\n  <manifest>\n${manifestItems}\n  </manifest>\n  <spine toc="ncx">\n${spineItems}\n  </spine>\n</package>\n`
+  const opf = `<?xml version="1.0" encoding="UTF-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" unique-identifier="bookid" version="3.0">\n  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">\n    <dc:identifier id="bookid">${escapeXml(bookId)}</dc:identifier>\n    <dc:title>${escapeXml(book.title)}</dc:title>\n    <dc:language>${locale}</dc:language>\n    <dc:creator>Atlas</dc:creator>\n    <dc:subject>${escapeXml(opts.worldName)}</dc:subject>\n    <meta property="dcterms:modified">${modified}</meta>\n  </metadata>\n  <manifest>\n${manifestItems}\n  </manifest>\n  <spine toc="ncx">\n${spineItems}\n  </spine>\n</package>\n`
 
   const navItems = chapterFiles.map((c) => `      <li><a href="${c.file}">${escapeXml(c.title)}</a></li>`).join('\n')
-  const nav = `<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="pt-BR" lang="pt-BR">\n  <head>\n    <title>Sumário — ${escapeXml(book.title)}</title>\n    <link rel="stylesheet" type="text/css" href="style.css" />\n  </head>\n  <body>\n    <nav epub:type="toc" id="toc">\n      <h1>Sumário</h1>\n      <ol>\n${navItems}\n      </ol>\n    </nav>\n  </body>\n</html>\n`
+  const nav = `<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="${locale}" lang="${locale}">\n  <head>\n    <title>${escapeXml(pdfText(locale, 'pdf.book.toc'))} — ${escapeXml(book.title)}</title>\n    <link rel="stylesheet" type="text/css" href="style.css" />\n  </head>\n  <body>\n    <nav epub:type="toc" id="toc">\n      <h1>${escapeXml(pdfText(locale, 'pdf.book.toc'))}</h1>\n      <ol>\n${navItems}\n      </ol>\n    </nav>\n  </body>\n</html>\n`
 
   const ncxPoints = chapterFiles
     .map(
@@ -347,11 +366,15 @@ export function cardPlainTextResolved(content: unknown): string[] {
   return out
 }
 
-/** Valor de propriedade de card como texto legível (como a wiki mostra). */
-export function formatPropertyValue(value: unknown): string {
+/** Valor de propriedade de card como texto legível (como a wiki mostra). Em inglês (0.6.7), a data de fantasia vira "day 15 of month 3, year 320". */
+export function formatPropertyValue(value: unknown, locale: Locale = 'pt-BR'): string {
   if (value === null || value === undefined || value === '') return '—'
   if (Array.isArray(value)) return value.map((v) => String(v)).join(', ')
   if (isFantasyDateValue(value)) {
+    if (locale === 'en') {
+      const year = typeof value.year === 'number' ? `, year ${value.year}` : ''
+      return `day ${value.day} of month ${value.month + 1}${year}`
+    }
     const year = typeof value.year === 'number' ? `, ano ${value.year}` : ''
     return `dia ${value.day} do mês ${value.month + 1}${year}`
   }
@@ -362,11 +385,12 @@ export function wikiArticleInput(
   card: { title: string; content: unknown; properties: Record<string, unknown> },
   typeName: string,
   typeSchema: { key: string; label: string }[],
+  locale: Locale = 'pt-BR',
 ): WikiArticleInput {
   return {
     title: card.title,
     typeName,
-    properties: typeSchema.map((field) => ({ label: field.label, value: formatPropertyValue(card.properties[field.key]) })),
+    properties: typeSchema.map((field) => ({ label: field.label, value: formatPropertyValue(card.properties[field.key], locale) })),
     paragraphs: cardPlainTextResolved(card.content),
     tags: extractTags(card.content as Parameters<typeof extractTags>[0]),
   }
@@ -393,10 +417,11 @@ export function wikiTocPageCount(entryCount: number): number {
 export async function buildWikiPdf(
   world: World,
   articles: WikiArticleInput[],
-  opts?: { generatedAt?: Date },
+  opts?: { generatedAt?: Date; locale?: Locale },
 ): Promise<Uint8Array> {
+  const locale = opts?.locale ?? 'pt-BR'
   const doc = await PDFDocument.create()
-  doc.setTitle(`Bíblia do mundo — ${world.name}`)
+  doc.setTitle(`${pdfText(locale, 'pdf.wiki.title')} — ${world.name}`)
   doc.setAuthor('Atlas')
   doc.setSubject(world.name)
   doc.setKeywords(['Atlas', world.name, 'wiki'])
@@ -411,16 +436,20 @@ export async function buildWikiPdf(
   const tocPages = wikiTocPageCount(tocEntryCount)
 
   // Capa.
-  drawLines(layout, ['Bíblia do mundo'], layout.bold, 26, 32, { centered: true, blankAfter: 6 })
+  drawLines(layout, [pdfText(locale, 'pdf.wiki.title')], layout.bold, 26, 32, { centered: true, blankAfter: 6 })
   const nameLines = wrapText(world.name, layout.bold, 22, CONTENT_W)
   drawLines(layout, nameLines, layout.bold, 22, 28, { centered: true, blankAfter: 12 })
   if (world.description) {
     const descLines = wrapText(world.description, layout.italic, 12, CONTENT_W)
     drawLines(layout, descLines, layout.italic, 12, 16, { centered: true, color: GRAY, blankAfter: 12 })
   }
+  const articlesText =
+    articles.length === 1
+      ? pdfText(locale, 'pdf.wiki.articles.one')
+      : pdfText(locale, 'pdf.wiki.articles.other', { count: articles.length })
   drawLines(
     layout,
-    [`${articles.length} ${articles.length === 1 ? 'artigo' : 'artigos'} · Exportado pelo Atlas — ${formatExportDate(opts?.generatedAt)}`],
+    [`${articlesText} · ${pdfText(locale, 'pdf.exportedBy', { date: formatExportDate(opts?.generatedAt, locale) })}`],
     layout.regular,
     10,
     14,
@@ -459,7 +488,7 @@ export async function buildWikiPdf(
         }
         layout.y -= 6
       }
-      const paragraphs = article.paragraphs.length > 0 ? article.paragraphs : ['Sem texto.']
+      const paragraphs = article.paragraphs.length > 0 ? article.paragraphs : [pdfText(locale, 'pdf.wiki.noText')]
       for (const paragraph of paragraphs) drawParagraph(layout, paragraph)
       if (article.tags.length > 0) {
         const tagLine = article.tags.map((t) => `#${t}`).join('  ')
@@ -472,14 +501,14 @@ export async function buildWikiPdf(
   }
   if (articles.length === 0) {
     newPage(layout)
-    drawLines(layout, ['Este mundo ainda não tem cards.'], layout.italic, BODY_SIZE, BODY_LEADING, { color: GRAY })
+    drawLines(layout, [pdfText(locale, 'pdf.wiki.noCards')], layout.italic, BODY_SIZE, BODY_LEADING, { color: GRAY })
   }
 
   // Desenha o sumário nas páginas reservadas (agora com os nºs certos).
   let tocPageIdx = 0
   let tocY = PAGE_H - MARGIN
   const tocPage = tocStartPages[tocPageIdx]
-  tocPage.drawText('Sumário', { x: MARGIN, y: tocY - 22, font: layout.bold, size: 20, color: DARK })
+  tocPage.drawText(pdfText(locale, 'pdf.wiki.toc'), { x: MARGIN, y: tocY - 22, font: layout.bold, size: 20, color: DARK })
   tocY -= 22 + 16
   let lineCount = 0
   const tocLine = (entry: { title: string; page: number; section: boolean }): void => {
@@ -506,6 +535,6 @@ export async function buildWikiPdf(
   }
   for (const entry of tocEntries) tocLine(entry)
 
-  addFooters(layout)
+  addFooters(layout, locale)
   return doc.save()
 }
