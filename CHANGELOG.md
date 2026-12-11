@@ -10,6 +10,25 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.7.2 — Mobile: atualizar sem desinstalar e escrever sem o app fechar (2026-12-11)
+
+### Corrigido
+
+- **Atualizar o app do celular sem desinstalar.** Reporte do laderic: instalar a 0.7.1 por cima da 0.7.0 deu erro de conflito, ele desinstalou a antiga — e o mundo de teste que tinha feito no celular sumiu, porque desinstalar apaga os dados do app. A causa: o APK nascia sempre com o mesmo código de versão interno (o projeto Android é gerado na build), e o Android conflita ao instalar por cima. Agora o código vem da versão do app (0.7.2 vira 702, sempre maior que o da anterior) e o nome da versão aparece certo: **cada versão nova instala por cima da anterior, sem desinstalar e sem perder os mundos**. No "Mais" do app entrou também o aviso: atualizar por cima não apaga nada, mas desinstalar apaga os mundos do celular — exporte antes o que quiser guardar.
+- **O app fechou sozinho escrevendo um capítulo.** Escrever gerava uma sequência pesada a cada pausa de digitação: autosave do capítulo, o app inteiro re-renderizando e o **banco inteiro sendo serializado e gravado** de novo, sem limite de frequência — além da contagem de palavras recalculando o texto todo a cada tecla. Agora o autosave espera uma pausa maior (2,5s), não re-renderiza as telas, a contagem atualiza na pausa, e a gravação do banco junta mudanças seguidas com **intervalo mínimo entre gravações** durante o uso. Sair da tela, pausar ou minimizar o app continua gravando na hora, então nada do texto se perde.
+- **Endurecimento geral do celular.** Se uma tela quebrar, o app mostra um aviso com caminho de volta em vez de fechar; erro fora de tela avisa sem derrubar nada. A gravação do banco virou **atômica com cópia de segurança**: escreve num arquivo temporário e só então troca, guardando a gravação anterior — se o app for encerrado no meio de uma gravação, a próxima abertura recupera a cópia em vez de não abrir. O cache de imagens ganhou teto (sessão longa não cresce sem fim) e o botão voltar na tela inicial grava o que estiver pendente antes de sair.
+
+### Limitações
+
+- O mundo de teste perdido na desinstalação **não volta** — desinstalar apaga a pasta do app e isso é do Android. A correção impede que atualizar exija desinstalar de novo; mundos importantes continuam merecendo exportação para o PC de vez em quando.
+- A causa exata do fechamento escrevendo não foi reproduzida fora do celular dele: o gargalo corrigido é o que o código mostrava (serialização do banco inteiro a cada autosave + re-renderização + contagem a cada tecla). Se voltar a fechar, o relato do que ele estava fazendo na hora ajuda a fechar o diagnóstico — e agora uma tela que quebra mostra aviso em vez de fechar o app.
+
+### Testes
+
+- 9 testes novos do mobile (24 no total): código de versão derivado e crescente (0.7.2 → 702, maior que o padrão dos APKs anteriores), ajuste do projeto Android gerado, agenda de gravação (10 autosaves em sequência viram no máximo 4 gravações; flush grava na hora; sem mudança não serializa; falha tenta de novo) e cache de imagens com teto.
+- 2 testes novos no núcleo (`v072.test.ts`: textos do aviso/erro em pt/en; 30 autosaves num capítulo de ~20 mil palavras mantêm no máximo 5 revisões) — 492 testes no total. Typechecks limpos e build web do mobile gerado; desktop intocado na 0.6.15.
+- O que só o celular do laderic prova: instalar a 0.7.2 por cima da 0.7.1 sem conflito e sem perder os mundos, e escrever um capítulo por um tempo sem o app fechar.
+
 ## 0.7.1 — Mobile: menções e tags, nascimento, linha do tempo e escrita (2026-12-11)
 
 ### Novo
