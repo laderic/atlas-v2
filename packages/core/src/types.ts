@@ -3,6 +3,7 @@
  * O mesmo código roda no desktop (Electron) e, futuramente, no mobile
  * (Capacitor). Nada aqui importa Electron, Node ou DOM.
  */
+import type { Locale } from './locales'
 
 export type WorldTheme = 'dark' | 'light' | 'parchment'
 
@@ -513,6 +514,8 @@ export type CharacterSheetInput = {
   cardId?: string | null
   /** Dados iniciais (ex.: células de um .xlsx importado) — sem ele, a ficha nasce vazia ou com o modelo. */
   data?: CharacterSheetData
+  /** Idioma da interface na criação (0.6.7): a ficha a partir de modelo já nasce com os rótulos traduzidos. */
+  locale?: Locale
 }
 
 /** Um modelo pré-feito de ficha (constantes do núcleo, não vão ao banco). */
@@ -639,6 +642,10 @@ export type DailyGoalCounts = Record<DailyGoalMetric, number>
 /** Um dos 30 tipos de meta diária (0.6.1). */
 export interface DailyGoalDef {
   id: string
+  /** Chaves do dicionário (0.6.7): o texto vem de `goalText(locale, def)`. */
+  titleKey: string
+  descriptionKey: string
+  /** Texto em português (o de sempre) — fica como reserva e para os testes. */
   title: string
   description: string
   metric: DailyGoalMetric

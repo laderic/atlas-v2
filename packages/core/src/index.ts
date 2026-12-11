@@ -1,6 +1,7 @@
 export * from './types'
 export * from './parseJson'
 export * from './ipc'
+export * from './locales'
 export * from './db/connection'
 export * from './db/migrations'
 export * from './services/autosave'
