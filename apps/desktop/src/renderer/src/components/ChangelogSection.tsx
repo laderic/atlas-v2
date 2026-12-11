@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { parseChangelog, type ChangelogBlock } from '@atlas/core/browser'
+import { filterChangelogHighlights, parseChangelog, type ChangelogBlock } from '@atlas/core/browser'
 import { useLocale, useT } from '../store/locale'
 // Fonte única de verdade (0.6.14): o CHANGELOG.md da raiz do
 // repositório, embutido no app na build. Cada versão nova escrita lá
@@ -12,7 +12,11 @@ import changelogText from '../../../../../../CHANGELOG.md?raw'
  * antiga, dentro do app — sem precisar ir ao GitHub. Cada versão é
  * recolhível para não virar uma parede de texto, e a versão instalada
  * vem aberta e destacada. O conteúdo vem do `CHANGELOG.md` (em
- * português); a interface da seção segue o idioma escolhido.
+ * português); a interface da seção segue o idioma escolhido. Desde a
+ * 0.6.15 a tela mostra só as novidades de cada versão (Novo,
+ * Adicionado, Corrigido, Alterado, Confirmado): Limitações, Testes e
+ * Pendências são bastidor e ficam só no CHANGELOG do GitHub — o
+ * filtro é `filterChangelogHighlights`, no core.
  */
 
 /** Marcação leve do CHANGELOG: **negrito**, `código` e *itálico*. */
@@ -65,7 +69,7 @@ function ChangelogBlocks({ blocks }: { blocks: ChangelogBlock[] }) {
 export function ChangelogSection() {
   const t = useT()
   const locale = useLocale((s) => s.locale)
-  const entries = useMemo(() => parseChangelog(changelogText), [])
+  const entries = useMemo(() => filterChangelogHighlights(parseChangelog(changelogText)), [])
   const [currentVersion, setCurrentVersion] = useState<string | null>(null)
 
   useEffect(() => {
