@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { createWorld, listWorldMedia } from '@atlas/core'
 import { WasmSqliteDatabase } from '../db/adapter'
-import { imageExtension, importImageBytes, sha256Hex } from './mediaImport'
+import {
+  imageExtension,
+  importImageBytes,
+  importImageFiles,
+  importSummary,
+  MAX_IMAGE_BYTES,
+  sha256Hex,
+} from './mediaImport'
 
 /**
  * 0.7.5 — imagem que nasce no celular: extensão pelo nome/tipo, hash
@@ -74,6 +81,57 @@ describe('importImageBytes no SQLite WASM do celular', () => {
         mime: 'text/plain',
       }),
     ).rejects.toThrow(/media-nao-e-imagem/)
+    db.close()
+  })
+})
+
+describe('importImageFiles — várias de uma vez (0.7.6)', () => {
+  it('importa todas, dedup a repetida e recusa a grande sem derrubar as outras', async () => {
+    const store = new Map<string, string>()
+    ;(globalThis as Record<string, unknown>).localStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    }
+    const db = await WasmSqliteDatabase.open(null)
+    db.pragma('foreign_keys = ON')
+    const { initializeDatabase, translate } = await import('@atlas/core')
+    initializeDatabase(db)
+    const world = createWorld(db, { name: 'Asthalia' })
+
+    const png = (seed: number) =>
+      Uint8Array.from(
+        atob(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+        ),
+        (c) => c.charCodeAt(0),
+      ).map((b, i) => (i === 40 ? seed : b))
+    const file = (bytes: Uint8Array, name: string, type = 'image/png') =>
+      new File([bytes as BlobPart], name, { type })
+
+    const result = await importImageFiles(db, world.id, [
+      file(png(1), 'porto.png'),
+      file(png(2), 'castelo.png'),
+      file(png(1), 'porto-repetido.png'), // mesma foto: dedup
+      file(new Uint8Array(MAX_IMAGE_BYTES + 1), 'gigante.png'), // grande demais
+      file(new Uint8Array([1, 2, 3]), 'nota.txt', 'text/plain'), // não é imagem
+      file(png(3), 'floresta.png'), // depois das recusadas, ainda entra
+    ])
+
+    expect(result.added).toBe(3)
+    expect(result.alreadyThere).toBe(1)
+    expect(result.rejected).toEqual([
+      { name: 'gigante.png', reason: 'too-large' },
+      { name: 'nota.txt', reason: 'not-image' },
+    ])
+    expect(listWorldMedia(db, world.id)).toHaveLength(3)
+
+    const t = (key: string, vars?: Record<string, string | number>) =>
+      translate('pt-BR', key, vars)
+    const summary = importSummary(t, result)
+    expect(summary).toContain('3 imagens adicionadas')
+    expect(summary).toContain('1 já estava')
+    expect(summary).toContain('2 recusada')
     db.close()
   })
 })

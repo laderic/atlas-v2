@@ -40,36 +40,45 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
 }
 
 /**
- * Abre o seletor do sistema (galeria ou câmera) e devolve o arquivo
- * escolhido, ou null se a pessoa cancelou. O clique fantasma da
+ * Abre o seletor do sistema (galeria ou câmera) e devolve os arquivos
+ * escolhidos (lista vazia se a pessoa cancelou). Na galeria dá para
+ * escolher **várias de uma vez** (0.7.6, pedido do laderic); câmera é
+ * uma foto por vez, como o sistema entrega. O clique fantasma da
  * folha de baixo não interfere: quem chama fecha a folha depois.
  */
-export function pickImageFile(source: 'gallery' | 'camera'): Promise<File | null> {
+export function pickImageFiles(source: 'gallery' | 'camera'): Promise<File[]> {
   return new Promise((resolve) => {
     const input = document.createElement('input')
     input.type = 'file'
     input.accept = 'image/*'
+    if (source === 'gallery') input.multiple = true
     if (source === 'camera') input.setAttribute('capture', 'environment')
     input.style.display = 'none'
     let settled = false
-    const done = (file: File | null) => {
+    const done = (files: File[]) => {
       if (settled) return
       settled = true
       input.remove()
-      resolve(file)
+      resolve(files)
     }
-    input.addEventListener('change', () => done(input.files?.[0] ?? null))
-    input.addEventListener('cancel', () => done(null))
+    input.addEventListener('change', () => done([...(input.files ?? [])]))
+    input.addEventListener('cancel', () => done([]))
     // Alguns WebViews não disparam 'cancel': voltar o foco sem arquivo
     // escolhido também encerra (com uma folga para o change chegar).
     window.addEventListener(
       'focus',
-      () => setTimeout(() => done(input.files?.[0] ?? null), 600),
+      () => setTimeout(() => done([...(input.files ?? [])]), 600),
       { once: true },
     )
     document.body.appendChild(input)
     input.click()
   })
+}
+
+/** Uma imagem só (capa, banner, fundo de mapa, foto do quadro). */
+export async function pickImageFile(source: 'gallery' | 'camera'): Promise<File | null> {
+  const files = await pickImageFiles(source)
+  return files[0] ?? null
 }
 
 export interface ImportedImage {
@@ -152,4 +161,71 @@ export async function importImageFile(
 ): Promise<ImportedImage> {
   const bytes = new Uint8Array(await file.arrayBuffer())
   return importImageBytes(db, worldId, { bytes, name: file.name, mime: file.type })
+}
+
+export interface ImportImagesResult {
+  /** As que entraram (ou já estavam), na ordem escolhida. */
+  imported: ImportedImage[]
+  /** Quantas eram novas de verdade. */
+  added: number
+  /** Quantas já estavam na biblioteca (dedup por conteúdo). */
+  alreadyThere: number
+  /** As recusadas, com o motivo — uma ruim não derruba as outras. */
+  rejected: { name: string; reason: 'too-large' | 'not-image' | 'failed' }[]
+}
+
+/**
+ * Importa várias imagens de uma vez (0.7.6): uma por uma, com dedup
+ * pelo hash como já era, limite de tamanho por imagem e resumo do
+ * que entrou e do que foi recusado e por quê.
+ */
+export async function importImageFiles(
+  db: SqliteDatabase,
+  worldId: string,
+  files: readonly File[],
+): Promise<ImportImagesResult> {
+  const result: ImportImagesResult = { imported: [], added: 0, alreadyThere: 0, rejected: [] }
+  for (const file of files) {
+    try {
+      const imported = await importImageFile(db, worldId, file)
+      result.imported.push(imported)
+      if (imported.alreadyThere) result.alreadyThere++
+      else result.added++
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : ''
+      result.rejected.push({
+        name: file.name,
+        reason: /media-too-large/.test(raw)
+          ? 'too-large'
+          : /media-nao-e-imagem/.test(raw)
+            ? 'not-image'
+            : 'failed',
+      })
+    }
+  }
+  return result
+}
+
+/**
+ * Resumo da importação em lote para o aviso na tela: quantas
+ * entraram, quantas já estavam e quantas foram recusadas e por quê.
+ */
+export function importSummary(
+  t: (key: string, vars?: Record<string, string | number>) => string,
+  result: ImportImagesResult,
+): string {
+  const parts: string[] = []
+  if (result.added === 1) parts.push(t('mobile.media.added'))
+  else if (result.added > 1) parts.push(t('mobile.media.addedMany', { count: result.added }))
+  if (result.alreadyThere > 0) {
+    parts.push(
+      result.added === 0 && result.alreadyThere === 1
+        ? t('mobile.media.alreadyThere')
+        : t('mobile.media.importAlready', { count: result.alreadyThere }),
+    )
+  }
+  if (result.rejected.length > 0) {
+    parts.push(t('mobile.media.importRejected', { count: result.rejected.length }))
+  }
+  return parts.join(' ')
 }
