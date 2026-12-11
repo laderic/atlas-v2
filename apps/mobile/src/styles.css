@@ -1017,6 +1017,9 @@ select {
   border-bottom: 1px solid var(--line);
   user-select: none;
   -webkit-user-select: none;
+  /* Segurar um item do quadro abre o menu do app, não o balão de
+     seleção/chamada do Android por cima dele. */
+  -webkit-touch-callout: none;
 }
 
 .canvas-viewport--map {
