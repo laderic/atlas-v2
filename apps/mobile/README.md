@@ -24,13 +24,22 @@ no próprio celular.
   chips de tipo, botão "+" flutuante e menus subindo de baixo — a cara
   aprovada pelo laderic. Textos em pt-BR e en no dicionário do núcleo
   (`locales/mobile.ts`).
-- **Quadros e mapas (0.7.3)**: canvas com pan/pinça (`src/lib/usePanZoom.ts`
-  + conta pura em `src/lib/viewport.ts`). Quadros veem, movem e adicionam
-  nós pelos serviços de boards do núcleo; mapas são só para ver (decisão
-  do laderic: desenhar mapa e Rádio não vão para o celular) — o mapa
-  desenhado é renderizado em `src/lib/drawnMap.ts` com os carimbos em
-  WebP gerados na build (`scripts/build-map-stamps.py`, pasta gerada fora
-  do repositório).
+- **Quadros e mapas (0.7.3/0.7.5)**: canvas com pan/pinça
+  (`src/lib/usePanZoom.ts` + conta pura em `src/lib/viewport.ts`).
+  Quadros veem, movem e adicionam nós (inclusive foto nova); mapa de
+  imagem **nasce no celular** e os pins se colocam/movem/tiram aqui.
+  O mapa desenhado (editor de pergaminho) continua só no PC, decisão
+  do laderic — aqui ele é renderizado em `src/lib/drawnMap.ts` com os
+  carimbos em WebP gerados na build e aceita pins igual. Rádio também
+  não vai para o celular.
+- **Imagens e calendário (0.7.5)**: o mobile funciona sozinho, sem
+  depender do PC. A biblioteca de imagens do mundo adiciona foto da
+  galeria/câmera pelo seletor do Android (`src/lib/mediaImport.ts`),
+  guardando por hash no mesmo modelo do PC
+  (`packages/core/src/services/mediaLibrary.ts`, puro, sem Node);
+  capa de card, banner do mundo, foto no quadro e imagem de mapa
+  saem dela. O calendário do mundo (meses, semana, luas, data atual)
+  se configura em Mais → Calendário, pelo mesmo serviço do desktop.
 
 ## Desenvolvimento
 
