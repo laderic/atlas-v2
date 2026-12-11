@@ -7,6 +7,7 @@
 import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, Card, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioRepeatMode, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, World, WorldCalendar, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
 import type { ImportV1Summary } from './services/importV1'
 import type { SaveImportSummary } from './services/backup'
+import type { UpdateState } from './services/updater'
 import type { XlsxImportWarning } from './services/excelSheet'
 
 export const CHANNELS = {
@@ -185,6 +186,14 @@ export const CHANNELS = {
   /** Configurações do app (0.6.1): chave/valor na tabela `meta`. */
   appSettingsGet: 'atlas:app-settings:get',
   appSettingsSet: 'atlas:app-settings:set',
+  /** Atualização do app (0.6.13): verificar/baixar/instalar via GitHub Releases. */
+  updateState: 'atlas:update:state',
+  updateCheck: 'atlas:update:check',
+  updateDownload: 'atlas:update:download',
+  updateInstall: 'atlas:update:install',
+  /** Evento main → renderer: o estado da atualização mudou. */
+  updateChanged: 'atlas:update:changed',
+  appNotify: 'atlas:app:notify',
 } as const
 
 export interface AtlasApi {
@@ -193,6 +202,12 @@ export interface AtlasApi {
     version: () => Promise<IpcResult<string>>
     /** Abre um link do YouTube no navegador (só YouTube é aceito). */
     openExternal: (url: string) => Promise<IpcResult<boolean>>
+    /**
+     * Notificação do sistema (0.6.13, aviso do Pomodoro): o processo
+     * principal só mostra se a janela estiver minimizada ou sem foco;
+     * resolve `true` quando mostrou.
+     */
+    notify: (title: string, body: string) => Promise<IpcResult<boolean>>
   }
   worlds: {
     list: () => Promise<IpcResult<World[]>>
@@ -477,5 +492,18 @@ export interface AtlasApi {
   appSettings: {
     get: (key: string) => Promise<IpcResult<string | null>>
     set: (key: string, value: string) => Promise<IpcResult<void>>
+  }
+  /** Atualização do app (0.6.13): Releases do GitHub, sem baixar/instalar sem clique. */
+  updates: {
+    /** Estado atual da atualização (versão instalada, status, progresso). */
+    state: () => Promise<IpcResult<UpdateState>>
+    /** Consulta o GitHub Releases agora; devolve o estado depois da consulta. */
+    check: () => Promise<IpcResult<UpdateState>>
+    /** Baixa a versão nova encontrada (só depois do clique do usuário). */
+    download: () => Promise<IpcResult<UpdateState>>
+    /** Reinicia instalando a atualização já baixada. */
+    install: () => Promise<IpcResult<UpdateState>>
+    /** Assina as mudanças de estado (progresso etc.); devolve o cancelamento. */
+    onChanged: (listener: (state: UpdateState) => void) => () => void
   }
 }
