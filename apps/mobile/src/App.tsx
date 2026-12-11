@@ -22,6 +22,8 @@ import { MoreScreen } from './screens/MoreScreen'
 import { TimelineScreen } from './screens/TimelineScreen'
 import { BooksScreen, BookScreen } from './screens/BooksScreen'
 import { ChapterScreen } from './screens/ChapterScreen'
+import { BoardScreen, BoardsScreen } from './screens/BoardsScreen'
+import { MapScreen, MapsScreen } from './screens/MapsScreen'
 
 type BootState =
   | { status: 'loading' }
@@ -97,7 +99,16 @@ export function App() {
       else if (current.name === 'chapter')
         setRoute({ name: 'book', worldId: current.worldId, bookId: current.bookId })
       else if (current.name === 'book') setRoute({ name: 'books', worldId: current.worldId })
-      else if (current.name === 'timeline' || current.name === 'books')
+      else if (current.name === 'board')
+        setRoute({ name: 'boards', worldId: current.worldId })
+      else if (current.name === 'map')
+        setRoute({ name: 'maps', worldId: current.worldId })
+      else if (
+        current.name === 'timeline' ||
+        current.name === 'books' ||
+        current.name === 'boards' ||
+        current.name === 'maps'
+      )
         setRoute({ name: 'world', worldId: current.worldId })
       else if (current.name === 'world') setRoute({ name: 'worlds' })
       else if (current.name === 'search' || current.name === 'more') {
@@ -172,6 +183,10 @@ export function App() {
     route.name === 'world' ||
     route.name === 'card' ||
     route.name === 'timeline' ||
+    route.name === 'boards' ||
+    route.name === 'board' ||
+    route.name === 'maps' ||
+    route.name === 'map' ||
     route.name === 'books' ||
     route.name === 'book' ||
     route.name === 'chapter'
@@ -247,6 +262,10 @@ export function App() {
           active:
             route.name === 'more' ||
             route.name === 'timeline' ||
+            route.name === 'boards' ||
+            route.name === 'board' ||
+            route.name === 'maps' ||
+            route.name === 'map' ||
             route.name === 'books' ||
             route.name === 'book' ||
             route.name === 'chapter',
@@ -314,6 +333,14 @@ export function App() {
         {route.name === 'more' ? <MoreScreen worldId={route.worldId} /> : null}
         {route.name === 'timeline' ? (
           <TimelineScreen key={route.worldId} worldId={route.worldId} />
+        ) : null}
+        {route.name === 'boards' ? <BoardsScreen key={route.worldId} worldId={route.worldId} /> : null}
+        {route.name === 'board' ? (
+          <BoardScreen key={route.boardId} worldId={route.worldId} boardId={route.boardId} />
+        ) : null}
+        {route.name === 'maps' ? <MapsScreen key={route.worldId} worldId={route.worldId} /> : null}
+        {route.name === 'map' ? (
+          <MapScreen key={route.mapId} worldId={route.worldId} mapId={route.mapId} />
         ) : null}
         {route.name === 'books' ? <BooksScreen key={route.worldId} worldId={route.worldId} /> : null}
         {route.name === 'book' ? (
