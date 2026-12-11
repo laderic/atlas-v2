@@ -4,7 +4,7 @@
  * usa `safeApi` (toast + estado de erro) e nunca deixa uma falha silenciosa
  * virar tela vazia (revisão, item 5).
  */
-import type { Board, BoardEdge, BoardNode, Book, Card, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, World, WorldCalendar, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
+import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, Card, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, World, WorldCalendar, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
 import type { ImportV1Summary } from './services/importV1'
 import type { SaveImportSummary } from './services/backup'
 import type { XlsxImportWarning } from './services/excelSheet'
@@ -76,6 +76,9 @@ export const CHANNELS = {
   boardEdgesList: 'atlas:boards:edges-list',
   boardEdgesAdd: 'atlas:boards:edges-add',
   boardEdgesRemove: 'atlas:boards:edges-remove',
+  boardNodeEdgesList: 'atlas:boards:node-edges-list',
+  boardNodeEdgesAdd: 'atlas:boards:node-edges-add',
+  boardNodeEdgesRemove: 'atlas:boards:node-edges-remove',
   calendarGet: 'atlas:calendar:get',
   calendarSave: 'atlas:calendar:save',
   timelineList: 'atlas:timeline:list',
@@ -320,6 +323,10 @@ export interface AtlasApi {
     edges: (boardId: string) => Promise<IpcResult<BoardEdge[]>>
     addEdge: (input: { boardId: string; sourceCardId: string; targetCardId: string; label?: string | null }) => Promise<IpcResult<BoardEdge>>
     removeEdge: (id: string) => Promise<IpcResult<void>>
+    /** Ligações do quadro com nós de em branco/texto/imagem (0.6.10). */
+    nodeEdges: (boardId: string) => Promise<IpcResult<BoardNodeEdge[]>>
+    addNodeEdge: (input: { boardId: string; fromNodeId: string; toNodeId: string; label?: string | null }) => Promise<IpcResult<BoardNodeEdge>>
+    removeNodeEdge: (id: string) => Promise<IpcResult<void>>
   }
   /** Calendário de fantasia e linha do tempo (Fase 3, 0.4.0). */
   calendar: {

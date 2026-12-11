@@ -563,7 +563,9 @@ export interface Board {
  * Um nó solto no quadro, numa posição livre (0.6.8): um card do mundo, um
  * card em branco (vira texto com dois cliques ou foto ao receber uma
  * imagem), um texto livre ou uma imagem da biblioteca. Só o nó de card
- * tem `cardId` — e só ele entra nas ligações (arestas = relações reais).
+ * tem `cardId`. Desde a 0.6.10 todos os tipos de nó entram nas ligações:
+ * card com card é relação de verdade (`BoardEdge`); as demais são
+ * ligações do quadro (`BoardNodeEdge`).
  */
 export type BoardNodeKind = 'card' | 'blank' | 'text' | 'image'
 
@@ -591,6 +593,20 @@ export interface BoardEdge {
   boardId: string
   sourceCardId: string
   targetCardId: string
+  label: string | null
+}
+
+/**
+ * Ligação do quadro envolvendo um nó que não é card (0.6.10): card em
+ * branco, texto ou imagem ligado a qualquer outro nó. Diferente da
+ * `BoardEdge` (card com card), ela vive só no quadro — não vira relação
+ * em `card_links` nem aparece nos backlinks.
+ */
+export interface BoardNodeEdge {
+  id: string
+  boardId: string
+  fromNodeId: string
+  toNodeId: string
   label: string | null
 }
 
