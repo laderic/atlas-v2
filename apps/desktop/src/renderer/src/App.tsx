@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { translateError } from '@atlas/core/locales'
 import { useUi } from './store/ui'
-import { useLocale, useT } from './store/locale'
+import { tNow, useLocale, useT } from './store/locale'
 import { usePomodoro } from './store/pomodoro'
 import { useWorkspace } from './store/workspace'
 import { AboutView } from './components/AboutView'
@@ -90,6 +90,34 @@ export default function App() {
       if (result.ok && result.data.notice) useUi.getState().showToast(result.data.notice)
     }).catch(() => undefined)
   }, [loaded])
+
+  // Atualização disponível (0.6.13): a verificação discreta da abertura
+  // roda no processo principal; se houver versão nova, um aviso curto
+  // leva para Configurações → Atualização. Nada baixa sem clique, e o
+  // aviso aparece uma vez por versão nesta abertura — quem já está nas
+  // Configurações vê o estado na própria seção, sem toast por cima.
+  const sectionRef = useRef(section)
+  sectionRef.current = section
+  const updateToastedFor = useRef<string | null>(null)
+  useEffect(() => {
+    const announce = (status: string, version: string | null) => {
+      if ((status !== 'available' && status !== 'downloaded') || !version) return
+      if (updateToastedFor.current === version) return
+      if (sectionRef.current === 'configuracoes') return
+      updateToastedFor.current = version
+      useUi.getState().showToast(tNow('settings.update.toastAvailable', { version }), {
+        label: tNow('settings.update.toastAction'),
+        onAction: () => setSection('configuracoes'),
+      })
+    }
+    void window.atlas.updates
+      .state()
+      .then((result) => {
+        if (result.ok) announce(result.data.status, result.data.availableVersion)
+      })
+      .catch(() => undefined)
+    return window.atlas.updates.onChanged((state) => announce(state.status, state.availableVersion))
+  }, [])
 
   // Primeiro mundo vira o ativo automaticamente.
   useEffect(() => {
