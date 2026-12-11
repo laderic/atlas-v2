@@ -294,6 +294,27 @@ CREATE INDEX IF NOT EXISTS idx_card_versions_card ON card_versions (card_id, cre
     version: 15,
     sql: `-- v15 (0.6.8): ver ensure068 em migrations.ts.`,
   },
+  // v16 (0.6.10): ligações do quadro envolvendo nós que não são card
+  // (card em branco, texto e imagem também ligam). A tabela nova guarda
+  // essas ligações por nó; card com card continua em `board_edges` +
+  // `card_links`, sem mudar nada. O CREATE TABLE IF NOT EXISTS pode
+  // rodar mesmo num banco estilo v1 (sem `boards`/`board_nodes` ainda):
+  // o SQLite aceita FK para tabela que ainda não existe, e os ensures
+  // criam as tabelas logo depois na abertura. O `ensure0610` repete o
+  // CREATE em toda abertura (idempotente), para bancos que o
+  // `runMigrations` pula.
+  {
+    version: 16,
+    sql: `CREATE TABLE IF NOT EXISTS board_node_edges (
+  id TEXT PRIMARY KEY,
+  board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+  from_node_id TEXT NOT NULL REFERENCES board_nodes(id) ON DELETE CASCADE,
+  to_node_id TEXT NOT NULL REFERENCES board_nodes(id) ON DELETE CASCADE,
+  label TEXT,
+  UNIQUE (board_id, from_node_id, to_node_id),
+  CHECK (from_node_id <> to_node_id)
+);`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -677,4 +698,20 @@ export function ensure068(db: Database.Database): void {
     db.exec(`DROP TABLE board_nodes`)
     db.exec(`ALTER TABLE board_nodes_new RENAME TO board_nodes`)
   })()
+}
+
+/**
+ * Garante a 0.6.10 (migração v16) em qualquer banco, mesmo nos que o
+ * `runMigrations` pula — é o caso de um banco cujo `user_version` já
+ * passou de 16 sem a tabela. Idempotente: roda em toda abertura, depois
+ * do `ensure068` (que garante `board_nodes` no formato novo).
+ *
+ * A tabela `board_node_edges` guarda as ligações do quadro que envolvem
+ * nós de card em branco, texto ou imagem. Quadros antigos não perdem
+ * nada: a tabela nasce vazia e as ligações card-card continuam em
+ * `board_edges`.
+ */
+export function ensure0610(db: Database.Database): void {
+  const v16 = MIGRATIONS.find((m) => m.version === 16)
+  if (v16) db.exec(v16.sql)
 }
