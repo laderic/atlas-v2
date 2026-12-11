@@ -8,6 +8,7 @@ import {
   CHANNELS,
   RADIO_AUDIO_EXTENSIONS,
   addBoardEdge,
+  addBoardNodeEdge,
   addBoardNode,
   addMapPath,
   addMapPin,
@@ -73,6 +74,7 @@ import {
   latestAutoBackup,
   listBacklinks,
   listBoardEdges,
+  listBoardNodeEdges,
   listBoardNodes,
   listBoards,
   listBooks,
@@ -108,6 +110,7 @@ import {
   rebuildSearchIndex,
   removeBoard,
   removeBoardEdge,
+  removeBoardNodeEdge,
   removeBoardNode,
   removeBook,
   removeCard,
@@ -1005,6 +1008,28 @@ function registerIpc(): void {
   ipcMain.handle(CHANNELS.boardEdgesRemove, (_e, id: string) => {
     try {
       removeBoardEdge(db, id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.boardNodeEdgesList, (_e, boardId: string) => {
+    try {
+      return ok(listBoardNodeEdges(db, boardId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.boardNodeEdgesAdd, (_e, input: Parameters<typeof addBoardNodeEdge>[1]) => {
+    try {
+      return ok(addBoardNodeEdge(db, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.boardNodeEdgesRemove, (_e, id: string) => {
+    try {
+      removeBoardNodeEdge(db, id)
       return ok(undefined)
     } catch (err) {
       return fail(err)
