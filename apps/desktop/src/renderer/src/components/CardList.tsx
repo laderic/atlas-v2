@@ -34,11 +34,20 @@ export function CardList() {
     createCard,
     patchCardLocal,
     media,
+    ensureMediaItems,
   } = useWorkspace()
   const timerRef = useRef<number | undefined>(undefined)
   // Escolha do tipo ao criar um card (0.2.2): grade visual, um cartão por tipo.
   const [showTypePicker, setShowTypePicker] = useState(false)
   const mediaById = useMemo(() => new Map(media.map((m) => [m.id, m])), [media])
+
+  // Capas fora da lista do mundo (0.6.6): a lista mostra a foto da capa —
+  // se a mídia não veio na lista do mundo, busca por id. O `media` está
+  // nas dependências de propósito: se o `loadMedia` resolver depois e
+  // repor a lista, o efeito roda de novo e busca as que faltam.
+  useEffect(() => {
+    void ensureMediaItems(cards.map((c) => c.coverMediaId))
+  }, [cards, media, ensureMediaItems])
 
   useEffect(() => {
     window.clearTimeout(timerRef.current)

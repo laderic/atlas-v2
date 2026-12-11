@@ -178,6 +178,8 @@ export function QuestsView({ worldId, onOpenCard }: { worldId: string; onOpenCar
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-muted">Descrição</span>
             <textarea
+              spellCheck
+              lang="pt-BR"
               className="min-h-14 rounded bg-raised px-3 py-2 outline-none"
               value={questDescription}
               onChange={(e) => setQuestDescription(e.target.value)}
@@ -333,6 +335,8 @@ export function QuestsView({ worldId, onOpenCard }: { worldId: string; onOpenCar
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-muted">Resumo / notas</span>
             <textarea
+              spellCheck
+              lang="pt-BR"
               className="min-h-14 rounded bg-raised px-3 py-2 outline-none"
               value={sessionNotes}
               onChange={(e) => setSessionNotes(e.target.value)}

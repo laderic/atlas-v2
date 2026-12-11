@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Card, MediaItem } from '@atlas/core'
 import { asDoc, docText, extractTags, isFantasyDateValue, normalizeTag, type TiptapNode } from '@atlas/core/browser'
 import { mediaUrl } from '../lib/media'
+import { TypeGlyphIcon, typeIconKind } from '../lib/typeGlyphs'
 import { safeCall } from '../lib/safeApi'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
@@ -201,6 +202,9 @@ function WikiArticle({
   const type = cardTypes.find((t) => t.id === card.typeId) ?? null
   const tags = extractTags(card.content)
   const text = docText(card.content)
+  // Ícone do tipo no título do artigo (0.6.6): desenho, símbolo próprio
+  // (emoji de tipo importado da v1) ou nada — nunca a chave crua.
+  const iconKind = typeIconKind(typeIcon)
 
   useEffect(() => {
     let alive = true
@@ -261,7 +265,19 @@ function WikiArticle({
   return (
     <>
       <p className="text-sm text-muted">
-        Wiki{typeIcon ? ` · ${typeIcon} ` : ' · '}
+        Wiki
+        {iconKind === 'glyph' ? (
+          <>
+            {' · '}
+            <span className="inline-flex align-[-2px]">
+              <TypeGlyphIcon icon={typeIcon} size={14} />
+            </span>{' '}
+          </>
+        ) : iconKind === 'symbol' ? (
+          <> · {typeIcon} </>
+        ) : (
+          ' · '
+        )}
         {typeName}
       </p>
       <h3 className="mt-1 font-serif text-3xl">{card.title}</h3>

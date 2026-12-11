@@ -80,6 +80,8 @@ export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) 
     return (
       <div className="mt-2 flex flex-col gap-2">
         <textarea
+          spellCheck
+          lang="pt-BR"
           className="min-h-16 w-full rounded bg-raised px-3 py-2 text-sm outline-none"
           value={draft}
           onChange={(e) => setEditing((prev) => ({ ...prev, [tag]: e.target.value }))}

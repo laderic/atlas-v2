@@ -35,7 +35,7 @@ export function WorldHome({
   onOpenTag: (tag: string) => void
   onOpenMap: (mapId: string) => void
 }) {
-  const { updateWorld, removeWorld, createCard, cardTypes, media, patchCardLocal } = useWorkspace()
+  const { updateWorld, removeWorld, createCard, cardTypes, media, patchCardLocal, ensureMediaItems } = useWorkspace()
   const [home, setHome] = useState<WorldHomeData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [name, setName] = useState(world.name)
@@ -61,6 +61,21 @@ export function WorldHome({
   useEffect(() => {
     void load()
   }, [load])
+
+  // Capas fora da lista do mundo (0.6.6): Destaques, fixados, recentes
+  // e o mapa em destaque mostram a foto da capa — se a mídia não veio
+  // na lista do mundo, busca por id para a foto aparecer. O `media`
+  // está nas dependências de propósito: se o `loadMedia` resolver
+  // depois e repor a lista, o efeito roda de novo e busca as que faltam.
+  useEffect(() => {
+    if (!home) return
+    void ensureMediaItems([
+      ...home.stats.featured.map((c) => c.coverMediaId),
+      ...home.stats.pinned.map((c) => c.coverMediaId),
+      ...home.stats.recent.map((c) => c.coverMediaId),
+      home.maps[0]?.map.backgroundMediaId,
+    ])
+  }, [home, media, ensureMediaItems])
 
   const saveName = async () => {
     if (!name.trim() || name.trim() === world.name) return
@@ -263,7 +278,7 @@ export function WorldHome({
         </label>
         <label className="mb-3 block text-sm">
           <span className="text-muted">Descrição</span>
-          <textarea className="input mt-1" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} onBlur={() => void saveDescription()} aria-label="Descrição do mundo" />
+          <textarea spellCheck lang="pt-BR" className="input mt-1" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} onBlur={() => void saveDescription()} aria-label="Descrição do mundo" />
         </label>
         <div className="mb-4">
           <span className="text-sm text-muted">Tema</span>

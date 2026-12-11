@@ -434,6 +434,8 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-muted">Descrição</span>
           <textarea
+            spellCheck
+            lang="pt-BR"
             className="min-h-16 rounded bg-raised px-3 py-2 outline-none"
             value={description}
             onChange={(e) => setDescription(e.target.value)}

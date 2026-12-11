@@ -174,6 +174,8 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
                   />
                   {kind === 'notes' ? (
                     <textarea
+                      spellCheck
+                      lang="pt-BR"
                       className="min-w-0 flex-1 resize-y rounded bg-raised px-3 py-2 text-sm outline-none"
                       rows={4}
                       value={field.value}

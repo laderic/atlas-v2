@@ -110,7 +110,7 @@ function MapPathShape({
  * exportação para PNG.
  */
 export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string; onOpenCard: (id: string) => void; focusMapId?: string | null }) {
-  const { cards, cardTypes, media, addMediaItem, loadMedia } = useWorkspace()
+  const { cards, cardTypes, media, addMediaItem, loadMedia, ensureMediaItems } = useWorkspace()
   const [maps, setMaps] = useState<WorldMap[]>([])
   const [activeMapId, setActiveMapId] = useState<string | null>(null)
   const [pins, setPins] = useState<MapPin[]>([])
@@ -252,6 +252,15 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   useEffect(() => {
     void loadMaps()
   }, [loadMaps])
+
+  // Capas fora da lista do mundo (0.6.6): o pin mostra a foto da capa —
+  // se a mídia da capa (ou do fundo do mapa de imagem) não veio na
+  // lista do mundo, busca por id para a foto aparecer. O `media` está
+  // nas dependências de propósito: se o `loadMedia` resolver depois e
+  // repor a lista, o efeito roda de novo e busca as que faltam.
+  useEffect(() => {
+    void ensureMediaItems([...cards.map((c) => c.coverMediaId), activeMap?.backgroundMediaId])
+  }, [cards, activeMap, media, ensureMediaItems])
 
   // Abrir um mapa específico vindo da home (0.6.0): o botão "Abrir mapa"
   // da home pede este mapa, em vez do primeiro da lista.

@@ -28,7 +28,7 @@ const SAVE_LABEL: Record<string, string> = {
  * preserva as menções e as tags.
  */
 export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }: { card: Card; onClose: () => void; onOpenCard: (id: string) => void; onOpenTag: (tag: string) => void; onOpenSheet: (sheetId: string) => void }) {
-  const { cardTypes, folders, cards, tags: worldTags, tagMeta, patchCardLocal, removeCard } = useWorkspace()
+  const { cardTypes, folders, cards, tags: worldTags, tagMeta, patchCardLocal, removeCard, addMediaItem } = useWorkspace()
   const { stage, flush, status } = useCardAutosave(card.id)
   const textRef = useRef<HTMLTextAreaElement | null>(null)
 
@@ -614,7 +614,18 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
           )}
         </div>
         <div className="mt-2">
-          <ImportByLink worldId={card.worldId} onImported={(item) => setCover(item.id)} />
+          {/* Capa importada por link (0.6.6): a mídia nova entra na lista
+              do mundo antes de virar capa — sem isso, o pin, os
+              Destaques e a lista não achavam a capa (ela só aparecia na
+              tela do card, que carrega por id) até o mundo recarregar. O
+              mesmo vale para o envio de arquivo (`uploadCover`). */}
+          <ImportByLink
+            worldId={card.worldId}
+            onImported={(item) => {
+              addMediaItem(item)
+              setCover(item.id)
+            }}
+          />
         </div>
         </div>
       </div>
@@ -660,6 +671,8 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
         <span className="text-muted">Texto</span>
         <textarea
           ref={textRef}
+          spellCheck
+          lang="pt-BR"
           className="min-h-40 rounded-lg bg-panel px-4 py-3 font-serif text-base leading-relaxed text-ink outline-none"
           value={docText(doc)}
           onChange={(e) => {

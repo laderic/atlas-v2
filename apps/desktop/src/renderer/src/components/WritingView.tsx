@@ -253,6 +253,8 @@ function ChapterEditor({
       <label className="relative flex min-h-0 flex-1 flex-col">
         <textarea
           ref={textRef}
+          spellCheck
+          lang="pt-BR"
           className="min-h-64 flex-1 resize-y rounded-lg bg-panel px-4 py-3 font-serif text-base leading-relaxed outline-none"
           value={text}
           onChange={(e) => {

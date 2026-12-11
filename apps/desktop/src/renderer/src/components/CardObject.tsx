@@ -1,5 +1,6 @@
 import type { Card, CardType, MediaItem } from '@atlas/core'
 import { isVideoMedia, mediaUrl } from '../lib/media'
+import { TypeFallback } from '../lib/typeGlyphs'
 
 /**
  * Card como objeto (0.6.0, sistema de design): capa, cor e ícone do tipo,
@@ -50,7 +51,10 @@ export function CardObject({
             style={{ background: type?.color ?? 'var(--raised)', color: 'var(--text)' }}
             aria-hidden
           >
-            {type?.icon ?? initial}
+            {/* Sem capa: o desenho do tipo, o símbolo próprio (emoji de
+                tipo importado da v1) ou a letra inicial — nunca a chave
+                crua ("map-pin") como texto (0.6.6). */}
+            <TypeFallback icon={type?.icon} initial={initial} size={28} />
           </span>
         )}
         <button className="min-w-0 flex-1 text-left" onClick={onOpen} aria-label={`Abrir ${card.title}`}>
