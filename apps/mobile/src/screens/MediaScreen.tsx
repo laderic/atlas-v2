@@ -9,7 +9,7 @@ import {
 } from '@atlas/core'
 import { errorMessage, useApp } from '../lib/appContext'
 import { getWorldById } from '../lib/queries'
-import { importImageFile, pickImageFile } from '../lib/mediaImport'
+import { importImageFiles, importSummary, pickImageFiles } from '../lib/mediaImport'
 import { deleteMediaFile } from '../db/atlasDb'
 import { MediaThumb } from '../components/ImagePicker'
 import { Sheet, SheetAction } from '../components/ui'
@@ -35,23 +35,17 @@ export function MediaScreen({ worldId }: { worldId: string }) {
 
   const addFrom = async (source: 'gallery' | 'camera') => {
     if (busy) return
-    const file = await pickImageFile(source)
-    if (!file) return
+    // Galeria aceita várias de uma vez (0.7.6); câmera, uma por vez.
+    const files = await pickImageFiles(source)
+    if (files.length === 0) return
     setBusy(true)
     try {
-      const imported = await importImageFile(db, worldId, file)
+      const result = await importImageFiles(db, worldId, files)
       setAddOpen(false)
       changed()
-      showToast(t(imported.alreadyThere ? 'mobile.media.alreadyThere' : 'mobile.media.added'))
+      showToast(importSummary(t, result))
     } catch (err) {
-      const raw = err instanceof Error ? err.message : ''
-      showToast(
-        /media-too-large/.test(raw)
-          ? t('mobile.media.tooLarge')
-          : /media-nao-e-imagem/.test(raw)
-            ? t('mobile.media.notImage')
-            : t('mobile.media.failed', { error: errorMessage(locale, err) }),
-      )
+      showToast(t('mobile.media.failed', { error: errorMessage(locale, err) }))
     } finally {
       setBusy(false)
     }

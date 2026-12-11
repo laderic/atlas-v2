@@ -562,7 +562,7 @@ export function MapScreen({ worldId, mapId }: { worldId: string; mapId: string }
           aria-pressed={placing}
           onClick={() => setPlacing(!placing)}
         >
-          📍 {placing ? t('mobile.map.placingPin') : t('mobile.map.placePin')}
+          📍 {t('mobile.map.placePin')}
         </button>
         <button
           type="button"

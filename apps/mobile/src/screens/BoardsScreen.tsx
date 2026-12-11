@@ -13,7 +13,9 @@ import {
   moveBoardNode,
   removeBoard,
   removeBoardNode,
+  resizeBoardNode,
   searchCards,
+  setImageNode,
   setTextNode,
   updateBoard,
   type Board,
@@ -22,8 +24,21 @@ import {
 } from '@atlas/core'
 import { errorMessage, useApp } from '../lib/appContext'
 import { getWorldById } from '../lib/queries'
-import { boundsOfNodes, fitBounds, screenToWorld, type ViewPoint } from '../lib/viewport'
+import { boundsOfNodes, fitBounds, screenToWorld, zoomAt, type ViewPoint } from '../lib/viewport'
 import { usePanZoom } from '../lib/usePanZoom'
+import {
+  applyBoardUndo,
+  linkBoardNodes,
+  nearestBoardLink,
+  pushBoardUndo,
+  removeBoardLink,
+  resizedNodeSize,
+  setBoardLinkLabel,
+  type BoardLine,
+  type BoardLink,
+  type BoardUndoAction,
+  type ResizeMode,
+} from '../lib/boardOps'
 import { mediaDataUrl } from '../db/atlasDb'
 import { mediaFilePath } from '../lib/queries'
 import { Cover, Sheet, SheetAction } from '../components/ui'
@@ -33,15 +48,22 @@ import { ImagePickerSheet } from '../components/ImagePicker'
  * Quadros no celular (0.7.3): lista de quadros do mundo e o canvas em
  * tela cheia — arrastar move a vista, pinça dá zoom, arrastar um item
  * move ele (salvando pelo núcleo), tocar num card abre o card, segurar
- * um item abre o menu dele (tirar do quadro). Criação leve: puxar um
- * card existente, card em branco e texto solto. Ligar nós e
- * redimensionar continuam no PC nesta fase.
+ * um item abre o menu dele. Criação leve: puxar um card existente,
+ * card em branco, texto solto e foto (0.7.5).
  *
  * Gestos desambiguados na 0.7.4 (reporte do laderic: o texto solto
  * parecia tentar abrir a interface e escrever ao mesmo tempo):
  * arrastar move e nunca abre nada ao soltar; só toque parado e curto
  * abre o editor/card; segurar abre o menu. A máquina mora em
  * `usePanZoom.ts` + `gesture.ts`.
+ *
+ * 0.7.6 — quadro completo, igual ao PC (pedido do laderic: "não tem
+ * as ligações do quadro, faça todas as coisas do quadro"): modo Ligar
+ * (qualquer nó com qualquer outro, rótulo ao criar), tocar numa
+ * ligação para editar o rótulo ou apagar, redimensionar texto/foto/
+ * em branco arrastando borda/canto, botão Desfazer (mesma pilha do
+ * Ctrl+Z), colocar/trocar foto de um item, minimapa e botões de
+ * zoom. A lógica que não é tela mora em `boardOps.ts`.
  */
 
 export function BoardsScreen({ worldId }: { worldId: string }) {
@@ -238,7 +260,14 @@ export function BoardsScreen({ worldId }: { worldId: string }) {
 }
 
 /** Imagem de um nó de foto do quadro (mídia do mundo). */
-function NodeImage({ mediaId }: { mediaId: string | null }) {
+function NodeImage({
+  mediaId,
+  onAspect,
+}: {
+  mediaId: string | null
+  /** Proporção real da foto (largura/altura), para redimensionar sem distorcer. */
+  onAspect?: (aspect: number) => void
+}) {
   const { db } = useApp()
   const [url, setUrl] = useState<string | null>(null)
   useEffect(() => {
@@ -255,7 +284,20 @@ function NodeImage({ mediaId }: { mediaId: string | null }) {
       alive = false
     }
   }, [db, mediaId])
-  return url ? <img className="board-node-img" src={url} alt="" draggable={false} /> : null
+  return url ? (
+    <img
+      className="board-node-img"
+      src={url}
+      alt=""
+      draggable={false}
+      onLoad={(e) => {
+        const img = e.currentTarget
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+          onAspect?.(img.naturalWidth / img.naturalHeight)
+        }
+      }}
+    />
+  ) : null
 }
 
 export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: string }) {
@@ -296,6 +338,38 @@ export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: st
   const [menuNode, setMenuNode] = useState<BoardNode | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<BoardNode | null>(null)
   const [photoOpen, setPhotoOpen] = useState(false)
+  // Foto nova no quadro ou foto de um item que já está nele (0.7.6).
+  const [photoForNodeId, setPhotoForNodeId] = useState<string | null>(null)
+  // Modo Ligar (0.7.6): primeiro extremo escolhido + rótulo da próxima.
+  const [linkMode, setLinkMode] = useState(false)
+  const [linkFromId, setLinkFromId] = useState<string | null>(null)
+  const [linkLabel, setLinkLabel] = useState('')
+  // Ligação tocada (editar rótulo / apagar).
+  const [selectedLink, setSelectedLink] = useState<BoardLink | null>(null)
+  const [labelDraft, setLabelDraft] = useState('')
+  const [confirmRemoveLink, setConfirmRemoveLink] = useState(false)
+  // Redimensionar (0.7.6): item selecionado com alças + prévia do arrasto.
+  const [resizeNodeId, setResizeNodeId] = useState<string | null>(null)
+  const [resizePreview, setResizePreview] = useState<{
+    id: string
+    width: number
+    height: number
+  } | null>(null)
+  const resizePreviewRef = useRef<{ id: string; width: number; height: number } | null>(null)
+  const resizeDragRef = useRef<{
+    node: BoardNode
+    mode: ResizeMode
+    orig: { width: number; height: number }
+  } | null>(null)
+  const [imageAspects, setImageAspects] = useState<Record<string, number>>({})
+  // Desfazer (0.7.6): mesma pilha de inversos do Ctrl+Z do PC.
+  const [undoStack, setUndoStack] = useState<BoardUndoAction[]>([])
+  const pushUndo = useCallback((action: BoardUndoAction) => {
+    setUndoStack((prev) => pushBoardUndo(prev, action))
+  }, [])
+  // Linhas atuais para o toque selecionar a ligação (ref porque o
+  // gesto lê sem depender de renderização).
+  const linesRef = useRef<BoardLine[]>([])
 
   const nodePosition = useCallback(
     (node: BoardNode): ViewPoint =>
@@ -303,6 +377,28 @@ export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: st
         ? { x: node.x + drag.dx, y: node.y + drag.dy }
         : { x: node.x, y: node.y },
     [drag],
+  )
+
+  /** Tamanho atual do nó (prévia do redimensionar, se houver). */
+  const nodeSize = useCallback(
+    (node: BoardNode): { width: number; height: number } =>
+      resizePreview?.id === node.id
+        ? { width: resizePreview.width, height: resizePreview.height }
+        : { width: node.width, height: node.height },
+    [resizePreview],
+  )
+
+  const nodeName = useCallback(
+    (node: BoardNode | undefined): string => {
+      if (!node) return '?'
+      if (node.kind === 'card') {
+        return (node.cardId ? cardById.get(node.cardId)?.title : undefined) ?? '?'
+      }
+      if (node.kind === 'text') return node.text?.slice(0, 40) || t('mobile.board.textNode')
+      if (node.kind === 'image') return t('mobile.board.imageNode')
+      return t('mobile.board.blankNode')
+    },
+    [cardById, t],
   )
 
   const openNode = useCallback(
@@ -319,21 +415,122 @@ export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: st
     [navigate, worldId],
   )
 
+  /** Toque curto num nó: no modo Ligar escolhe os extremos; fora, abre. */
+  const tapNode = useCallback(
+    (node: BoardNode) => {
+      if (resizeNodeId) {
+        // Redimensionando: tocar em qualquer item só termina o modo.
+        setResizeNodeId(null)
+        return
+      }
+      if (!linkMode) {
+        openNode(node)
+        return
+      }
+      if (!linkFromId) {
+        setLinkFromId(node.id)
+        return
+      }
+      if (linkFromId === node.id) return
+      const from = nodes.find((n) => n.id === linkFromId)
+      if (!from) {
+        setLinkFromId(null)
+        return
+      }
+      try {
+        const link = linkBoardNodes(db, boardId, from, node, linkLabel.trim() || null)
+        pushUndo({ kind: 'addLink', link })
+        setLinkFromId(null)
+        changed()
+        showToast(t('mobile.board.linkCreated'))
+      } catch (err) {
+        // Duplicada no mesmo sentido etc.: o primeiro extremo fica
+        // escolhido para tentar outro destino, como no PC.
+        showToast(errorMessage(locale, err))
+      }
+    },
+    [resizeNodeId, linkMode, linkFromId, linkLabel, nodes, db, boardId, pushUndo, changed, showToast, t, locale, openNode],
+  )
+
   const { transform, transformRef, setTransform, handlers } = usePanZoom({
     minScale: 0.08,
     maxScale: 2.5,
+    onTap: (screen) => {
+      // Toque curto no fundo: sai do redimensionar, limpa o primeiro
+      // extremo do Ligar ou seleciona a ligação tocada (0.7.6).
+      // Arrastar a vista e pinça nunca chegam aqui (máquina 0.7.4).
+      if (resizeNodeId) {
+        setResizeNodeId(null)
+        return
+      }
+      if (linkMode) {
+        setLinkFromId(null)
+        return
+      }
+      const point = screenToWorld(transformRef.current, screen)
+      const link = nearestBoardLink(linesRef.current, point, 28 / transformRef.current.scale)
+      if (link) {
+        setSelectedLink(link)
+        setLabelDraft(link.edge.label ?? '')
+      }
+    },
     onDragStart: (_screen, target) => {
-      const el = (target as HTMLElement | null)?.closest?.('[data-node-id]')
-      const nodeId = el?.getAttribute('data-node-id')
+      const el = target as HTMLElement | null
+      // Alça de redimensionar tem prioridade sobre arrastar o nó.
+      const handle = el?.closest?.('[data-resize-mode]')
+      const handleNodeEl = handle?.closest?.('[data-node-id]')
+      const handleNodeId = handleNodeEl?.getAttribute('data-node-id')
+      const handleNode = handleNodeId ? nodes.find((n) => n.id === handleNodeId) : undefined
+      if (handle && handleNode && handleNode.kind !== 'card') {
+        resizeDragRef.current = {
+          node: handleNode,
+          mode: (handle.getAttribute('data-resize-mode') as ResizeMode) ?? 'corner',
+          orig: { width: handleNode.width, height: handleNode.height },
+        }
+        dragNodeRef.current = null
+        return true
+      }
+      resizeDragRef.current = null
+      const nodeEl = el?.closest?.('[data-node-id]')
+      const nodeId = nodeEl?.getAttribute('data-node-id')
       const node = nodeId ? nodes.find((n) => n.id === nodeId) : undefined
       dragNodeRef.current = node ?? null
       return Boolean(node)
     },
     onDragMove: (delta) => {
+      const resize = resizeDragRef.current
+      if (resize) {
+        const aspect =
+          resize.node.kind === 'image'
+            ? (imageAspects[resize.node.id] ?? resize.orig.width / resize.orig.height)
+            : null
+        const size = resizedNodeSize(resize.orig, delta, resize.mode, aspect)
+        const preview = { id: resize.node.id, ...size }
+        resizePreviewRef.current = preview
+        setResizePreview(preview)
+        return
+      }
       const node = dragNodeRef.current
       if (node) setDrag({ nodeId: node.id, dx: delta.x, dy: delta.y })
     },
     onDragEnd: (moved) => {
+      const resize = resizeDragRef.current
+      if (resize) {
+        const preview = resizePreviewRef.current
+        resizeDragRef.current = null
+        resizePreviewRef.current = null
+        setResizePreview(null)
+        if (!moved || !preview) return
+        if (preview.width === resize.orig.width && preview.height === resize.orig.height) return
+        try {
+          resizeBoardNode(db, resize.node.id, preview.width, preview.height)
+          pushUndo({ kind: 'resizeNode', nodeId: resize.node.id, from: resize.orig })
+          changed()
+        } catch (err) {
+          showToast(errorMessage(locale, err))
+        }
+        return
+      }
       const node = dragNodeRef.current
       // O deslocamento final vem do último preview (ref, sem depender
       // de renderização entre o último movimento e soltar o dedo).
@@ -344,12 +541,13 @@ export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: st
       setDrag(null)
       if (!node) return
       if (!moved) {
-        openNode(node)
+        tapNode(node)
         return
       }
       if (current && current.nodeId === node.id) {
         try {
           moveBoardNode(db, node.id, Math.round(node.x + current.dx), Math.round(node.y + current.dy))
+          pushUndo({ kind: 'moveNode', nodeId: node.id, from: { x: node.x, y: node.y } })
           changed()
         } catch (err) {
           showToast(errorMessage(locale, err))
@@ -358,9 +556,13 @@ export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: st
     },
     onDragCancel: () => {
       dragNodeRef.current = null
+      resizeDragRef.current = null
+      resizePreviewRef.current = null
+      setResizePreview(null)
       setDrag(null)
     },
     onLongPress: () => {
+      if (linkMode || resizeNodeId) return
       const node = dragNodeRef.current
       if (node) setMenuNode(node)
     },
@@ -382,15 +584,18 @@ export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: st
     return () => observer.disconnect()
   }, [])
 
-  const fitAll = useCallback(() => {
-    if (!viewSize) return
-    const bounds = boundsOfNodes(nodes)
-    if (!bounds) {
-      setTransform({ scale: 1, tx: viewSize.width / 2, ty: viewSize.height / 2 })
-      return
-    }
-    setTransform(fitBounds(bounds, viewSize.width, viewSize.height, 32, 1))
-  }, [nodes, setTransform, viewSize])
+  const fitAll = useCallback(
+    (padding = 32) => {
+      if (!viewSize) return
+      const bounds = boundsOfNodes(nodes)
+      if (!bounds) {
+        setTransform({ scale: 1, tx: viewSize.width / 2, ty: viewSize.height / 2 })
+        return
+      }
+      setTransform(fitBounds(bounds, viewSize.width, viewSize.height, padding, 1))
+    },
+    [nodes, setTransform, viewSize],
+  )
 
   useEffect(() => {
     if (viewSize && !fittedRef.current) {
@@ -416,7 +621,15 @@ export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: st
   const addCard = (card: Card) => {
     try {
       const spot = centerSpot(160, 116)
-      addBoardNode(db, { boardId, cardId: card.id, x: spot.x, y: spot.y })
+      const existing = nodeByCardId.get(card.id)
+      const node = addBoardNode(db, { boardId, cardId: card.id, x: spot.x, y: spot.y })
+      // Puxar de novo um card que já está no quadro move o nó dele
+      // (núcleo); desfazer devolve a posição ou tira o nó novo.
+      if (existing) {
+        pushUndo({ kind: 'moveNode', nodeId: node.id, from: { x: existing.x, y: existing.y } })
+      } else {
+        pushUndo({ kind: 'addNode', nodeId: node.id, cardId: card.id })
+      }
       setAddOpen(false)
       setCardQuery('')
       changed()
@@ -428,7 +641,8 @@ export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: st
   const addBlank = () => {
     try {
       const spot = centerSpot(200, 100)
-      addBlankNode(db, { boardId, x: spot.x, y: spot.y })
+      const node = addBlankNode(db, { boardId, x: spot.x, y: spot.y })
+      pushUndo({ kind: 'addNode', nodeId: node.id, cardId: null })
       setAddOpen(false)
       changed()
     } catch (err) {
@@ -443,6 +657,7 @@ export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: st
       const spot = centerSpot(200, 80)
       const node = addBlankNode(db, { boardId, x: spot.x, y: spot.y })
       setTextNode(db, node.id, text)
+      pushUndo({ kind: 'addNode', nodeId: node.id, cardId: null })
       setAddOpen(false)
       setTextDraft('')
       changed()
@@ -463,11 +678,68 @@ export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: st
   }
 
   const removeNode = (node: BoardNode) => {
+    // Guarda as ligações do nó para o Desfazer recriá-las com os
+    // rótulos — as de card (relações) e as do quadro, como no PC.
+    const cardEdges = edges.filter(
+      (e) => node.cardId && (e.sourceCardId === node.cardId || e.targetCardId === node.cardId),
+    )
+    const ownNodeEdges = nodeEdges.filter((e) => e.fromNodeId === node.id || e.toNodeId === node.id)
     try {
       removeBoardNode(db, node.id)
+      pushUndo({ kind: 'removeNode', node, edges: cardEdges, nodeEdges: ownNodeEdges })
+      if (linkFromId === node.id) setLinkFromId(null)
+      if (resizeNodeId === node.id) setResizeNodeId(null)
       setConfirmRemove(null)
       setMenuNode(null)
       setEditNode(null)
+      changed()
+    } catch (err) {
+      showToast(errorMessage(locale, err))
+    }
+  }
+
+  /** Desfaz a última ação do quadro (botão Desfazer, 0.7.6). */
+  const undo = () => {
+    const action = undoStack[undoStack.length - 1]
+    if (!action) return
+    setUndoStack((prev) => prev.slice(0, -1))
+    try {
+      applyBoardUndo(db, boardId, action)
+      setSelectedLink(null)
+      setResizeNodeId(null)
+      changed()
+    } catch (err) {
+      showToast(errorMessage(locale, err))
+    }
+  }
+
+  /** Salva o rótulo editado da ligação selecionada (vazio apaga). */
+  const saveLinkLabel = () => {
+    if (!selectedLink) return
+    const label = labelDraft.trim() || null
+    if (selectedLink.edge.label === label) {
+      setSelectedLink(null)
+      return
+    }
+    try {
+      const updated = setBoardLinkLabel(db, selectedLink, label)
+      pushUndo({ kind: 'linkLabel', link: selectedLink, from: selectedLink.edge.label })
+      // Salvar fecha a folha (senão o próximo toque cai nela).
+      setSelectedLink(null)
+      setLabelDraft('')
+      changed()
+    } catch (err) {
+      showToast(errorMessage(locale, err))
+    }
+  }
+
+  const removeLink = () => {
+    if (!selectedLink) return
+    try {
+      removeBoardLink(db, selectedLink)
+      pushUndo({ kind: 'removeLink', link: selectedLink })
+      setConfirmRemoveLink(false)
+      setSelectedLink(null)
       changed()
     } catch (err) {
       showToast(errorMessage(locale, err))
@@ -496,23 +768,87 @@ export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: st
 
   const nodeCenter = (node: BoardNode): ViewPoint => {
     const pos = nodePosition(node)
-    return { x: pos.x + node.width / 2, y: pos.y + node.height / 2 }
+    const size = nodeSize(node)
+    return { x: pos.x + size.width / 2, y: pos.y + size.height / 2 }
   }
   const nodeById = new Map(nodes.map((n) => [n.id, n]))
-  const lines: { key: string; a: ViewPoint; b: ViewPoint; label: string | null }[] = []
+  const lines: (BoardLine & { key: string; label: string | null })[] = []
   for (const edge of edges) {
     const source = nodeByCardId.get(edge.sourceCardId)
     const target = nodeByCardId.get(edge.targetCardId)
     if (source && target) {
-      lines.push({ key: `e-${edge.id}`, a: nodeCenter(source), b: nodeCenter(target), label: edge.label })
+      lines.push({
+        key: `e-${edge.id}`,
+        link: { kind: 'edge', edge },
+        a: nodeCenter(source),
+        b: nodeCenter(target),
+        label: edge.label,
+      })
     }
   }
   for (const edge of nodeEdges) {
     const from = nodeById.get(edge.fromNodeId)
     const to = nodeById.get(edge.toNodeId)
     if (from && to) {
-      lines.push({ key: `n-${edge.id}`, a: nodeCenter(from), b: nodeCenter(to), label: edge.label })
+      lines.push({
+        key: `n-${edge.id}`,
+        link: { kind: 'nodeEdge', edge },
+        a: nodeCenter(from),
+        b: nodeCenter(to),
+        label: edge.label,
+      })
     }
+  }
+  linesRef.current = lines
+
+  /** Nomes dos dois extremos da ligação selecionada, para a folha. */
+  const selectedLinkNames = ((): { from: string; to: string } | null => {
+    if (!selectedLink) return null
+    if (selectedLink.kind === 'edge') {
+      return {
+        from: nodeName(nodeByCardId.get(selectedLink.edge.sourceCardId)),
+        to: nodeName(nodeByCardId.get(selectedLink.edge.targetCardId)),
+      }
+    }
+    return {
+      from: nodeName(nodeById.get(selectedLink.edge.fromNodeId)),
+      to: nodeName(nodeById.get(selectedLink.edge.toNodeId)),
+    }
+  })()
+
+  const linkFromNode = linkFromId ? nodeById.get(linkFromId) : undefined
+
+  // Minimapa (0.7.6, como no PC): nós e retângulo da vista; tocar
+  // centraliza a vista ali.
+  const minimap = ((): {
+    scale: number
+    minX: number
+    minY: number
+    width: number
+    height: number
+  } | null => {
+    const bounds = boundsOfNodes(nodes)
+    if (!bounds || !viewSize) return null
+    const viewA = screenToWorld(transform, { x: 0, y: 0 })
+    const viewB = screenToWorld(transform, { x: viewSize.width, y: viewSize.height })
+    const minX = Math.min(bounds.minX, viewA.x)
+    const minY = Math.min(bounds.minY, viewA.y)
+    const maxX = Math.max(bounds.maxX, viewB.x)
+    const maxY = Math.max(bounds.maxY, viewB.y)
+    const width = 104
+    const height = 76
+    const scale = Math.min(width / Math.max(1, maxX - minX), height / Math.max(1, maxY - minY))
+    return { scale, minX, minY, width, height }
+  })()
+
+  const centerOnWorld = (point: ViewPoint) => {
+    if (!viewSize) return
+    const scale = transformRef.current.scale
+    setTransform({
+      scale,
+      tx: viewSize.width / 2 - point.x * scale,
+      ty: viewSize.height / 2 - point.y * scale,
+    })
   }
 
   const menuCard = menuNode?.cardId ? cardById.get(menuNode.cardId) : undefined
@@ -532,8 +868,30 @@ export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: st
         <button
           type="button"
           className="icon-btn"
+          aria-label={t('mobile.board.undo')}
+          disabled={undoStack.length === 0}
+          onClick={undo}
+        >
+          ↩
+        </button>
+        <button
+          type="button"
+          className={`icon-btn${linkMode ? ' icon-btn--accent' : ''}`}
+          aria-label={t('mobile.board.link')}
+          aria-pressed={linkMode}
+          onClick={() => {
+            setLinkMode((prev) => !prev)
+            setLinkFromId(null)
+            setResizeNodeId(null)
+          }}
+        >
+          ⛓
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
           aria-label={t('mobile.board.fit')}
-          onClick={fitAll}
+          onClick={() => fitAll()}
         >
           ⌖
         </button>
@@ -550,6 +908,45 @@ export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: st
         </button>
       </div>
 
+      {linkMode ? (
+        <div className="board-mode-bar">
+          <p className="board-mode-text">
+            {linkFromNode
+              ? t('mobile.board.linkSecond', { name: nodeName(linkFromNode) })
+              : t('mobile.board.linkFirst')}
+          </p>
+          <input
+            className="text-input board-mode-input"
+            value={linkLabel}
+            onChange={(e) => setLinkLabel(e.target.value)}
+            placeholder={t('mobile.board.linkLabelPlaceholder')}
+            aria-label={t('mobile.board.linkLabel')}
+            enterKeyHint="done"
+          />
+          <button
+            type="button"
+            className="btn btn--soft btn--small"
+            onClick={() => {
+              setLinkMode(false)
+              setLinkFromId(null)
+            }}
+          >
+            {t('mobile.board.linkCancel')}
+          </button>
+        </div>
+      ) : resizeNodeId ? (
+        <div className="board-mode-bar">
+          <p className="board-mode-text">{t('mobile.board.resizeHint')}</p>
+          <button
+            type="button"
+            className="btn btn--soft btn--small"
+            onClick={() => setResizeNodeId(null)}
+          >
+            {t('common.cancel')}
+          </button>
+        </div>
+      ) : null}
+
       <div ref={containerRef} className="canvas-viewport" {...handlers}>
         <div
           className="canvas-world"
@@ -559,7 +956,18 @@ export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: st
         >
           <svg className="board-edges" aria-hidden="true">
             {lines.map((line) => (
-              <line key={line.key} x1={line.a.x} y1={line.a.y} x2={line.b.x} y2={line.b.y} />
+              <line
+                key={line.key}
+                x1={line.a.x}
+                y1={line.a.y}
+                x2={line.b.x}
+                y2={line.b.y}
+                className={
+                  selectedLink && selectedLink.edge.id === line.link.edge.id
+                    ? 'board-edge--selected'
+                    : undefined
+                }
+              />
             ))}
           </svg>
           {lines
@@ -579,13 +987,25 @@ export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: st
             ))}
           {nodes.map((node) => {
             const pos = nodePosition(node)
+            const size = nodeSize(node)
             const card = node.cardId ? cardById.get(node.cardId) : undefined
+            const isLinkFrom = linkMode && linkFromId === node.id
+            const isResizing = resizeNodeId === node.id
+            // Alça grande para o dedo, com tamanho de tela constante:
+            // em coordenadas do quadro ela cresce quando o zoom afasta.
+            const handleSize = 44 / transform.scale
             return (
               <div
                 key={node.id}
                 data-node-id={node.id}
-                className={`board-node board-node--${node.kind}${drag?.nodeId === node.id ? ' board-node--dragging' : ''}`}
-                style={{ left: pos.x, top: pos.y, width: node.width, minHeight: node.height }}
+                className={`board-node board-node--${node.kind}${drag?.nodeId === node.id ? ' board-node--dragging' : ''}${isLinkFrom ? ' board-node--link-from' : ''}${isResizing ? ' board-node--resizing' : ''}`}
+                style={{
+                  left: pos.x,
+                  top: pos.y,
+                  width: size.width,
+                  minHeight: size.height,
+                  ...(node.kind === 'image' ? { height: size.height } : {}),
+                }}
                 role="button"
                 aria-label={
                   node.kind === 'card' && card
@@ -608,15 +1028,128 @@ export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: st
                 ) : node.kind === 'text' ? (
                   <span className="board-node-text">{node.text}</span>
                 ) : node.kind === 'image' ? (
-                  <NodeImage mediaId={node.mediaId} />
+                  <NodeImage
+                    mediaId={node.mediaId}
+                    onAspect={(aspect) =>
+                      setImageAspects((prev) =>
+                        prev[node.id] === aspect ? prev : { ...prev, [node.id]: aspect },
+                      )
+                    }
+                  />
                 ) : (
                   <span className="board-node-blank">{t('mobile.board.blankNode')}</span>
                 )}
+                {isResizing ? (
+                  <>
+                    <div
+                      data-resize-mode="edge"
+                      className="board-resize-handle board-resize-handle--edge"
+                      style={{
+                        width: handleSize,
+                        height: handleSize,
+                        right: -handleSize / 2,
+                        top: `calc(50% - ${handleSize / 2}px)`,
+                      }}
+                      aria-label={t('mobile.board.resize')}
+                    />
+                    <div
+                      data-resize-mode="corner"
+                      className="board-resize-handle board-resize-handle--corner"
+                      style={{
+                        width: handleSize,
+                        height: handleSize,
+                        right: -handleSize / 2,
+                        bottom: -handleSize / 2,
+                      }}
+                      aria-label={t('mobile.board.resize')}
+                    />
+                  </>
+                ) : null}
               </div>
             )
           })}
         </div>
         {nodes.length === 0 ? <p className="canvas-empty">{t('mobile.board.emptyHint')}</p> : null}
+        {minimap && viewSize ? (
+          <div
+            className="board-minimap"
+            style={{ width: minimap.width, height: minimap.height }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect()
+              centerOnWorld({
+                x: (e.clientX - rect.left) / minimap.scale + minimap.minX,
+                y: (e.clientY - rect.top) / minimap.scale + minimap.minY,
+              })
+            }}
+          >
+            {nodes.map((node) => {
+              const pos = nodePosition(node)
+              const size = nodeSize(node)
+              return (
+                <span
+                  key={node.id}
+                  className="board-minimap-node"
+                  style={{
+                    left: (pos.x - minimap.minX) * minimap.scale,
+                    top: (pos.y - minimap.minY) * minimap.scale,
+                    width: Math.max(3, size.width * minimap.scale),
+                    height: Math.max(3, size.height * minimap.scale),
+                  }}
+                />
+              )
+            })}
+            <span
+              className="board-minimap-view"
+              style={{
+                left: (screenToWorld(transform, { x: 0, y: 0 }).x - minimap.minX) * minimap.scale,
+                top: (screenToWorld(transform, { x: 0, y: 0 }).y - minimap.minY) * minimap.scale,
+                width: (viewSize.width / transform.scale) * minimap.scale,
+                height: (viewSize.height / transform.scale) * minimap.scale,
+              }}
+            />
+          </div>
+        ) : null}
+        <div className="board-zoom" onPointerDown={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="+"
+            onClick={() => {
+              if (!viewSize) return
+              setTransform(
+                zoomAt(
+                  transformRef.current,
+                  { x: viewSize.width / 2, y: viewSize.height / 2 },
+                  transformRef.current.scale * 1.25,
+                  0.08,
+                  2.5,
+                ),
+              )
+            }}
+          >
+            +
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="−"
+            onClick={() => {
+              if (!viewSize) return
+              setTransform(
+                zoomAt(
+                  transformRef.current,
+                  { x: viewSize.width / 2, y: viewSize.height / 2 },
+                  transformRef.current.scale / 1.25,
+                  0.08,
+                  2.5,
+                ),
+              )
+            }}
+          >
+            −
+          </button>
+        </div>
       </div>
       <p className="canvas-hint">{t('mobile.board.hint')}</p>
 
@@ -716,12 +1249,28 @@ export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: st
         <ImagePickerSheet
           worldId={worldId}
           title={t('mobile.board.addPhoto')}
-          onClose={() => setPhotoOpen(false)}
+          onClose={() => {
+            setPhotoOpen(false)
+            setPhotoForNodeId(null)
+          }}
           onPick={(media) => {
             try {
-              const spot = centerSpot(240, 180)
-              addImageNode(db, { boardId, x: spot.x, y: spot.y, mediaId: media.id })
+              if (photoForNodeId) {
+                // Colocar/trocar a foto de um card em branco ou de uma
+                // foto que já está no quadro, como no PC.
+                setImageNode(db, photoForNodeId, media.id)
+              } else {
+                const spot = centerSpot(240, 180)
+                const node = addImageNode(db, {
+                  boardId,
+                  x: spot.x,
+                  y: spot.y,
+                  mediaId: media.id,
+                })
+                pushUndo({ kind: 'addNode', nodeId: node.id, cardId: null })
+              }
               setPhotoOpen(false)
+              setPhotoForNodeId(null)
               changed()
             } catch (err) {
               showToast(errorMessage(locale, err))
@@ -787,6 +1336,58 @@ export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: st
               }}
             />
           ) : null}
+          {menuNode.kind === 'blank' || menuNode.kind === 'text' ? (
+            <SheetAction
+              icon="✎"
+              label={t('mobile.board.editTextAction')}
+              onClick={() => {
+                setEditNode(menuNode)
+                setEditText(menuNode.text ?? '')
+                setMenuNode(null)
+              }}
+            />
+          ) : null}
+          {menuNode.kind === 'blank' || menuNode.kind === 'image' ? (
+            <SheetAction
+              icon="🖼"
+              label={
+                menuNode.kind === 'image'
+                  ? t('mobile.board.changePhoto')
+                  : t('mobile.board.putPhoto')
+              }
+              onClick={() => {
+                setPhotoForNodeId(menuNode.id)
+                setMenuNode(null)
+                setPhotoOpen(true)
+              }}
+            />
+          ) : null}
+          <SheetAction
+            icon="⛓"
+            label={t('mobile.board.linkToOther')}
+            onClick={() => {
+              setLinkMode(true)
+              setLinkFromId(menuNode.id)
+              setResizeNodeId(null)
+              setMenuNode(null)
+            }}
+          />
+          {menuNode.kind !== 'card' ? (
+            <SheetAction
+              icon="⤡"
+              label={t('mobile.board.resize')}
+              hint={t('mobile.board.resizeHint')}
+              onClick={() => {
+                setResizeNodeId(menuNode.id)
+                setLinkMode(false)
+                setLinkFromId(null)
+                setMenuNode(null)
+                // Enquadra para as alças nascerem dentro da tela
+                // (item na borda de baixo escondia o canto atrás da dica).
+                fitAll(120)
+              }}
+            />
+          ) : null}
           <SheetAction
             icon="🗑"
             label={t('mobile.board.removeNode')}
@@ -794,6 +1395,67 @@ export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: st
             danger
             onClick={() => setConfirmRemove(menuNode)}
           />
+        </Sheet>
+      ) : null}
+
+      {selectedLink && selectedLinkNames ? (
+        <Sheet title={t('mobile.board.linkTitle')} onClose={() => setSelectedLink(null)}>
+          <p className="sheet-text">
+            {t('mobile.board.linkBetween', {
+              from: selectedLinkNames.from,
+              to: selectedLinkNames.to,
+            })}
+          </p>
+          <label className="field">
+            <span className="field-label">{t('mobile.board.linkLabel')}</span>
+            <input
+              className="text-input"
+              value={labelDraft}
+              onChange={(e) => setLabelDraft(e.target.value)}
+              placeholder={t('mobile.board.linkLabelPlaceholder')}
+              enterKeyHint="done"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') saveLinkLabel()
+              }}
+            />
+          </label>
+          <div className="btn-stack">
+            <button type="button" className="btn" onClick={saveLinkLabel}>
+              {t('mobile.board.saveLabel')}
+            </button>
+            <button
+              type="button"
+              className="btn btn--danger-soft"
+              onClick={() => setConfirmRemoveLink(true)}
+            >
+              {t('mobile.board.removeLink')}
+            </button>
+            <button
+              type="button"
+              className="btn btn--soft"
+              onClick={() => setSelectedLink(null)}
+            >
+              {t('common.cancel')}
+            </button>
+          </div>
+        </Sheet>
+      ) : null}
+
+      {confirmRemoveLink ? (
+        <Sheet title={t('mobile.board.removeLink')} onClose={() => setConfirmRemoveLink(false)}>
+          <p className="sheet-text">{t('mobile.board.removeLinkMessage')}</p>
+          <div className="btn-stack">
+            <button type="button" className="btn btn--danger" onClick={removeLink}>
+              {t('mobile.board.removeLink')}
+            </button>
+            <button
+              type="button"
+              className="btn btn--soft"
+              onClick={() => setConfirmRemoveLink(false)}
+            >
+              {t('common.cancel')}
+            </button>
+          </div>
         </Sheet>
       ) : null}
 
