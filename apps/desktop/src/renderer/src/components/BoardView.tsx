@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Board, BoardEdge, BoardNode, Card, MediaItem } from '@atlas/core'
 import { extractTags } from '@atlas/core/browser'
-import { mediaUrl } from '../lib/media'
+import { isPdfMedia, isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
-import { useT } from '../store/locale'
+import { useLocale, useT } from '../store/locale'
 import { useWorkspace } from '../store/workspace'
 import { LoadingState } from './LoadingState'
+import { MediaLibrary } from './MediaLibrary'
 
 /**
  * Quadro (canvas livre, Fase 2, 0.3.0): mini-cards soltos num canvas
@@ -14,14 +15,37 @@ import { LoadingState } from './LoadingState'
  *
  * 0.3.1: vários quadros por mundo, Ctrl+Z para desfazer e menu ao clicar
  * num nó (abrir / ligar / apagar).
+ *
+ * 0.6.8: além dos cards, o card em branco — um nó vazio que vira texto
+ * (dois cliques) ou foto (arrastar uma imagem da biblioteca para cima
+ * dele, ou "Colocar foto"). Texto e imagem são anotações livres: não
+ * entram nas ligações, que continuam só entre cards.
  */
 const NODE_W = 160
 const NODE_H = 116
+/** Largura dos nós de texto e de card em branco. */
+const TEXT_NODE_W = 200
+/** Largura dos nós de imagem. */
+const IMAGE_NODE_W = 220
 const MAX_UNDO = 50
+
+/** Largura de um nó no canvas (para o minimapa e o centro da vista). */
+function nodeWidth(node: BoardNode): number {
+  if (node.kind === 'image') return IMAGE_NODE_W
+  if (node.kind === 'card') return NODE_W
+  return TEXT_NODE_W
+}
+
+/** Altura aproximada de um nó (só para o minimapa — o texto cresce com o conteúdo). */
+function nodeHeight(node: BoardNode): number {
+  if (node.kind === 'card') return NODE_H
+  if (node.kind === 'image') return 160
+  return 100
+}
 
 /** Uma ação desfeita pelo Ctrl+Z — guarda o inverso, não o estado. */
 type UndoAction =
-  | { kind: 'addNode'; nodeId: string; cardId: string }
+  | { kind: 'addNode'; nodeId: string; cardId: string | null }
   | { kind: 'removeNode'; node: BoardNode; edges: BoardEdge[] }
   | { kind: 'moveNode'; nodeId: string; from: { x: number; y: number } }
   | { kind: 'addEdge'; edgeId: string }
@@ -29,6 +53,7 @@ type UndoAction =
 
 export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard: (id: string) => void }) {
   const t = useT()
+  const locale = useLocale((s) => s.locale)
   const { cards, cardTypes, tags } = useWorkspace()
   const [boards, setBoards] = useState<Board[]>([])
   const [activeBoardId, setActiveBoardId] = useState<string | null>(null)
@@ -52,7 +77,35 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
   const [dragPos, setDragPos] = useState<{ id: string; x: number; y: number } | null>(null)
   // Menu do nó (abrir / ligar / apagar), na posição do clique na tela.
   const [nodeMenu, setNodeMenu] = useState<{ nodeId: string; x: number; y: number } | null>(null)
+  // O menu abre 250 ms depois do clique simples: se um segundo clique
+  // chegar nesse meio-tempo, é duplo clique (abrir/editar) e o menu nem
+  // aparece — sem o atraso, o fundo do menu cobriria o nó e o segundo
+  // clique cairia nele, então o duplo clique nunca chegaria ao nó.
+  const menuTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const clearMenuTimer = () => {
+    if (menuTimer.current) {
+      clearTimeout(menuTimer.current)
+      menuTimer.current = null
+    }
+  }
+  const scheduleNodeMenu = (nodeId: string, x: number, y: number) => {
+    clearMenuTimer()
+    menuTimer.current = setTimeout(() => {
+      menuTimer.current = null
+      setNodeMenu({ nodeId, x, y })
+    }, 250)
+  }
   const [undoStack, setUndoStack] = useState<UndoAction[]>([])
+  // Edição do texto de um nó (0.6.8): qual nó está com a caixa aberta e
+  // o rascunho do texto.
+  const [editingNodeId, setEditingNodeId] = useState<string | null>(null)
+  const [editDraft, setEditDraft] = useState('')
+  // Seletor de foto da biblioteca (0.6.8): para qual nó a foto vai.
+  const [imagePickerNodeId, setImagePickerNodeId] = useState<string | null>(null)
+  // Nó em branco sob a foto arrastada (destaque visual do alvo).
+  const [dragOverNodeId, setDragOverNodeId] = useState<string | null>(null)
+  // Imagens da biblioteca (só imagens, sem vídeo nem PDF) para arrastar.
+  const boardImages = useMemo(() => media.filter((m) => !isVideoMedia(m) && !isPdfMedia(m)), [media])
 
   const cardById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards])
   const mediaById = useMemo(() => new Map(media.map((m) => [m.id, m])), [media])
@@ -99,10 +152,14 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     void loadBoards()
   }, [loadBoards])
 
+  // Cancela o timer do menu ao sair da tela.
+  useEffect(() => () => clearMenuTimer(), [])
+
   // Nós, arestas e mídia do quadro ativo. Trocar de quadro limpa o
   // desfazer (as ações guardadas são do quadro anterior).
   useEffect(() => {
     setUndoStack([])
+    clearMenuTimer()
     setNodeMenu(null)
     setLinkMode(false)
     setLinkFrom(null)
@@ -152,24 +209,32 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
           break
         }
         case 'removeNode': {
-          const node = await safeCall(t('board.undoError'), () =>
-            window.atlas.boards.addNode({ boardId: board.id, cardId: action.node.cardId, x: action.node.x, y: action.node.y }),
-          )
-          setNodes((prev) => [...prev.filter((n) => n.cardId !== action.node.cardId), node])
-          // Recria as arestas que o nó tinha, com os rótulos.
-          const restored: BoardEdge[] = []
-          for (const edge of action.edges) {
-            const again = await safeCall(t('board.undoError'), () =>
-              window.atlas.boards.addEdge({
-                boardId: board.id,
-                sourceCardId: edge.sourceCardId,
-                targetCardId: edge.targetCardId,
-                label: edge.label,
-              }),
+          // Nó de card volta pelo addNode (que recria o nó) e as arestas
+          // dele são recriadas com os rótulos. Texto, imagem e card em
+          // branco voltam pelo restoreNode, com o mesmo id e os dados.
+          if (action.node.kind === 'card' && action.node.cardId) {
+            const node = await safeCall(t('board.undoError'), () =>
+              window.atlas.boards.addNode({ boardId: board.id, cardId: action.node.cardId!, x: action.node.x, y: action.node.y }),
             )
-            restored.push(again)
+            setNodes((prev) => [...prev.filter((n) => n.cardId !== action.node.cardId), node])
+            // Recria as arestas que o nó tinha, com os rótulos.
+            const restored: BoardEdge[] = []
+            for (const edge of action.edges) {
+              const again = await safeCall(t('board.undoError'), () =>
+                window.atlas.boards.addEdge({
+                  boardId: board.id,
+                  sourceCardId: edge.sourceCardId,
+                  targetCardId: edge.targetCardId,
+                  label: edge.label,
+                }),
+              )
+              restored.push(again)
+            }
+            if (restored.length > 0) setEdges((prev) => [...prev, ...restored])
+          } else {
+            const node = await safeCall(t('board.undoError'), () => window.atlas.boards.restoreNode(action.node))
+            setNodes((prev) => [...prev.filter((n) => n.id !== node.id), node])
           }
-          if (restored.length > 0) setEdges((prev) => [...prev, ...restored])
           break
         }
         case 'moveNode': {
@@ -288,6 +353,96 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     }
   }
 
+  /** Card em branco (0.6.8): um nó vazio no centro da vista. */
+  const addBlank = async (at?: { x: number; y: number }) => {
+    if (!board) return
+    const pos = at ?? viewCenter()
+    try {
+      const node = await safeCall(t('board.blank.addError'), () =>
+        window.atlas.boards.addBlankNode({ boardId: board.id, x: Math.round(pos.x), y: Math.round(pos.y) }),
+      )
+      setNodes((prev) => [...prev, node])
+      pushUndo({ kind: 'addNode', nodeId: node.id, cardId: null })
+    } catch {
+      // O safeCall já mostrou o toast de erro.
+    }
+  }
+
+  /** Nó de imagem direto (soltar uma foto no canvas vazio). */
+  const addImageAt = async (mediaId: string, at?: { x: number; y: number }) => {
+    if (!board) return
+    const pos = at ?? viewCenter()
+    try {
+      const node = await safeCall(t('board.image.addError'), () =>
+        window.atlas.boards.addImageNode({ boardId: board.id, x: Math.round(pos.x), y: Math.round(pos.y), mediaId }),
+      )
+      setNodes((prev) => [...prev, node])
+      pushUndo({ kind: 'addNode', nodeId: node.id, cardId: null })
+    } catch {
+      // O safeCall já mostrou o toast de erro.
+    }
+  }
+
+  /** Coloca (ou troca) a foto de um card em branco ou nó de imagem. */
+  const setNodeImage = async (node: BoardNode, mediaId: string) => {
+    try {
+      const updated = await safeCall(t('board.image.setError'), () => window.atlas.boards.setImageNode(node.id, mediaId))
+      setNodes((prev) => prev.map((n) => (n.id === updated.id ? updated : n)))
+    } catch {
+      // O safeCall já mostrou o toast de erro.
+    }
+  }
+
+  /** Abre a edição do texto de um nó (em branco ou de texto). */
+  const startEditing = (node: BoardNode) => {
+    if (node.kind !== 'blank' && node.kind !== 'text') return
+    setEditingNodeId(node.id)
+    setEditDraft(node.text ?? '')
+  }
+
+  /** Salva o texto editado (Enter ou sair da caixa). Texto vazio volta a card em branco. */
+  const saveEditing = async () => {
+    if (!editingNodeId) return
+    const nodeId = editingNodeId
+    const text = editDraft
+    setEditingNodeId(null)
+    try {
+      const updated = await safeCall(t('board.text.setError'), () => window.atlas.boards.setTextNode(nodeId, text))
+      setNodes((prev) => prev.map((n) => (n.id === updated.id ? updated : n)))
+    } catch {
+      // O safeCall já mostrou o toast de erro.
+    }
+  }
+
+  const cancelEditing = () => {
+    setEditingNodeId(null)
+  }
+
+  /** Caixa de texto do nó (0.6.8): mesma nos ramos em branco e texto. */
+  const textEditor = (node: BoardNode) => (
+    <textarea
+      autoFocus
+      spellCheck
+      lang={locale}
+      className="min-h-[80px] w-full resize-y rounded-xl border border-line bg-panel px-3 py-2 text-sm leading-relaxed shadow outline-none"
+      value={editDraft}
+      onChange={(e) => setEditDraft(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault()
+          void saveEditing()
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          cancelEditing()
+        }
+      }}
+      onBlur={() => void saveEditing()}
+      placeholder={t('board.text.placeholder')}
+      aria-label={t('board.text.placeholder')}
+    />
+  )
+
   const removeNode = async (node: BoardNode) => {
     if (!board) return
     // Guarda as arestas do nó para o Ctrl+Z recriá-las com os rótulos.
@@ -338,6 +493,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     // O minimapa tem clique próprio (centralizar a vista) — não é pan.
     if ((e.target as HTMLElement).closest('[data-minimap]')) return
     if (e.button === 1) e.preventDefault()
+    clearMenuTimer()
     setNodeMenu(null)
     panDrag.current = { startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y, moved: false, button: e.button }
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
@@ -365,6 +521,10 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
 
   const onNodePointerDown = (e: React.PointerEvent, node: BoardNode) => {
     if (e.button !== 0) return
+    // Botões e caixa de texto dentro do nó têm clique próprio — não
+    // começam o arrastar do nó (0.6.8: botões do card em branco e a
+    // edição de texto).
+    if ((e.target as HTMLElement).closest('button, textarea, input, select, a')) return
     e.stopPropagation()
     setNodeMenu(null)
     const pos = toCanvas(e.clientX, e.clientY)
@@ -395,19 +555,25 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     const drag = nodeDrag.current
     nodeDrag.current = null
     if (!drag || drag.id !== node.id) return
+    // Clique num botão ou na caixa de texto do nó: a ação do botão já
+    // aconteceu, não abre o menu.
+    if ((e.target as HTMLElement).closest('button, textarea, input, select, a')) return
     if (!drag.moved) {
-      // Clique (sem arrastar): no modo Ligar, escolhe os dois extremos.
+      // Clique (sem arrastar): no modo Ligar, escolhe os dois extremos
+      // — só cards ligam; texto, imagem e card em branco não entram.
       if (linkMode) {
+        if (node.kind !== 'card' || !node.cardId) return
+        const targetCardId = node.cardId
         if (!linkFrom) {
-          setLinkFrom(node.cardId)
-        } else if (linkFrom !== node.cardId) {
+          setLinkFrom(targetCardId)
+        } else if (linkFrom !== targetCardId) {
           if (!board) return
           try {
             const edge = await safeCall(t('board.edge.createError'), () =>
               window.atlas.boards.addEdge({
                 boardId: board.id,
                 sourceCardId: linkFrom,
-                targetCardId: node.cardId,
+                targetCardId,
                 label: linkLabel.trim() || null,
               }),
             )
@@ -419,8 +585,9 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
           }
         }
       } else {
-        // Fora do modo Ligar, o clique abre o menu do nó.
-        setNodeMenu({ nodeId: node.id, x: e.clientX, y: e.clientY })
+        // Fora do modo Ligar, o clique abre o menu do nó (com o atraso
+        // do duplo clique — ver scheduleNodeMenu).
+        scheduleNodeMenu(node.id, e.clientX, e.clientY)
       }
       return
     }
@@ -434,6 +601,19 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
       pushUndo({ kind: 'moveNode', nodeId: node.id, from: { x: drag.origX, y: drag.origY } })
     } catch {
       // O safeCall já mostrou o toast de erro.
+    }
+  }
+
+  /** Duplo clique no nó (0.6.8): card abre, em branco/texto edita, imagem troca a foto. */
+  const onNodeDoubleClick = (node: BoardNode) => {
+    clearMenuTimer()
+    setNodeMenu(null)
+    if (node.kind === 'card') {
+      if (node.cardId) onOpenCard(node.cardId)
+    } else if (node.kind === 'blank' || node.kind === 'text') {
+      startEditing(node)
+    } else if (node.kind === 'image') {
+      setImagePickerNodeId(node.id)
     }
   }
 
@@ -454,8 +634,8 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     for (const n of nodes) {
       minX = Math.min(minX, n.x)
       minY = Math.min(minY, n.y)
-      maxX = Math.max(maxX, n.x + NODE_W)
-      maxY = Math.max(maxY, n.y + NODE_H)
+      maxX = Math.max(maxX, n.x + nodeWidth(n))
+      maxY = Math.max(maxY, n.y + nodeHeight(n))
     }
     const pad = 80
     minX -= pad
@@ -481,7 +661,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
   }
 
   const menuNode = nodeMenu ? nodes.find((n) => n.id === nodeMenu.nodeId) ?? null : null
-  const menuCard = menuNode ? cardById.get(menuNode.cardId) : undefined
+  const menuCard = menuNode?.cardId ? cardById.get(menuNode.cardId) : undefined
 
   if (loading) {
     return (
@@ -619,6 +799,33 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
             )}
           </>
         )}
+
+        {/* Mídia para arrastar (0.6.8): soltar uma foto num card em branco
+            vira imagem; soltar no canvas vazio cria um nó de imagem. */}
+        <div className="flex flex-col gap-2 border-t border-line pt-3">
+          <h3 className="text-sm font-medium">{t('board.media.title')}</h3>
+          {boardImages.length === 0 ? (
+            <p className="text-sm text-muted">{t('board.media.empty')}</p>
+          ) : (
+            <ul className="grid grid-cols-3 gap-1.5">
+              {boardImages.map((item) => (
+                <li key={item.id}>
+                  <img
+                    src={mediaUrl(item.filePath)}
+                    alt={item.name}
+                    title={item.name}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData('text/atlas-media-id', item.id)
+                      e.dataTransfer.effectAllowed = 'copy'
+                    }}
+                    className="h-14 w-full cursor-grab rounded-md object-cover"
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </aside>
 
       {/* Canvas */}
@@ -644,6 +851,14 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                 title={t('board.undoTitle')}
               >
                 {t('board.undo')}
+              </button>
+              {/* Card em branco (0.6.8): vira texto com dois cliques ou foto ao receber uma imagem. */}
+              <button
+                className="rounded bg-raised px-3 py-1.5 text-sm"
+                onClick={() => void addBlank()}
+                title={t('board.addBlank')}
+              >
+                + {t('board.addBlank')}
               </button>
               <input
                 className="w-36 rounded bg-panel px-2 py-1.5 text-sm outline-none"
@@ -734,11 +949,20 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
               }}
               onDrop={(e) => {
                 e.preventDefault()
-                const cardId = e.dataTransfer.getData('text/atlas-card-id')
-                if (!cardId) return
                 const pos = toCanvas(e.clientX, e.clientY)
                 if (!pos) return
-                void addNode(cardId, { x: pos.x - NODE_W / 2, y: pos.y - NODE_H / 2 })
+                const cardId = e.dataTransfer.getData('text/atlas-card-id')
+                if (cardId) {
+                  void addNode(cardId, { x: pos.x - NODE_W / 2, y: pos.y - NODE_H / 2 })
+                  return
+                }
+                // Soltar uma foto no canvas vazio cria um nó de imagem (0.6.8).
+                // Soltar em cima de um card em branco é tratado no próprio nó
+                // (e não chega aqui, porque o nó para a propagação).
+                const mediaId = e.dataTransfer.getData('text/atlas-media-id')
+                if (mediaId) {
+                  void addImageAt(mediaId, { x: pos.x - IMAGE_NODE_W / 2, y: pos.y - 80 })
+                }
               }}
             >
               <div
@@ -804,38 +1028,118 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                   })}
                 </svg>
 
-                {/* Nós */}
+                {/* Nós (0.6.8: card, card em branco, texto e imagem) */}
                 {nodes.map((node) => {
-                  const card = cardById.get(node.cardId)
-                  if (!card) return null
                   const pos = nodePos(node)
-                  const cover = card.coverMediaId ? mediaById.get(card.coverMediaId) : undefined
-                  const isLinkFrom = linkFrom === card.id
+                  const isLinkFrom = node.kind === 'card' && linkFrom === node.cardId
+                  const isDragOver = dragOverNodeId === node.id
                   return (
                     <div
                       key={node.id}
                       className={`absolute z-10 touch-none ${isLinkFrom ? 'outline-2 outline-accent' : ''}`}
-                      style={{ left: pos.x, top: pos.y, width: NODE_W, cursor: linkMode ? 'pointer' : 'grab' }}
+                      style={{ left: pos.x, top: pos.y, width: nodeWidth(node), cursor: linkMode ? 'pointer' : 'grab' }}
                       onPointerDown={(e) => onNodePointerDown(e, node)}
                       onPointerMove={(e) => onNodePointerMove(e, node)}
                       onPointerUp={(e) => void onNodePointerUp(e, node)}
-                      onDoubleClick={() => onOpenCard(card.id)}
+                      onDoubleClick={() => onNodeDoubleClick(node)}
+                      onDragOver={(e) => {
+                        // Só o card em branco aceita foto arrastada (0.6.8).
+                        if (node.kind !== 'blank') return
+                        if (!e.dataTransfer.types.includes('text/atlas-media-id')) return
+                        e.preventDefault()
+                        e.dataTransfer.dropEffect = 'copy'
+                        setDragOverNodeId(node.id)
+                      }}
+                      onDragLeave={() => {
+                        if (dragOverNodeId === node.id) setDragOverNodeId(null)
+                      }}
+                      onDrop={(e) => {
+                        if (node.kind !== 'blank') return
+                        const mediaId = e.dataTransfer.getData('text/atlas-media-id')
+                        if (!mediaId) return
+                        e.preventDefault()
+                        e.stopPropagation()
+                        setDragOverNodeId(null)
+                        void setNodeImage(node, mediaId)
+                      }}
                     >
-                      <div className="overflow-hidden rounded-xl border border-line bg-panel shadow">
-                        <div className="relative h-14 w-full overflow-hidden bg-raised">
-                          {cover ? (
-                            <img src={mediaUrl(cover.filePath)} alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} loading="lazy" />
-                          ) : (
-                            <span className="flex h-full w-full items-center justify-center font-serif text-3xl text-muted" aria-hidden>
-                              {card.title.trim().charAt(0).toUpperCase() || '?'}
-                            </span>
-                          )}
+                      {node.kind === 'card' ? (
+                        (() => {
+                          const card = node.cardId ? cardById.get(node.cardId) : undefined
+                          if (!card) return null
+                          const cover = card.coverMediaId ? mediaById.get(card.coverMediaId) : undefined
+                          return (
+                            <div className="overflow-hidden rounded-xl border border-line bg-panel shadow">
+                              <div className="relative h-14 w-full overflow-hidden bg-raised">
+                                {cover ? (
+                                  <img src={mediaUrl(cover.filePath)} alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} loading="lazy" />
+                                ) : (
+                                  <span className="flex h-full w-full items-center justify-center font-serif text-3xl text-muted" aria-hidden>
+                                    {card.title.trim().charAt(0).toUpperCase() || '?'}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="px-2.5 py-2">
+                                <span className="block text-[10px] uppercase tracking-wide text-muted">{typeOf(card)?.name ?? t('common.noType')}</span>
+                                <span className="block truncate font-serif text-base leading-tight">{card.title}</span>
+                              </div>
+                            </div>
+                          )
+                        })()
+                      ) : node.kind === 'blank' ? (
+                        editingNodeId === node.id ? (
+                          textEditor(node)
+                        ) : (
+                          <div
+                            className={`flex min-h-[100px] flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-3 text-center shadow ${
+                              isDragOver ? 'border-accent bg-raised' : 'border-line bg-panel'
+                            }`}
+                          >
+                            <p className="text-xs text-muted">{t('board.blank.hint')}</p>
+                            <div className="flex gap-1.5">
+                              <button
+                                className="rounded bg-raised px-2.5 py-1.5 text-xs font-medium"
+                                onClick={() => startEditing(node)}
+                              >
+                                {t('board.blank.write')}
+                              </button>
+                              <button
+                                className="rounded bg-raised px-2.5 py-1.5 text-xs font-medium"
+                                onClick={() => setImagePickerNodeId(node.id)}
+                              >
+                                {t('board.blank.addPhoto')}
+                              </button>
+                            </div>
+                          </div>
+                        )
+                      ) : node.kind === 'text' ? (
+                        editingNodeId === node.id ? (
+                          textEditor(node)
+                        ) : (
+                          <div className="min-h-[80px] whitespace-pre-wrap break-words rounded-xl border border-line bg-panel px-3 py-2 text-sm leading-relaxed shadow">
+                            {node.text}
+                          </div>
+                        )
+                      ) : (
+                        <div className="overflow-hidden rounded-xl border border-line bg-panel shadow">
+                          {(() => {
+                            const image = node.mediaId ? mediaById.get(node.mediaId) : undefined
+                            return image ? (
+                              <img
+                                src={mediaUrl(image.filePath)}
+                                alt={image.name}
+                                className="max-h-[280px] w-full object-cover"
+                                draggable={false}
+                                loading="lazy"
+                              />
+                            ) : (
+                              <div className="flex h-24 items-center justify-center px-3 text-center text-xs text-muted">
+                                {t('board.image.missing')}
+                              </div>
+                            )
+                          })()}
                         </div>
-                        <div className="px-2.5 py-2">
-                          <span className="block text-[10px] uppercase tracking-wide text-muted">{typeOf(card)?.name ?? t('common.noType')}</span>
-                          <span className="block truncate font-serif text-base leading-tight">{card.title}</span>
-                        </div>
-                      </div>
+                      )}
                     </div>
                   )
                 })}
@@ -871,8 +1175,8 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
         )}
       </section>
 
-      {/* Menu do nó (abre ao clicar num card do quadro) */}
-      {nodeMenu && menuNode && menuCard && (
+      {/* Menu do nó (abre ao clicar num nó do quadro) */}
+      {nodeMenu && menuNode && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setNodeMenu(null)} onContextMenu={(e) => e.preventDefault()} />
           <div
@@ -882,28 +1186,71 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
               top: Math.min(nodeMenu.y, window.innerHeight - 170),
             }}
             role="menu"
-            aria-label={t('board.nodeMenu', { title: menuCard.title })}
+            aria-label={t('board.nodeMenu', {
+              title:
+                menuNode.kind === 'card'
+                  ? menuCard?.title ?? ''
+                  : menuNode.kind === 'text'
+                    ? menuNode.text?.slice(0, 40) || t('board.text.title')
+                    : menuNode.kind === 'image'
+                      ? t('board.image.title')
+                      : t('board.blank.title'),
+            })}
           >
-            <p className="truncate border-b border-line px-3 py-2 font-serif text-base">{menuCard.title}</p>
-            <button
-              className="block w-full px-3 py-2 text-left text-sm hover:bg-raised"
-              onClick={() => {
-                setNodeMenu(null)
-                onOpenCard(menuCard.id)
-              }}
-            >
-              {t('board.openCard')}
-            </button>
-            <button
-              className="block w-full px-3 py-2 text-left text-sm hover:bg-raised"
-              onClick={() => {
-                setNodeMenu(null)
-                setLinkMode(true)
-                setLinkFrom(menuCard.id)
-              }}
-            >
-              {t('board.linkToOther')}
-            </button>
+            <p className="truncate border-b border-line px-3 py-2 font-serif text-base">
+              {menuNode.kind === 'card'
+                ? menuCard?.title ?? ''
+                : menuNode.kind === 'text'
+                  ? menuNode.text?.slice(0, 40) || t('board.text.title')
+                  : menuNode.kind === 'image'
+                    ? t('board.image.title')
+                    : t('board.blank.title')}
+            </p>
+            {menuNode.kind === 'card' && menuCard && (
+              <>
+                <button
+                  className="block w-full px-3 py-2 text-left text-sm hover:bg-raised"
+                  onClick={() => {
+                    setNodeMenu(null)
+                    onOpenCard(menuCard.id)
+                  }}
+                >
+                  {t('board.openCard')}
+                </button>
+                <button
+                  className="block w-full px-3 py-2 text-left text-sm hover:bg-raised"
+                  onClick={() => {
+                    setNodeMenu(null)
+                    setLinkMode(true)
+                    setLinkFrom(menuCard.id)
+                  }}
+                >
+                  {t('board.linkToOther')}
+                </button>
+              </>
+            )}
+            {(menuNode.kind === 'blank' || menuNode.kind === 'text') && (
+              <button
+                className="block w-full px-3 py-2 text-left text-sm hover:bg-raised"
+                onClick={() => {
+                  setNodeMenu(null)
+                  startEditing(menuNode)
+                }}
+              >
+                {t('board.text.edit')}
+              </button>
+            )}
+            {(menuNode.kind === 'blank' || menuNode.kind === 'image') && (
+              <button
+                className="block w-full px-3 py-2 text-left text-sm hover:bg-raised"
+                onClick={() => {
+                  setNodeMenu(null)
+                  setImagePickerNodeId(menuNode.id)
+                }}
+              >
+                {menuNode.kind === 'blank' ? t('board.blank.addPhoto') : t('board.image.changePhoto')}
+              </button>
+            )}
             <button
               className="block w-full px-3 py-2 text-left text-sm text-danger hover:bg-raised"
               onClick={() => {
@@ -915,6 +1262,45 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
             </button>
           </div>
         </>
+      )}
+      {/* Seletor de foto da biblioteca (0.6.8): para um card em branco ou nó de imagem. */}
+      {imagePickerNodeId && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('board.media.pickTitle')}
+          onClick={() => setImagePickerNodeId(null)}
+        >
+          <div
+            className="flex h-[85vh] w-[min(1024px,94vw)] flex-col gap-4 overflow-hidden rounded-xl border border-line bg-panel p-5 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex shrink-0 items-center justify-between gap-3">
+              <h2 className="font-serif text-xl">{t('board.media.pickTitle')}</h2>
+              <button
+                type="button"
+                className="rounded border border-line px-3 py-1.5 text-sm hover:bg-raised"
+                onClick={() => setImagePickerNodeId(null)}
+              >
+                {t('common.close')}
+              </button>
+            </div>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <MediaLibrary
+                onPick={(item) => {
+                  const nodeId = imagePickerNodeId
+                  setImagePickerNodeId(null)
+                  const node = nodes.find((n) => n.id === nodeId)
+                  if (!node) return
+                  // Vídeos e PDFs não viram nó de imagem.
+                  if (isVideoMedia(item) || isPdfMedia(item)) return
+                  void setNodeImage(node, item.id)
+                }}
+              />
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )
