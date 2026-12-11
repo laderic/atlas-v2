@@ -76,9 +76,9 @@ const NEW_ERROR_CODES = [
 ] as const
 
 describe('0.6.10 — migração v16 (board_node_edges)', () => {
-  it('a versão mais recente é 16 e a tabela nova existe', () => {
+  it('a versão mais recente é 17 e a tabela nova existe', () => {
     const db = openTestDb()
-    expect(LATEST_VERSION).toBe(16)
+    expect(LATEST_VERSION).toBe(17)
     const cols = db.pragma('table_info(board_node_edges)') as { name: string }[]
     expect(cols.map((c) => c.name)).toEqual(
       expect.arrayContaining(['id', 'board_id', 'from_node_id', 'to_node_id', 'label']),

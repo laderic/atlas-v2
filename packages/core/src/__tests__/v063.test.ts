@@ -26,8 +26,8 @@ function openTestDb(): Database.Database {
 describe('migração v14 — Rádio com lista e limite de 5 (0.6.2)', () => {
   it('a versão mais recente é 14', () => {
     const db = openTestDb()
-    expect(LATEST_VERSION).toBe(16)
-    expect(currentVersion(db)).toBe(16)
+    expect(LATEST_VERSION).toBe(17)
+    expect(currentVersion(db)).toBe(17)
     db.close()
   })
 

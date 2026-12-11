@@ -40,7 +40,7 @@ function handlerBody(name: string): string {
 describe('0.6.9 — clique em botão dentro do nó não é roubado pelo pan', () => {
   it('existe um seletor único de elementos interativos do canvas', () => {
     expect(boardView).toContain(
-      "const INTERACTIVE_SELECTOR = 'button, textarea, input, select, a, [data-board-edge]'",
+      "const INTERACTIVE_SELECTOR = 'button, textarea, input, select, a, [data-board-edge], [data-board-resize]'",
     )
   })
 

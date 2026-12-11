@@ -31,8 +31,8 @@ function seedWorld(db: Database.Database) {
 describe('migração v10 — card fixado (0.6.0)', () => {
   it('a versão mais recente é 10 e cards tem a coluna pinned', () => {
     const db = openTestDb()
-    expect(LATEST_VERSION).toBe(16)
-    expect(currentVersion(db)).toBe(16)
+    expect(LATEST_VERSION).toBe(17)
+    expect(currentVersion(db)).toBe(17)
     const cols = db.pragma('table_info(cards)') as { name: string }[]
     expect(cols.map((c) => c.name)).toContain('pinned')
     db.close()
