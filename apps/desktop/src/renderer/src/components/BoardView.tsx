@@ -28,6 +28,15 @@ const TEXT_NODE_W = 200
 /** Largura dos nós de imagem. */
 const IMAGE_NODE_W = 220
 const MAX_UNDO = 50
+/**
+ * Elementos dentro do canvas que têm clique próprio (0.6.9): botões e
+ * caixa de texto dos nós e a linha clicável das arestas. O pointerdown
+ * neles NÃO pode virar pan do fundo — se o container capturar o ponteiro
+ * (setPointerCapture), o click seguinte é redirecionado para o container
+ * e o onClick do botão nunca dispara (era o bug do "Colocar foto" do
+ * card em branco na 0.6.8).
+ */
+const INTERACTIVE_SELECTOR = 'button, textarea, input, select, a, [data-board-edge]'
 
 /** Largura de um nó no canvas (para o minimapa e o centro da vista). */
 function nodeWidth(node: BoardNode): number {
@@ -492,6 +501,11 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     if (e.button !== 0 && e.button !== 1) return
     // O minimapa tem clique próprio (centralizar a vista) — não é pan.
     if ((e.target as HTMLElement).closest('[data-minimap]')) return
+    // Botão/caixa de texto/aresta dentro do canvas tem clique próprio
+    // (0.6.9): se o pan capturar o ponteiro aqui, o click do botão é
+    // roubado e nunca dispara. Só o esquerdo — o botão do meio continua
+    // movendo o quadro mesmo sobre um nó.
+    if (e.button === 0 && (e.target as HTMLElement).closest(INTERACTIVE_SELECTOR)) return
     if (e.button === 1) e.preventDefault()
     clearMenuTimer()
     setNodeMenu(null)
@@ -523,8 +537,13 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     if (e.button !== 0) return
     // Botões e caixa de texto dentro do nó têm clique próprio — não
     // começam o arrastar do nó (0.6.8: botões do card em branco e a
-    // edição de texto).
-    if ((e.target as HTMLElement).closest('button, textarea, input, select, a')) return
+    // edição de texto). O stopPropagation é essencial (0.6.9): sem ele
+    // o evento sobe até o container do canvas, que captura o ponteiro
+    // para o pan e rouba o click do botão ("Colocar foto" não abria).
+    if ((e.target as HTMLElement).closest(INTERACTIVE_SELECTOR)) {
+      e.stopPropagation()
+      return
+    }
     e.stopPropagation()
     setNodeMenu(null)
     const pos = toCanvas(e.clientX, e.clientY)
@@ -557,7 +576,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     if (!drag || drag.id !== node.id) return
     // Clique num botão ou na caixa de texto do nó: a ação do botão já
     // aconteceu, não abre o menu.
-    if ((e.target as HTMLElement).closest('button, textarea, input, select, a')) return
+    if ((e.target as HTMLElement).closest(INTERACTIVE_SELECTOR)) return
     if (!drag.moved) {
       // Clique (sem arrastar): no modo Ligar, escolhe os dois extremos
       // — só cards ligam; texto, imagem e card em branco não entram.
@@ -993,6 +1012,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                           y2={pb.y}
                           stroke="transparent"
                           strokeWidth={14}
+                          data-board-edge="true"
                           className="pointer-events-auto"
                           style={{ cursor: 'pointer' }}
                           onClick={(e) => {
