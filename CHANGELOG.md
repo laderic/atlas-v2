@@ -10,6 +10,29 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.7.1 — Mobile: menções e tags, nascimento, linha do tempo e escrita (2026-12-11)
+
+### Novo
+
+- **Menções e tags de verdade no celular.** Pedido do laderic testando a fundação: as menções só apareciam nos chips de Ligações e as tags não apareciam em tela nenhuma. Agora, na leitura do card, a **menção dentro do texto fica destacada e tocável** (abre o card mencionado) e a **tag em linha também** (filtra o mundo pela tag). Editando o texto, digitar **@** abre as sugestões de cards do mundo e digitar **#** abre as tags existentes (com opção de criar) — tocar insere a menção/tag de verdade no texto, do mesmo jeito que o editor do PC, sem quebrar a ligação. As **tags do card aparecem em chips** na tela dele, e a tela do mundo ganhou uma **fileira de chips de tags** para filtrar os cards por tag, junto dos filtros por tipo.
+- **Nascimento nos cards.** Quem tem data de nascimento (campo Nascimento do Personagem) ganha uma seção própria na tela do card: a data no calendário do mundo, a **idade** e quantos dias faltam para o próximo aniversário, quando o mundo tem data atual definida. Dá para **adicionar e editar a data pelo celular** (dia, mês e ano opcional, em folha de baixo) — é a mesma propriedade `nascimento` que o PC guarda, então o aniversário aparece igual dos dois lados ao importar/exportar o mundo.
+- **Linha do tempo no celular.** Tela nova dentro do mundo (pelo "Mais" ou pelo menu ⋯ do mundo): eventos em ordem de data no calendário de fantasia, agrupados por ano, com descrição e card ligado; criar, editar e excluir evento em folha de baixo, com o card ligado opcional. Os **aniversários dos personagens aparecem junto**, como no PC, com idade, dias que faltam e o próximo aniversário destacado — tocar abre o card. Configurar o calendário (meses, data atual) continua no PC.
+- **Escrita no celular.** Livros do mundo e capítulos de cada livro, também pelo "Mais" ou pelo menu do mundo: criar livro e capítulo, renomear, excluir e **escrever no capítulo com autosave** (grava sozinho depois de uma pausa curta e ao sair da tela, com as mesmas revisões do PC — no máximo 5 por capítulo) e contagem de palavras. Exportar PDF/EPUB continua no PC.
+- Decisões do laderic para o mobile, registradas: **nada de desenhar/editar mapa no celular** e **nada de Rádio no celular** (música fica para os outros apps).
+
+### Limitações
+
+- **O teclado e o toque só o celular dele prova**: a caixa de sugestões do @/# aparece embaixo do campo de texto (acima dos botões de salvar), não flutuando sobre o teclado; se ficar escondida atrás do teclado no aparelho dele, ajustamos na próxima fase.
+- **Quests e sessões de campanha** ainda não estão na linha do tempo do celular — só eventos e aniversários, que já vinham prontos do núcleo.
+- **Configurar o calendário** (meses, luas, data atual do mundo) continua só no PC; sem data atual definida, o celular mostra a data de nascimento e os aniversários, mas não a idade nem os dias que faltam.
+- O menu de baixo continua Mundos / Cards / Buscar / Mais: linha do tempo e escrita moram dentro do "Mais" (e no menu ⋯ do mundo), para não quebrar a navegação aprovada.
+
+### Testes
+
+- 8 testes novos no núcleo (`v071.test.ts`: o entry portátil exporta linha do tempo/aniversários/escrita; textos novos em pt/en; o fluxo de inserir menção pela sugestão vira nó em linha e ligação de verdade; tag criada pelo # vira nó e aparece nas tags do mundo; nascimento na propriedade alimenta idade e próximo aniversário; eventos em ordem cronológica com editar/excluir e data inválida recusada; livro/capítulo com autosave, revisão e contagem de palavras) — 490 testes no total, todos verdes, `typecheck` do desktop limpo e `build:core` verde: o desktop não mudou.
+- 8 testes novos do mobile (15 no total): helpers puros de inserir menção/tag no rascunho (meio da frase sem duplicar espaço, cursor certo), agrupar eventos por ano, idade atual a partir do aniversário, e os serviços novos (eventos, aniversários, livro/capítulo) rodando no mesmo SQLite WASM do celular. Build web do mobile gerado.
+- O que só o celular do laderic prova: instalar o APK novo, o autocompletar @/# com o teclado dele, o toque nas menções dentro do texto e o autosave do capítulo no uso real.
+
 ## 0.7.0 — Atlas no celular: fundação do mobile (2026-12-11)
 
 ### Novo
