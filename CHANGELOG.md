@@ -10,6 +10,28 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.7.5 — Mobile: o celular funciona sozinho — imagens, mapas e calendário (2026-12-11)
+
+### Novo
+
+- **Biblioteca de imagens no celular.** Princípio novo do laderic, com print da tela de Mapas vazia ("Mapas nascem no Atlas de PC"): **o mobile tem que funcionar por si só, sem depender do PC**. Agora cada mundo tem a tela **Imagens** (pelo "Mais" ou pelo menu ⋯ do mundo): ver a biblioteca, **adicionar foto da galeria ou tirar foto com a câmera**, renomear, usar como banner do mundo e apagar. A foto entra no **mesmo modelo de mídia do PC** — arquivo por conteúdo em `media/<hh>/<hash>`, dedup pela mesma foto, linha na mesma tabela — então o `.zip` do mundo leva e traz sem tradução. Imagem em uso (capa de card ou do mundo, fundo de mapa, foto de quadro) **não apaga** por acidente. O seletor é o do próprio Android (galeria/câmera do sistema), sem permissão extra.
+- **Capa e banner nascem no celular.** Na tela do card, **Trocar capa**; no menu do mundo, **Trocar banner** — escolhendo da biblioteca, da galeria ou da câmera, com opção de tirar a capa/banner. No quadro, o botão **+** ganhou **Uma foto**: foto nova entra no quadro direto do celular (antes só aparecia a que já vinha do PC).
+- **Mapa de imagem nasce no celular, com pins.** A tela de Mapas não diz mais que mapa nasce no PC: o botão **+** cria mapa a partir de uma imagem (galeria, câmera ou biblioteca, com a proporção da imagem), e dá para **renomear e apagar** mapa aqui. Dentro do mapa, o botão **Colocar pin** liga um modo claro — toque no lugar, escolha o card na folha de baixo (com busca) e o pin nasce ali; **arrastar um pin move ele**, **segurar um pin** abre o menu para tirar, e tocar continua abrindo o card. Arrastar a vista e pinça nunca colocam pin sem querer (máquina de gestos da 0.7.4). Mapa desenhado que veio do PC aparece com o mesmo desenho e aceita pins igual.
+- **Calendário do mundo no celular.** Em **Mais → Calendário**: meses (nome e dias, adicionar/tirar), dias da semana, luas e a **data atual do mundo** — o mesmo calendário do PC, pelo mesmo serviço do núcleo. Sem data atual não havia idade nem contagem de aniversários para quem só tem celular; agora nasce aqui. A linha do tempo aponta para cá em vez de mandar para o PC.
+- **Toque sobre o texto escrito do quadro** (detalhe novo do reporte do texto solto: apertar em cima do texto quebrava, apertar fora abria a escrita): o alvo do gesto agora é sempre o nó, nunca o texto/foto dentro dele — sem seleção de texto do Android brigando com o toque. Toque curto exatamente sobre o texto abre o editor uma vez só e ele fica aberto; toque fora do nó não abre escrita nenhuma; arrastar pelo texto move o nó sem abrir o editor.
+
+### Limitações
+
+- **Mapa desenhado (editor de pergaminho) continua só no PC** — confirmação do laderic nesta fase: não precisa no celular. Aqui o mapa desenhado aparece e aceita pins; desenhar, carimbar e pintar terreno seguem no PC. **Rádio também continua fora do celular**, como decidido.
+- **Galeria e câmera só o celular dele prova**: o seletor é o do Android (o WebView abre galeria/arquivos e, para a câmera, pede a foto ao sistema) — sem plugin novo nem permissão no manifesto. Se no aparelho dele a câmera abrir a galeria em vez da câmera, ou o contrário, ajustamos na próxima fase.
+- Dependências do PC que **continuam** (próximas fases, se ele quiser): fichas de personagem, wiki, quests/sessões na linha do tempo, metas diárias e Pomodoro no celular, exportar livro em PDF/EPUB, ligar/redimensionar nós do quadro, pastas e vídeo na biblioteca de imagens. Tipos de card continuam fixos, decisão dele para os dois lados.
+
+### Testes
+
+- 7 testes novos no núcleo (`v075.test.ts`: biblioteca de mídia pura no entry portátil — registrar por hash no caminho do PC com dedup e renomear, imagem em uso não apaga e arquivo compartilhado entre mundos não some, mapa de imagem criado com pins colocar/mover/tirar/renomear/apagar, foto nova no quadro segurando a imagem, calendário salvo com meses/semana/luas/data atual pelo mesmo serviço do PC, textos novos em pt/en sem "nasce no PC") — **503 testes no total**, todos verdes, `typecheck` do desktop limpo e `build:core` verde: o desktop não mudou de comportamento (só ganhou a biblioteca pura e duas mensagens de erro traduzidas).
+- 2 testes novos do mobile (46 no total): extensão de imagem pelo nome/tipo e importar bytes no SQLite WASM do celular registrando por hash sem duplicar a mesma foto. Typecheck do mobile limpo e build web gerado.
+- Sonda visual com cliques reais (build web servido, Chromium do Electron empacotado, seletor de arquivo interceptado): criar mundo e card, adicionar imagem pela biblioteca, criar mapa de imagem escolhendo da biblioteca, modo Colocar pin tocando no mapa e escolhendo o card (pin com rótulo na tela), definir data atual e salvar o calendário — **18/18 checks**, sem erro de console, capturas conferidas. Sonda separada do texto solto: toque exatamente sobre o texto escrito abre o editor e fica aberto, cancelar não muda, toque fora do nó não abre escrita, arrastar pelo texto move sem abrir editor — **7/7 checks**.
+
 ## 0.7.4 — Mobile: o texto solto do quadro sem brigar com o dedo (2026-12-11)
 
 ### Corrigido
