@@ -1,20 +1,37 @@
 import { describe, expect, it } from 'vitest'
 import {
+  addBlankNode,
+  addBoardEdge,
+  addBoardNode,
+  addMapPath,
+  addMapPin,
+  addMapStamp,
+  createBoard,
   createBook,
   createCard,
   createChapter,
+  createMap,
   createTimelineEvent,
   createWorld,
   defaultCalendar,
   docFromText,
+  getOrCreateTerrainGrid,
   initializeDatabase,
   listBirthdays,
+  listBoardEdges,
+  listBoardNodes,
   listCards,
   listChapters,
+  listMapPaths,
+  listMapPins,
+  listMaps,
+  listMapStamps,
   listTimelineEvents,
   listWorlds,
+  moveBoardNode,
   saveCalendar,
   searchCards,
+  setTextNode,
   updateChapter,
 } from '@atlas/core'
 import { WasmSqliteDatabase } from './adapter'
@@ -170,6 +187,61 @@ describe('0.7.1 — linha do tempo, aniversários e escrita no WASM', () => {
     const chapter = createChapter(db, book.id, { title: 'A chegada' })
     updateChapter(db, chapter.id, { content: 'Era uma vez em Gali.' })
     expect(listChapters(db, book.id)[0].content).toBe('Era uma vez em Gali.')
+    db.close()
+  })
+})
+
+describe('0.7.3 — quadros e mapas no WASM', () => {
+  it('quadro com nós, ligação e movimento roda pelos serviços do núcleo', async () => {
+    const db = await freshDb()
+    const world = createWorld(db, { name: 'Asthalia' })
+    const kael = createCard(db, { worldId: world.id, title: 'Kael' })
+    const gali = createCard(db, { worldId: world.id, title: 'Gali Marborda' })
+
+    const board = createBoard(db, { worldId: world.id, name: 'Relações' })
+    const node = addBoardNode(db, { boardId: board.id, cardId: kael.id, x: 0, y: 0 })
+    addBoardNode(db, { boardId: board.id, cardId: gali.id, x: 320, y: 60 })
+    const blank = addBlankNode(db, { boardId: board.id, x: 140, y: 260 })
+    setTextNode(db, blank.id, 'Anotação solta')
+    addBoardEdge(db, {
+      boardId: board.id,
+      sourceCardId: kael.id,
+      targetCardId: gali.id,
+      label: 'nasceu em',
+    })
+    moveBoardNode(db, node.id, -40, 420)
+
+    const nodes = listBoardNodes(db, board.id)
+    expect(nodes).toHaveLength(3)
+    expect(nodes.find((n) => n.id === node.id)).toMatchObject({ x: -40, y: 420 })
+    expect(nodes.find((n) => n.kind === 'text')?.text).toBe('Anotação solta')
+    expect(listBoardEdges(db, board.id)[0].label).toBe('nasceu em')
+    db.close()
+  })
+
+  it('mapa desenhado com pin, carimbo, caminho e terreno roda no celular', async () => {
+    const db = await freshDb()
+    const world = createWorld(db, { name: 'Asthalia' })
+    const gali = createCard(db, { worldId: world.id, title: 'Gali Marborda' })
+    const map = createMap(db, { worldId: world.id, name: 'Costa', kind: 'drawn' })
+    addMapPin(db, { mapId: map.id, cardId: gali.id, x: 0.42, y: 0.61 })
+    addMapStamp(db, { mapId: map.id, asset: 'cidades/castelo', x: 0.5, y: 0.4 })
+    addMapPath(db, {
+      mapId: map.id,
+      style: 'rio',
+      width: 6,
+      points: [
+        { x: 0.2, y: 0.2 },
+        { x: 0.42, y: 0.61 },
+      ],
+    })
+
+    expect(listMaps(db, world.id)).toHaveLength(1)
+    expect(listMapPins(db, map.id)[0].cardId).toBe(gali.id)
+    expect(listMapStamps(db, map.id)).toHaveLength(1)
+    expect(listMapPaths(db, map.id)).toHaveLength(1)
+    const grid = getOrCreateTerrainGrid(db, map.id)
+    expect(grid.cells).toHaveLength(grid.cols * grid.rows)
     db.close()
   })
 })
