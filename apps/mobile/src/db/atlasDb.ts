@@ -249,3 +249,18 @@ export async function mediaDataUrl(filePath: string): Promise<string | null> {
   mediaDataUrlCache.set(filePath, url)
   return url
 }
+
+/** Apaga o arquivo de uma mídia removida da biblioteca (0.7.5). */
+export async function deleteMediaFile(filePath: string): Promise<void> {
+  mediaDataUrlCache.delete(filePath)
+  const path = `media/${filePath}`
+  if (!isNative()) {
+    localStorage.removeItem(WEB_MEDIA_PREFIX + path)
+    return
+  }
+  try {
+    await Filesystem.deleteFile({ path, directory: Directory.Data })
+  } catch {
+    // Arquivo já ausente: a linha do banco é a verdade, nada a fazer.
+  }
+}
