@@ -89,6 +89,49 @@ export function advancePomodoro(state: PomodoroState, now = Date.now()): Pomodor
   return next
 }
 
+/**
+ * Pausa da música durante o sino (0.6.14, pedido do laderic testando a
+ * 0.6.13): ele estava ouvindo o Rádio e o sino ficou por baixo da
+ * música. Com o som de aviso ligado e o Rádio tocando, a música pausa
+ * antes do sino e retoma sozinha depois dele; com o som desligado não
+ * há sino para ouvir, então a música não pausa; e música já pausada
+ * não retoma sozinha. A lógica pura mora aqui para dar para testar sem
+ * app; quem executa é o `lib/pomodoroAlert.ts` do renderer.
+ */
+
+/** Quanto tempo a música fica pausada para o sino ser ouvido (ms). */
+export const POMODORO_ALERT_RADIO_PAUSE_MS = 2600
+
+export interface PomodoroRadioPausePlan {
+  /** Pausar o Rádio antes do sino? */
+  pauseRadio: boolean
+  /** Depois de quantos ms retomar (0 = não retomar). */
+  resumeAfterMs: number
+}
+
+/** Decide se o aviso pausa o Rádio: só com som ligado e música tocando. */
+export function planPomodoroRadioPause(sound: boolean, radioPlaying: boolean): PomodoroRadioPausePlan {
+  if (!sound || !radioPlaying) return { pauseRadio: false, resumeAfterMs: 0 }
+  return { pauseRadio: true, resumeAfterMs: POMODORO_ALERT_RADIO_PAUSE_MS }
+}
+
+/**
+ * Na hora de retomar, só retoma se for a mesma faixa que foi pausada:
+ * se o usuário trocou de música ou parou o Rádio durante o sino, o app
+ * não mexe em nada. Não olha a flag "tocando" de propósito (0.6.14):
+ * no YouTube ela pode atrasar ou nem voltar, e a retomada manda um
+ * play explícito — se o usuário já deu play na mão, é inofensivo.
+ */
+export function shouldResumeRadioAfterPomodoroAlert(input: {
+  /** Identidade da faixa pausada pelo aviso (null = nada foi pausado). */
+  pausedTrackKey: string | null
+  /** Identidade da faixa atual do Rádio (null = Rádio parado). */
+  currentTrackKey: string | null
+}): boolean {
+  if (!input.pausedTrackKey) return false
+  return input.currentTrackKey === input.pausedTrackKey
+}
+
 /** Formata segundos restantes como "mm:ss". */
 export function formatPomodoroTime(secondsLeft: number): string {
   const s = Math.max(0, Math.floor(secondsLeft))
