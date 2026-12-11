@@ -1,0 +1,73 @@
+name: Build mobile APK
+
+# APK de teste do Atlas no celular (0.7.0, fundação do mobile).
+# Disparo manual: gera o APK debug como artifact para o laderic instalar
+# no celular (permitindo "fontes desconhecidas", como no APK antigo).
+# Sem tag e sem Release nesta fase — o Release continua sendo o do
+# desktop (build-windows.yml), intocado.
+on:
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    name: Build APK (Android)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run core tests
+        run: npm test
+
+      - name: Typecheck (desktop + core)
+        run: npm run typecheck
+
+      - name: Mobile tests and typecheck
+        run: |
+          npm run test --workspace=@atlas/mobile
+          npm run typecheck --workspace=@atlas/mobile
+
+      - name: Build mobile web app
+        run: npm run build --workspace=@atlas/mobile
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Generate Android project (Capacitor)
+        # A pasta android/ não fica no repositório nesta fase: ela nasce
+        # aqui, do capacitor.config.ts, sempre igual.
+        working-directory: apps/mobile
+        run: |
+          if [ ! -d android ]; then npx cap add android; fi
+          npx cap sync android
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+
+      - name: Build debug APK
+        working-directory: apps/mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Rename APK
+        run: cp apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk atlas-mobile-0.7.0-debug.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: atlas-mobile-apk
+          path: atlas-mobile-0.7.0-debug.apk
+          if-no-files-found: error
