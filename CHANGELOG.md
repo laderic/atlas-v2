@@ -4,6 +4,32 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.6.8 — Card em branco no quadro (2026-12-11)
+
+### Novo
+
+- **O quadro agora aceita texto e imagem, estilo canvas do Obsidian.** Além dos cards normais, dá para criar um **card em branco** (botão "+ Card em branco" no topo do quadro). Ele é um nó vazio, e vira o que o usuário fizer com ele: **dois cliques nele e ele vira texto** — abre a edição na hora e o usuário escreve ali mesmo (Enter salva, Esc cancela, texto vazio volta a ser card em branco); **jogar uma foto em cima dele e ele vira foto** — arrastar uma imagem da seção "Mídia" da lateral do quadro para cima do card em branco transforma ele num nó de imagem. Se preferir, o card em branco tem os botões "Escrever" e "Colocar foto" (este abre a biblioteca de mídia), e o menu do nó também tem "Editar texto" e "Colocar foto"/"Trocar foto" (dois cliques num nó de imagem abre o seletor para trocar a foto).
+- **Soltar uma foto no canvas vazio cria um nó de imagem direto.** Arrastar uma imagem da lateral para qualquer lugar vazio do quadro cria o nó de imagem ali, sem passar pelo card em branco.
+- **Nós de texto e imagem movem e apagam como os de card.** Arrastar move, o menu do nó (ou a tecla Delete, com confirmação) apaga, e o Ctrl+Z desfaz criar, mover e apagar — inclusive trazendo o nó de texto ou imagem de volta com o mesmo conteúdo.
+- **Tudo traduzido.** Os textos novos do quadro estão em português e inglês (o botão vira "Blank card", "Escrever" vira "Write", "Colocar foto" vira "Add photo"), e a caixa de texto do nó usa o corretor no idioma escolhido.
+
+### Não mudou
+
+- **As ligações continuam só entre cards.** Texto e imagem são anotações livres no quadro — não entram nas ligações, que continuam sendo relações de verdade no banco (`card_links`). Clicar num nó de texto ou imagem no modo "Ligar a outro card" não faz nada.
+- **Quadros antigos continuam iguais.** Os nós que já existem viram `kind: 'card'` na migração (banco v15) e continuam funcionando exatamente como hoje — nada se perde nem muda de lugar. Bancos estilo v1 (sem tabela de quadros) também abrem normalmente e ganham a tabela nova.
+- **A meta diária "Coloque 2 cards no quadro" só conta cards.** Nós de texto, imagem e em branco não completam a meta.
+
+### Limitações
+
+- **Nós de texto e imagem têm tamanho fixo.** O nó de texto tem 200 px de largura e cresce para baixo conforme o texto; o de imagem tem 220 px de largura e a foto vai até 280 px de altura. Não há alça para redimensionar — se o laderic quiser, vira trabalho de uma versão futura.
+- **Só imagens da biblioteca viram nó de imagem.** Vídeos e PDFs da biblioteca não aparecem na seção de mídia do quadro e não são aceitos no seletor de foto.
+- **O menu do nó abre com um pequeno atraso (250 ms).** É o que faz o duplo clique funcionar: sem o atraso, o fundo do menu cobriria o nó e o segundo clique não chegaria nele. Na prática o menu continua abrindo no clique, só um instante depois.
+
+### Testes
+
+- 12 testes novos em `v068.test.ts` (migração dos nós antigos, card em branco virando texto e foto, recusas — imagem de outro mundo, mídia inexistente, texto em nó de card —, mover/apagar/restaurar nós de texto e imagem, ligações intactas ao apagar anotação, paridade das traduções novas) — 394 testes no total. `npm run typecheck` passa.
+- Verificação com o app empacotado no Linux: 21/21 checks passaram (`~/workspace/atlas-probe-068/probe068.mjs`, contra o AppImage `Atlas-0.6.8.AppImage`, 184 MB, extraído, banco estilo v1). O app abre com o banco antigo e a versão é 0.6.8; quadro antigo com 2 nós de card e 1 aresta abre intacto; o botão "+ Card em branco" cria o nó vazio, dois cliques abrem a edição de texto (Enter salva, o texto fica gravado como nó `kind: 'text'`), arrastar a foto da lateral para cima de outro card em branco vira nó de imagem (a foto aparece no quadro), arrastar o nó de texto com o mouse move ele no banco (de 371,164 para 491,244); fechar e reabrir o app mantém os 4 nós (2 cards + texto + imagem) e a aresta "conhece"; em inglês o botão vira "+ Blank card" e o card em branco mostra "Double-click to write", "Write" e "Add photo"; telas antigas abrem sem erro de console/SQL. (Na primeira rodada a sonda achou um bug real: o duplo clique no card em branco não abria a edição — a caixa de texto só existia no ramo de nó de texto do JSX; corrigido extraindo o editor para os dois ramos, e a segunda rodada passou 21/21.)
+
 ## 0.6.7 — Interface em inglês (2026-12-11)
 
 ### Novo
