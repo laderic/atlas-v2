@@ -32,7 +32,8 @@ interface EventDraft {
  * no calendário de fantasia, agrupados por ano, com os aniversários dos
  * personagens junto (mesma regra do desktop: o nascimento mora na
  * propriedade `nascimento` do card). Criar/editar evento em folha de
- * baixo. Configurar o calendário continua no PC.
+ * baixo. O calendário se configura no próprio celular (0.7.5,
+ * Mais → Calendário), sem depender do PC.
  */
 export function TimelineScreen({ worldId }: { worldId: string }) {
   const { db, t, locale, navigate, rev, changed, showToast } = useApp()

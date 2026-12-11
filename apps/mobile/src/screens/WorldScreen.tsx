@@ -7,12 +7,14 @@ import {
   listWorldTags,
   removeWorld,
   searchCards,
+  updateWorld,
 } from '@atlas/core'
 import { errorMessage, useApp } from '../lib/appContext'
 import { getWorldById } from '../lib/queries'
 import { exportWorld } from '../lib/transfer'
 import { Cover, Sheet, SheetAction } from '../components/ui'
 import { CardRow } from '../components/CardRow'
+import { ImagePickerSheet } from '../components/ImagePicker'
 
 export function WorldScreen({ worldId, initialTag }: { worldId: string; initialTag?: string }) {
   const { db, t, locale, navigate, rev, changed, showToast } = useApp()
@@ -24,6 +26,7 @@ export function WorldScreen({ worldId, initialTag }: { worldId: string; initialT
   const [newCardOpen, setNewCardOpen] = useState(false)
   const [newTitle, setNewTitle] = useState('')
   const [newTypeId, setNewTypeId] = useState<string | null>(null)
+  const [bannerOpen, setBannerOpen] = useState(false)
 
   const world = useMemo(() => getWorldById(db, worldId), [db, worldId, rev])
   const types = useMemo(() => listCardTypes(db, worldId), [db, worldId, rev])
@@ -265,6 +268,33 @@ export function WorldScreen({ worldId, initialTag }: { worldId: string; initialT
             }}
           />
           <SheetAction
+            icon="🖼"
+            label={t('mobile.world.changeBanner')}
+            hint={t('mobile.more.mediaHint')}
+            onClick={() => {
+              setMenuOpen(false)
+              setBannerOpen(true)
+            }}
+          />
+          <SheetAction
+            icon="🖼"
+            label={t('mobile.nav.media')}
+            hint={t('mobile.more.mediaHint')}
+            onClick={() => {
+              setMenuOpen(false)
+              navigate({ name: 'media', worldId })
+            }}
+          />
+          <SheetAction
+            icon="🗓"
+            label={t('mobile.nav.calendar')}
+            hint={t('mobile.more.calendarHint')}
+            onClick={() => {
+              setMenuOpen(false)
+              navigate({ name: 'calendar', worldId })
+            }}
+          />
+          <SheetAction
             icon="↗"
             label={t('mobile.world.export')}
             hint={t('mobile.world.exportHint')}
@@ -280,6 +310,34 @@ export function WorldScreen({ worldId, initialTag }: { worldId: string; initialT
             }}
           />
         </Sheet>
+      ) : null}
+
+      {bannerOpen ? (
+        <ImagePickerSheet
+          worldId={worldId}
+          title={t('mobile.world.banner')}
+          currentMediaId={world.coverMediaId}
+          removeLabel={t('mobile.world.removeBanner')}
+          onClose={() => setBannerOpen(false)}
+          onRemove={() => {
+            try {
+              updateWorld(db, worldId, { coverMediaId: null })
+              setBannerOpen(false)
+              changed()
+            } catch (err) {
+              showToast(errorMessage(locale, err))
+            }
+          }}
+          onPick={(media) => {
+            try {
+              updateWorld(db, worldId, { coverMediaId: media.id })
+              setBannerOpen(false)
+              changed()
+            } catch (err) {
+              showToast(errorMessage(locale, err))
+            }
+          }}
+        />
       ) : null}
 
       {confirmDelete ? (

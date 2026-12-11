@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   addBlankNode,
   addBoardNode,
+  addImageNode,
   createBoard,
   listBoardEdges,
   listBoardNodeEdges,
@@ -26,6 +27,7 @@ import { usePanZoom } from '../lib/usePanZoom'
 import { mediaDataUrl } from '../db/atlasDb'
 import { mediaFilePath } from '../lib/queries'
 import { Cover, Sheet, SheetAction } from '../components/ui'
+import { ImagePickerSheet } from '../components/ImagePicker'
 
 /**
  * Quadros no celular (0.7.3): lista de quadros do mundo e o canvas em
@@ -293,6 +295,7 @@ export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: st
   const [editText, setEditText] = useState('')
   const [menuNode, setMenuNode] = useState<BoardNode | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<BoardNode | null>(null)
+  const [photoOpen, setPhotoOpen] = useState(false)
 
   const nodePosition = useCallback(
     (node: BoardNode): ViewPoint =>
@@ -634,6 +637,15 @@ export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: st
                 onClick={() => setAddMode('text')}
               />
               <SheetAction
+                icon="🖼"
+                label={t('mobile.board.addPhoto')}
+                hint={t('mobile.board.addPhotoHint')}
+                onClick={() => {
+                  setAddOpen(false)
+                  setPhotoOpen(true)
+                }}
+              />
+              <SheetAction
                 icon="▢"
                 label={t('mobile.board.addBlank')}
                 hint={t('mobile.board.addBlankHint')}
@@ -698,6 +710,24 @@ export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: st
             </>
           )}
         </Sheet>
+      ) : null}
+
+      {photoOpen ? (
+        <ImagePickerSheet
+          worldId={worldId}
+          title={t('mobile.board.addPhoto')}
+          onClose={() => setPhotoOpen(false)}
+          onPick={(media) => {
+            try {
+              const spot = centerSpot(240, 180)
+              addImageNode(db, { boardId, x: spot.x, y: spot.y, mediaId: media.id })
+              setPhotoOpen(false)
+              changed()
+            } catch (err) {
+              showToast(errorMessage(locale, err))
+            }
+          }}
+        />
       ) : null}
 
       {editNode ? (

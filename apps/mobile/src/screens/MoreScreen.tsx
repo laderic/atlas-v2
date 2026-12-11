@@ -5,7 +5,7 @@ import { getWorldById } from '../lib/queries'
 import { exportWorld } from '../lib/transfer'
 import { Sheet } from '../components/ui'
 
-export const MOBILE_VERSION = '0.7.4'
+export const MOBILE_VERSION = '0.7.5'
 
 export function MoreScreen({ worldId }: { worldId?: string }) {
   const { db, t, locale, setLocale, navigate, rev, changed, showToast, triggerImport } = useApp()
@@ -65,6 +65,20 @@ export function MoreScreen({ worldId }: { worldId?: string }) {
               onClick={() => navigate({ name: 'maps', worldId: world.id })}
             >
               ✦ {t('mobile.nav.maps')}
+            </button>
+            <button
+              type="button"
+              className="btn btn--soft"
+              onClick={() => navigate({ name: 'media', worldId: world.id })}
+            >
+              🖼 {t('mobile.nav.media')}
+            </button>
+            <button
+              type="button"
+              className="btn btn--soft"
+              onClick={() => navigate({ name: 'calendar', worldId: world.id })}
+            >
+              🗓 {t('mobile.nav.calendar')}
             </button>
           </div>
           <div className="btn-stack" style={{ marginTop: 0 }}>

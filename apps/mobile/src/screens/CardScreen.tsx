@@ -28,6 +28,7 @@ import { errorMessage, useApp } from '../lib/appContext'
 import { cardLinks } from '../lib/queries'
 import { currentAge, insertMentionIntoDraft, insertTagIntoDraft } from '../lib/textEdit'
 import { Cover, Sheet } from '../components/ui'
+import { ImagePickerSheet } from '../components/ImagePicker'
 import { RichText } from '../components/RichText'
 
 function isEmptyValue(value: unknown): boolean {
@@ -144,6 +145,7 @@ export function CardScreen({
   const [editing, setEditing] = useState(Boolean(initialEdit))
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [birthOpen, setBirthOpen] = useState(false)
+  const [coverOpen, setCoverOpen] = useState(false)
 
   const card = useMemo(() => getCard(db, cardId), [db, cardId, rev])
   const types = useMemo(() => listCardTypes(db, worldId), [db, worldId, rev])
@@ -387,6 +389,11 @@ export function CardScreen({
               {' · '}
               {card.status === 'canon' ? t('mobile.card.statusCanon') : t('mobile.card.statusDraft')}
             </span>
+            <div style={{ marginTop: 12 }}>
+              <button type="button" className="btn btn--soft" onClick={() => setCoverOpen(true)}>
+                🖼 {t('mobile.card.changeCover')}
+              </button>
+            </div>
 
             {visibleProps.length > 0 ? (
               <div className="props">
@@ -660,6 +667,35 @@ export function CardScreen({
           </div>
         )}
       </div>
+
+      {coverOpen ? (
+        <ImagePickerSheet
+          worldId={worldId}
+          title={t('mobile.card.cover')}
+          currentMediaId={card.coverMediaId}
+          removeLabel={t('mobile.card.removeCover')}
+          onClose={() => setCoverOpen(false)}
+          onRemove={() => {
+            try {
+              updateCard(db, card.id, { coverMediaId: null })
+              setCoverOpen(false)
+              changed()
+            } catch (err) {
+              showToast(errorMessage(locale, err))
+            }
+          }}
+          onPick={(media) => {
+            try {
+              updateCard(db, card.id, { coverMediaId: media.id })
+              setCoverOpen(false)
+              changed()
+              showToast(t('mobile.card.saved'))
+            } catch (err) {
+              showToast(errorMessage(locale, err))
+            }
+          }}
+        />
+      ) : null}
 
       {birthOpen ? (
         <BirthSheet
