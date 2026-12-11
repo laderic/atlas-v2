@@ -281,6 +281,19 @@ CREATE INDEX IF NOT EXISTS idx_card_versions_card ON card_versions (card_id, cre
     version: 14,
     sql: `-- v14 (0.6.2): ver ensure062 em migrations.ts.`,
   },
+  // v15 (0.6.8): nós de texto e imagem no quadro (card em branco que vira
+  // texto ou foto). A tabela `board_nodes` ganha `kind`/`text`/`media_id`
+  // e o `card_id` passa a aceitar NULL — o que exige reconstruir a tabela
+  // (o SQLite não altera a nulidade de uma coluna). Não dá para pôr o
+  // rebuild aqui: o `runMigrations` roda antes dos ensures, e num banco
+  // estilo v1 a tabela ainda não existe quando a v15 rodaria — o rebuild
+  // quebraria a abertura com "no such table: board_nodes". Tudo pelo
+  // `ensure068`, em JS, chamado na abertura do banco (DEPOIS do
+  // `ensureMapsTables`, que cria a tabela nos bancos antigos).
+  {
+    version: 15,
+    sql: `-- v15 (0.6.8): ver ensure068 em migrations.ts.`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -613,4 +626,55 @@ export function ensure062(db: Database.Database): void {
       ORDER BY t.created_at DESC, t.rowid DESC LIMIT 5
     )`)
   }
+}
+
+/**
+ * Garante a 0.6.8 (migração v15) em qualquer banco, mesmo nos que o
+ * `runMigrations` pula — é o caso do banco do Atlas antigo
+ * (`user_version = 10`), em que a tabela `board_nodes` nem existe quando
+ * a v15 rodaria. Idempotente: roda em toda abertura.
+ *
+ * - `board_nodes` ganha `kind` ('card' | 'blank' | 'text' | 'image'),
+ *   `text` e `media_id`, e o `card_id` passa a aceitar NULL (só o nó de
+ *   card tem card). Como o SQLite não altera a nulidade de uma coluna, a
+ *   tabela é reconstruída — os nós antigos viram `kind: 'card'` e
+ *   continuam exatamente onde estavam, sem perder nada.
+ * - Se a tabela não existe, ela é criada já no formato novo.
+ */
+export function ensure068(db: Database.Database): void {
+  const tableExists =
+    (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'board_nodes'`).get() as { n: number }).n > 0
+  if (!tableExists) {
+    db.exec(`CREATE TABLE board_nodes (
+      id TEXT PRIMARY KEY,
+      board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+      card_id TEXT REFERENCES cards(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL DEFAULT 'card',
+      text TEXT,
+      media_id TEXT REFERENCES media(id) ON DELETE SET NULL,
+      x REAL NOT NULL,
+      y REAL NOT NULL,
+      UNIQUE (board_id, card_id)
+    )`)
+    return
+  }
+  const cols = db.pragma('table_info(board_nodes)') as { name: string }[]
+  if (cols.some((c) => c.name === 'kind')) return
+  db.transaction(() => {
+    db.exec(`CREATE TABLE board_nodes_new (
+      id TEXT PRIMARY KEY,
+      board_id TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+      card_id TEXT REFERENCES cards(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL DEFAULT 'card',
+      text TEXT,
+      media_id TEXT REFERENCES media(id) ON DELETE SET NULL,
+      x REAL NOT NULL,
+      y REAL NOT NULL,
+      UNIQUE (board_id, card_id)
+    )`)
+    db.exec(`INSERT INTO board_nodes_new (id, board_id, card_id, kind, text, media_id, x, y)
+      SELECT id, board_id, card_id, 'card', NULL, NULL, x, y FROM board_nodes`)
+    db.exec(`DROP TABLE board_nodes`)
+    db.exec(`ALTER TABLE board_nodes_new RENAME TO board_nodes`)
+  })()
 }

@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { ensureBaseSchema, ensureCharacterSheetsTable, ensure061Tables, ensure062, ensureMapPathsTable, ensureMapsTables, ensureMapStampFlipColumn, ensureMediaFolderColumn, ensurePhase3Tables, ensureTagsTable, ensureTerrainGridTable, ensureTerrainTable, runMigrations } from './migrations'
+import { ensureBaseSchema, ensureCharacterSheetsTable, ensure061Tables, ensure062, ensure068, ensureMapPathsTable, ensureMapsTables, ensureMapStampFlipColumn, ensureMediaFolderColumn, ensurePhase3Tables, ensureTagsTable, ensureTerrainGridTable, ensureTerrainTable, runMigrations } from './migrations'
 import { ensureDefaultCardTypes, normalizeLegacyTypes, normalizeMentionContent, normalizeQuantityField } from '../services/store'
 
 export class IntegrityError extends Error {
@@ -56,6 +56,10 @@ export function openDatabase(dbPath: string): Database.Database {
   ensure061Tables(db)
   // Lista de playlists do Rádio e limite de 5 versões/revisões (0.6.2).
   ensure062(db)
+  // Nós de texto e imagem no quadro — card em branco que vira texto ou
+  // foto (0.6.8). Depois do ensureMapsTables, que cria a tabela nos
+  // bancos antigos.
+  ensure068(db)
   if (!checkIntegrity(db)) {
     db.close()
     throw new IntegrityError()
