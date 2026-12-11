@@ -1267,3 +1267,118 @@ select {
     0 -1px 0 rgba(246, 238, 214, 0.9);
   pointer-events: none;
 }
+
+/* ---------- 0.7.5: imagens, mapas nascem aqui, calendário ---------- */
+.sheet-section {
+  font-family: var(--font-display);
+  font-size: 17px;
+  margin: 18px 0 10px;
+}
+
+.media-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.media-grid--library {
+  grid-template-columns: repeat(2, 1fr);
+  padding-bottom: 84px;
+}
+
+.media-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  background: var(--raised);
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  padding: 6px;
+  min-height: 44px;
+}
+
+.media-cell--current {
+  border-color: var(--sage-dark);
+  box-shadow: 0 0 0 2px var(--sage-soft);
+}
+
+.media-thumb-img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 9px;
+  display: block;
+  pointer-events: none;
+}
+
+.media-thumb-empty {
+  width: 100%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  font-size: 30px;
+  background: var(--panel);
+  border-radius: 9px;
+}
+
+.media-cell-name {
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 2px 2px;
+}
+
+.sheet-image--tall .media-preview-img {
+  width: 100%;
+  max-height: 42dvh;
+  object-fit: contain;
+  display: block;
+  background: var(--raised);
+}
+
+.map-pin--pending {
+  background: var(--sage-dark);
+  z-index: 6;
+}
+
+.map-pin--dragging {
+  z-index: 6;
+  box-shadow: 0 6px 18px rgba(46, 36, 21, 0.55);
+}
+
+.calendar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.calendar-row-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.calendar-row-days {
+  width: 76px;
+  flex: none;
+  text-align: center;
+}
+
+.calendar-row-unit {
+  color: var(--muted);
+  font-size: 13px;
+  flex: none;
+}
+
+/* Toque exatamente sobre o texto escrito do nó (reporte do laderic):
+   o alvo do gesto é sempre o nó, nunca o texto/foto dentro dele —
+   sem seleção de texto do Android brigando com o toque que edita. */
+.board-node > * {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}

@@ -24,6 +24,8 @@ import { BooksScreen, BookScreen } from './screens/BooksScreen'
 import { ChapterScreen } from './screens/ChapterScreen'
 import { BoardScreen, BoardsScreen } from './screens/BoardsScreen'
 import { MapScreen, MapsScreen } from './screens/MapsScreen'
+import { MediaScreen } from './screens/MediaScreen'
+import { CalendarScreen } from './screens/CalendarScreen'
 
 type BootState =
   | { status: 'loading' }
@@ -107,7 +109,9 @@ export function App() {
         current.name === 'timeline' ||
         current.name === 'books' ||
         current.name === 'boards' ||
-        current.name === 'maps'
+        current.name === 'maps' ||
+        current.name === 'media' ||
+        current.name === 'calendar'
       )
         setRoute({ name: 'world', worldId: current.worldId })
       else if (current.name === 'world') setRoute({ name: 'worlds' })
@@ -189,7 +193,9 @@ export function App() {
     route.name === 'map' ||
     route.name === 'books' ||
     route.name === 'book' ||
-    route.name === 'chapter'
+    route.name === 'chapter' ||
+    route.name === 'media' ||
+    route.name === 'calendar'
       ? route.worldId
       : route.name === 'search' || route.name === 'more'
         ? route.worldId
@@ -268,7 +274,9 @@ export function App() {
             route.name === 'map' ||
             route.name === 'books' ||
             route.name === 'book' ||
-            route.name === 'chapter',
+            route.name === 'chapter' ||
+            route.name === 'media' ||
+            route.name === 'calendar',
           go: () => setRoute({ name: 'more', worldId: currentWorldId }),
         },
       ]
@@ -345,6 +353,10 @@ export function App() {
         {route.name === 'books' ? <BooksScreen key={route.worldId} worldId={route.worldId} /> : null}
         {route.name === 'book' ? (
           <BookScreen key={route.bookId} worldId={route.worldId} bookId={route.bookId} />
+        ) : null}
+        {route.name === 'media' ? <MediaScreen key={route.worldId} worldId={route.worldId} /> : null}
+        {route.name === 'calendar' ? (
+          <CalendarScreen key={route.worldId} worldId={route.worldId} />
         ) : null}
         {route.name === 'chapter' ? (
           <ChapterScreen
