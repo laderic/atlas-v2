@@ -17,6 +17,7 @@ const api: AtlasApi = {
   app: {
     version: () => ipcRenderer.invoke(CHANNELS.appVersion),
     openExternal: (url) => ipcRenderer.invoke(CHANNELS.appOpenExternal, url),
+    notify: (title, body) => ipcRenderer.invoke(CHANNELS.appNotify, title, body),
   },
   worlds: {
     list: () => ipcRenderer.invoke(CHANNELS.worldsList),
@@ -220,6 +221,18 @@ const api: AtlasApi = {
   appSettings: {
     get: (key) => ipcRenderer.invoke(CHANNELS.appSettingsGet, key),
     set: (key, value) => ipcRenderer.invoke(CHANNELS.appSettingsSet, key, value),
+  },
+  /** Atualização do app (0.6.13). */
+  updates: {
+    state: () => ipcRenderer.invoke(CHANNELS.updateState),
+    check: () => ipcRenderer.invoke(CHANNELS.updateCheck),
+    download: () => ipcRenderer.invoke(CHANNELS.updateDownload),
+    install: () => ipcRenderer.invoke(CHANNELS.updateInstall),
+    onChanged: (listener) => {
+      const handler = (_event: unknown, state: Parameters<typeof listener>[0]) => listener(state)
+      ipcRenderer.on(CHANNELS.updateChanged, handler)
+      return () => ipcRenderer.removeListener(CHANNELS.updateChanged, handler)
+    },
   },
 }
 
