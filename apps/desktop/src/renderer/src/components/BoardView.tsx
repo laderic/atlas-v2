@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Board, BoardEdge, BoardNode, Card, MediaItem } from '@atlas/core'
+import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Card, MediaItem } from '@atlas/core'
 import { extractTags } from '@atlas/core/browser'
 import { isPdfMedia, isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
@@ -18,8 +18,12 @@ import { MediaLibrary } from './MediaLibrary'
  *
  * 0.6.8: além dos cards, o card em branco — um nó vazio que vira texto
  * (dois cliques) ou foto (arrastar uma imagem da biblioteca para cima
- * dele, ou "Colocar foto"). Texto e imagem são anotações livres: não
- * entram nas ligações, que continuam só entre cards.
+ * dele, ou "Colocar foto").
+ *
+ * 0.6.10: o card em branco (e o texto e a imagem) também tem ligações —
+ * no modo Ligar, qualquer nó liga com qualquer outro. Card com card
+ * continua relação de verdade (`edges`); as demais são ligações do
+ * quadro (`nodeEdges`, tabela board_node_edges).
  */
 const NODE_W = 160
 const NODE_H = 116
@@ -55,10 +59,12 @@ function nodeHeight(node: BoardNode): number {
 /** Uma ação desfeita pelo Ctrl+Z — guarda o inverso, não o estado. */
 type UndoAction =
   | { kind: 'addNode'; nodeId: string; cardId: string | null }
-  | { kind: 'removeNode'; node: BoardNode; edges: BoardEdge[] }
+  | { kind: 'removeNode'; node: BoardNode; edges: BoardEdge[]; nodeEdges: BoardNodeEdge[] }
   | { kind: 'moveNode'; nodeId: string; from: { x: number; y: number } }
   | { kind: 'addEdge'; edgeId: string }
   | { kind: 'removeEdge'; edge: BoardEdge }
+  | { kind: 'addNodeEdge'; edgeId: string }
+  | { kind: 'removeNodeEdge'; edge: BoardNodeEdge }
 
 export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard: (id: string) => void }) {
   const t = useT()
@@ -68,6 +74,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
   const [activeBoardId, setActiveBoardId] = useState<string | null>(null)
   const [nodes, setNodes] = useState<BoardNode[]>([])
   const [edges, setEdges] = useState<BoardEdge[]>([])
+  const [nodeEdges, setNodeEdges] = useState<BoardNodeEdge[]>([])
   const [media, setMedia] = useState<MediaItem[]>([])
   const [loading, setLoading] = useState(true)
   const [newBoardName, setNewBoardName] = useState('')
@@ -79,6 +86,8 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
   const containerRef = useRef<HTMLDivElement>(null)
 
   const [linkMode, setLinkMode] = useState(false)
+  // Primeiro extremo da ligação em andamento: id do NÓ (0.6.10 —
+  // qualquer tipo de nó liga, não só card).
   const [linkFrom, setLinkFrom] = useState<string | null>(null)
   const [linkLabel, setLinkLabel] = useState('')
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
@@ -176,26 +185,30 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     if (!activeBoardId) {
       setNodes([])
       setEdges([])
+      setNodeEdges([])
       setMedia([])
       return
     }
     let cancelled = false
     void (async () => {
       try {
-        const [n, e, m] = await Promise.all([
+        const [n, e, ne, m] = await Promise.all([
           safeCall(t('board.nodes.loadError'), () => window.atlas.boards.nodes(activeBoardId)),
           safeCall(t('board.edges.loadError'), () => window.atlas.boards.edges(activeBoardId)),
+          safeCall(t('board.edges.loadError'), () => window.atlas.boards.nodeEdges(activeBoardId)),
           safeCall(t('board.media.loadError'), () => window.atlas.media.list(worldId)),
         ])
         if (!cancelled) {
           setNodes(n)
           setEdges(e)
+          setNodeEdges(ne)
           setMedia(m)
         }
       } catch {
         if (!cancelled) {
           setNodes([])
           setEdges([])
+          setNodeEdges([])
         }
       }
     })()
@@ -215,16 +228,21 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
           await safeCall(t('board.undoError'), () => window.atlas.boards.removeNode(action.nodeId))
           setNodes((prev) => prev.filter((n) => n.id !== action.nodeId))
           setEdges((prev) => prev.filter((e) => e.sourceCardId !== action.cardId && e.targetCardId !== action.cardId))
+          setNodeEdges((prev) => prev.filter((e) => e.fromNodeId !== action.nodeId && e.toNodeId !== action.nodeId))
           break
         }
         case 'removeNode': {
           // Nó de card volta pelo addNode (que recria o nó) e as arestas
           // dele são recriadas com os rótulos. Texto, imagem e card em
           // branco voltam pelo restoreNode, com o mesmo id e os dados.
+          let restoredNodeId = action.node.id
           if (action.node.kind === 'card' && action.node.cardId) {
             const node = await safeCall(t('board.undoError'), () =>
               window.atlas.boards.addNode({ boardId: board.id, cardId: action.node.cardId!, x: action.node.x, y: action.node.y }),
             )
+            // O nó de card volta com id NOVO — as ligações do quadro
+            // dele são remapeadas para o id novo mais abaixo.
+            restoredNodeId = node.id
             setNodes((prev) => [...prev.filter((n) => n.cardId !== action.node.cardId), node])
             // Recria as arestas que o nó tinha, com os rótulos.
             const restored: BoardEdge[] = []
@@ -244,6 +262,21 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
             const node = await safeCall(t('board.undoError'), () => window.atlas.boards.restoreNode(action.node))
             setNodes((prev) => [...prev.filter((n) => n.id !== node.id), node])
           }
+          // Recria as ligações do quadro que o nó tinha (0.6.10), com
+          // os rótulos e o extremo remapeado se o id mudou.
+          const restoredNodeEdges: BoardNodeEdge[] = []
+          for (const edge of action.nodeEdges) {
+            const again = await safeCall(t('board.undoError'), () =>
+              window.atlas.boards.addNodeEdge({
+                boardId: board.id,
+                fromNodeId: edge.fromNodeId === action.node.id ? restoredNodeId : edge.fromNodeId,
+                toNodeId: edge.toNodeId === action.node.id ? restoredNodeId : edge.toNodeId,
+                label: edge.label,
+              }),
+            )
+            restoredNodeEdges.push(again)
+          }
+          if (restoredNodeEdges.length > 0) setNodeEdges((prev) => [...prev, ...restoredNodeEdges])
           break
         }
         case 'moveNode': {
@@ -268,6 +301,23 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
             }),
           )
           setEdges((prev) => [...prev, edge])
+          break
+        }
+        case 'addNodeEdge': {
+          await safeCall(t('board.undoError'), () => window.atlas.boards.removeNodeEdge(action.edgeId))
+          setNodeEdges((prev) => prev.filter((e) => e.id !== action.edgeId))
+          break
+        }
+        case 'removeNodeEdge': {
+          const edge = await safeCall(t('board.undoError'), () =>
+            window.atlas.boards.addNodeEdge({
+              boardId: board.id,
+              fromNodeId: action.edge.fromNodeId,
+              toNodeId: action.edge.toNodeId,
+              label: action.edge.label,
+            }),
+          )
+          setNodeEdges((prev) => [...prev, edge])
           break
         }
       }
@@ -454,17 +504,30 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
 
   const removeNode = async (node: BoardNode) => {
     if (!board) return
-    // Guarda as arestas do nó para o Ctrl+Z recriá-las com os rótulos.
-    const nodeEdges = edges.filter((e) => e.sourceCardId === node.cardId || e.targetCardId === node.cardId)
+    // Guarda as ligações do nó para o Ctrl+Z recriá-las com os rótulos —
+    // as de card (relações) e as do quadro (0.6.10).
+    const cardEdges = edges.filter((e) => node.cardId && (e.sourceCardId === node.cardId || e.targetCardId === node.cardId))
+    const ownNodeEdges = nodeEdges.filter((e) => e.fromNodeId === node.id || e.toNodeId === node.id)
     try {
       await safeCall(t('board.node.removeError'), () => window.atlas.boards.removeNode(node.id))
       setNodes((prev) => prev.filter((n) => n.id !== node.id))
       setEdges((prev) => prev.filter((e) => e.sourceCardId !== node.cardId && e.targetCardId !== node.cardId))
-      if (linkFrom === node.cardId) setLinkFrom(null)
-      pushUndo({ kind: 'removeNode', node, edges: nodeEdges })
+      setNodeEdges((prev) => prev.filter((e) => e.fromNodeId !== node.id && e.toNodeId !== node.id))
+      if (linkFrom === node.id) setLinkFrom(null)
+      if (selectedEdgeId && [...cardEdges, ...ownNodeEdges].some((e) => e.id === selectedEdgeId)) setSelectedEdgeId(null)
+      pushUndo({ kind: 'removeNode', node, edges: cardEdges, nodeEdges: ownNodeEdges })
     } catch {
       // O safeCall já mostrou o toast de erro.
     }
+  }
+
+  /** Nome curto de um nó, para a faixa da ligação selecionada. */
+  const nodeDisplayName = (node: BoardNode | undefined): string => {
+    if (!node) return '?'
+    if (node.kind === 'card') return (node.cardId ? cardById.get(node.cardId)?.title : undefined) ?? '?'
+    if (node.kind === 'text') return node.text?.slice(0, 40) || t('board.text.title')
+    if (node.kind === 'image') return t('board.image.title')
+    return t('board.blank.title')
   }
 
   const centerOn = (canvasX: number, canvasY: number) => {
@@ -484,6 +547,50 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
       // O safeCall já mostrou o toast de erro.
     }
   }
+
+  /** Apaga uma ligação do quadro (nós de em branco/texto/imagem, 0.6.10). */
+  const removeNodeEdge = async (edge: BoardNodeEdge) => {
+    if (!window.confirm(t('board.edge.removeConfirm'))) return
+    try {
+      await safeCall(t('board.edge.removeError'), () => window.atlas.boards.removeNodeEdge(edge.id))
+      setNodeEdges((prev) => prev.filter((e) => e.id !== edge.id))
+      setSelectedEdgeId(null)
+      pushUndo({ kind: 'removeNodeEdge', edge })
+    } catch {
+      // O safeCall já mostrou o toast de erro.
+    }
+  }
+
+  // Tecla Delete apaga a ligação selecionada (de card ou do quadro,
+  // 0.6.10) — menos quando o foco está num campo de texto.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Delete' || !selectedEdgeId) return
+      const target = e.target as HTMLElement | null
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
+      ) {
+        return
+      }
+      const cardEdge = edges.find((x) => x.id === selectedEdgeId)
+      if (cardEdge) {
+        e.preventDefault()
+        void removeEdge(cardEdge)
+        return
+      }
+      const nodeEdge = nodeEdges.find((x) => x.id === selectedEdgeId)
+      if (nodeEdge) {
+        e.preventDefault()
+        void removeNodeEdge(nodeEdge)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+    // removeEdge/removeNodeEdge são recriadas a cada render; as
+    // dependências reais são a seleção e as listas de ligações.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedEdgeId, edges, nodeEdges])
 
   // --- Pan do fundo ---
   // O botão do meio sempre move o quadro, como se não houvesse
@@ -579,28 +686,47 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     if ((e.target as HTMLElement).closest(INTERACTIVE_SELECTOR)) return
     if (!drag.moved) {
       // Clique (sem arrastar): no modo Ligar, escolhe os dois extremos
-      // — só cards ligam; texto, imagem e card em branco não entram.
+      // — qualquer nó liga com qualquer outro (0.6.10). Card com card
+      // vira relação de verdade; o resto é ligação do quadro.
       if (linkMode) {
-        if (node.kind !== 'card' || !node.cardId) return
-        const targetCardId = node.cardId
         if (!linkFrom) {
-          setLinkFrom(targetCardId)
-        } else if (linkFrom !== targetCardId) {
+          setLinkFrom(node.id)
+        } else if (linkFrom !== node.id) {
           if (!board) return
-          try {
-            const edge = await safeCall(t('board.edge.createError'), () =>
-              window.atlas.boards.addEdge({
-                boardId: board.id,
-                sourceCardId: linkFrom,
-                targetCardId,
-                label: linkLabel.trim() || null,
-              }),
-            )
-            setEdges((prev) => [...prev, edge])
+          const fromNode = nodes.find((n) => n.id === linkFrom)
+          if (!fromNode) {
             setLinkFrom(null)
-            pushUndo({ kind: 'addEdge', edgeId: edge.id })
+            return
+          }
+          try {
+            if (fromNode.kind === 'card' && fromNode.cardId && node.kind === 'card' && node.cardId) {
+              const edge = await safeCall(t('board.edge.createError'), () =>
+                window.atlas.boards.addEdge({
+                  boardId: board.id,
+                  sourceCardId: fromNode.cardId!,
+                  targetCardId: node.cardId!,
+                  label: linkLabel.trim() || null,
+                }),
+              )
+              setEdges((prev) => [...prev, edge])
+              pushUndo({ kind: 'addEdge', edgeId: edge.id })
+            } else {
+              const edge = await safeCall(t('board.edge.createError'), () =>
+                window.atlas.boards.addNodeEdge({
+                  boardId: board.id,
+                  fromNodeId: fromNode.id,
+                  toNodeId: node.id,
+                  label: linkLabel.trim() || null,
+                }),
+              )
+              setNodeEdges((prev) => [...prev, edge])
+              pushUndo({ kind: 'addNodeEdge', edgeId: edge.id })
+            }
+            setLinkFrom(null)
           } catch {
-            // O safeCall já mostrou o toast de erro.
+            // O safeCall já mostrou o toast de erro (ex.: ligação
+            // duplicada no mesmo sentido — o primeiro extremo fica
+            // escolhido para tentar outro destino).
           }
         }
       } else {
@@ -640,7 +766,9 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     dragPos?.id === node.id ? { x: dragPos.x, y: dragPos.y } : { x: node.x, y: node.y }
   const nodeCenter = (node: BoardNode) => {
     const pos = nodePos(node)
-    return { x: pos.x + NODE_W / 2, y: pos.y + NODE_H / 2 }
+    // Centro pelo tamanho real de cada tipo de nó (0.6.10): a linha da
+    // ligação sai do meio do card, do texto, da imagem ou do em branco.
+    return { x: pos.x + nodeWidth(node) / 2, y: pos.y + nodeHeight(node) / 2 }
   }
 
   // --- Minimapa ---
@@ -860,7 +988,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
               <h3 className="font-serif text-xl">{board.name}</h3>
               <span className="text-xs text-muted">
                 {t(nodes.length === 1 ? 'board.nodes.one' : 'board.nodes.other', { count: nodes.length })} ·{' '}
-                {t(edges.length === 1 ? 'board.links.one' : 'board.links.other', { count: edges.length })}
+                {t(edges.length + nodeEdges.length === 1 ? 'board.links.one' : 'board.links.other', { count: edges.length + nodeEdges.length })}
               </span>
               <span className="flex-1" />
               <button
@@ -921,17 +1049,28 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                   {t('board.selectedLink')}
                   {(() => {
                     const edge = edges.find((e) => e.id === selectedEdgeId)
-                    if (!edge) return null
-                    const a = cardById.get(edge.sourceCardId)?.title
-                    const b = cardById.get(edge.targetCardId)?.title
-                    return `: ${a ?? '?'} → ${b ?? '?'}${edge.label ? ` (${edge.label})` : ''}`
+                    if (edge) {
+                      const a = cardById.get(edge.sourceCardId)?.title
+                      const b = cardById.get(edge.targetCardId)?.title
+                      return `: ${a ?? '?'} → ${b ?? '?'}${edge.label ? ` (${edge.label})` : ''}`
+                    }
+                    const nodeEdge = nodeEdges.find((e) => e.id === selectedEdgeId)
+                    if (!nodeEdge) return null
+                    const a = nodeDisplayName(nodes.find((n) => n.id === nodeEdge.fromNodeId))
+                    const b = nodeDisplayName(nodes.find((n) => n.id === nodeEdge.toNodeId))
+                    return `: ${a} → ${b}${nodeEdge.label ? ` (${nodeEdge.label})` : ''}`
                   })()}
                 </span>
                 <button
                   className="rounded bg-raised px-3 py-1.5 text-sm text-danger"
                   onClick={() => {
                     const edge = edges.find((e) => e.id === selectedEdgeId)
-                    if (edge) void removeEdge(edge)
+                    if (edge) {
+                      void removeEdge(edge)
+                      return
+                    }
+                    const nodeEdge = nodeEdges.find((e) => e.id === selectedEdgeId)
+                    if (nodeEdge) void removeNodeEdge(nodeEdge)
                   }}
                 >
                   {t('board.removeLink')}
@@ -995,9 +1134,25 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                   height={1}
                   aria-hidden
                 >
-                  {edges.map((edge) => {
-                    const a = nodes.find((n) => n.cardId === edge.sourceCardId)
-                    const b = nodes.find((n) => n.cardId === edge.targetCardId)
+                  {[
+                    // Ligações de card (relação de verdade) e ligações do
+                    // quadro (0.6.10) desenham igual: linha entre os
+                    // centros dos nós, rótulo no meio, clique seleciona.
+                    ...edges.map((edge) => ({
+                      id: edge.id,
+                      label: edge.label,
+                      a: nodes.find((n) => n.cardId === edge.sourceCardId),
+                      b: nodes.find((n) => n.cardId === edge.targetCardId),
+                    })),
+                    ...nodeEdges.map((edge) => ({
+                      id: edge.id,
+                      label: edge.label,
+                      a: nodes.find((n) => n.id === edge.fromNodeId),
+                      b: nodes.find((n) => n.id === edge.toNodeId),
+                    })),
+                  ].map((edge) => {
+                    const a = edge.a
+                    const b = edge.b
                     if (!a || !b) return null
                     const pa = nodeCenter(a)
                     const pb = nodeCenter(b)
@@ -1051,7 +1206,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                 {/* Nós (0.6.8: card, card em branco, texto e imagem) */}
                 {nodes.map((node) => {
                   const pos = nodePos(node)
-                  const isLinkFrom = node.kind === 'card' && linkFrom === node.cardId
+                  const isLinkFrom = linkFrom === node.id
                   const isDragOver = dragOverNodeId === node.id
                   return (
                     <div
@@ -1116,7 +1271,8 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                             }`}
                           >
                             <p className="text-xs text-muted">{t('board.blank.hint')}</p>
-                            <div className="flex gap-1.5">
+                            {/* No modo Ligar os botões não roubam o clique: o nó inteiro é o alvo da ligação (0.6.10). */}
+                            <div className={`flex gap-1.5 ${linkMode ? 'pointer-events-none opacity-60' : ''}`}>
                               <button
                                 className="rounded bg-raised px-2.5 py-1.5 text-xs font-medium"
                                 onClick={() => startEditing(node)}
@@ -1227,28 +1383,27 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                     : t('board.blank.title')}
             </p>
             {menuNode.kind === 'card' && menuCard && (
-              <>
-                <button
-                  className="block w-full px-3 py-2 text-left text-sm hover:bg-raised"
-                  onClick={() => {
-                    setNodeMenu(null)
-                    onOpenCard(menuCard.id)
-                  }}
-                >
-                  {t('board.openCard')}
-                </button>
-                <button
-                  className="block w-full px-3 py-2 text-left text-sm hover:bg-raised"
-                  onClick={() => {
-                    setNodeMenu(null)
-                    setLinkMode(true)
-                    setLinkFrom(menuCard.id)
-                  }}
-                >
-                  {t('board.linkToOther')}
-                </button>
-              </>
+              <button
+                className="block w-full px-3 py-2 text-left text-sm hover:bg-raised"
+                onClick={() => {
+                  setNodeMenu(null)
+                  onOpenCard(menuCard.id)
+                }}
+              >
+                {t('board.openCard')}
+              </button>
             )}
+            {/* Ligar vale para qualquer nó (0.6.10): card, em branco, texto e imagem. */}
+            <button
+              className="block w-full px-3 py-2 text-left text-sm hover:bg-raised"
+              onClick={() => {
+                setNodeMenu(null)
+                setLinkMode(true)
+                setLinkFrom(menuNode.id)
+              }}
+            >
+              {t('board.linkToOther')}
+            </button>
             {(menuNode.kind === 'blank' || menuNode.kind === 'text') && (
               <button
                 className="block w-full px-3 py-2 text-left text-sm hover:bg-raised"
