@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import type { SqliteDatabase } from '../db/database'
 import type { CharacterSheet, CharacterSheetData, CharacterSheetInput, CharacterSheetKind, SheetFieldKind, SimpleSheetData, SpreadsheetSheetData } from '../types'
 import type { Locale } from '../locales'
 import { translate } from '../locales'
@@ -139,7 +139,7 @@ export function normalizeCharacterSheetData(kind: CharacterSheetKind, raw: unkno
  * para o mesmo arquivo da base.
  */
 export function copyCharacterSheet(
-  db: Database.Database,
+  db: SqliteDatabase,
   sourceId: string,
   opts: { name: string; cardId: string; fileMediaId?: string },
 ): CharacterSheet {
@@ -165,22 +165,22 @@ export function emptyCharacterSheetData(kind: CharacterSheetKind, locale: Locale
   return { sections: [{ id: newId(), title: translate(locale, 'sheets.newSheet.generalSection'), fields: [] }] }
 }
 
-function assertWorld(db: Database.Database, worldId: string): void {
+function assertWorld(db: SqliteDatabase, worldId: string): void {
   const world = db.prepare(`SELECT id FROM worlds WHERE id = ?`).get(worldId) as { id: string } | undefined
   if (!world) throw new Error('world-not-found')
 }
 
-export function listCharacterSheets(db: Database.Database, worldId: string): CharacterSheet[] {
+export function listCharacterSheets(db: SqliteDatabase, worldId: string): CharacterSheet[] {
   const rows = db.prepare(`SELECT * FROM character_sheets WHERE world_id = ? ORDER BY created_at`).all(worldId) as Record<string, unknown>[]
   return rows.map(rowToCharacterSheet)
 }
 
-export function getCharacterSheet(db: Database.Database, id: string): CharacterSheet | null {
+export function getCharacterSheet(db: SqliteDatabase, id: string): CharacterSheet | null {
   const row = db.prepare(`SELECT * FROM character_sheets WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   return row ? rowToCharacterSheet(row) : null
 }
 
-export function createCharacterSheet(db: Database.Database, worldId: string, input: CharacterSheetInput): CharacterSheet {
+export function createCharacterSheet(db: SqliteDatabase, worldId: string, input: CharacterSheetInput): CharacterSheet {
   assertWorld(db, worldId)
   if (typeof input.name !== 'string' || input.name.trim() === '') {
     throw new Error('ficha-sem-nome: a ficha precisa de um nome')
@@ -225,7 +225,7 @@ export function createCharacterSheet(db: Database.Database, worldId: string, inp
 }
 
 export function updateCharacterSheet(
-  db: Database.Database,
+  db: SqliteDatabase,
   id: string,
   patch: Partial<{ name: string; cardId: string | null; fileMediaId: string | null; data: CharacterSheetData }>,
 ): CharacterSheet {
@@ -260,7 +260,7 @@ export function updateCharacterSheet(
  * a mesma mídia e nenhum outro registro aponta para o arquivo). O main
  * apaga o arquivo físico — o núcleo não conhece a pasta de mídia.
  */
-export function removeCharacterSheet(db: Database.Database, id: string): { filePathToDelete: string | null } {
+export function removeCharacterSheet(db: SqliteDatabase, id: string): { filePathToDelete: string | null } {
   const existing = getCharacterSheet(db, id)
   if (!existing) return { filePathToDelete: null }
   let filePathToDelete: string | null = null

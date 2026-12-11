@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import type { SqliteDatabase } from '../db/database'
 import { existsSync } from 'node:fs'
 import type { RadioRepeatMode, RadioState, RadioTrack, YouTubeParsed, YouTubePlaylist } from '../types'
 import { getAppSetting, setAppSetting } from './appSettings'
@@ -28,7 +28,7 @@ export { parseYouTubeUrl, youtubeEmbedUrl } from './youtube'
 /** Formatos de áudio que o Chromium toca (e o diálogo de arquivo aceita). */
 export const RADIO_AUDIO_EXTENSIONS = ['mp3', 'ogg', 'oga', 'wav', 'flac', 'm4a', 'aac', 'opus', 'webm'] as const
 
-export function listRadioTracks(db: Database.Database): RadioTrack[] {
+export function listRadioTracks(db: SqliteDatabase): RadioTrack[] {
   try {
     const rows = db.prepare(`SELECT id, name, path, added_at FROM radio_tracks ORDER BY added_at ASC`).all() as { id: string; name: string; path: string; added_at: number }[]
     return rows.map((r) => ({ id: r.id, name: r.name, path: r.path, addedAt: r.added_at }))
@@ -37,7 +37,7 @@ export function listRadioTracks(db: Database.Database): RadioTrack[] {
   }
 }
 
-export function addRadioTrack(db: Database.Database, input: { name: string; path: string }): RadioTrack {
+export function addRadioTrack(db: SqliteDatabase, input: { name: string; path: string }): RadioTrack {
   const name = input.name.trim()
   const path = input.path.trim()
   if (!name || !path) throw new Error('radio-invalido: nome e caminho são obrigatórios')
@@ -49,11 +49,11 @@ export function addRadioTrack(db: Database.Database, input: { name: string; path
   return track
 }
 
-export function removeRadioTrack(db: Database.Database, id: string): void {
+export function removeRadioTrack(db: SqliteDatabase, id: string): void {
   db.prepare(`DELETE FROM radio_tracks WHERE id = ?`).run(id)
 }
 
-export function getRadioTrack(db: Database.Database, id: string): RadioTrack | null {
+export function getRadioTrack(db: SqliteDatabase, id: string): RadioTrack | null {
   try {
     const row = db.prepare(`SELECT id, name, path, added_at FROM radio_tracks WHERE id = ?`).get(id) as { id: string; name: string; path: string; added_at: number } | undefined
     return row ? { id: row.id, name: row.name, path: row.path, addedAt: row.added_at } : null
@@ -72,7 +72,7 @@ export function radioTrackExists(path: string): boolean {
 }
 
 /** Lista de playlists/vídeos do YouTube guardados (0.6.2: lista, antes era um só). */
-export function listYoutubePlaylists(db: Database.Database): YouTubePlaylist[] {
+export function listYoutubePlaylists(db: SqliteDatabase): YouTubePlaylist[] {
   const raw = getAppSetting(db, 'radio.youtubePlaylists')
   if (!raw) return []
   try {
@@ -97,12 +97,12 @@ export function listYoutubePlaylists(db: Database.Database): YouTubePlaylist[] {
   }
 }
 
-function saveYoutubePlaylists(db: Database.Database, list: YouTubePlaylist[]): void {
+function saveYoutubePlaylists(db: SqliteDatabase, list: YouTubePlaylist[]): void {
   setAppSetting(db, 'radio.youtubePlaylists', JSON.stringify(list))
 }
 
 /** Adiciona uma playlist/vídeo à lista (link repetido não entra duas vezes). */
-export function addYoutubePlaylist(db: Database.Database, raw: string, name?: string): YouTubePlaylist {
+export function addYoutubePlaylist(db: SqliteDatabase, raw: string, name?: string): YouTubePlaylist {
   const trimmed = raw.trim()
   if (!trimmed) throw new Error('youtube-invalido: cole o link de uma playlist ou de um vídeo do YouTube')
   const parsed = parseYouTubeUrl(trimmed)
@@ -118,13 +118,13 @@ export function addYoutubePlaylist(db: Database.Database, raw: string, name?: st
 }
 
 /** Apaga uma playlist/vídeo da lista. */
-export function removeYoutubePlaylist(db: Database.Database, id: string): void {
+export function removeYoutubePlaylist(db: SqliteDatabase, id: string): void {
   const list = listYoutubePlaylists(db)
   saveYoutubePlaylists(db, list.filter((p) => p.id !== id))
 }
 
 /** Renomeia uma playlist/vídeo da lista (nome vazio volta a mostrar o id). */
-export function renameYoutubePlaylist(db: Database.Database, id: string, name: string): YouTubePlaylist | null {
+export function renameYoutubePlaylist(db: SqliteDatabase, id: string, name: string): YouTubePlaylist | null {
   const list = listYoutubePlaylists(db)
   const item = list.find((p) => p.id === id)
   if (!item) return null
@@ -164,7 +164,7 @@ export async function fetchYouTubePlaylistTitle(url: string, fetchImpl: FetchImp
 }
 
 /** Tudo que a tela do Rádio precisa numa só chamada. */
-export function getRadioState(db: Database.Database): RadioState {
+export function getRadioState(db: SqliteDatabase): RadioState {
   const last = getRadioLastPlayed(db)
   const prefs = getRadioPlaybackPrefs(db)
   return {
@@ -178,17 +178,17 @@ export function getRadioState(db: Database.Database): RadioState {
   }
 }
 
-export function getRadioVolume(db: Database.Database): number {
+export function getRadioVolume(db: SqliteDatabase): number {
   const raw = getAppSetting(db, 'radio.volume')
   const v = raw === null ? NaN : Number(raw)
   return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.8
 }
 
-export function setRadioVolume(db: Database.Database, volume: number): void {
+export function setRadioVolume(db: SqliteDatabase, volume: number): void {
   setAppSetting(db, 'radio.volume', String(Math.min(1, Math.max(0, volume))))
 }
 
-export function getRadioLastPlayed(db: Database.Database): { source: 'local' | 'youtube' | null; trackId: string | null } {
+export function getRadioLastPlayed(db: SqliteDatabase): { source: 'local' | 'youtube' | null; trackId: string | null } {
   const source = getAppSetting(db, 'radio.lastSource')
   const trackId = getAppSetting(db, 'radio.lastTrackId')
   return {
@@ -197,7 +197,7 @@ export function getRadioLastPlayed(db: Database.Database): { source: 'local' | '
   }
 }
 
-export function setRadioLastPlayed(db: Database.Database, source: 'local' | 'youtube' | null, trackId: string | null = null): void {
+export function setRadioLastPlayed(db: SqliteDatabase, source: 'local' | 'youtube' | null, trackId: string | null = null): void {
   setAppSetting(db, 'radio.lastSource', source ?? '')
   setAppSetting(db, 'radio.lastTrackId', trackId ?? '')
 }
@@ -207,7 +207,7 @@ export function setRadioLastPlayed(db: Database.Database, source: 'local' | 'you
  * reabrir do jeito que o usuário deixou. Valor estranho no banco cai no
  * padrão (aleatório desligado, repetir desligado) em vez de quebrar.
  */
-export function getRadioPlaybackPrefs(db: Database.Database): { shuffle: boolean; repeat: RadioRepeatMode } {
+export function getRadioPlaybackPrefs(db: SqliteDatabase): { shuffle: boolean; repeat: RadioRepeatMode } {
   const repeat = getAppSetting(db, 'radio.repeat')
   return {
     shuffle: getAppSetting(db, 'radio.shuffle') === '1',
@@ -215,7 +215,7 @@ export function getRadioPlaybackPrefs(db: Database.Database): { shuffle: boolean
   }
 }
 
-export function setRadioPlaybackPrefs(db: Database.Database, prefs: { shuffle: boolean; repeat: RadioRepeatMode }): void {
+export function setRadioPlaybackPrefs(db: SqliteDatabase, prefs: { shuffle: boolean; repeat: RadioRepeatMode }): void {
   setAppSetting(db, 'radio.shuffle', prefs.shuffle ? '1' : '0')
   setAppSetting(db, 'radio.repeat', prefs.repeat === 'all' || prefs.repeat === 'one' ? prefs.repeat : 'off')
 }
@@ -247,7 +247,7 @@ const VIDEO_ID_RE = /^[\w-]{11}$/
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-export function getCachedYouTubeTitles(db: Database.Database): Record<string, string> {
+export function getCachedYouTubeTitles(db: SqliteDatabase): Record<string, string> {
   const raw = getAppSetting(db, 'radio.ytTitles')
   if (!raw) return {}
   try {
@@ -263,7 +263,7 @@ export function getCachedYouTubeTitles(db: Database.Database): Record<string, st
   }
 }
 
-export function cacheYouTubeTitles(db: Database.Database, titles: Record<string, string>): void {
+export function cacheYouTubeTitles(db: SqliteDatabase, titles: Record<string, string>): void {
   const merged = { ...getCachedYouTubeTitles(db) }
   for (const [id, title] of Object.entries(titles)) {
     if (!VIDEO_ID_RE.test(id) || !title.trim()) continue
@@ -307,7 +307,7 @@ async function fetchOneYouTubeTitle(videoId: string, fetchImpl: FetchImpl): Prom
  * id → título (ou `null` para o que não deu para buscar agora).
  */
 export async function fetchYouTubeVideoTitles(
-  db: Database.Database,
+  db: SqliteDatabase,
   videoIds: string[],
   fetchImpl: FetchImpl = fetch,
 ): Promise<Record<string, string | null>> {

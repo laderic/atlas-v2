@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import type { SqliteDatabase } from '../db/database'
 import type { Quest, QuestStatus, Session } from '../types'
 import type { Locale } from '../locales'
 import { translate } from '../locales'
@@ -36,29 +36,29 @@ function rowToQuest(row: Record<string, unknown>): Quest {
   }
 }
 
-function assertWorld(db: Database.Database, worldId: string): void {
+function assertWorld(db: SqliteDatabase, worldId: string): void {
   const world = db.prepare(`SELECT id FROM worlds WHERE id = ?`).get(worldId) as { id: string } | undefined
   if (!world) throw new Error('world-not-found')
 }
 
-function assertCardInWorld(db: Database.Database, worldId: string, cardId: string): void {
+function assertCardInWorld(db: SqliteDatabase, worldId: string, cardId: string): void {
   const card = db.prepare(`SELECT id FROM cards WHERE id = ? AND world_id = ?`).get(cardId, worldId) as { id: string } | undefined
   if (!card) throw new Error('card-not-found')
 }
 
 /* ---------------- quests ---------------- */
 
-export function listQuests(db: Database.Database, worldId: string): Quest[] {
+export function listQuests(db: SqliteDatabase, worldId: string): Quest[] {
   const rows = db.prepare(`SELECT * FROM quests WHERE world_id = ? ORDER BY created_at`).all(worldId) as Record<string, unknown>[]
   return rows.map(rowToQuest)
 }
 
-export function getQuest(db: Database.Database, id: string): Quest | null {
+export function getQuest(db: SqliteDatabase, id: string): Quest | null {
   const row = db.prepare(`SELECT * FROM quests WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   return row ? rowToQuest(row) : null
 }
 
-export function createQuest(db: Database.Database, worldId: string, input: { title: string; description?: string }): Quest {
+export function createQuest(db: SqliteDatabase, worldId: string, input: { title: string; description?: string }): Quest {
   assertWorld(db, worldId)
   if (typeof input.title !== 'string' || input.title.trim() === '') {
     throw new Error('quest-sem-titulo: a quest precisa de um título')
@@ -80,7 +80,7 @@ export function createQuest(db: Database.Database, worldId: string, input: { tit
 }
 
 export function updateQuest(
-  db: Database.Database,
+  db: SqliteDatabase,
   id: string,
   patch: Partial<{ title: string; description: string; status: QuestStatus }>,
 ): Quest {
@@ -101,28 +101,28 @@ export function updateQuest(
   return next
 }
 
-export function setQuestStatus(db: Database.Database, id: string, status: QuestStatus): Quest {
+export function setQuestStatus(db: SqliteDatabase, id: string, status: QuestStatus): Quest {
   return updateQuest(db, id, { status })
 }
 
-export function removeQuest(db: Database.Database, id: string): void {
+export function removeQuest(db: SqliteDatabase, id: string): void {
   db.prepare(`DELETE FROM quests WHERE id = ?`).run(id)
 }
 
 /** Cards ligados a uma quest (ids, na ordem em que foram ligados). */
-export function listQuestCards(db: Database.Database, questId: string): string[] {
+export function listQuestCards(db: SqliteDatabase, questId: string): string[] {
   const rows = db.prepare(`SELECT card_id FROM quest_cards WHERE quest_id = ? ORDER BY rowid`).all(questId) as { card_id: string }[]
   return rows.map((r) => String(r.card_id))
 }
 
-export function addQuestCard(db: Database.Database, questId: string, cardId: string): void {
+export function addQuestCard(db: SqliteDatabase, questId: string, cardId: string): void {
   const quest = getQuest(db, questId)
   if (!quest) throw new Error('quest-not-found')
   assertCardInWorld(db, quest.worldId, cardId)
   db.prepare(`INSERT OR IGNORE INTO quest_cards (quest_id, card_id) VALUES (?, ?)`).run(questId, cardId)
 }
 
-export function removeQuestCard(db: Database.Database, questId: string, cardId: string): void {
+export function removeQuestCard(db: SqliteDatabase, questId: string, cardId: string): void {
   db.prepare(`DELETE FROM quest_cards WHERE quest_id = ? AND card_id = ?`).run(questId, cardId)
 }
 
@@ -142,18 +142,18 @@ function rowToSession(row: Record<string, unknown>): Session {
 }
 
 /** Sessões do mundo, da mais recente para a mais antiga (data real). */
-export function listSessions(db: Database.Database, worldId: string): Session[] {
+export function listSessions(db: SqliteDatabase, worldId: string): Session[] {
   const rows = db.prepare(`SELECT * FROM sessions WHERE world_id = ? ORDER BY date DESC, created_at DESC`).all(worldId) as Record<string, unknown>[]
   return rows.map(rowToSession)
 }
 
-export function getSession(db: Database.Database, id: string): Session | null {
+export function getSession(db: SqliteDatabase, id: string): Session | null {
   const row = db.prepare(`SELECT * FROM sessions WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   return row ? rowToSession(row) : null
 }
 
 export function createSession(
-  db: Database.Database,
+  db: SqliteDatabase,
   worldId: string,
   input: { title: string; date: number; notes?: string; questId?: string | null },
 ): Session {
@@ -187,7 +187,7 @@ export function createSession(
 }
 
 export function updateSession(
-  db: Database.Database,
+  db: SqliteDatabase,
   id: string,
   patch: Partial<{ title: string; date: number; notes: string; questId: string | null }>,
 ): Session {
@@ -215,6 +215,6 @@ export function updateSession(
   return next
 }
 
-export function removeSession(db: Database.Database, id: string): void {
+export function removeSession(db: SqliteDatabase, id: string): void {
   db.prepare(`DELETE FROM sessions WHERE id = ?`).run(id)
 }

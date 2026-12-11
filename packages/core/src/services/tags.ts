@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import type { SqliteDatabase } from '../db/database'
 import { ensureTagsTable } from '../db/migrations'
 import { normalizeTag } from './content'
 import { newId } from './store'
@@ -10,7 +10,7 @@ import type { TagMeta } from '../types'
  * As tags em si continuam vivendo no conteúdo dos cards (nós tagMention);
  * aqui fica só a descrição (e a cor), por (mundo, tag normalizada).
  */
-export function listTagMeta(db: Database.Database, worldId: string): TagMeta[] {
+export function listTagMeta(db: SqliteDatabase, worldId: string): TagMeta[] {
   ensureTagsTable(db)
   const rows = db
     .prepare(`SELECT name, description, color FROM tags WHERE world_id = ? ORDER BY name COLLATE NOCASE`)
@@ -18,7 +18,7 @@ export function listTagMeta(db: Database.Database, worldId: string): TagMeta[] {
   return rows.map((r) => ({ tag: normalizeTag(r.name), description: r.description, color: r.color }))
 }
 
-export function getTagDescription(db: Database.Database, worldId: string, tag: string): string | null {
+export function getTagDescription(db: SqliteDatabase, worldId: string, tag: string): string | null {
   ensureTagsTable(db)
   const row = db.prepare(`SELECT description FROM tags WHERE world_id = ? AND name = ?`).get(worldId, normalizeTag(tag)) as
     | { description: string | null }
@@ -27,7 +27,7 @@ export function getTagDescription(db: Database.Database, worldId: string, tag: s
 }
 
 /** Cria ou atualiza a descrição de uma tag (descrição vazia limpa o texto). */
-export function setTagDescription(db: Database.Database, worldId: string, tag: string, description: string): TagMeta {
+export function setTagDescription(db: SqliteDatabase, worldId: string, tag: string, description: string): TagMeta {
   ensureTagsTable(db)
   const clean = normalizeTag(tag)
   if (!clean) throw new Error('tag-name-required')

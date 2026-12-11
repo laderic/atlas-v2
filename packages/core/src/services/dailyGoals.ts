@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import type { SqliteDatabase } from '../db/database'
 import type { DailyGoalCounts, DailyGoalDef, DailyGoalHistoryEntry, DailyGoalMetric, DailyGoalToday } from '../types'
 import { translate, type Locale } from '../locales'
 import { countWords } from './calendar'
@@ -97,7 +97,7 @@ export function pickGoalIndex(dateStr: string, prevIndex: number | null = null):
   return index
 }
 
-function tableExists(db: Database.Database, name: string): boolean {
+function tableExists(db: SqliteDatabase, name: string): boolean {
   try {
     return (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ?`).get(name) as { n: number }).n > 0
   } catch {
@@ -105,7 +105,7 @@ function tableExists(db: Database.Database, name: string): boolean {
   }
 }
 
-function safeCount(db: Database.Database, sql: string, ...params: unknown[]): number {
+function safeCount(db: SqliteDatabase, sql: string, ...params: unknown[]): number {
   try {
     return (db.prepare(sql).get(...params) as { n: number }).n
   } catch {
@@ -118,7 +118,7 @@ function safeCount(db: Database.Database, sql: string, ...params: unknown[]): nu
  * progresso é a diferença. Tudo é global (todos os mundos): a meta é do
  * app, não de um mundo só.
  */
-export function computeCounts(db: Database.Database): DailyGoalCounts {
+export function computeCounts(db: SqliteDatabase): DailyGoalCounts {
   const counts = Object.fromEntries(METRIC_KEYS.map((k) => [k, 0])) as DailyGoalCounts
   if (!tableExists(db, 'worlds')) return counts
   counts.worlds = safeCount(db, `SELECT COUNT(*) AS n FROM worlds`)
@@ -194,7 +194,7 @@ function parseBaseline(raw: string): DailyGoalCounts {
   }
 }
 
-function readRow(db: Database.Database, date: string): DailyGoalRow | null {
+function readRow(db: SqliteDatabase, date: string): DailyGoalRow | null {
   if (!tableExists(db, 'daily_goals')) return null
   try {
     return (db.prepare(`SELECT date, goal_id, baseline, completed, completed_at FROM daily_goals WHERE date = ?`).get(date) as DailyGoalRow | undefined) ?? null
@@ -209,7 +209,7 @@ function readRow(db: Database.Database, date: string): DailyGoalRow | null {
  * Chamar de novo no mesmo dia não recria o baseline — o progresso
  * continua valendo desde o começo do dia.
  */
-export function getTodayGoal(db: Database.Database, todayStr = localDateString()): DailyGoalToday {
+export function getTodayGoal(db: SqliteDatabase, todayStr = localDateString()): DailyGoalToday {
   let row = readRow(db, todayStr)
   if (!row) {
     // Meta de ontem (para não repetir): a linha do dia anterior, se existir.
@@ -257,7 +257,7 @@ export function previousDateString(dateStr: string): string {
 }
 
 /** Histórico simples dos últimos 7 dias (meta e se foi cumprida). */
-export function listGoalHistory(db: Database.Database, todayStr = localDateString()): DailyGoalHistoryEntry[] {
+export function listGoalHistory(db: SqliteDatabase, todayStr = localDateString()): DailyGoalHistoryEntry[] {
   if (!tableExists(db, 'daily_goals')) return []
   try {
     const rows = db.prepare(`SELECT date, goal_id, completed FROM daily_goals WHERE date <= ? ORDER BY date DESC LIMIT 7`).all(todayStr) as { date: string; goal_id: string; completed: number }[]

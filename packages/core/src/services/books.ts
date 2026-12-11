@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import type { SqliteDatabase } from '../db/database'
 import type { Book, Chapter, ChapterRevision } from '../types'
 import { countWords } from './calendar'
 import { newId } from './store'
@@ -54,24 +54,24 @@ function rowToRevision(row: Record<string, unknown>): ChapterRevision {
   }
 }
 
-function assertWorld(db: Database.Database, worldId: string): void {
+function assertWorld(db: SqliteDatabase, worldId: string): void {
   const world = db.prepare(`SELECT id FROM worlds WHERE id = ?`).get(worldId) as { id: string } | undefined
   if (!world) throw new Error('world-not-found')
 }
 
 /* ---------------- livros ---------------- */
 
-export function listBooks(db: Database.Database, worldId: string): Book[] {
+export function listBooks(db: SqliteDatabase, worldId: string): Book[] {
   const rows = db.prepare(`SELECT * FROM books WHERE world_id = ? ORDER BY created_at`).all(worldId) as Record<string, unknown>[]
   return rows.map(rowToBook)
 }
 
-export function getBook(db: Database.Database, id: string): Book | null {
+export function getBook(db: SqliteDatabase, id: string): Book | null {
   const row = db.prepare(`SELECT * FROM books WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   return row ? rowToBook(row) : null
 }
 
-export function createBook(db: Database.Database, worldId: string, input: { title: string }): Book {
+export function createBook(db: SqliteDatabase, worldId: string, input: { title: string }): Book {
   assertWorld(db, worldId)
   if (typeof input.title !== 'string' || input.title.trim() === '') {
     throw new Error('livro-sem-titulo: o livro precisa de um título')
@@ -84,7 +84,7 @@ export function createBook(db: Database.Database, worldId: string, input: { titl
   return book
 }
 
-export function updateBook(db: Database.Database, id: string, patch: Partial<{ title: string }>): Book {
+export function updateBook(db: SqliteDatabase, id: string, patch: Partial<{ title: string }>): Book {
   const existing = getBook(db, id)
   if (!existing) throw new Error('livro-not-found')
   const next: Book = { ...existing, title: patch.title !== undefined ? patch.title.trim() : existing.title, updatedAt: Date.now() }
@@ -93,23 +93,23 @@ export function updateBook(db: Database.Database, id: string, patch: Partial<{ t
   return next
 }
 
-export function removeBook(db: Database.Database, id: string): void {
+export function removeBook(db: SqliteDatabase, id: string): void {
   db.prepare(`DELETE FROM books WHERE id = ?`).run(id)
 }
 
 /* ---------------- capítulos ---------------- */
 
-export function listChapters(db: Database.Database, bookId: string): Chapter[] {
+export function listChapters(db: SqliteDatabase, bookId: string): Chapter[] {
   const rows = db.prepare(`SELECT * FROM chapters WHERE book_id = ? ORDER BY position, created_at`).all(bookId) as Record<string, unknown>[]
   return rows.map(rowToChapter)
 }
 
-export function getChapter(db: Database.Database, id: string): Chapter | null {
+export function getChapter(db: SqliteDatabase, id: string): Chapter | null {
   const row = db.prepare(`SELECT * FROM chapters WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   return row ? rowToChapter(row) : null
 }
 
-export function createChapter(db: Database.Database, bookId: string, input: { title: string }): Chapter {
+export function createChapter(db: SqliteDatabase, bookId: string, input: { title: string }): Chapter {
   const book = getBook(db, bookId)
   if (!book) throw new Error('livro-not-found')
   if (typeof input.title !== 'string' || input.title.trim() === '') {
@@ -133,7 +133,7 @@ export function createChapter(db: Database.Database, bookId: string, input: { ti
 }
 
 /** Última revisão de um capítulo (a mais recente). */
-export function latestRevision(db: Database.Database, chapterId: string): ChapterRevision | null {
+export function latestRevision(db: SqliteDatabase, chapterId: string): ChapterRevision | null {
   const row = db.prepare(`SELECT * FROM chapter_revisions WHERE chapter_id = ? ORDER BY created_at DESC LIMIT 1`).get(chapterId) as Record<string, unknown> | undefined
   return row ? rowToRevision(row) : null
 }
@@ -142,7 +142,7 @@ export function latestRevision(db: Database.Database, chapterId: string): Chapte
  * Guarda uma revisão nova do texto, sem perguntar se a mudança é
  * relevante — usado pela restauração, que nunca pode perder o texto atual.
  */
-export function createRevision(db: Database.Database, chapterId: string, content: string, now = Date.now()): ChapterRevision {
+export function createRevision(db: SqliteDatabase, chapterId: string, content: string, now = Date.now()): ChapterRevision {
   const revision: ChapterRevision = { id: newId(), chapterId, content, wordCount: countWords(content), createdAt: now }
   db.prepare(`INSERT INTO chapter_revisions (id, chapter_id, content, word_count, created_at) VALUES (?, ?, ?, ?, ?)`).run(
     revision.id, revision.chapterId, revision.content, revision.wordCount, revision.createdAt,
@@ -159,7 +159,7 @@ export function createRevision(db: Database.Database, chapterId: string, content
  * Decide se salvar este texto merece uma revisão nova — e, se sim, guarda.
  * Chamado dentro de `updateChapter`; também usado pelos testes.
  */
-export function maybeCreateRevision(db: Database.Database, chapterId: string, content: string, now = Date.now()): ChapterRevision | null {
+export function maybeCreateRevision(db: SqliteDatabase, chapterId: string, content: string, now = Date.now()): ChapterRevision | null {
   const latest = latestRevision(db, chapterId)
   if (latest && latest.content === content) return null
   if (latest) {
@@ -171,7 +171,7 @@ export function maybeCreateRevision(db: Database.Database, chapterId: string, co
 }
 
 export function updateChapter(
-  db: Database.Database,
+  db: SqliteDatabase,
   id: string,
   patch: Partial<{ title: string; content: string }>,
 ): Chapter {
@@ -195,25 +195,25 @@ export function updateChapter(
   return next
 }
 
-export function removeChapter(db: Database.Database, id: string): void {
+export function removeChapter(db: SqliteDatabase, id: string): void {
   db.prepare(`DELETE FROM chapters WHERE id = ?`).run(id)
 }
 
 /* ---------------- revisões ---------------- */
 
 /** Revisões de um capítulo, da mais recente para a mais antiga. */
-export function listRevisions(db: Database.Database, chapterId: string): ChapterRevision[] {
+export function listRevisions(db: SqliteDatabase, chapterId: string): ChapterRevision[] {
   const rows = db.prepare(`SELECT * FROM chapter_revisions WHERE chapter_id = ? ORDER BY created_at DESC`).all(chapterId) as Record<string, unknown>[]
   return rows.map(rowToRevision)
 }
 
-export function getRevision(db: Database.Database, id: string): ChapterRevision | null {
+export function getRevision(db: SqliteDatabase, id: string): ChapterRevision | null {
   const row = db.prepare(`SELECT * FROM chapter_revisions WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   return row ? rowToRevision(row) : null
 }
 
 /** Apaga UMA revisão (0.4.1): o texto do capítulo não muda, só o snapshot some. */
-export function removeRevision(db: Database.Database, id: string): void {
+export function removeRevision(db: SqliteDatabase, id: string): void {
   const existing = getRevision(db, id)
   if (!existing) throw new Error('revisao-not-found')
   db.prepare(`DELETE FROM chapter_revisions WHERE id = ?`).run(id)
@@ -224,7 +224,7 @@ export function removeRevision(db: Database.Database, id: string): void {
  * como revisão antes (se for diferente da última), para a restauração
  * nunca apagar o que estava escrito.
  */
-export function restoreRevision(db: Database.Database, revisionId: string): Chapter {
+export function restoreRevision(db: SqliteDatabase, revisionId: string): Chapter {
   const revision = getRevision(db, revisionId)
   if (!revision) throw new Error('revisao-not-found')
   const chapter = getChapter(db, revision.chapterId)

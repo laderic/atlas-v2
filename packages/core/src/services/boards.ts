@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import type { SqliteDatabase } from '../db/database'
 import { BOARD_NODE_DEFAULT_SIZES, BOARD_NODE_SIZE_LIMITS } from '../types'
 import type { Board, BoardEdge, BoardNode, BoardNodeEdge } from '../types'
 import type { Locale } from '../locales'
@@ -94,17 +94,17 @@ export function rowToBoardNodeEdge(row: Record<string, unknown>): BoardNodeEdge 
   }
 }
 
-export function listBoards(db: Database.Database, worldId: string): Board[] {
+export function listBoards(db: SqliteDatabase, worldId: string): Board[] {
   const rows = db.prepare(`SELECT * FROM boards WHERE world_id = ? ORDER BY created_at, rowid`).all(worldId) as Record<string, unknown>[]
   return rows.map(rowToBoard)
 }
 
-export function getBoard(db: Database.Database, id: string): Board | null {
+export function getBoard(db: SqliteDatabase, id: string): Board | null {
   const row = db.prepare(`SELECT * FROM boards WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   return row ? rowToBoard(row) : null
 }
 
-export function createBoard(db: Database.Database, input: { worldId: string; name: string }): Board {
+export function createBoard(db: SqliteDatabase, input: { worldId: string; name: string }): Board {
   const name = input.name.trim()
   if (!name) throw new Error('board-name-required')
   const world = db.prepare(`SELECT id FROM worlds WHERE id = ?`).get(input.worldId)
@@ -121,13 +121,13 @@ export function createBoard(db: Database.Database, input: { worldId: string; nam
  * idioma, 0.6.7) — o item Quadro da barra abre direto, sem o usuário ter
  * que criar nada. Idempotente.
  */
-export function ensureBoard(db: Database.Database, worldId: string, locale: Locale = 'pt-BR'): Board {
+export function ensureBoard(db: SqliteDatabase, worldId: string, locale: Locale = 'pt-BR'): Board {
   const existing = listBoards(db, worldId)
   if (existing.length > 0) return existing[0]
   return createBoard(db, { worldId, name: translate(locale, 'board.defaultName') })
 }
 
-export function updateBoard(db: Database.Database, id: string, patch: Partial<Pick<Board, 'name'>>): Board {
+export function updateBoard(db: SqliteDatabase, id: string, patch: Partial<Pick<Board, 'name'>>): Board {
   const existing = getBoard(db, id)
   if (!existing) throw new Error('board-not-found')
   const name = (patch.name ?? existing.name).trim()
@@ -136,7 +136,7 @@ export function updateBoard(db: Database.Database, id: string, patch: Partial<Pi
   return { ...existing, name, updatedAt: now() }
 }
 
-export function removeBoard(db: Database.Database, id: string): void {
+export function removeBoard(db: SqliteDatabase, id: string): void {
   // Nós e arestas somem junto (FK CASCADE); os links 'board' dos cards
   // ligados por ESTE quadro são removidos — os de menção ficam.
   db.transaction(() => {
@@ -151,12 +151,12 @@ export function removeBoard(db: Database.Database, id: string): void {
 
 /* ---------------- nós (cards, texto e imagem no canvas) ---------------- */
 
-export function listBoardNodes(db: Database.Database, boardId: string): BoardNode[] {
+export function listBoardNodes(db: SqliteDatabase, boardId: string): BoardNode[] {
   const rows = db.prepare(`SELECT * FROM board_nodes WHERE board_id = ? ORDER BY rowid`).all(boardId) as Record<string, unknown>[]
   return rows.map(rowToBoardNode)
 }
 
-export function getBoardNode(db: Database.Database, id: string): BoardNode | null {
+export function getBoardNode(db: SqliteDatabase, id: string): BoardNode | null {
   const row = db.prepare(`SELECT * FROM board_nodes WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   return row ? rowToBoardNode(row) : null
 }
@@ -165,7 +165,7 @@ function checkPosition(x: number, y: number): void {
   if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('node-posicao-invalida')
 }
 
-export function addBoardNode(db: Database.Database, input: { boardId: string; cardId: string; x: number; y: number }): BoardNode {
+export function addBoardNode(db: SqliteDatabase, input: { boardId: string; cardId: string; x: number; y: number }): BoardNode {
   const board = getBoard(db, input.boardId)
   if (!board) throw new Error('board-not-found')
   const card = db.prepare(`SELECT id, world_id FROM cards WHERE id = ?`).get(input.cardId) as { id: string; world_id: string } | undefined
@@ -188,7 +188,7 @@ export function addBoardNode(db: Database.Database, input: { boardId: string; ca
  * abrem a edição de texto (vira nó de texto); arrastar uma foto da
  * biblioteca para cima dele (ou "Colocar foto") vira nó de imagem.
  */
-export function addBlankNode(db: Database.Database, input: { boardId: string; x: number; y: number }): BoardNode {
+export function addBlankNode(db: SqliteDatabase, input: { boardId: string; x: number; y: number }): BoardNode {
   const board = getBoard(db, input.boardId)
   if (!board) throw new Error('board-not-found')
   checkPosition(input.x, input.y)
@@ -197,7 +197,7 @@ export function addBlankNode(db: Database.Database, input: { boardId: string; x:
   return node
 }
 
-function checkImageForBoard(db: Database.Database, board: Board, mediaId: string): void {
+function checkImageForBoard(db: SqliteDatabase, board: Board, mediaId: string): void {
   const media = db.prepare(`SELECT id, world_id FROM media WHERE id = ?`).get(mediaId) as { id: string; world_id: string | null } | undefined
   if (!media) throw new Error('media-not-found')
   if (media.world_id !== null && media.world_id !== board.worldId) {
@@ -206,7 +206,7 @@ function checkImageForBoard(db: Database.Database, board: Board, mediaId: string
 }
 
 /** Nó de imagem direto (soltar uma foto no canvas vazio). */
-export function addImageNode(db: Database.Database, input: { boardId: string; x: number; y: number; mediaId: string }): BoardNode {
+export function addImageNode(db: SqliteDatabase, input: { boardId: string; x: number; y: number; mediaId: string }): BoardNode {
   const board = getBoard(db, input.boardId)
   if (!board) throw new Error('board-not-found')
   checkPosition(input.x, input.y)
@@ -223,7 +223,7 @@ export function addImageNode(db: Database.Database, input: { boardId: string; x:
  * nó de texto. Salvar o texto vazio volta o nó a card em branco, para
  * não deixar uma caixinha de texto vazia no quadro.
  */
-export function setTextNode(db: Database.Database, id: string, text: string): BoardNode {
+export function setTextNode(db: SqliteDatabase, id: string, text: string): BoardNode {
   const node = getBoardNode(db, id)
   if (!node) throw new Error('node-not-found')
   if (node.kind !== 'blank' && node.kind !== 'text') throw new Error('node-nao-e-texto: esse nó não aceita texto')
@@ -240,7 +240,7 @@ export function setTextNode(db: Database.Database, id: string, text: string): Bo
  * Coloca (ou troca) a foto de um card em branco ou de um nó de imagem.
  * Um nó de card ou de texto não vira imagem — só o em branco vira.
  */
-export function setImageNode(db: Database.Database, id: string, mediaId: string): BoardNode {
+export function setImageNode(db: SqliteDatabase, id: string, mediaId: string): BoardNode {
   const node = getBoardNode(db, id)
   if (!node) throw new Error('node-not-found')
   if (node.kind !== 'blank' && node.kind !== 'image') throw new Error('node-nao-e-imagem: esse nó não aceita imagem')
@@ -268,7 +268,7 @@ export function setImageNode(db: Database.Database, id: string, mediaId: string)
  * exclusão de nó). Vale para qualquer tipo — o nó foi apagado antes,
  * então não há conflito com o UNIQUE de (board, card).
  */
-export function restoreBoardNode(db: Database.Database, node: BoardNode): BoardNode {
+export function restoreBoardNode(db: SqliteDatabase, node: BoardNode): BoardNode {
   const board = getBoard(db, node.boardId)
   if (!board) throw new Error('board-not-found')
   // O tamanho volta junto (0.6.11); objeto antigo sem width/height (ou
@@ -294,7 +294,7 @@ export function restoreBoardNode(db: Database.Database, node: BoardNode): BoardN
   return restored
 }
 
-export function moveBoardNode(db: Database.Database, id: string, x: number, y: number): BoardNode {
+export function moveBoardNode(db: SqliteDatabase, id: string, x: number, y: number): BoardNode {
   checkPosition(x, y)
   const row = db.prepare(`SELECT * FROM board_nodes WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   if (!row) throw new Error('node-not-found')
@@ -309,7 +309,7 @@ export function moveBoardNode(db: Database.Database, id: string, x: number, y: n
  * também é recusado (a interface já limita durante o arrasto; isto é a
  * trava do banco).
  */
-export function resizeBoardNode(db: Database.Database, id: string, width: number, height: number): BoardNode {
+export function resizeBoardNode(db: SqliteDatabase, id: string, width: number, height: number): BoardNode {
   const node = getBoardNode(db, id)
   if (!node) throw new Error('node-not-found')
   if (node.kind === 'card') throw new Error('node-nao-redimensiona: card do quadro mantém o tamanho padrão')
@@ -329,7 +329,7 @@ export function resizeBoardNode(db: Database.Database, id: string, width: number
   return { ...node, width: cleanWidth, height: cleanHeight }
 }
 
-export function removeBoardNode(db: Database.Database, id: string): void {
+export function removeBoardNode(db: SqliteDatabase, id: string): void {
   db.transaction(() => {
     const row = db.prepare(`SELECT * FROM board_nodes WHERE id = ?`).get(id) as Record<string, unknown> | undefined
     if (!row) return
@@ -353,13 +353,13 @@ export function removeBoardNode(db: Database.Database, id: string): void {
 
 /* ---------------- arestas (ligações = relações reais) ---------------- */
 
-export function listBoardEdges(db: Database.Database, boardId: string): BoardEdge[] {
+export function listBoardEdges(db: SqliteDatabase, boardId: string): BoardEdge[] {
   const rows = db.prepare(`SELECT * FROM board_edges WHERE board_id = ? ORDER BY rowid`).all(boardId) as Record<string, unknown>[]
   return rows.map(rowToBoardEdge)
 }
 
 export function addBoardEdge(
-  db: Database.Database,
+  db: SqliteDatabase,
   input: { boardId: string; sourceCardId: string; targetCardId: string; label?: string | null },
 ): BoardEdge {
   const board = getBoard(db, input.boardId)
@@ -398,7 +398,7 @@ function cleanEdgeLabel(label: string | null): string | null {
  * vazio apaga o rótulo. A relação em `card_links` não muda — o rótulo
  * vive só na aresta do quadro, como na criação.
  */
-export function setBoardEdgeLabel(db: Database.Database, id: string, label: string | null): BoardEdge {
+export function setBoardEdgeLabel(db: SqliteDatabase, id: string, label: string | null): BoardEdge {
   const row = db.prepare(`SELECT * FROM board_edges WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   if (!row) throw new Error('edge-not-found')
   const clean = cleanEdgeLabel(label)
@@ -406,7 +406,7 @@ export function setBoardEdgeLabel(db: Database.Database, id: string, label: stri
   return { ...rowToBoardEdge(row), label: clean }
 }
 
-export function removeBoardEdge(db: Database.Database, id: string): void {
+export function removeBoardEdge(db: SqliteDatabase, id: string): void {
   db.transaction(() => {
     const row = db.prepare(`SELECT * FROM board_edges WHERE id = ?`).get(id) as Record<string, unknown> | undefined
     if (!row) return
@@ -419,7 +419,7 @@ export function removeBoardEdge(db: Database.Database, id: string): void {
 
 /* ------------- ligações do quadro (nós que não são card, 0.6.10) ------------- */
 
-export function listBoardNodeEdges(db: Database.Database, boardId: string): BoardNodeEdge[] {
+export function listBoardNodeEdges(db: SqliteDatabase, boardId: string): BoardNodeEdge[] {
   const rows = db.prepare(`SELECT * FROM board_node_edges WHERE board_id = ? ORDER BY rowid`).all(boardId) as Record<string, unknown>[]
   return rows.map(rowToBoardNodeEdge)
 }
@@ -431,7 +431,7 @@ export function listBoardNodeEdges(db: Database.Database, boardId: string): Boar
  * Card com card continua pelo `addBoardEdge` (relação de verdade).
  */
 export function addBoardNodeEdge(
-  db: Database.Database,
+  db: SqliteDatabase,
   input: { boardId: string; fromNodeId: string; toNodeId: string; label?: string | null },
 ): BoardNodeEdge {
   const board = getBoard(db, input.boardId)
@@ -461,7 +461,7 @@ export function addBoardNodeEdge(
  * Edita o rótulo de uma ligação do quadro já criada (0.6.11) — as que
  * envolvem card em branco, texto ou imagem. Rótulo vazio apaga.
  */
-export function setBoardNodeEdgeLabel(db: Database.Database, id: string, label: string | null): BoardNodeEdge {
+export function setBoardNodeEdgeLabel(db: SqliteDatabase, id: string, label: string | null): BoardNodeEdge {
   const row = db.prepare(`SELECT * FROM board_node_edges WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   if (!row) throw new Error('edge-not-found')
   const clean = cleanEdgeLabel(label)
@@ -469,6 +469,6 @@ export function setBoardNodeEdgeLabel(db: Database.Database, id: string, label: 
   return { ...rowToBoardNodeEdge(row), label: clean }
 }
 
-export function removeBoardNodeEdge(db: Database.Database, id: string): void {
+export function removeBoardNodeEdge(db: SqliteDatabase, id: string): void {
   db.prepare(`DELETE FROM board_node_edges WHERE id = ?`).run(id)
 }

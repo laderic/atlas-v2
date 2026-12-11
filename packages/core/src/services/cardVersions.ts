@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import type { SqliteDatabase } from '../db/database'
 import type { Card, CardContent, CardVersion } from '../types'
 import { parseJson, toJson } from '../parseJson'
 import { docText } from './content'
@@ -52,7 +52,7 @@ export function snapshotsEqual(a: CardSnapshot, b: CardSnapshot): boolean {
 }
 
 /** Última versão de um card (a mais recente). O `rowid DESC` desempatas versões criadas no mesmo milissegundo (a restauração cria duas seguidas) — aqui o rowid só ordena linhas vivas, nunca identifica nada. */
-export function latestCardVersion(db: Database.Database, cardId: string): CardVersion | null {
+export function latestCardVersion(db: SqliteDatabase, cardId: string): CardVersion | null {
   const row = db.prepare(`SELECT * FROM card_versions WHERE card_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`).get(cardId) as Record<string, unknown> | undefined
   return row ? rowToVersion(row) : null
 }
@@ -62,7 +62,7 @@ export function latestCardVersion(db: Database.Database, cardId: string): CardVe
  * é relevante — usado pela restauração, que nunca pode perder o estado
  * atual. Apaga as mais antigas além das 5.
  */
-export function createCardVersion(db: Database.Database, cardId: string, snapshot: CardSnapshot, now = Date.now()): CardVersion {
+export function createCardVersion(db: SqliteDatabase, cardId: string, snapshot: CardSnapshot, now = Date.now()): CardVersion {
   const version: CardVersion = { id: newId(), cardId, ...snapshot, createdAt: now }
   db.prepare(`INSERT INTO card_versions (id, card_id, title, content, properties, type_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`).run(
     version.id, version.cardId, version.title, toJson(version.content), toJson(version.properties), version.typeId, version.createdAt,
@@ -79,7 +79,7 @@ export function createCardVersion(db: Database.Database, cardId: string, snapsho
  * Decide se guardar o estado anterior merece uma versão nova — e, se sim,
  * guarda. Chamado dentro de `updateCard`, com o estado ANTES da edição.
  */
-export function maybeCreateCardVersion(db: Database.Database, cardId: string, previous: CardSnapshot, now = Date.now()): CardVersion | null {
+export function maybeCreateCardVersion(db: SqliteDatabase, cardId: string, previous: CardSnapshot, now = Date.now()): CardVersion | null {
   const latest = latestCardVersion(db, cardId)
   if (latest && snapshotsEqual(latest, previous)) return null
   if (latest) {
@@ -94,18 +94,18 @@ export function maybeCreateCardVersion(db: Database.Database, cardId: string, pr
 }
 
 /** Versões de um card, da mais recente para a mais antiga. */
-export function listCardVersions(db: Database.Database, cardId: string): CardVersion[] {
+export function listCardVersions(db: SqliteDatabase, cardId: string): CardVersion[] {
   const rows = db.prepare(`SELECT * FROM card_versions WHERE card_id = ? ORDER BY created_at DESC, rowid DESC`).all(cardId) as Record<string, unknown>[]
   return rows.map(rowToVersion)
 }
 
-export function getCardVersion(db: Database.Database, id: string): CardVersion | null {
+export function getCardVersion(db: SqliteDatabase, id: string): CardVersion | null {
   const row = db.prepare(`SELECT * FROM card_versions WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   return row ? rowToVersion(row) : null
 }
 
 /** Apaga UMA versão: o card não muda, só o snapshot some. */
-export function removeCardVersion(db: Database.Database, id: string): void {
+export function removeCardVersion(db: SqliteDatabase, id: string): void {
   const existing = getCardVersion(db, id)
   if (!existing) throw new Error('versao-not-found')
   db.prepare(`DELETE FROM card_versions WHERE id = ?`).run(id)

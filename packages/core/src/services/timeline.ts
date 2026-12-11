@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import type { SqliteDatabase } from '../db/database'
 import type { FantasyDate, TimelineEvent, TimelineEventInput, WorldCalendar } from '../types'
 import { defaultCalendar, fantasyDayNumber, isValidFantasyDate, parseCalendarConfig } from './calendar'
 import { newId } from './store'
@@ -9,7 +9,7 @@ import { newId } from './store'
  * em JSON; sem linha, o mundo usa o calendário padrão.
  */
 
-export function getCalendar(db: Database.Database, worldId: string): WorldCalendar {
+export function getCalendar(db: SqliteDatabase, worldId: string): WorldCalendar {
   const row = db.prepare(`SELECT config FROM world_calendars WHERE world_id = ?`).get(worldId) as { config: string } | undefined
   if (!row) return defaultCalendar()
   try {
@@ -19,7 +19,7 @@ export function getCalendar(db: Database.Database, worldId: string): WorldCalend
   }
 }
 
-export function saveCalendar(db: Database.Database, worldId: string, calendar: WorldCalendar): WorldCalendar {
+export function saveCalendar(db: SqliteDatabase, worldId: string, calendar: WorldCalendar): WorldCalendar {
   const world = db.prepare(`SELECT id FROM worlds WHERE id = ?`).get(worldId) as { id: string } | undefined
   if (!world) throw new Error('world-not-found')
   const parsed = parseCalendarConfig(calendar)
@@ -45,7 +45,7 @@ function rowToTimelineEvent(row: Record<string, unknown>): TimelineEvent {
   }
 }
 
-function assertFantasyDate(db: Database.Database, worldId: string, date: FantasyDate): void {
+function assertFantasyDate(db: SqliteDatabase, worldId: string, date: FantasyDate): void {
   const calendar = getCalendar(db, worldId)
   if (!isValidFantasyDate(calendar, date)) {
     throw new Error('data-invalida: o dia ou o mês não existe no calendário deste mundo')
@@ -53,7 +53,7 @@ function assertFantasyDate(db: Database.Database, worldId: string, date: Fantasy
 }
 
 /** Eventos do mundo, em ordem cronológica no calendário de fantasia. */
-export function listTimelineEvents(db: Database.Database, worldId: string): TimelineEvent[] {
+export function listTimelineEvents(db: SqliteDatabase, worldId: string): TimelineEvent[] {
   const calendar = getCalendar(db, worldId)
   const rows = db.prepare(`SELECT * FROM timeline_events WHERE world_id = ?`).all(worldId) as Record<string, unknown>[]
   const events = rows.map(rowToTimelineEvent)
@@ -61,12 +61,12 @@ export function listTimelineEvents(db: Database.Database, worldId: string): Time
   return events
 }
 
-export function getTimelineEvent(db: Database.Database, id: string): TimelineEvent | null {
+export function getTimelineEvent(db: SqliteDatabase, id: string): TimelineEvent | null {
   const row = db.prepare(`SELECT * FROM timeline_events WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   return row ? rowToTimelineEvent(row) : null
 }
 
-export function createTimelineEvent(db: Database.Database, worldId: string, input: TimelineEventInput): TimelineEvent {
+export function createTimelineEvent(db: SqliteDatabase, worldId: string, input: TimelineEventInput): TimelineEvent {
   const world = db.prepare(`SELECT id FROM worlds WHERE id = ?`).get(worldId) as { id: string } | undefined
   if (!world) throw new Error('world-not-found')
   if (typeof input.title !== 'string' || input.title.trim() === '') {
@@ -99,7 +99,7 @@ export function createTimelineEvent(db: Database.Database, worldId: string, inpu
 }
 
 export function updateTimelineEvent(
-  db: Database.Database,
+  db: SqliteDatabase,
   id: string,
   patch: Partial<TimelineEventInput>,
 ): TimelineEvent {
@@ -127,6 +127,6 @@ export function updateTimelineEvent(
   return next
 }
 
-export function removeTimelineEvent(db: Database.Database, id: string): void {
+export function removeTimelineEvent(db: SqliteDatabase, id: string): void {
   db.prepare(`DELETE FROM timeline_events WHERE id = ?`).run(id)
 }

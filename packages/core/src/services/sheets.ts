@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import type { SqliteDatabase } from '../db/database'
 import type { CardSheet, SpreadsheetCellStyle, SpreadsheetSheetData } from '../types'
 import { cellRefName, isValidCellRef, parseCellRef } from './formula'
 
@@ -201,13 +201,13 @@ export function parseSheetCells(raw: string | null | undefined): Record<string, 
   }
 }
 
-export function getSheet(db: Database.Database, cardId: string): CardSheet {
+export function getSheet(db: SqliteDatabase, cardId: string): CardSheet {
   const row = db.prepare(`SELECT cells FROM card_sheets WHERE card_id = ?`).get(cardId) as { cells: string } | undefined
   return { cardId, cells: row ? parseSheetCells(row.cells) : {} }
 }
 
 /** Grava a planilha inteira do card (substitui as células). */
-export function saveSheet(db: Database.Database, cardId: string, cells: Record<string, string>): CardSheet {
+export function saveSheet(db: SqliteDatabase, cardId: string, cells: Record<string, string>): CardSheet {
   const card = db.prepare(`SELECT id FROM cards WHERE id = ?`).get(cardId) as { id: string } | undefined
   if (!card) throw new Error('card-not-found')
   const clean = normalizeSheetCells(cells)
@@ -219,7 +219,7 @@ export function saveSheet(db: Database.Database, cardId: string, cells: Record<s
 }
 
 /** A planilha do card tem alguma célula com conteúdo? */
-export function hasSheet(db: Database.Database, cardId: string): boolean {
+export function hasSheet(db: SqliteDatabase, cardId: string): boolean {
   const sheet = getSheet(db, cardId)
   return Object.keys(sheet.cells).length > 0
 }

@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import type { SqliteDatabase } from '../db/database'
 import type { MapTerrain, TerrainGrid, TerrainKind, TerrainPoint } from '../types'
 import { getMap } from './maps'
 import { newId } from './store'
@@ -66,13 +66,13 @@ export function rowToTerrain(row: Record<string, unknown>): MapTerrain {
   }
 }
 
-export function listTerrain(db: Database.Database, mapId: string): MapTerrain[] {
+export function listTerrain(db: SqliteDatabase, mapId: string): MapTerrain[] {
   const rows = db.prepare(`SELECT * FROM map_terrain WHERE map_id = ? ORDER BY rowid`).all(mapId) as Record<string, unknown>[]
   return rows.map(rowToTerrain)
 }
 
 export function addTerrainStroke(
-  db: Database.Database,
+  db: SqliteDatabase,
   input: { mapId: string; kind: string; points: unknown; size?: number },
 ): MapTerrain {
   const map = db.prepare(`SELECT id, kind FROM maps WHERE id = ?`).get(input.mapId) as { id: string; kind: string } | undefined
@@ -91,7 +91,7 @@ export function addTerrainStroke(
   return stroke
 }
 
-export function removeTerrainStroke(db: Database.Database, id: string): void {
+export function removeTerrainStroke(db: SqliteDatabase, id: string): void {
   db.prepare(`DELETE FROM map_terrain WHERE id = ?`).run(id)
 }
 
@@ -136,7 +136,7 @@ export function rasterizeStrokesIntoGrid(grid: TerrainGrid, strokes: MapTerrain[
  * banco na hora (criação ou migração), para o mapa abrir igual na
  * próxima vez.
  */
-export function getOrCreateTerrainGrid(db: Database.Database, mapId: string): TerrainGrid {
+export function getOrCreateTerrainGrid(db: SqliteDatabase, mapId: string): TerrainGrid {
   const map = getMap(db, mapId)
   if (!map) throw new Error('map-not-found')
   if (map.kind !== 'drawn') throw new Error('terrain-somente-desenhado: terrenos só vão em mapas desenhados em pergaminho')
@@ -161,7 +161,7 @@ export function getOrCreateTerrainGrid(db: Database.Database, mapId: string): Te
 }
 
 /** Grava a grade de um mapa desenhado (cria ou substitui a linha dele). */
-export function saveTerrainGrid(db: Database.Database, mapId: string, grid: TerrainGrid): void {
+export function saveTerrainGrid(db: SqliteDatabase, mapId: string, grid: TerrainGrid): void {
   const map = getMap(db, mapId)
   if (!map) throw new Error('map-not-found')
   if (map.kind !== 'drawn') throw new Error('terrain-somente-desenhado: terrenos só vão em mapas desenhados em pergaminho')

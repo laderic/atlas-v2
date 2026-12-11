@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
-import type Database from 'better-sqlite3'
+import type { SqliteDatabase } from '../db/database'
 import { newId } from './store'
 import type { FetchImpl } from './radio'
 import type { MediaItem } from '../types'
@@ -38,7 +38,7 @@ export function mediaKind(item: Pick<MediaItem, 'type' | 'filePath'>): 'image' |
 }
 
 /** Move uma mídia para uma pasta da biblioteca (null = sem pasta). */
-export function moveMediaToFolder(db: Database.Database, id: string, folderId: string | null): MediaItem {
+export function moveMediaToFolder(db: SqliteDatabase, id: string, folderId: string | null): MediaItem {
   const item = getMedia(db, id)
   if (!item) throw new Error('media-not-found')
   if (folderId) {
@@ -58,7 +58,7 @@ export const MAX_MEDIA_NAME_LENGTH = 200
  * por hash, então capas, fichas e qualquer lugar que mostre a mídia passam
  * a ver o nome novo sem quebrar nada.
  */
-export function renameMedia(db: Database.Database, id: string, name: string): MediaItem {
+export function renameMedia(db: SqliteDatabase, id: string, name: string): MediaItem {
   const item = getMedia(db, id)
   if (!item) throw new Error('media-not-found')
   const clean = name.trim()
@@ -68,13 +68,13 @@ export function renameMedia(db: Database.Database, id: string, name: string): Me
   return { ...item, name: clean }
 }
 
-export function getMedia(db: Database.Database, id: string): MediaItem | null {
+export function getMedia(db: SqliteDatabase, id: string): MediaItem | null {
   const row = db.prepare(`SELECT * FROM media WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   return row ? rowToMedia(row) : null
 }
 
 /** Todas as mídias de um mundo (as mais recentes primeiro). */
-export function listMedia(db: Database.Database, worldId: string): MediaItem[] {
+export function listMedia(db: SqliteDatabase, worldId: string): MediaItem[] {
   const rows = db.prepare(`SELECT * FROM media WHERE world_id = ? ORDER BY rowid DESC`).all(worldId) as Record<string, unknown>[]
   return rows.map(rowToMedia)
 }
@@ -85,7 +85,7 @@ export function listMedia(db: Database.Database, worldId: string): MediaItem[] {
 export { missingMediaIds } from './mediaList'
 
 /** `true` quando a mídia é capa de um mundo ou de um card — ou o PDF de uma ficha. */
-export function isMediaInUse(db: Database.Database, id: string): boolean {
+export function isMediaInUse(db: SqliteDatabase, id: string): boolean {
   const world = db.prepare(`SELECT id FROM worlds WHERE cover_media_id = ?`).get(id)
   if (world) return true
   const card = db.prepare(`SELECT id FROM cards WHERE cover_media_id = ?`).get(id)
@@ -104,7 +104,7 @@ export function isMediaInUse(db: Database.Database, id: string): boolean {
  * Exclui uma mídia — só se não estiver em uso (0.2.2): a biblioteca não
  * deixa apagar a capa de um mundo ou de um card por acidente.
  */
-export function deleteMedia(db: Database.Database, mediaDir: string, id: string): void {
+export function deleteMedia(db: SqliteDatabase, mediaDir: string, id: string): void {
   if (isMediaInUse(db, id)) throw new Error('media-in-use: a mídia é capa de um mundo ou de um card')
   removeMedia(db, mediaDir, id)
 }
@@ -114,7 +114,7 @@ export function hashFile(buffer: Buffer): string {
 }
 
 export function storeMedia(
-  db: Database.Database,
+  db: SqliteDatabase,
   mediaDir: string,
   input: { worldId: string | null; buffer: Buffer; name: string; type: string },
 ): MediaItem {
@@ -172,7 +172,7 @@ const EXT_BY_CONTENT_TYPE: Record<string, string> = {
  * não é imagem/vídeo, tamanho acima de 20 MB.
  */
 export async function importMediaFromUrl(
-  db: Database.Database,
+  db: SqliteDatabase,
   mediaDir: string,
   worldId: string,
   rawUrl: string,
@@ -231,7 +231,7 @@ export async function importMediaFromUrl(
   })
 }
 
-export function removeMedia(db: Database.Database, mediaDir: string, id: string): void {
+export function removeMedia(db: SqliteDatabase, mediaDir: string, id: string): void {
   const row = db.prepare(`SELECT * FROM media WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   if (!row) return
   db.prepare(`DELETE FROM media WHERE id = ?`).run(id)

@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import type { SqliteDatabase } from '../db/database'
 import type { MapPin, MapStamp, MapSummary, WorldMap } from '../types'
 import { newId } from './store'
 
@@ -78,7 +78,7 @@ export function rowToMapStamp(row: Record<string, unknown>): MapStamp {
   }
 }
 
-export function listMaps(db: Database.Database, worldId: string): WorldMap[] {
+export function listMaps(db: SqliteDatabase, worldId: string): WorldMap[] {
   const rows = db.prepare(`SELECT * FROM maps WHERE world_id = ? ORDER BY created_at, rowid`).all(worldId) as Record<string, unknown>[]
   return rows.map(rowToWorldMap)
 }
@@ -87,7 +87,7 @@ export function listMaps(db: Database.Database, worldId: string): WorldMap[] {
  * Resumos dos mapas do mundo para a home (0.6.0): cada mapa com a contagem
  * do que tem nele (pins, carimbos e caminhos), sem carregar os desenhos.
  */
-export function listMapSummaries(db: Database.Database, worldId: string): MapSummary[] {
+export function listMapSummaries(db: SqliteDatabase, worldId: string): MapSummary[] {
   return listMaps(db, worldId).map((map) => {
     const count = (table: string): number =>
       (db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE map_id = ?`).get(map.id) as { n: number }).n
@@ -100,13 +100,13 @@ export function listMapSummaries(db: Database.Database, worldId: string): MapSum
   })
 }
 
-export function getMap(db: Database.Database, id: string): WorldMap | null {
+export function getMap(db: SqliteDatabase, id: string): WorldMap | null {
   const row = db.prepare(`SELECT * FROM maps WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   return row ? rowToWorldMap(row) : null
 }
 
 export function createMap(
-  db: Database.Database,
+  db: SqliteDatabase,
   input: { worldId: string; name: string; kind?: 'image' | 'drawn'; backgroundMediaId?: string | null; width?: number; height?: number },
 ): WorldMap {
   const name = input.name.trim()
@@ -138,7 +138,7 @@ export function createMap(
   return map
 }
 
-export function updateMap(db: Database.Database, id: string, patch: Partial<Pick<WorldMap, 'name' | 'backgroundMediaId' | 'width' | 'height'>>): WorldMap {
+export function updateMap(db: SqliteDatabase, id: string, patch: Partial<Pick<WorldMap, 'name' | 'backgroundMediaId' | 'width' | 'height'>>): WorldMap {
   const existing = getMap(db, id)
   if (!existing) throw new Error('map-not-found')
   const updated: WorldMap = { ...existing, ...patch, updatedAt: now() }
@@ -157,19 +157,19 @@ export function updateMap(db: Database.Database, id: string, patch: Partial<Pick
   return updated
 }
 
-export function removeMap(db: Database.Database, id: string): void {
+export function removeMap(db: SqliteDatabase, id: string): void {
   // Pins e carimbos somem junto (FK CASCADE).
   db.prepare(`DELETE FROM maps WHERE id = ?`).run(id)
 }
 
 /* ---------------- pins ---------------- */
 
-export function listMapPins(db: Database.Database, mapId: string): MapPin[] {
+export function listMapPins(db: SqliteDatabase, mapId: string): MapPin[] {
   const rows = db.prepare(`SELECT * FROM map_pins WHERE map_id = ? ORDER BY rowid`).all(mapId) as Record<string, unknown>[]
   return rows.map(rowToMapPin)
 }
 
-export function addMapPin(db: Database.Database, input: { mapId: string; cardId: string; x: number; y: number }): MapPin {
+export function addMapPin(db: SqliteDatabase, input: { mapId: string; cardId: string; x: number; y: number }): MapPin {
   const map = getMap(db, input.mapId)
   if (!map) throw new Error('map-not-found')
   const card = db.prepare(`SELECT id, world_id FROM cards WHERE id = ?`).get(input.cardId) as { id: string; world_id: string } | undefined
@@ -188,7 +188,7 @@ export function addMapPin(db: Database.Database, input: { mapId: string; cardId:
   return pin
 }
 
-export function moveMapPin(db: Database.Database, id: string, x: number, y: number): MapPin {
+export function moveMapPin(db: SqliteDatabase, id: string, x: number, y: number): MapPin {
   assertRel(x, 'pin-x')
   assertRel(y, 'pin-y')
   const row = db.prepare(`SELECT * FROM map_pins WHERE id = ?`).get(id) as Record<string, unknown> | undefined
@@ -197,19 +197,19 @@ export function moveMapPin(db: Database.Database, id: string, x: number, y: numb
   return { ...rowToMapPin(row), x, y }
 }
 
-export function removeMapPin(db: Database.Database, id: string): void {
+export function removeMapPin(db: SqliteDatabase, id: string): void {
   db.prepare(`DELETE FROM map_pins WHERE id = ?`).run(id)
 }
 
 /* ---------------- carimbos (mapas desenhados) ---------------- */
 
-export function listMapStamps(db: Database.Database, mapId: string): MapStamp[] {
+export function listMapStamps(db: SqliteDatabase, mapId: string): MapStamp[] {
   const rows = db.prepare(`SELECT * FROM map_stamps WHERE map_id = ? ORDER BY rowid`).all(mapId) as Record<string, unknown>[]
   return rows.map(rowToMapStamp)
 }
 
 export function addMapStamp(
-  db: Database.Database,
+  db: SqliteDatabase,
   input: { mapId: string; asset: string; x: number; y: number; scale?: number; rotation?: number; flip?: boolean },
 ): MapStamp {
   const map = getMap(db, input.mapId)
@@ -231,7 +231,7 @@ export function addMapStamp(
 }
 
 export function updateMapStamp(
-  db: Database.Database,
+  db: SqliteDatabase,
   id: string,
   patch: Partial<Pick<MapStamp, 'x' | 'y' | 'scale' | 'rotation' | 'asset' | 'flip'>>,
 ): MapStamp {
@@ -249,6 +249,6 @@ export function updateMapStamp(
   return updated
 }
 
-export function removeMapStamp(db: Database.Database, id: string): void {
+export function removeMapStamp(db: SqliteDatabase, id: string): void {
   db.prepare(`DELETE FROM map_stamps WHERE id = ?`).run(id)
 }

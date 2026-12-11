@@ -6,13 +6,13 @@
  * são sincronizados DENTRO da mesma transação da escrita — o mesmo padrão
  * do índice de busca (revisão, item 6).
  */
-import type Database from 'better-sqlite3'
+import type { SqliteDatabase } from '../db/database'
 import { extractTags } from './content'
 import { listCards, rowToCard } from './store'
 import type { Card } from '../types'
 
 /** Cards que este card menciona. */
-export function listMentions(db: Database.Database, cardId: string): Card[] {
+export function listMentions(db: SqliteDatabase, cardId: string): Card[] {
   const rows = db
     .prepare(
       `SELECT c.* FROM cards c
@@ -25,7 +25,7 @@ export function listMentions(db: Database.Database, cardId: string): Card[] {
 }
 
 /** Cards que mencionam este card (backlinks). */
-export function listBacklinks(db: Database.Database, cardId: string): Card[] {
+export function listBacklinks(db: SqliteDatabase, cardId: string): Card[] {
   const rows = db
     .prepare(
       `SELECT c.* FROM cards c
@@ -38,7 +38,7 @@ export function listBacklinks(db: Database.Database, cardId: string): Card[] {
 }
 
 /** Todas as tags usadas num mundo, com contagem, ordenadas por uso. */
-export function listWorldTags(db: Database.Database, worldId: string): { tag: string; count: number }[] {
+export function listWorldTags(db: SqliteDatabase, worldId: string): { tag: string; count: number }[] {
   const counts = new Map<string, number>()
   for (const card of listCards(db, worldId)) {
     for (const tag of extractTags(card.content)) {
@@ -55,7 +55,7 @@ export function listWorldTags(db: Database.Database, worldId: string): { tag: st
  * letras e números (o tokenizador remove diacríticos), cada termo vira uma
  * busca por prefixo — `MATCH ?` com parâmetro ligado, nunca interpolado.
  */
-export function searchCards(db: Database.Database, worldId: string, query: string): Card[] {
+export function searchCards(db: SqliteDatabase, worldId: string, query: string): Card[] {
   const tokens = [...new Set(query.match(/[\p{L}\p{N}]+/gu) ?? [])].slice(0, 8)
   if (tokens.length === 0) return []
   const match = tokens.map((t) => `"${t.replace(/"/g, '""')}"*`).join(' ')

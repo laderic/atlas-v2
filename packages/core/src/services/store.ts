@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import type { SqliteDatabase } from '../db/database'
 import { translate, type Locale } from '../locales'
 import { extractMentions, extractTags, normalizeContentDoc, normalizeTag } from './content'
 import { isUniqueItem } from './inventory'
@@ -26,7 +26,7 @@ function now(): number {
  * em `entity_id` para o `OR REPLACE` detectar conflito. O padrão é
  * delete + insert — sempre dentro da mesma transação da escrita do card.
  */
-export function indexCard(db: Database.Database, card: Card): void {
+export function indexCard(db: SqliteDatabase, card: Card): void {
   const body = JSON.stringify(card.content) + ' ' + JSON.stringify(card.properties)
   db.prepare(`DELETE FROM search_index WHERE entity_type = 'card' AND entity_id = ?`).run(card.id)
   db.prepare(
@@ -35,12 +35,12 @@ export function indexCard(db: Database.Database, card: Card): void {
   ).run(card.id, card.worldId, card.title, body)
 }
 
-export function removeFromIndex(db: Database.Database, cardId: string): void {
+export function removeFromIndex(db: SqliteDatabase, cardId: string): void {
   db.prepare(`DELETE FROM search_index WHERE entity_id = ?`).run(cardId)
 }
 
 /** Reconstrói o índice do zero; usado na abertura se órfãos/faltantes forem detectados. Devolve quantos cards foram indexados. */
-export function rebuildSearchIndex(db: Database.Database): number {
+export function rebuildSearchIndex(db: SqliteDatabase): number {
   let indexed = 0
   db.transaction(() => {
     db.exec(`DELETE FROM search_index`)
@@ -54,7 +54,7 @@ export function rebuildSearchIndex(db: Database.Database): number {
 }
 
 /** Verifica órfãos e faltantes por conteúdo, não só por contagem (revisão, item 6). */
-export function searchIndexIsHealthy(db: Database.Database): boolean {
+export function searchIndexIsHealthy(db: SqliteDatabase): boolean {
   const missing = (
     db.prepare(
       `SELECT COUNT(*) AS n FROM cards c LEFT JOIN search_index s ON s.entity_id = c.id WHERE s.entity_id IS NULL`,
@@ -70,12 +70,12 @@ export function searchIndexIsHealthy(db: Database.Database): boolean {
 
 /* ---------------- mundos ---------------- */
 
-export function listWorlds(db: Database.Database): World[] {
+export function listWorlds(db: SqliteDatabase): World[] {
   const rows = db.prepare(`SELECT * FROM worlds ORDER BY updated_at DESC`).all() as Record<string, unknown>[]
   return rows.map(rowToWorld)
 }
 
-export function getWorld(db: Database.Database, id: string): World | null {
+export function getWorld(db: SqliteDatabase, id: string): World | null {
   const row = db.prepare(`SELECT * FROM worlds WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   return row ? rowToWorld(row) : null
 }
@@ -107,7 +107,7 @@ export function applyQuantityRule(name: string, schema: CardType['schema']): Car
  * corrige os mundos do Atlas antigo, cujos tipos ganharam a quantidade em
  * todos eles. Idempotente e sem apagar dados de cards.
  */
-export function normalizeQuantityField(db: Database.Database): void {
+export function normalizeQuantityField(db: SqliteDatabase): void {
   const rows = db.prepare(`SELECT id, name, schema FROM card_types`).all() as Record<string, unknown>[]
   const update = db.prepare(`UPDATE card_types SET schema = ? WHERE id = ?`)
   for (const row of rows) {
@@ -131,7 +131,7 @@ export function normalizeQuantityField(db: Database.Database): void {
  *   (o usuário pode trocar o tipo depois, dentro do editor do card).
  * Idempotente: rodar de novo não faz nada (os tipos antigos já sumiram).
  */
-export function normalizeLegacyTypes(db: Database.Database): void {
+export function normalizeLegacyTypes(db: SqliteDatabase): void {
   const rows = db.prepare(`SELECT id, world_id, name, icon, color, schema FROM card_types`).all() as Record<string, unknown>[]
   for (const row of rows) {
     const name = String(row.name)
@@ -181,7 +181,7 @@ export function normalizeLegacyTypes(db: Database.Database): void {
  * Também resincroniza os links, caso uma duplicata removida fosse de um
  * card diferente com o mesmo título.
  */
-export function normalizeMentionContent(db: Database.Database): void {
+export function normalizeMentionContent(db: SqliteDatabase): void {
   const rows = db.prepare(`SELECT id, content FROM cards`).all() as Record<string, unknown>[]
   const update = db.prepare(`UPDATE cards SET content = ? WHERE id = ?`)
   for (const row of rows) {
@@ -208,7 +208,7 @@ export function normalizeMentionContent(db: Database.Database): void {
  * maiúsculas/minúsculas) e sem apagar tipos customizados nem cards.
  * Idempotente: rodar de novo não faz nada.
  */
-export function ensureDefaultCardTypes(db: Database.Database): void {
+export function ensureDefaultCardTypes(db: SqliteDatabase): void {
   const worlds = db.prepare(`SELECT id FROM worlds`).all() as { id: string }[]
   // Casa pelo ÍCONE (0.6.7), nunca pelo nome: mundos criados em inglês
   // têm os tipos com o nome em inglês, e casar por nome duplicaria os
@@ -357,7 +357,7 @@ export function defaultCardTypes(locale: Locale): { key: string; name: string; i
   }))
 }
 
-export function createWorld(db: Database.Database, input: { name: string; description?: string; theme?: WorldTheme; locale?: Locale }): World {
+export function createWorld(db: SqliteDatabase, input: { name: string; description?: string; theme?: WorldTheme; locale?: Locale }): World {
   const world: World = {
     id: newId(),
     name: input.name.trim(),
@@ -386,7 +386,7 @@ export function createWorld(db: Database.Database, input: { name: string; descri
   return world
 }
 
-export function updateWorld(db: Database.Database, id: string, patch: Partial<Pick<World, 'name' | 'description' | 'theme' | 'coverMediaId'>>): World {
+export function updateWorld(db: SqliteDatabase, id: string, patch: Partial<Pick<World, 'name' | 'description' | 'theme' | 'coverMediaId'>>): World {
   const existing = db.prepare(`SELECT * FROM worlds WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   if (!existing) throw new Error('world-not-found')
   const world = { ...rowToWorld(existing), ...patch, updatedAt: now() }
@@ -404,13 +404,13 @@ export function updateWorld(db: Database.Database, id: string, patch: Partial<Pi
   return world
 }
 
-export function removeWorld(db: Database.Database, id: string): void {
+export function removeWorld(db: SqliteDatabase, id: string): void {
   // Excluir o mundo apaga a mídia junto (FK CASCADE) — sem órfãos.
   db.prepare(`DELETE FROM worlds WHERE id = ?`).run(id)
 }
 
 /** Contagens por tipo e cards recentes — o painel da home do mundo. */
-export function getWorldStats(db: Database.Database, worldId: string): WorldStats {
+export function getWorldStats(db: SqliteDatabase, worldId: string): WorldStats {
   const world = getWorld(db, worldId)
   if (!world) throw new Error('world-not-found')
   const totalCards = (db.prepare(`SELECT COUNT(*) AS n FROM cards WHERE world_id = ?`).get(worldId) as { n: number }).n
@@ -470,7 +470,7 @@ function cleanSchema(schema: CardType['schema'] | undefined): CardType['schema']
   return out
 }
 
-export function listCardTypes(db: Database.Database, worldId: string): CardType[] {
+export function listCardTypes(db: SqliteDatabase, worldId: string): CardType[] {
   // Mundos antigos ganham os tipos padrão que faltam (0.2.4) — a lista
   // se autocura, então a UI sempre mostra os tipos atuais.
   ensureDefaultCardTypes(db)
@@ -478,7 +478,7 @@ export function listCardTypes(db: Database.Database, worldId: string): CardType[
   return rows.map(rowToCardType)
 }
 
-export function createCardType(db: Database.Database, input: { worldId: string } & CardTypeInput): CardType {
+export function createCardType(db: SqliteDatabase, input: { worldId: string } & CardTypeInput): CardType {
   const name = input.name.trim()
   if (!name) throw new Error('card-type-name-required')
   const world = getWorld(db, input.worldId)
@@ -498,7 +498,7 @@ export function createCardType(db: Database.Database, input: { worldId: string }
   return type
 }
 
-export function updateCardType(db: Database.Database, id: string, patch: Partial<CardTypeInput>): CardType {
+export function updateCardType(db: SqliteDatabase, id: string, patch: Partial<CardTypeInput>): CardType {
   const row = db.prepare(`SELECT * FROM card_types WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   if (!row) throw new Error('card-type-not-found')
   const type = rowToCardType(row)
@@ -516,7 +516,7 @@ export function updateCardType(db: Database.Database, id: string, patch: Partial
   return type
 }
 
-export function removeCardType(db: Database.Database, id: string): void {
+export function removeCardType(db: SqliteDatabase, id: string): void {
   // Cards com esse tipo ficam "Sem tipo" (FK ON DELETE SET NULL).
   db.prepare(`DELETE FROM card_types WHERE id = ?`).run(id)
 }
@@ -535,12 +535,12 @@ export function rowToFolder(row: Record<string, unknown>): Folder {
   }
 }
 
-export function listFolders(db: Database.Database, worldId: string, scope = 'cards'): Folder[] {
+export function listFolders(db: SqliteDatabase, worldId: string, scope = 'cards'): Folder[] {
   const rows = db.prepare(`SELECT * FROM folders WHERE world_id = ? AND scope = ? ORDER BY position, name COLLATE NOCASE`).all(worldId, scope) as Record<string, unknown>[]
   return rows.map(rowToFolder)
 }
 
-export function createFolder(db: Database.Database, input: { worldId: string; scope?: string } & FolderInput): Folder {
+export function createFolder(db: SqliteDatabase, input: { worldId: string; scope?: string } & FolderInput): Folder {
   const name = input.name.trim()
   if (!name) throw new Error('folder-name-required')
   const world = getWorld(db, input.worldId)
@@ -566,7 +566,7 @@ export function createFolder(db: Database.Database, input: { worldId: string; sc
   return folder
 }
 
-export function updateFolder(db: Database.Database, id: string, patch: Partial<FolderInput & { position?: number }>): Folder {
+export function updateFolder(db: SqliteDatabase, id: string, patch: Partial<FolderInput & { position?: number }>): Folder {
   const row = db.prepare(`SELECT * FROM folders WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   if (!row) throw new Error('folder-not-found')
   const folder = rowToFolder(row)
@@ -590,7 +590,7 @@ export function updateFolder(db: Database.Database, id: string, patch: Partial<F
   return folder
 }
 
-export function removeFolder(db: Database.Database, id: string): void {
+export function removeFolder(db: SqliteDatabase, id: string): void {
   // Cards na pasta ficam sem pasta (FK ON DELETE SET NULL); subpastas somem junto (CASCADE).
   db.prepare(`DELETE FROM folders WHERE id = ?`).run(id)
 }
@@ -601,7 +601,7 @@ export function removeFolder(db: Database.Database, id: string): void {
  * persistida no `position` — a árvore lista por `position`. Nas pontas,
  * não faz nada (devolve a pasta como está).
  */
-export function moveFolder(db: Database.Database, id: string, direction: 'up' | 'down'): Folder {
+export function moveFolder(db: SqliteDatabase, id: string, direction: 'up' | 'down'): Folder {
   const row = db.prepare(`SELECT * FROM folders WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   if (!row) throw new Error('folder-not-found')
   const folder = rowToFolder(row)
@@ -618,7 +618,7 @@ export function moveFolder(db: Database.Database, id: string, direction: 'up' | 
 
 /* ---------------- cards ---------------- */
 
-export function listCards(db: Database.Database, worldId: string, filters?: CardFilters): Card[] {
+export function listCards(db: SqliteDatabase, worldId: string, filters?: CardFilters): Card[] {
   let sql = `SELECT * FROM cards WHERE world_id = ?`
   const params: unknown[] = [worldId]
   if (filters?.typeId !== undefined) {
@@ -646,13 +646,13 @@ export function listCards(db: Database.Database, worldId: string, filters?: Card
   return cards
 }
 
-export function getCard(db: Database.Database, id: string): Card | null {
+export function getCard(db: SqliteDatabase, id: string): Card | null {
   const row = db.prepare(`SELECT * FROM cards WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   return row ? rowToCard(row) : null
 }
 
 export function createCard(
-  db: Database.Database,
+  db: SqliteDatabase,
   input: { worldId: string; title: string; typeId?: string | null; folderId?: string | null; content?: Record<string, unknown>; properties?: Record<string, unknown>; coverMediaId?: string | null },
 ): Card {
   const card: Card = {
@@ -694,7 +694,7 @@ export function createCard(
  * Fica aqui (e não em links.ts) para não criar import circular: links.ts
  * importa o store. Sempre dentro da transação da escrita do card.
  */
-export function syncCardLinks(db: Database.Database, card: Card): void {
+export function syncCardLinks(db: SqliteDatabase, card: Card): void {
   const mentioned = extractMentions(card.content)
   db.prepare(`DELETE FROM card_links WHERE source_card_id = ? AND relation = 'mention'`).run(card.id)
   const insert = db.prepare(
@@ -712,7 +712,7 @@ export function syncCardLinks(db: Database.Database, card: Card): void {
  * Atualiza um card e devolve o resumo. A validação de `properties` contra o
  * schema do tipo (revisão, item 10) é feita antes da transação.
  */
-export function updateCard(db: Database.Database, id: string, patch: CardPatch): Card {
+export function updateCard(db: SqliteDatabase, id: string, patch: CardPatch): Card {
   const existing = getCard(db, id)
   if (!existing) throw new Error('card-not-found')
   // O tipo efetivo pode mudar no mesmo patch das properties: validar contra
@@ -764,7 +764,7 @@ export function updateCard(db: Database.Database, id: string, patch: CardPatch):
  * atrás) e a restauração cria uma versão nova com o conteúdo restaurado —
  * o histórico nunca é apagado. Pasta, capa e fixado não mudam.
  */
-export function restoreCardVersion(db: Database.Database, versionId: string): Card {
+export function restoreCardVersion(db: SqliteDatabase, versionId: string): Card {
   const version = getCardVersion(db, versionId)
   if (!version) throw new Error('versao-not-found')
   const card = getCard(db, version.cardId)
@@ -783,7 +783,7 @@ export function restoreCardVersion(db: Database.Database, versionId: string): Ca
   return restored
 }
 
-export function removeCard(db: Database.Database, id: string): void {
+export function removeCard(db: SqliteDatabase, id: string): void {
   db.transaction(() => {
     db.prepare(`DELETE FROM cards WHERE id = ?`).run(id)
     // As versões morrem com o card (o card não existe mais para voltar).
@@ -796,7 +796,7 @@ export function removeCard(db: Database.Database, id: string): void {
 export { inventoryCandidates, inventoryOf } from './inventory'
 
 /** Valida um inventário: só ids de cards Item existentes (e a regra do único). */
-function cleanInventory(db: Database.Database, card: Card, ids: unknown): string[] {
+function cleanInventory(db: SqliteDatabase, card: Card, ids: unknown): string[] {
   if (!Array.isArray(ids)) return []
   const out: string[] = []
   for (const id of ids) {
@@ -822,7 +822,7 @@ function cleanInventory(db: Database.Database, card: Card, ids: unknown): string
 }
 
 /** Descarta chaves fora do schema do tipo e valida valores por tipo. */
-export function cleanProperties(db: Database.Database, card: Card, properties: Record<string, unknown> | undefined, typeIdOverride?: string | null): Record<string, unknown> {
+export function cleanProperties(db: SqliteDatabase, card: Card, properties: Record<string, unknown> | undefined, typeIdOverride?: string | null): Record<string, unknown> {
   if (properties === undefined) return card.properties
   const typeId = typeIdOverride !== undefined ? typeIdOverride : card.typeId
   const out: Record<string, unknown> = {}

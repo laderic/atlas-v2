@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import type { SqliteDatabase } from '../db/database'
 import { parseJson } from '../parseJson'
 import type { CardBirthday } from '../types'
 import { daysPerYear, daysUntilMonthDay, fantasyDayNumber, isValidFantasyDate, parseBirthdayValue } from './calendar'
@@ -14,7 +14,7 @@ import { getCalendar } from './timeline'
  */
 
 /** Aniversários do mundo, ordenados pelo dia do ano no calendário de fantasia. */
-export function listBirthdays(db: Database.Database, worldId: string): CardBirthday[] {
+export function listBirthdays(db: SqliteDatabase, worldId: string): CardBirthday[] {
   const calendar = getCalendar(db, worldId)
   const yearDays = daysPerYear(calendar)
   const current = calendar.currentDate ?? null

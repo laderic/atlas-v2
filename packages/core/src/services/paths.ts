@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import type { SqliteDatabase } from '../db/database'
 import type { MapPath, PathStyle, TerrainPoint } from '../types'
 import { newId } from './store'
 import { getMap } from './maps'
@@ -101,18 +101,18 @@ export function rowToMapPath(row: Record<string, unknown>): MapPath {
   }
 }
 
-export function listMapPaths(db: Database.Database, mapId: string): MapPath[] {
+export function listMapPaths(db: SqliteDatabase, mapId: string): MapPath[] {
   const rows = db.prepare(`SELECT * FROM map_paths WHERE map_id = ? ORDER BY rowid`).all(mapId) as Record<string, unknown>[]
   return rows.map(rowToMapPath)
 }
 
-export function getMapPath(db: Database.Database, id: string): MapPath | null {
+export function getMapPath(db: SqliteDatabase, id: string): MapPath | null {
   const row = db.prepare(`SELECT * FROM map_paths WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   return row ? rowToMapPath(row) : null
 }
 
 export function addMapPath(
-  db: Database.Database,
+  db: SqliteDatabase,
   input: { mapId: string; style: PathStyle; width?: number; points: TerrainPoint[] },
 ): MapPath {
   const map = getMap(db, input.mapId)
@@ -140,7 +140,7 @@ export function addMapPath(
  * Reinsere um caminho com o MESMO id (para o Ctrl+Z desfazer uma
  * exclusão): o caminho volta exatamente como era.
  */
-export function restoreMapPath(db: Database.Database, path: MapPath): MapPath {
+export function restoreMapPath(db: SqliteDatabase, path: MapPath): MapPath {
   const map = getMap(db, path.mapId)
   if (!map) throw new Error('map-not-found')
   if (!isValidPathStyle(path.style)) throw new Error('path-estilo-invalido')
@@ -151,6 +151,6 @@ export function restoreMapPath(db: Database.Database, path: MapPath): MapPath {
   return path
 }
 
-export function removeMapPath(db: Database.Database, id: string): void {
+export function removeMapPath(db: SqliteDatabase, id: string): void {
   db.prepare(`DELETE FROM map_paths WHERE id = ?`).run(id)
 }

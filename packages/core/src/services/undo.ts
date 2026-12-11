@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import type { SqliteDatabase } from '../db/database'
 import { toJson } from '../parseJson'
 import { indexCard, rowToCard } from './store'
 import type { Card } from '../types'
@@ -21,7 +21,7 @@ export interface CardDeleteSnapshot {
  * estável. O antigo guardava `rowid` — se um card novo ocupasse aquele
  * rowid antes do Ctrl+Z, o restore apontava para o card errado.
  */
-export function snapshotCardDelete(db: Database.Database, cardId: string): CardDeleteSnapshot | null {
+export function snapshotCardDelete(db: SqliteDatabase, cardId: string): CardDeleteSnapshot | null {
   const row = db.prepare(`SELECT * FROM cards WHERE id = ?`).get(cardId) as Record<string, unknown> | undefined
   if (!row) return null
   const links = db
@@ -57,7 +57,7 @@ export function snapshotCardDelete(db: Database.Database, cardId: string): CardD
 }
 
 /** Restaura o snapshot: reinsere o card, os links e as referências por `id`. */
-export function restoreCardDelete(db: Database.Database, snapshot: CardDeleteSnapshot): void {
+export function restoreCardDelete(db: SqliteDatabase, snapshot: CardDeleteSnapshot): void {
   const card = snapshot.card
   db.transaction(() => {
     db.prepare(

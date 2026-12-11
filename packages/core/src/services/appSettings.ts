@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import type { SqliteDatabase } from '../db/database'
 
 /**
  * Configurações do app (0.6.1): chave/valor na tabela `meta` (a mesma da
@@ -11,7 +11,7 @@ import type Database from 'better-sqlite3'
  * estas funções não quebram em bancos antigos.
  */
 
-export function getAppSetting(db: Database.Database, key: string): string | null {
+export function getAppSetting(db: SqliteDatabase, key: string): string | null {
   try {
     const row = db.prepare(`SELECT value FROM meta WHERE key = ?`).get(key) as { value: string } | undefined
     return row ? row.value : null
@@ -20,20 +20,20 @@ export function getAppSetting(db: Database.Database, key: string): string | null
   }
 }
 
-export function setAppSetting(db: Database.Database, key: string, value: string): void {
+export function setAppSetting(db: SqliteDatabase, key: string, value: string): void {
   db.prepare(`INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(key, value)
 }
 
 /** Apaga uma configuração (voltar ao valor padrão). */
-export function deleteAppSetting(db: Database.Database, key: string): void {
+export function deleteAppSetting(db: SqliteDatabase, key: string): void {
   db.prepare(`DELETE FROM meta WHERE key = ?`).run(key)
 }
 
 /** O tutorial já foi visto ou pulado (nunca aparece sozinho de novo). */
-export function isTutorialSeen(db: Database.Database): boolean {
+export function isTutorialSeen(db: SqliteDatabase): boolean {
   return getAppSetting(db, 'tutorial.seen') === '1'
 }
 
-export function markTutorialSeen(db: Database.Database): void {
+export function markTutorialSeen(db: SqliteDatabase): void {
   setAppSetting(db, 'tutorial.seen', '1')
 }
