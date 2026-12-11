@@ -53,6 +53,14 @@ jobs:
           if [ ! -d android ]; then npx cap add android; fi
           npx cap sync android
 
+      - name: Set Android version (versionCode crescente)
+        # Sem isto o APK nasce sempre com versionCode 1 e o Android
+        # conflita ao instalar por cima da versão anterior (desinstalar
+        # apaga os dados). O código vem da versão do package.json do
+        # mobile: 0.7.2 → 702, sempre maior que o da versão passada.
+        working-directory: apps/mobile
+        run: node scripts/set-android-version.mjs
+
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
 
@@ -63,11 +71,14 @@ jobs:
           ./gradlew assembleDebug
 
       - name: Rename APK
-        run: cp apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk atlas-mobile-0.7.0-debug.apk
+        run: |
+          VERSION=$(node -p "require('./apps/mobile/package.json').version")
+          cp apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk "atlas-mobile-$VERSION-debug.apk"
+          echo "APK_PATH=atlas-mobile-$VERSION-debug.apk" >> "$GITHUB_ENV"
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
           name: atlas-mobile-apk
-          path: atlas-mobile-0.7.0-debug.apk
+          path: ${{ env.APK_PATH }}
           if-no-files-found: error
