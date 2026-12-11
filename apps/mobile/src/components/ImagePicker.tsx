@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { listWorldMedia, type MediaItem } from '@atlas/core'
 import { errorMessage, useApp } from '../lib/appContext'
-import { importImageFile, pickImageFile, type ImportedImage } from '../lib/mediaImport'
+import {
+  importImageFiles,
+  importSummary,
+  pickImageFiles,
+  type ImportedImage,
+} from '../lib/mediaImport'
 import { mediaDataUrl } from '../db/atlasDb'
 import { Sheet, SheetAction } from './ui'
 
@@ -31,6 +36,8 @@ export function MediaThumb({ media, className }: { media: MediaItem; className?:
  * celular ou tirando foto. A foto nova entra na biblioteca (mesmo
  * modelo do PC) e já volta escolhida. Usada na capa do card, no
  * banner do mundo, na foto do quadro e na imagem do mapa novo.
+ * Na galeria dá para escolher várias de uma vez (0.7.6): todas
+ * entram na biblioteca e a primeira é a escolhida aqui.
  */
 export function ImagePickerSheet({
   worldId,
@@ -58,23 +65,17 @@ export function ImagePickerSheet({
 
   const addFrom = async (source: 'gallery' | 'camera') => {
     if (busy) return
-    const file = await pickImageFile(source)
-    if (!file) return
+    const files = await pickImageFiles(source)
+    if (files.length === 0) return
     setBusy(true)
     try {
-      const imported = await importImageFile(db, worldId, file)
+      const result = await importImageFiles(db, worldId, files)
       changed()
-      showToast(t(imported.alreadyThere ? 'mobile.media.alreadyThere' : 'mobile.media.added'))
-      onPick(imported.media, imported)
+      showToast(importSummary(t, result))
+      const first = result.imported[0]
+      if (first) onPick(first.media, first)
     } catch (err) {
-      const message = errorMessage(locale, err)
-      showToast(
-        /media-too-large/.test(err instanceof Error ? err.message : '')
-          ? t('mobile.media.tooLarge')
-          : /media-nao-e-imagem/.test(err instanceof Error ? err.message : '')
-            ? t('mobile.media.notImage')
-            : t('mobile.media.failed', { error: message }),
-      )
+      showToast(t('mobile.media.failed', { error: errorMessage(locale, err) }))
     } finally {
       setBusy(false)
     }
