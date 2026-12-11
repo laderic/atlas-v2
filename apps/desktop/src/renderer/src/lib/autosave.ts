@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AutosaveBuffer, type SaveStatus } from '@atlas/core/browser'
 import type { CardPatch } from '@atlas/core'
 import { useUi } from '../store/ui'
+import { tNow } from '../store/locale'
 
 /**
  * Autosave de card no renderer (revisão, item 1).
@@ -34,7 +35,7 @@ export function useCardAutosave(cardId: string) {
       if (!result.ok) throw new Error(result.error.message)
     })
     if (next === 'error') {
-      useUi.getState().showToast('Não foi possível salvar: a edição continua pendente')
+      useUi.getState().showToast(tNow('autosave.cardFailed'))
     }
   }, [cardId])
 
@@ -54,7 +55,7 @@ export function useCardAutosave(cardId: string) {
       const ok = buffer.flushSync((patch) => {
         window.atlas.cards.updateSync(cardId, patch)
       })
-      if (!ok) useUi.getState().showToast('Não foi possível salvar a última edição')
+      if (!ok) useUi.getState().showToast(tNow('autosave.cardLastFailed'))
     }
     const onVisibility = () => {
       if (document.hidden) void flush()
@@ -105,7 +106,7 @@ export function useChapterAutosave(chapterId: string) {
       if (!result.ok) throw new Error(result.error.message)
     })
     if (next === 'error') {
-      useUi.getState().showToast('Não foi possível salvar o capítulo: o texto continua pendente')
+      useUi.getState().showToast(tNow('autosave.chapterFailed'))
     }
   }, [chapterId])
 
@@ -125,7 +126,7 @@ export function useChapterAutosave(chapterId: string) {
       const ok = buffer.flushSync((patch) => {
         window.atlas.books.updateChapterSync(chapterId, patch)
       })
-      if (!ok) useUi.getState().showToast('Não foi possível salvar a última edição do capítulo')
+      if (!ok) useUi.getState().showToast(tNow('autosave.chapterLastFailed'))
     }
     const onVisibility = () => {
       if (document.hidden) void flush()
