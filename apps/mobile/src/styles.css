@@ -32,6 +32,11 @@ html,
 body,
 #root {
   height: 100%;
+  /* Nada estoura a largura da tela (0.7.6, print do mapa com o modo
+     Colocar pin: a barra larga empurrava a página inteira e cortava
+     o menu de baixo). */
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 body {
@@ -63,6 +68,8 @@ select {
   display: flex;
   flex-direction: column;
   height: 100%;
+  width: 100%;
+  min-width: 0;
   max-width: 560px;
   margin: 0 auto;
   background: var(--bg);
@@ -984,6 +991,8 @@ select {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  min-width: 0;
+  width: 100%;
   padding-top: env(safe-area-inset-top);
 }
 
@@ -992,6 +1001,19 @@ select {
   align-items: center;
   gap: 10px;
   padding: 12px 16px 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Botão em forma de chip na barra do canvas (Colocar pin): nunca
+   empurra a barra além da tela — encolhe e corta com reticências. */
+.canvas-bar .chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 42vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .canvas-title {
@@ -1381,4 +1403,107 @@ select {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+}
+
+/* 0.7.6 — quadro completo: modo Ligar, ligação selecionada,
+   redimensionar, minimapa e zoom */
+.board-mode-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 16px 10px;
+  background: rgba(107, 127, 94, 0.14);
+  border-top: 1px solid var(--line);
+}
+
+.board-mode-text {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.board-mode-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.btn--small {
+  min-height: 40px;
+  padding: 8px 14px;
+  font-size: 14px;
+}
+
+.icon-btn:disabled {
+  opacity: 0.35;
+}
+
+.board-edges line.board-edge--selected {
+  stroke: #a9714b;
+  stroke-width: 3.5;
+  opacity: 1;
+}
+
+.board-node--link-from {
+  border-color: var(--sage-dark);
+  box-shadow: 0 0 0 3px rgba(107, 127, 94, 0.55), 0 8px 20px rgba(46, 36, 21, 0.3);
+  z-index: 6;
+}
+
+.board-node--resizing {
+  overflow: visible;
+  border-color: var(--sage-dark);
+  box-shadow: 0 0 0 3px rgba(107, 127, 94, 0.45), 0 8px 20px rgba(46, 36, 21, 0.3);
+  z-index: 6;
+}
+
+/* Alça grande para o dedo (tamanho de tela constante, via style).
+   pointer-events auto vence a regra dos filhos do nó: o alvo do
+   gesto aqui é a alça, não o nó. */
+.board-node > .board-resize-handle {
+  position: absolute;
+  pointer-events: auto;
+  border-radius: 50%;
+  background: var(--sage);
+  border: 2.5px solid var(--panel);
+  box-shadow: 0 3px 10px rgba(46, 36, 21, 0.35);
+  z-index: 7;
+  touch-action: none;
+}
+
+.board-minimap {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  background: rgba(246, 238, 214, 0.92);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  z-index: 8;
+}
+
+.board-minimap-node {
+  position: absolute;
+  background: var(--sage);
+  border-radius: 2px;
+  opacity: 0.75;
+  pointer-events: none;
+}
+
+.board-minimap-view {
+  position: absolute;
+  border: 1.5px solid #a9714b;
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+.board-zoom {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 8;
 }
