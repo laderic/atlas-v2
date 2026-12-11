@@ -4,6 +4,31 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.6.7 — Interface em inglês (2026-12-11)
+
+### Novo
+
+- **O Atlas agora fala inglês também.** Em Configurações → Idioma, dá para trocar entre Português e English — a interface inteira muda na hora, sem precisar fechar e abrir o app de novo, e a escolha fica salva. São mais de 1.500 textos traduzidos: todas as telas (Mundos, Cards, Mapas, Quadro, Linha do tempo, Eventos, Escrever, Wiki, Fichas, Tags, Galeria, Biblioteca de mídia, Metas diárias, Rádio, Pomodoro, Tutorial, Configurações, Sobre/Licença, Importar/Exportar), os 16 passos do tutorial, as 30 metas diárias, botões, menus, placeholders, avisos e mensagens de erro — incluindo os diálogos do sistema (salvar, exportar, escolher pasta) e os textos que o app mostra quando algo dá errado. O corretor acompanha o idioma: em português ele corrige em pt-BR, em inglês ele corrige em en-US, e as áreas de escrita passam a pedir o corretor no idioma escolhido.
+- **Mundos novos já nascem no idioma escolhido.** Criar um mundo com a interface em inglês faz os 14 tipos padrão nascerem em inglês (Character, Place, Faction, Creature, Magic, Disease, Language, Flora, Artifacts, Profession, Religion, Legends, Lore, Item) — com os nomes dos campos também traduzidos. Mundos que já existem não mudam nada: os tipos que já estão gravados continuam com os nomes que já têm, em português.
+- **O que continua no idioma que o usuário escreveu.** Só a interface muda de idioma — títulos de cards, textos, nomes de mundos, pastas, livros e capítulos continuam exatamente como foram escritos. Os nomes padrão de itens novos (o card novo nasce como "New card", o primeiro quadro como "Board", a seção inicial da ficha como "General") acompanham o idioma porque são textos do app, não do usuário.
+
+### Corrigido
+
+- **Ficha criada a partir de modelo nascia com os rótulos em português mesmo com a interface em inglês.** O modelo era copiado com os textos originais. Agora a ficha já nasce com seções, campos e opções no idioma — e o mesmo vale para a ficha vazia (a seção inicial nasce como "General" em inglês) e para os modelos que servem para cada tipo de card: um modelo de Personagem passa a aparecer para o tipo "Character" em mundos novos, e a lista mostra os tipos no idioma ("for Character", não "para Personagem").
+- **Erros de backup, importação e pasta de dados apareciam em português cru com a interface em inglês.** Os motivos de arquivos ignorados na importação da v1, os problemas de um save inválido e os erros de troca de pasta de dados agora são códigos traduzidos — a tela mostra o motivo no idioma, e o aviso da pasta de dados que sumiu mostra o caminho que faltou, no idioma também. O mesmo vale para o erro da ponte com o aplicativo (tela de erro global), para o "Sem tipo" das estatísticas da home e para o nome da aba do Excel exportado ("Sheet" em inglês).
+- **Erros do YouTube, fases da lua e status de quest no núcleo estavam em português fixo.** Agora saem no idioma (o Rádio já mostrava as mensagens traduzidas; o núcleo acompanha).
+
+### Limitações
+
+- **Tipos de mundos antigos ficam em português.** Os 14 tipos padrão de um mundo que já existe continuam com os nomes gravados — o app não renomeia nada que o usuário já criou. Se um tipo for apagado e o app recriar os tipos que faltam, ele volta com o nome em português (a migração usa os nomes originais).
+- **Detalhe de erro some na tradução.** Quando um erro traz um detalhe junto (por exemplo, qual tabela faltou num save inválido), a tela em inglês mostra só a mensagem do erro — o detalhe não aparece. O erro em si está certo e traduzido; só o detalhe que não vem junto.
+- **Textos de outros idiomas no conteúdo do usuário não mudam.** Se o mundo tem cards escritos em português, eles continuam em português com a interface em inglês — só a interface traduz, nunca o conteúdo.
+
+### Testes
+
+- 32 testes novos de idioma: 18 em `v067data.test.ts` (modelos de ficha, calendário, fórmulas, carimbos, terrenos e exportações localizados) e 14 em `v067.test.ts` (paridade total pt/en — nenhuma chave sem tradução em inglês —, troca de idioma, textos principais nos dois idiomas, varredura do código-fonte que falha se alguma chave `t('...')` usada no renderer não existir no dicionário ou se algum código de erro lançado no núcleo não existir em `errors.ts`) — 382 testes no total. `npm run typecheck` passa.
+- Verificação com o app empacotado no Linux: 22/22 checks passaram (`~/workspace/atlas-probe-067/probe067.mjs`, contra o AppImage `Atlas-0.6.7.AppImage`, 184 MB, extraído, banco estilo v1). O app abre com o banco antigo e a versão é 0.6.7; trocar para English em Configurações muda a barra lateral na hora, sem reiniciar, e nenhum rótulo fica em português; mundo novo criado em inglês nasce com tipos em inglês (Character, Place…) e o mundo antigo mantém os tipos em português; Cards, Mapas e Escrever abrem em inglês (busca "Search cards…", mapa "English Map", textarea do capítulo com `lang="en"` e corretor ligado); o tutorial abre em inglês ("Welcome to Atlas"); voltar para Português devolve tudo, com o textarea de volta em `lang="pt-BR"`; o idioma sobrevive a reabrir o app; telas antigas abrem sem erro de console/SQL e não há rolagem horizontal nas telas em inglês.
+
 ## 0.6.6 — Corretor ortográfico pt-BR nas áreas de escrita (2026-12-10)
 
 ### Corrigido
