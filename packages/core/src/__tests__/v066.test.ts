@@ -108,22 +108,24 @@ const TEXTAREA_FILES = [
   'apps/desktop/src/renderer/src/components/TagsView.tsx',
 ]
 
-describe('0.6.6 — áreas de escrita pedem o corretor pt-BR', () => {
-  it('todo <textarea> do app tem spellCheck e lang="pt-BR"', () => {
+describe('0.6.6 — áreas de escrita pedem o corretor (idioma segue o locale, 0.6.7)', () => {
+  it('todo <textarea> do app tem spellCheck e lang={locale}', () => {
     for (const rel of TEXTAREA_FILES) {
       const src = readFileSync(join(ROOT, rel), 'utf8')
       const tags = src.match(/<textarea[\s\S]*?>/g) ?? []
       expect(tags.length, `${rel}: nenhum <textarea> achado (o arquivo mudou?)`).toBeGreaterThan(0)
       for (const tag of tags) {
         expect(tag, `${rel}: textarea sem spellCheck`).toContain('spellCheck')
-        expect(tag, `${rel}: textarea sem lang="pt-BR"`).toContain('lang="pt-BR"')
+        expect(tag, `${rel}: textarea sem lang={locale}`).toContain('lang={locale}')
       }
     }
   })
 
-  it('o processo principal configura o dicionário pt-BR e o menu de sugestões', () => {
+  it('o processo principal configura o dicionário e o menu de sugestões (idioma segue o locale, 0.6.7)', () => {
     const main = readFileSync(join(ROOT, 'apps/desktop/src/main/index.ts'), 'utf8')
-    expect(main).toContain('setSpellCheckerLanguages([SPELLCHECK_LANGUAGE])')
+    expect(main).toContain('setSpellCheckerLanguages([spellcheckLanguage(locale)])')
+    expect(main).toContain('applyLocale(readLocaleFromDb(db))')
+    expect(main).toContain("if (key === 'locale' && isLocale(value)) applyLocale(value)")
     expect(main).toContain('spellcheck: true')
     expect(main).toContain("webContents.on('context-menu'")
     expect(main).toContain('replaceMisspelling')

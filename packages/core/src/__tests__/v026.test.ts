@@ -141,7 +141,7 @@ describe('exportar um mundo (save do mundo, 0.2.6)', () => {
     const badPath = join(dataDir, 'ruim.zip')
     zip.writeZip(badPath)
     expect(verifyBackupZip(badPath).ok).toBe(false)
-    expect(verifyBackupZip(badPath).problems.join(' ')).toMatch(/escopo inválido/)
+    expect(verifyBackupZip(badPath).problems).toContain('backup-escopo-invalido')
     db.close()
   })
 })

@@ -89,7 +89,7 @@ describe('export ZIP e restore atômico', () => {
     zip.addFile('tables.json', Buffer.from(JSON.stringify({ format: 'atlas-backup', version: 2, createdAt: 0, tables: { worlds: [] } }), 'utf-8'))
     const zipPath = join(dataDir, 'incompleto.zip')
     zip.writeZip(zipPath)
-    await expect(restoreBackupZip(db, dataDir, zipPath)).rejects.toThrow(/tabela ausente/)
+    await expect(restoreBackupZip(db, dataDir, zipPath)).rejects.toThrow(/backup-tabela-ausente/)
     expect(listWorlds(db)).toHaveLength(1)
     db.close()
   })
@@ -177,7 +177,7 @@ describe('compatibilidade com o Atlas antigo (JSON v1)', () => {
     expect(listWorlds(db)[0].name).toBe('Mundo Antigo')
 
     const bad = JSON.stringify({ tables: { meta: [], worlds: [], media: [], folders: [], card_types: [], cards: [], card_links: [] }, mediaFiles: [{ path: 'x.png', data: '!!!não-base64!!!' }] })
-    await expect(restoreLegacyJson(db, dataDir, bad)).rejects.toThrow(/base64 inválido/)
+    await expect(restoreLegacyJson(db, dataDir, bad)).rejects.toThrow(/backup-midia-base64-invalido/)
     expect(listWorlds(db)).toHaveLength(1)
     db.close()
   })
