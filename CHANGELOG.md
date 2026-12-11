@@ -10,6 +10,34 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.7.6 — Mobile: quadro completo, imagens de uma vez e instalação por cima (2026-12-11)
+
+### Novo
+
+- **Quadro completo no celular, igual ao PC.** Pedido do laderic: as ligações do quadro só apareciam no celular, não dava para criar. Agora o botão **⛓ Ligar** liga um modo claro (faixa na tela dizendo o que tocar, com campo de **rótulo** e botão para sair): toque num item, toque noutro, e a ligação nasce — qualquer combinação de card, card em branco, texto e foto. **Card com card continua relação de verdade** (aparece no card, como no PC); com item novo, a ligação é só do quadro. Duplicada no mesmo sentido e ligar um item nele mesmo são recusadas com aviso, como no PC. **Tocar numa linha** abre a folha da ligação: editar o rótulo (salvar vazio tira o rótulo) e **apagar a ligação**, nos dois tipos. Arrastar a vista e pinça nunca selecionam nem criam ligação sem querer (máquina de gestos da 0.7.4).
+- **Redimensionar no quadro.** Segurar um texto, foto ou card em branco abre o menu com **Redimensionar**: aparecem duas alças grandes para o dedo (borda direita e canto), o quadro enquadra para elas nascerem dentro da tela, e arrastar muda o tamanho com os mesmos limites do PC — foto mantém a proporção e aparece inteira, card normal continua fixo. Tocar fora termina. O menu do item também ganhou **Ligar a outro item** e **Colocar/trocar foto** no card em branco e na foto.
+- **Botão Desfazer no quadro** (o Ctrl+Z do PC): desfaz ligar, apagar ligação, editar rótulo, mover, redimensionar, adicionar e tirar item do quadro (com as ligações dele de volta), até 50 passos.
+- **Minimapa e botões de zoom** no quadro, como no PC: tocar no minimapa leva a vista para lá; **+**/**−** aproximam e afastam sem pinça.
+- **Importar várias imagens de uma vez.** Pedido do teste da 0.7.5: na biblioteca de imagens (e no seletor de capa/banner/fundo de mapa/foto do quadro), a galeria agora aceita **escolher várias de uma vez** e importa todas, com dedup pela mesma foto e limite de 20 MB por imagem. No fim, o aviso resume: quantas entraram, quantas já estavam e quantas foram recusadas e por quê — uma ruim não derruba as outras. Onde a escolha é de uma imagem só (capa, banner, mapa, quadro), todas entram na biblioteca e a **primeira** é a escolhida.
+- **Assinatura fixa do APK de teste — instalar por cima volta a funcionar.** O conflito de instalação voltou na 0.7.5 mesmo com o versionCode crescente: cada build no GitHub assinava o APK com uma chave gerada na hora, e assinatura diferente da instalada faz o Android recusar a atualização por cima. Agora toda build assina com a **mesma chave de teste**, versionada no repositório (`apps/mobile/resources/android-signing/`, senha padrão de debug — não é chave de loja; publicação futura usaria chave oficial fora do repositório). Da 0.7.6 em diante, versão nova instala por cima sem desinstalar e sem perder os mundos.
+
+### Corrigido
+
+- **Mapa estourando a largura da tela no modo Colocar pin** (print do laderic na 0.7.5: mapa maior que a tela, dica cortada à esquerda e até o menu de baixo cortado). A causa era o botão que mudava de nome para "Toque no lugar do mapa" e empurrava a barra inteira além da largura da tela, alargando a página toda. Agora o botão continua **Colocar pin** (aceso quando o modo está ligado, e a dica embaixo explica), a barra nunca passa da tela e a página não tem rolagem horizontal: menu de baixo inteiro e dica legível, com mapa de imagem grande ou não.
+
+### Limitações
+
+- **Uma última desinstalação**: como a assinatura mudou, a 0.7.6 ainda conflita com a versão instalada hoje (assinada com a chave antiga). É **exportar os mundos, desinstalar uma vez, instalar a 0.7.6 e importar** — daí em diante, toda versão nova instala por cima para sempre, sem perder dados.
+- Do quadro do PC, o que **não** veio: a barra lateral de busca com filtros de tipo/tag para puxar cards (no celular a folha de adicionar já busca por texto e marca quem já está no quadro) e arrastar foto da biblioteca para o quadro (no celular é pelo menu do item e pelo botão **+**, do jeito do toque). Card normal continua sem redimensionar, como no PC.
+- **Mapa desenhado continua só no PC e Rádio fora do celular**, como decidido. Dependências do PC que continuam: fichas de personagem, wiki, quests/sessões, metas diárias e Pomodoro, exportar livro em PDF/EPUB, pastas e vídeo na biblioteca de imagens.
+- Ligar, redimensionar com o dedo e a galeria de várias imagens só o celular do laderic prova de verdade; a lógica é testada e a sonda exercitou os gestos, mas o toque real é o teste final.
+
+### Testes
+
+- 2 testes novos no núcleo (`v076.test.ts`: serviços de ligação/redimensionar do quadro no entry portátil com os limites do PC, textos novos do quadro em pt/en) — **505 testes no total**, todos verdes; desktop intocado na 0.6.15 (typecheck limpo, `build:core` verde).
+- 14 testes novos do mobile (**60 no total**): ligar card-card como relação de verdade e texto-card só no quadro, duplicada/auto-ligação recusadas, editar/apagar ligação nos dois tipos, linha mais perto do toque, redimensionar com limites e proporção da foto, desfazer (rótulo, mover, tamanho, tirar item com ligações), importar várias imagens com dedup e recusadas sem derrubar as outras, assinatura fixa (bloco no build.gradle, chave versionada, versionCode 706). Typecheck do mobile limpo e build web gerado.
+- Sonda visual com gestos reais (build web servido no Chromium do Electron, seletor de arquivo interceptado): importar 4 arquivos de uma vez (2 entraram, 1 repetida, 1 gigante recusada), quadro com ligar card-card com rótulo, duplicada recusada, ligar com texto, tocar na linha e editar rótulo, desfazer rótulo, segurar → redimensionar arrastando o canto, desfazer tamanho, apagar ligação e desfazer, minimapa, mapa de imagem grande (2400×1600) com modo Colocar pin sem estourar a largura (menu e dica inteiros) e pin colocado — **32/32 checks**, sem erro de console. A sonda achou e corrigiu dois defeitos reais: salvar rótulo não fechava a folha (o próximo toque caía nela) e a alça do canto podia nascer escondida atrás da dica (agora o quadro enquadra com folga ao redimensionar).
+
 ## 0.7.5 — Mobile: o celular funciona sozinho — imagens, mapas e calendário (2026-12-11)
 
 ### Novo
