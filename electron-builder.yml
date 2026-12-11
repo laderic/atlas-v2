@@ -2,6 +2,18 @@ appId: local.atlas.v2
 productName: Atlas
 directories:
   output: dist
+# Atualização dentro do app (0.6.13): o electron-updater consulta os
+# Releases públicos deste repositório. O `publish` aqui faz o
+# electron-builder gerar o `app-update.yml` dentro do pacote (o
+# endereço que o atualizador usa) e os arquivos `latest.yml` /
+# `latest-linux.yml` + `.blockmap` na pasta dist — o workflow leva
+# esses arquivos ao Release junto dos instaladores. Só Release conta
+# como atualização; build manual continua só artifact de teste
+# (`--publish never` nos scripts, quem publica é o job de Release).
+publish:
+  provider: github
+  owner: laderic
+  repo: atlas-v2
 files:
   - apps/desktop/out/**/*
   - package.json
@@ -30,3 +42,10 @@ linux:
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
+  # Nome do instalador SEM espaços (0.6.13): o padrão era
+  # "Atlas Setup 0.6.13.exe", mas o GitHub troca os espaços por pontos
+  # ao anexar o arquivo ao Release ("Atlas.Setup.0.6.13.exe") e o
+  # `latest.yml` aponta para o nome original — o atualizador procuraria
+  # um arquivo que não existe no Release e a atualização quebraria.
+  # Com hífens, o nome no Release é exatamente o nome gerado aqui.
+  artifactName: Atlas-Setup-${version}.${ext}

@@ -5,6 +5,7 @@
     "adm-zip": "^0.5.16",
     "better-sqlite3": "^12.11.1",
     "call-bind-apply-helpers": "^1.0.2",
+    "electron-updater": "^6.8.11",
     "es-abstract-get": "^1.0.0",
     "exceljs": "^4.4.0",
     "pdf-lib": "^1.17.1",
@@ -50,7 +51,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json"
   },
-  "version": "0.6.12",
+  "version": "0.6.13",
   "workspaces": [
     "packages/*",
     "apps/*"
