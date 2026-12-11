@@ -10,6 +10,27 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.7.3 — Mobile: quadros, mapas e o ícone pena-e-bússola (2026-12-11)
+
+### Novo
+
+- **Quadros no celular.** Pedido do laderic depois de aprovar a 0.7.2: os quadros do mundo agora abrem no celular (pelo "Mais" ou pelo menu ⋯ do mundo), em tela cheia — **arrastar move a vista, pinça dá zoom**, e os itens aparecem como no PC: card (com capa e tipo), card em branco, texto solto e foto, com as **ligações e os rótulos** entre eles. **Arrastar um item move ele** e salva pelo mesmo núcleo do PC; tocar num card abre o card; segurar um item abre o menu para tirar ele do quadro. Criação leve, no espírito de anotar rápido: pelo botão **+** dá para **puxar um card do mundo** (com busca), criar **card em branco** e **texto solto**; tocar no texto ou no card em branco abre a edição. Criar quadro novo, renomear e excluir também dá pelo celular.
+- **Mapas no celular, só para ver.** Como o laderic decidiu (nada de desenhar/editar mapa no celular), os mapas do mundo abrem em tela cheia com **pinça para zoom e arrastar para mover**, e os **pins tocáveis** — com a capa do card dentro do pin, como no PC — **abrem o card ligado**. O **mapa desenhado no PC aparece com o mesmo desenho**: pergaminho, terreno pintado, caminhos e carimbos, renderizado no celular a partir dos mesmos dados. Mapa de imagem importada aparece igual. Criar mapa, colocar pin e desenhar continuam no PC.
+- **Ícone pena-e-bússola no celular.** Sai o ícone padrão, entra o ícone oficial do Atlas — o mesmo do PC — na tela inicial do celular, gerado nos tamanhos que o Android pede (incluindo o formato adaptativo, que não corta as pontas da bússola) e aplicado na build do APK, já que o projeto Android nasce no GitHub a cada build.
+
+### Limitações
+
+- **Ligar nós e redimensionar no quadro continuam no PC** nesta fase: no celular dá para ver as ligações com rótulo, mover os itens, adicionar card/texto/card em branco e tirar item do quadro. Foto nova no quadro também continua no PC (a que já está lá aparece).
+- **Mapa no celular é só para ver**: sem criar mapa, sem colocar/mover pin, sem pincel nem carimbo — decisão do laderic, registrada na 0.7.1. Rádio também continua fora do celular.
+- Os 100 carimbos do mapa entram no APK em WebP pequeno (2,6 MB gerados na build a partir dos PNG do desktop), então um carimbo muito ampliado pode ficar levemente macio no zoom máximo — o desenho continua o mesmo.
+- O toque de verdade — pinça, arrastar item do quadro, segurar para abrir o menu, tocar no pin e o ícone novo na tela inicial — só o celular do laderic prova.
+
+### Testes
+
+- 4 testes novos no núcleo (`v073.test.ts`: o entry portátil exporta quadros/mapas/caminhos/terreno sem Node; textos novos em pt/en; fluxo do quadro — criar, puxar cards sem duplicar, texto, ligações com rótulo dos dois tipos, mover e tirar nó levando a ligação junto; mapa desenhado com pin, carimbo, caminho e grade de terreno) — 496 testes no total, todos verdes, `typecheck` do desktop limpo e `build:core` verde: o desktop não mudou.
+- 10 testes novos do mobile (34 no total): conta de pan/pinça/enquadrar, script do ícone (copia os 16 arquivos, falha alto se faltar, ícones versionados completos) e quadros/mapas rodando pelos serviços do núcleo no mesmo SQLite WASM do celular. Typecheck do mobile limpo e build web gerado com os 100 carimbos WebP.
+- Sonda visual com cliques reais (build web servido, banco de exemplo com quadro e mapa desenhado): lista de quadros, canvas enquadrado com nós/ligações/rótulos, arrastar a vista, lista de mapas, mapa desenhado renderizado com terreno/carimbos/caminhos/pins (capa dentro do pin) e tocar no pin abrindo o card — sem erro de console.
+
 ## 0.7.2 — Mobile: atualizar sem desinstalar e escrever sem o app fechar (2026-12-11)
 
 ### Corrigido

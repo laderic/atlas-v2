@@ -8,3 +8,5 @@ dist
 # Mobile (0.7.0): build web e projeto Android gerado pelo Capacitor/CI
 apps/mobile/dist
 apps/mobile/android
+# Carimbos WebP do mapa gerados na build (0.7.3)
+apps/mobile/public/map-stamps
