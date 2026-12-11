@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3'
-import type { Board, BoardEdge, BoardNode } from '../types'
+import type { Board, BoardEdge, BoardNode, BoardNodeEdge } from '../types'
 import type { Locale } from '../locales'
 import { translate } from '../locales'
 import { newId } from './store'
@@ -13,8 +13,11 @@ import { newId } from './store'
  *
  * 0.6.8: além dos cards, o quadro aceita o card em branco — um nó vazio
  * que vira texto (dois cliques) ou foto (recebe uma imagem da biblioteca).
- * Texto e imagem são anotações livres: não entram nas ligações, que
- * continuam só entre cards.
+ *
+ * 0.6.10: o card em branco (e o texto e a imagem que nascem dele) também
+ * tem ligações. Card com card continua sendo a aresta de verdade acima;
+ * qualquer ligação envolvendo um nó que não é card vive só no quadro, na
+ * tabela `board_node_edges` (por nó, sem tocar em `card_links`).
  */
 
 function now(): number {
@@ -55,6 +58,16 @@ export function rowToBoardEdge(row: Record<string, unknown>): BoardEdge {
     boardId: String(row.board_id),
     sourceCardId: String(row.source_card_id),
     targetCardId: String(row.target_card_id),
+    label: (row.label as string | null) ?? null,
+  }
+}
+
+export function rowToBoardNodeEdge(row: Record<string, unknown>): BoardNodeEdge {
+  return {
+    id: String(row.id),
+    boardId: String(row.board_id),
+    fromNodeId: String(row.from_node_id),
+    toNodeId: String(row.to_node_id),
     label: (row.label as string | null) ?? null,
   }
 }
@@ -109,6 +122,7 @@ export function removeBoard(db: Database.Database, id: string): void {
     for (const e of edges) {
       db.prepare(`DELETE FROM card_links WHERE source_card_id = ? AND target_card_id = ? AND relation = ?`).run(e.source_card_id, e.target_card_id, BOARD_LINK_RELATION)
     }
+    db.prepare(`DELETE FROM board_node_edges WHERE board_id = ?`).run(id)
     db.prepare(`DELETE FROM boards WHERE id = ?`).run(id)
   })()
 }
@@ -242,6 +256,9 @@ export function removeBoardNode(db: Database.Database, id: string): void {
     const row = db.prepare(`SELECT * FROM board_nodes WHERE id = ?`).get(id) as Record<string, unknown> | undefined
     if (!row) return
     const node = rowToBoardNode(row)
+    // Apagar o nó apaga as ligações do quadro dele junto (0.6.10) —
+    // explícito, sem depender só do ON DELETE CASCADE da FK.
+    db.prepare(`DELETE FROM board_node_edges WHERE from_node_id = ? OR to_node_id = ?`).run(id, id)
     if (node.kind === 'card' && node.cardId) {
       const cardId = node.cardId
       const boardId = node.boardId
@@ -272,6 +289,8 @@ export function addBoardEdge(
   if (input.sourceCardId === input.targetCardId) throw new Error('edge-mesmo-card: um card não se liga a si mesmo')
   const both = db.prepare(`SELECT COUNT(*) AS n FROM board_nodes WHERE board_id = ? AND card_id IN (?, ?)`).get(input.boardId, input.sourceCardId, input.targetCardId) as { n: number }
   if (both.n < 2) throw new Error('edge-card-fora-do-quadro: os dois cards precisam estar no quadro para serem ligados')
+  const duplicate = db.prepare(`SELECT id FROM board_edges WHERE board_id = ? AND source_card_id = ? AND target_card_id = ?`).get(input.boardId, input.sourceCardId, input.targetCardId)
+  if (duplicate) throw new Error('edge-duplicada: esses dois já estão ligados nesse sentido')
   const label = input.label?.trim() ? input.label.trim() : null
   const edge: BoardEdge = { id: newId(), boardId: input.boardId, sourceCardId: input.sourceCardId, targetCardId: input.targetCardId, label }
   db.transaction(() => {
@@ -295,4 +314,48 @@ export function removeBoardEdge(db: Database.Database, id: string): void {
       String(row.source_card_id), String(row.target_card_id), BOARD_LINK_RELATION,
     )
   })()
+}
+
+/* ------------- ligações do quadro (nós que não são card, 0.6.10) ------------- */
+
+export function listBoardNodeEdges(db: Database.Database, boardId: string): BoardNodeEdge[] {
+  const rows = db.prepare(`SELECT * FROM board_node_edges WHERE board_id = ? ORDER BY rowid`).all(boardId) as Record<string, unknown>[]
+  return rows.map(rowToBoardNodeEdge)
+}
+
+/**
+ * Liga dois nós do quadro quando pelo menos um deles não é card (card em
+ * branco, texto ou imagem — em qualquer combinação, inclusive com um
+ * card). É uma ligação só do quadro: não cria linha em `card_links`.
+ * Card com card continua pelo `addBoardEdge` (relação de verdade).
+ */
+export function addBoardNodeEdge(
+  db: Database.Database,
+  input: { boardId: string; fromNodeId: string; toNodeId: string; label?: string | null },
+): BoardNodeEdge {
+  const board = getBoard(db, input.boardId)
+  if (!board) throw new Error('board-not-found')
+  if (input.fromNodeId === input.toNodeId) throw new Error('edge-mesmo-no: um item do quadro não se liga a si mesmo')
+  const from = getBoardNode(db, input.fromNodeId)
+  const to = getBoardNode(db, input.toNodeId)
+  if (!from || !to || from.boardId !== input.boardId || to.boardId !== input.boardId) {
+    throw new Error('edge-no-fora-do-quadro: os dois itens precisam estar no quadro para serem ligados')
+  }
+  if (from.kind === 'card' && to.kind === 'card') {
+    throw new Error('edge-card-card: ligação entre dois cards é relação de verdade (addBoardEdge)')
+  }
+  const duplicate = db
+    .prepare(`SELECT id FROM board_node_edges WHERE board_id = ? AND from_node_id = ? AND to_node_id = ?`)
+    .get(input.boardId, input.fromNodeId, input.toNodeId)
+  if (duplicate) throw new Error('edge-duplicada: esses dois já estão ligados nesse sentido')
+  const label = input.label?.trim() ? input.label.trim() : null
+  const edge: BoardNodeEdge = { id: newId(), boardId: input.boardId, fromNodeId: input.fromNodeId, toNodeId: input.toNodeId, label }
+  db.prepare(`INSERT INTO board_node_edges (id, board_id, from_node_id, to_node_id, label) VALUES (?, ?, ?, ?, ?)`).run(
+    edge.id, edge.boardId, edge.fromNodeId, edge.toNodeId, edge.label,
+  )
+  return edge
+}
+
+export function removeBoardNodeEdge(db: Database.Database, id: string): void {
+  db.prepare(`DELETE FROM board_node_edges WHERE id = ?`).run(id)
 }

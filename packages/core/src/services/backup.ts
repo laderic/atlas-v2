@@ -14,7 +14,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { checkIntegrity, setMeta } from '../db/connection'
-import { ensureBaseSchema, ensure061Tables, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
+import { ensureBaseSchema, ensure061Tables, ensure0610, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
 import { copyMediaDir } from './media'
 import { indexCard, rowToCard, syncCardLinks } from './store'
 
@@ -23,7 +23,7 @@ export const BACKUP_VERSION = 2
 export const MAX_AUTO_BACKUPS = 7
 
 /** Tabelas incluídas no backup. O restore só aceita colunas que existem (PRAGMA). */
-export const BACKUP_TABLES = ['meta', 'worlds', 'media', 'folders', 'card_types', 'cards', 'card_links', 'tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'card_versions', 'card_sheets', 'character_sheets', 'daily_goals', 'radio_tracks'] as const
+export const BACKUP_TABLES = ['meta', 'worlds', 'media', 'folders', 'card_types', 'cards', 'card_links', 'tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'card_versions', 'card_sheets', 'character_sheets', 'daily_goals', 'radio_tracks'] as const
 
 export interface BackupInfo {
   path: string
@@ -186,6 +186,12 @@ export function readWorldTables(db: Database.Database, worldId: string): Record<
   tables.map_paths = (db.prepare(`SELECT * FROM map_paths`).all() as Record<string, unknown>[]).filter((r) => mapIds.has(String(r.map_id)))
   tables.board_nodes = (db.prepare(`SELECT * FROM board_nodes`).all() as Record<string, unknown>[]).filter((r) => boardIds.has(String(r.board_id)))
   tables.board_edges = (db.prepare(`SELECT * FROM board_edges`).all() as Record<string, unknown>[]).filter((r) => boardIds.has(String(r.board_id)))
+  // Ligações dos nós de texto/imagem/em branco (0.6.10) — tabela pode não
+  // existir num banco aberto por fora do openDatabase; aí vai vazia.
+  const nodeEdgesExists = (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'board_node_edges'`).get() as { n: number }).n > 0
+  tables.board_node_edges = nodeEdgesExists
+    ? (db.prepare(`SELECT * FROM board_node_edges`).all() as Record<string, unknown>[]).filter((r) => boardIds.has(String(r.board_id)))
+    : []
   // Links só entre cards deste mundo (as duas pontas dentro dele).
   const cardIds = new Set((tables.cards as { id: string }[]).map((c) => String(c.id)))
   tables.card_links = (db.prepare(`SELECT * FROM card_links`).all() as Record<string, unknown>[]).filter(
@@ -271,7 +277,7 @@ export function verifyBackupZip(zipPath: string): BackupVerification {
     // (v8, 0.4.0): calendários, eventos, quests, sessões, livros,
     // capítulos e revisões — e para as metas diárias e o Rádio
     // (v11, 0.6.1): backups anteriores não as tinham.
-    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'card_versions', 'card_sheets', 'character_sheets', 'daily_goals', 'radio_tracks'])
+    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'card_versions', 'card_sheets', 'character_sheets', 'daily_goals', 'radio_tracks'])
     for (const table of BACKUP_TABLES.filter((t) => !optional.has(t))) {
       if (!Array.isArray(manifest.tables[table])) problems.push('backup-tabela-ausente')
     }
@@ -305,6 +311,7 @@ export async function restoreBackupZip(
   ensurePhase3Tables(db)
   ensureCharacterSheetsTable(db)
   ensure061Tables(db)
+  ensure0610(db)
   const checkpoint = await autoBackup(db, dataDir)
   const mediaDir = join(dataDir, 'media')
   const tmpDir = mkdtempSync(join(tmpdir(), 'atlas-restore-'))
@@ -441,6 +448,7 @@ export async function importSaveZip(
   ensurePhase3Tables(db)
   ensureCharacterSheetsTable(db)
   ensure061Tables(db)
+  ensure0610(db)
   const checkpoint = await autoBackup(db, dataDir)
   const mediaDir = join(dataDir, 'media')
   const tables = manifest.tables
@@ -507,6 +515,7 @@ export async function importSaveZip(
     importSaveRows(db, 'boards', rowsOf('boards'))
     importSaveRows(db, 'board_nodes', rowsOf('board_nodes'))
     importSaveRows(db, 'board_edges', rowsOf('board_edges'))
+    importSaveRows(db, 'board_node_edges', rowsOf('board_node_edges'))
     // Fase 3 (0.4.0): calendário, eventos, quests, sessões, livros,
     // capítulos e revisões — depois dos cards, que eventos, quests e
     // sessões podem referenciar. `world_calendars` e `quest_cards` não
@@ -601,7 +610,7 @@ export function verifyLegacyJson(raw: string): BackupVerification {
     // (0.3.2), a grade `map_terrain_grid` (0.3.3) e os caminhos
     // `map_paths` (0.3.4), e para as tabelas da Fase 3 (0.4.0) — e para
     // as metas diárias e o Rádio (0.6.1).
-    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'card_versions', 'card_sheets', 'character_sheets', 'daily_goals', 'radio_tracks'])
+    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'card_versions', 'card_sheets', 'character_sheets', 'daily_goals', 'radio_tracks'])
     for (const table of BACKUP_TABLES.filter((t) => !optional.has(t))) {
       if (!Array.isArray(data.tables[table])) problems.push('backup-tabela-ausente')
     }
