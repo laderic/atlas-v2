@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { alertPomodoroPhaseChange } from '../lib/pomodoroAlert'
 import { advancePomodoro, initialPomodoroState, normalizePomodoroSettings, pomodoroPeriodSeconds, type PomodoroMode, type PomodoroSettings, type PomodoroState } from '@atlas/core/browser'
 
 /**
@@ -95,7 +96,15 @@ export const usePomodoro = create<PomodoroStore>()((set, get) => {
       ticker = window.setInterval(() => {
         const s = get()
         if (!s.running) return
-        set(advancePomodoro(s, Date.now()))
+        const next = advancePomodoro(s, Date.now())
+        set(next)
+        // Trocou de fase agora (0.6.13): sino + aviso na tela (+
+        // notificação do sistema se a janela não estiver na frente).
+        // Só na troca ao vivo — reabrir o app com períodos passados não
+        // dispara aviso atrasado (o advance da abertura não passa aqui).
+        if (next.mode !== s.mode && next.finishedMode) {
+          alertPomodoroPhaseChange(next.finishedMode, next.settings.sound)
+        }
       }, 1000)
     },
     toggle: () => {
