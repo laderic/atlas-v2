@@ -24,6 +24,12 @@ export interface AppState {
   rev: number
   /** Depois de gravar algo: agenda a persistência e atualiza as telas. */
   changed: () => void
+  /**
+   * Agenda a persistência SEM atualizar as telas. Para o autosave da
+   * escrita: ele grava a cada pausa de digitação e não pode
+   * re-renderizar o app inteiro (nem serializar o banco) a cada vez.
+   */
+  persist: () => void
   showToast: (message: string) => void
   /** Abre o seletor de arquivo para importar um mundo (.zip). */
   triggerImport: () => void
