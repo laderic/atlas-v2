@@ -7,9 +7,8 @@ import type { CapacitorConfig } from '@capacitor/cli'
 // pelo arquivo .zip, então nada se perde.
 //
 // A pasta android/ NÃO fica no repositório nesta fase: o workflow do
-// GitHub gera ela com `cap add android` a partir daqui e compila o APK.
-// Quando o mobile ganhar ícone próprio e ajustes nativos, a pasta passa
-// a ser versionada.
+// GitHub gera ela com `cap add android` a partir daqui, aplica o
+// versionCode e o ícone pena-e-bússola (resources/) e compila o APK.
 const config: CapacitorConfig = {
   appId: 'local.atlas.worldbuilding',
   appName: 'Atlas',

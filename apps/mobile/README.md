@@ -24,6 +24,13 @@ no próprio celular.
   chips de tipo, botão "+" flutuante e menus subindo de baixo — a cara
   aprovada pelo laderic. Textos em pt-BR e en no dicionário do núcleo
   (`locales/mobile.ts`).
+- **Quadros e mapas (0.7.3)**: canvas com pan/pinça (`src/lib/usePanZoom.ts`
+  + conta pura em `src/lib/viewport.ts`). Quadros veem, movem e adicionam
+  nós pelos serviços de boards do núcleo; mapas são só para ver (decisão
+  do laderic: desenhar mapa e Rádio não vão para o celular) — o mapa
+  desenhado é renderizado em `src/lib/drawnMap.ts` com os carimbos em
+  WebP gerados na build (`scripts/build-map-stamps.py`, pasta gerada fora
+  do repositório).
 
 ## Desenvolvimento
 
@@ -41,7 +48,10 @@ no celular, vai para a pasta do app via Capacitor Filesystem.
 
 A pasta `android/` não fica no repositório nesta fase: o workflow
 `.github/workflows/build-mobile.yml` gera ela com `cap add android`,
-compila o APK debug e publica como artifact `atlas-mobile-apk`.
+grava o versionCode crescente (`scripts/set-android-version.mjs`),
+aplica o ícone pena-e-bússola versionado em `resources/android/res/`
+(`scripts/apply-android-icon.mjs`), compila o APK debug e publica
+como artifact `atlas-mobile-apk`.
 Para gerar localmente é preciso JDK 21 e o Android SDK:
 
 ```sh
