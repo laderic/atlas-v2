@@ -13,6 +13,7 @@ import { openAtlasDb, type AtlasDb } from './db/atlasDb'
 import { AppContext, errorMessage, type AppState, type Route } from './lib/appContext'
 import { importWorldZip, NotWorldSaveError } from './lib/transfer'
 import { Sheet, SheetAction } from './components/ui'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { WorldsScreen } from './screens/WorldsScreen'
 import { WorldScreen } from './screens/WorldScreen'
 import { CardScreen } from './screens/CardScreen'
@@ -39,6 +40,8 @@ export function App() {
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const routeRef = useRef(route)
   routeRef.current = route
+  const atlasRef = useRef<AtlasDb | null>(null)
+  atlasRef.current = boot.status === 'ready' ? boot.atlas : null
 
   useEffect(() => {
     let alive = true
@@ -63,6 +66,28 @@ export function App() {
     toastTimer.current = setTimeout(() => setToast(null), 3600)
   }, [])
 
+  // Erro fora de renderização (promessa rejeitada, clique) não pode
+  // derrubar o app em silêncio: registra e avisa, sem fechar nada.
+  useEffect(() => {
+    const onError = (event: ErrorEvent) => {
+      console.error('Atlas: erro não tratado', event.error ?? event.message)
+    }
+    const onRejection = (event: PromiseRejectionEvent) => {
+      console.error('Atlas: promessa rejeitada', event.reason)
+      event.preventDefault()
+      if (atlasRef.current) {
+        const saved = getAppSetting(atlasRef.current.db, 'locale')
+        showToast(translate(isLocale(saved) ? saved : 'pt-BR', 'mobile.error.generic'))
+      }
+    }
+    window.addEventListener('error', onError)
+    window.addEventListener('unhandledrejection', onRejection)
+    return () => {
+      window.removeEventListener('error', onError)
+      window.removeEventListener('unhandledrejection', onRejection)
+    }
+  }, [showToast])
+
   // Botão voltar do Android: sobe um nível em vez de fechar o app.
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return
@@ -78,7 +103,11 @@ export function App() {
       else if (current.name === 'search' || current.name === 'more') {
         setRoute(current.worldId ? { name: 'world', worldId: current.worldId } : { name: 'worlds' })
       } else {
-        void CapacitorApp.exitApp()
+        // Grava o que estiver pendente antes de sair: o botão voltar
+        // na tela inicial não pode levar a última mudança junto.
+        void (atlasRef.current?.flush() ?? Promise.resolve()).finally(() =>
+          CapacitorApp.exitApp(),
+        )
       }
     })
     return () => {
@@ -101,6 +130,7 @@ export function App() {
         atlas.scheduleSave()
         setRev((n) => n + 1)
       },
+      persist: () => atlas.scheduleSave(),
       showToast,
       triggerImport: () => fileInputRef.current?.click(),
       openCreateWorld: () => setCreateWorldOpen(true),
@@ -257,6 +287,13 @@ export function App() {
   return (
     <AppContext.Provider value={state}>
       <div className="app">
+        <ErrorBoundary
+          key={JSON.stringify(route)}
+          title={t('mobile.error.title')}
+          hint={t('mobile.error.hint')}
+          backLabel={t('mobile.error.back')}
+          onBack={() => setRoute({ name: 'worlds' })}
+        >
         {route.name === 'worlds' ? <WorldsScreen /> : null}
         {route.name === 'world' ? (
           <WorldScreen
@@ -290,6 +327,7 @@ export function App() {
             chapterId={route.chapterId}
           />
         ) : null}
+        </ErrorBoundary>
 
         <nav className="bottom-nav" aria-label="Atlas">
           {navItems.map((item) => (
