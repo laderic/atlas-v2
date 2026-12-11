@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { Card, CardType, CardTypeInput, Folder, FolderInput, MediaItem, TagMeta, World } from '@atlas/core'
 import { missingMediaIds } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
+import { tNow } from './locale'
 import { useUi } from './ui'
 
 interface WorkspaceState {
@@ -86,26 +87,26 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
       // Se o preload não carregou (ex.: quebrou no empacotamento), o erro
       // seria um `TypeError` críptico "reading 'worlds'" — diga o que é.
       if (typeof window.atlas === 'undefined') {
-        throw new Error('A ponte com o aplicativo não carregou (window.atlas está ausente). Reinstale o Atlas com o instalador mais recente.')
+        throw new Error('ponte-app-ausente')
       }
-      const worlds = await safeCall('Não foi possível carregar os mundos', () => window.atlas.worlds.list())
+      const worlds = await safeCall(tNow('home.worlds.loadError'), () => window.atlas.worlds.list())
       set({ worlds, loaded: true, loadError: null })
     } catch (err) {
       set({ loaded: true, loadError: err instanceof Error ? err.message : String(err) })
     }
   },
   createWorld: async (name) => {
-    const world = await safeCall('Não foi possível criar o mundo', () => window.atlas.worlds.create({ name }))
+    const world = await safeCall(tNow('home.worlds.createError'), () => window.atlas.worlds.create({ name }))
     set({ worlds: [world, ...get().worlds] })
     return world
   },
   updateWorld: async (id, patch) => {
-    const world = await safeCall('Não foi possível atualizar o mundo', () => window.atlas.worlds.update(id, patch))
+    const world = await safeCall(tNow('home.worlds.updateError'), () => window.atlas.worlds.update(id, patch))
     set({ worlds: get().worlds.map((w) => (w.id === id ? world : w)) })
     return world
   },
   removeWorld: async (id) => {
-    await safeCall('Não foi possível excluir o mundo', () => window.atlas.worlds.remove(id))
+    await safeCall(tNow('home.worlds.removeError'), () => window.atlas.worlds.remove(id))
     const worlds = get().worlds.filter((w) => w.id !== id)
     set({
       worlds,
@@ -131,10 +132,10 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
     set({ worldDataLoaded: false, worldDataError: null })
     try {
       const [cardTypes, folders, cards, tags] = await Promise.all([
-        safeCall('Não foi possível carregar os tipos de card', () => window.atlas.cardTypes.list(worldId)),
-        safeCall('Não foi possível carregar as pastas', () => window.atlas.folders.list(worldId)),
-        safeCall('Não foi possível carregar os cards', () => window.atlas.cards.list(worldId)),
-        safeCall('Não foi possível carregar as tags', () => window.atlas.cards.tags(worldId)),
+        safeCall(tNow('cards.error.cardTypesLoad'), () => window.atlas.cardTypes.list(worldId)),
+        safeCall(tNow('cards.error.foldersLoad'), () => window.atlas.folders.list(worldId)),
+        safeCall(tNow('cards.error.cardsLoad'), () => window.atlas.cards.list(worldId)),
+        safeCall(tNow('cards.error.tagsLoad'), () => window.atlas.cards.tags(worldId)),
       ])
       set({ cardTypes, folders, cards, tags, worldDataLoaded: true })
       void get().loadMedia(worldId)
@@ -147,17 +148,17 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
   createCardType: async (input) => {
     const worldId = get().activeWorldId
     if (!worldId) throw new Error('nenhum mundo ativo')
-    const type = await safeCall('Não foi possível criar o tipo de card', () => window.atlas.cardTypes.create({ worldId, ...input }))
+    const type = await safeCall(tNow('cards.error.cardTypeCreate'), () => window.atlas.cardTypes.create({ worldId, ...input }))
     set({ cardTypes: [...get().cardTypes, type].sort((a, b) => a.name.localeCompare(b.name)) })
     return type
   },
   updateCardType: async (id, patch) => {
-    const type = await safeCall('Não foi possível atualizar o tipo de card', () => window.atlas.cardTypes.update(id, patch))
+    const type = await safeCall(tNow('cards.error.cardTypeUpdate'), () => window.atlas.cardTypes.update(id, patch))
     set({ cardTypes: get().cardTypes.map((t) => (t.id === id ? type : t)) })
     return type
   },
   removeCardType: async (id) => {
-    await safeCall('Não foi possível excluir o tipo de card', () => window.atlas.cardTypes.remove(id))
+    await safeCall(tNow('cards.error.cardTypeRemove'), () => window.atlas.cardTypes.remove(id))
     set({
       cardTypes: get().cardTypes.filter((t) => t.id !== id),
       cards: get().cards.map((c) => (c.typeId === id ? { ...c, typeId: null } : c)),
@@ -167,12 +168,12 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
   createFolder: async (name, parentId) => {
     const worldId = get().activeWorldId
     if (!worldId) throw new Error('nenhum mundo ativo')
-    const folder = await safeCall('Não foi possível criar a pasta', () => window.atlas.folders.create({ worldId, name, parentId }))
+    const folder = await safeCall(tNow('cards.error.folderCreate'), () => window.atlas.folders.create({ worldId, name, parentId }))
     set({ folders: [...get().folders, folder] })
     return folder
   },
   removeFolder: async (id) => {
-    await safeCall('Não foi possível excluir a pasta', () => window.atlas.folders.remove(id))
+    await safeCall(tNow('cards.error.folderRemove'), () => window.atlas.folders.remove(id))
     set({
       folders: get().folders.filter((f) => f.id !== id),
       cards: get().cards.map((c) => (c.folderId === id ? { ...c, folderId: null } : c)),
@@ -180,19 +181,19 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
     })
   },
   moveFolder: async (id, direction) => {
-    const updated = await safeCall('Não foi possível mover a pasta', () => window.atlas.folders.move(id, direction))
+    const updated = await safeCall(tNow('cards.error.folderMove'), () => window.atlas.folders.move(id, direction))
     set({ folders: get().folders.map((f) => (f.id === updated.id ? updated : f)) })
     // A ordem vem do `position`: recarrega para refletir a troca.
     const worldId = get().activeWorldId
     if (worldId) {
-      const folders = await safeCall('Não foi possível carregar as pastas', () => window.atlas.folders.list(worldId))
+      const folders = await safeCall(tNow('cards.error.foldersLoad'), () => window.atlas.folders.list(worldId))
       set({ folders })
     }
   },
   tagMeta: [],
   loadTagMeta: async (worldId) => {
     try {
-      const tagMeta = await safeCall('Não foi possível carregar as descrições das tags', () => window.atlas.cards.tagsMeta(worldId))
+      const tagMeta = await safeCall(tNow('cards.error.tagMetaLoad'), () => window.atlas.cards.tagsMeta(worldId))
       set({ tagMeta })
     } catch {
       set({ tagMeta: [] })
@@ -201,7 +202,7 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
   setTagDescription: async (tag, description) => {
     const worldId = get().activeWorldId
     if (!worldId) throw new Error('nenhum mundo ativo')
-    const meta = await safeCall('Não foi possível salvar a descrição da tag', () =>
+    const meta = await safeCall(tNow('cards.error.tagDescriptionSave'), () =>
       window.atlas.cards.setTagDescription(worldId, tag, description),
     )
     set({ tagMeta: [...get().tagMeta.filter((m) => m.tag !== meta.tag), meta] })
@@ -209,24 +210,24 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
   createCard: async (input) => {
     const worldId = get().activeWorldId
     if (!worldId) throw new Error('nenhum mundo ativo')
-    const card = await safeCall('Não foi possível criar o card', () => window.atlas.cards.create({ worldId, ...input }))
+    const card = await safeCall(tNow('cards.error.cardCreate'), () => window.atlas.cards.create({ worldId, ...input }))
     set({ cards: [card, ...get().cards] })
     return card
   },
   removeCard: async (id) => {
     const card = get().cards.find((c) => c.id === id)
-    await safeCall('Não foi possível excluir o card', () => window.atlas.cards.remove(id))
+    await safeCall(tNow('cards.error.cardRemove'), () => window.atlas.cards.remove(id))
     set({
       cards: get().cards.filter((c) => c.id !== id),
       selectedCardId: get().selectedCardId === id ? null : get().selectedCardId,
     })
-    useUi.getState().showToast(`Card "${card?.title ?? ''}" excluído`, {
-      label: 'Desfazer',
+    useUi.getState().showToast(tNow('cards.deleted', { title: card?.title ?? '' }), {
+      label: tNow('cards.deleted.undo'),
       onAction: () => void get().restoreCard(),
     })
   },
   restoreCard: async () => {
-    const card = await safeCall('Não foi possível desfazer a exclusão', () => window.atlas.cards.restore())
+    const card = await safeCall(tNow('cards.error.cardRestore'), () => window.atlas.cards.restore())
     if (card) {
       set({ cards: [card, ...get().cards] })
       get().selectCard(card.id)
@@ -239,14 +240,14 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
   media: [],
   loadMedia: async (worldId) => {
     try {
-      const media = await safeCall('Não foi possível carregar a biblioteca de mídia', () => window.atlas.media.list(worldId))
+      const media = await safeCall(tNow('media.error.loadLibrary'), () => window.atlas.media.list(worldId))
       set({ media })
     } catch {
       set({ media: [] })
     }
   },
   removeMediaItem: async (id) => {
-    await safeCall('Não foi possível excluir a mídia', () => window.atlas.media.remove(id))
+    await safeCall(tNow('media.error.remove'), () => window.atlas.media.remove(id))
     set({ media: get().media.filter((m) => m.id !== id) })
   },
   addMediaItem: (item) => {
@@ -266,7 +267,7 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
     const found: MediaItem[] = []
     for (const id of missing) {
       try {
-        const item = await safeCall('Não foi possível carregar a mídia', () => window.atlas.media.get(id))
+        const item = await safeCall(tNow('media.error.loadItem'), () => window.atlas.media.get(id))
         if (item) found.push(item)
       } catch {
         // Sem a mídia, a capa continua sem foto.
@@ -277,7 +278,7 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
   mediaFolders: [],
   loadMediaFolders: async (worldId) => {
     try {
-      const mediaFolders = await safeCall('Não foi possível carregar as pastas da biblioteca', () =>
+      const mediaFolders = await safeCall(tNow('media.error.loadFolders'), () =>
         window.atlas.folders.list(worldId, 'media'),
       )
       set({ mediaFolders })
@@ -288,18 +289,18 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
   createMediaFolder: async (name) => {
     const worldId = get().activeWorldId
     if (!worldId) throw new Error('nenhum mundo ativo')
-    const folder = await safeCall('Não foi possível criar a pasta', () =>
+    const folder = await safeCall(tNow('media.error.createFolder'), () =>
       window.atlas.folders.create({ worldId, name, scope: 'media' }),
     )
     set({ mediaFolders: [...get().mediaFolders, folder] })
     return folder
   },
   moveMediaItem: async (id, folderId) => {
-    const updated = await safeCall('Não foi possível mover a mídia', () => window.atlas.media.move(id, folderId))
+    const updated = await safeCall(tNow('media.error.move'), () => window.atlas.media.move(id, folderId))
     set({ media: get().media.map((m) => (m.id === updated.id ? updated : m)) })
   },
   renameMediaItem: async (id, name) => {
-    const updated = await safeCall('Não foi possível renomear a mídia', () => window.atlas.media.rename(id, name))
+    const updated = await safeCall(tNow('media.error.rename'), () => window.atlas.media.rename(id, name))
     set({ media: get().media.map((m) => (m.id === updated.id ? updated : m)) })
   },
 
@@ -319,7 +320,7 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
       set({ searchResults: null })
       return
     }
-    const results = await safeCall('Não foi possível buscar', () => window.atlas.cards.search(worldId, query))
+    const results = await safeCall(tNow('cards.error.search'), () => window.atlas.cards.search(worldId, query))
     // Só aplica se a busca ainda for a atual (evita resultado velho).
     if (get().searchQuery === query) set({ searchResults: results })
   },
