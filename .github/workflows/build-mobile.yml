@@ -76,6 +76,16 @@ jobs:
         working-directory: apps/mobile
         run: node scripts/apply-android-icon.mjs
 
+      - name: Apply fixed test signing key
+        # Sem isto cada build assina o APK debug com uma chave gerada
+        # na máquina do CI, e o Android recusa instalar por cima da
+        # versão anterior (conflito de pacote), mesmo com versionCode
+        # maior. A chave de teste fixa fica versionada em
+        # apps/mobile/resources/android-signing/ (senha padrão de
+        # debug); loja, um dia, usaria chave oficial fora do repo.
+        working-directory: apps/mobile
+        run: node scripts/apply-android-signing.mjs
+
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
 
