@@ -748,6 +748,9 @@ export interface YouTubePlaylist {
   parsed: YouTubeParsed
 }
 
+/** Modo de repetir do Rádio (0.6.12): desligado, a fila toda ou uma faixa. */
+export type RadioRepeatMode = 'off' | 'all' | 'one'
+
 /** Tudo que a tela do Rádio precisa numa só chamada. */
 export interface RadioState {
   tracks: RadioTrack[]
@@ -755,6 +758,10 @@ export interface RadioState {
   youtubePlaylists: YouTubePlaylist[]
   /** Volume 0..1 — vale para as músicas do PC e para o YouTube. */
   volume: number
+  /** Aleatório ligado (0.6.12) — vale para o PC e para o YouTube. */
+  shuffle: boolean
+  /** Repetir (0.6.12): desligado, tudo ou uma faixa. */
+  repeat: RadioRepeatMode
   lastSource: 'local' | 'youtube' | null
   lastTrackId: string | null
 }

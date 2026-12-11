@@ -4,7 +4,7 @@
  * usa `safeApi` (toast + estado de erro) e nunca deixa uma falha silenciosa
  * virar tela vazia (revisão, item 5).
  */
-import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, Card, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, World, WorldCalendar, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
+import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, Card, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioRepeatMode, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, World, WorldCalendar, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
 import type { ImportV1Summary } from './services/importV1'
 import type { SaveImportSummary } from './services/backup'
 import type { XlsxImportWarning } from './services/excelSheet'
@@ -179,6 +179,9 @@ export const CHANNELS = {
   radioFetchYoutubeTitle: 'atlas:radio:fetch-youtube-title',
   radioSetVolume: 'atlas:radio:set-volume',
   radioSetLastPlayed: 'atlas:radio:set-last-played',
+  /** Rádio (0.6.12): aleatório/repetir guardados e títulos dos vídeos da playlist (oEmbed com cache). */
+  radioSetPlaybackPrefs: 'atlas:radio:set-playback-prefs',
+  radioFetchYoutubeVideoTitles: 'atlas:radio:fetch-youtube-video-titles',
   /** Configurações do app (0.6.1): chave/valor na tabela `meta`. */
   appSettingsGet: 'atlas:app-settings:get',
   appSettingsSet: 'atlas:app-settings:set',
@@ -465,6 +468,10 @@ export interface AtlasApi {
     setVolume: (volume: number) => Promise<IpcResult<void>>
     /** Lembra o que estava tocando, para continuar na próxima abertura. */
     setLastPlayed: (source: 'local' | 'youtube' | null, trackId?: string | null) => Promise<IpcResult<void>>
+    /** Aleatório e repetir (0.6.12) — persistem entre aberturas, como o volume. */
+    setPlaybackPrefs: (prefs: { shuffle: boolean; repeat: RadioRepeatMode }) => Promise<IpcResult<void>>
+    /** Títulos dos vídeos da playlist pelo oEmbed, com cache no banco (0.6.12). */
+    fetchYoutubeVideoTitles: (videoIds: string[]) => Promise<IpcResult<Record<string, string | null>>>
   }
   /** Configurações do app (0.6.1): chave/valor — tutorial visto, e o que o Rádio guarda. */
   appSettings: {
