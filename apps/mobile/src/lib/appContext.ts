@@ -8,6 +8,10 @@ export type Route =
   | { name: 'search'; worldId?: string }
   | { name: 'more'; worldId?: string }
   | { name: 'timeline'; worldId: string }
+  | { name: 'boards'; worldId: string }
+  | { name: 'board'; worldId: string; boardId: string }
+  | { name: 'maps'; worldId: string }
+  | { name: 'map'; worldId: string; mapId: string }
   | { name: 'books'; worldId: string }
   | { name: 'book'; worldId: string; bookId: string }
   | { name: 'chapter'; worldId: string; bookId: string; chapterId: string }
