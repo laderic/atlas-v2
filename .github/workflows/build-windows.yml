@@ -37,7 +37,14 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: atlas-windows
-          path: dist/*.exe
+          # O .exe + os arquivos do atualizador dentro do app (0.6.13):
+          # latest.yml diz qual é a versão nova e o .blockmap permite
+          # baixar só o pedaço que mudou. Sem eles no Release, o
+          # electron-updater não encontra atualização nenhuma.
+          path: |
+            dist/*.exe
+            dist/*.exe.blockmap
+            dist/latest.yml
           if-no-files-found: error
 
   build-linux:
@@ -70,7 +77,12 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: atlas-linux
-          path: dist/*.AppImage
+          # O AppImage + os arquivos do atualizador dentro do app
+          # (0.6.13), pelo mesmo motivo do job do Windows.
+          path: |
+            dist/*.AppImage
+            dist/*.AppImage.blockmap
+            dist/latest-linux.yml
           if-no-files-found: error
 
   release:
