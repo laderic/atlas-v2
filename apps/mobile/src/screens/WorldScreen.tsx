@@ -247,6 +247,24 @@ export function WorldScreen({ worldId, initialTag }: { worldId: string; initialT
             }}
           />
           <SheetAction
+            icon="▦"
+            label={t('mobile.nav.boards')}
+            hint={t('mobile.more.boardsHint')}
+            onClick={() => {
+              setMenuOpen(false)
+              navigate({ name: 'boards', worldId })
+            }}
+          />
+          <SheetAction
+            icon="✦"
+            label={t('mobile.nav.maps')}
+            hint={t('mobile.more.mapsHint')}
+            onClick={() => {
+              setMenuOpen(false)
+              navigate({ name: 'maps', worldId })
+            }}
+          />
+          <SheetAction
             icon="↗"
             label={t('mobile.world.export')}
             hint={t('mobile.world.exportHint')}
