@@ -72,13 +72,16 @@ export const CHANNELS = {
   boardNodesSetImage: 'atlas:boards:nodes-set-image',
   boardNodesRestore: 'atlas:boards:nodes-restore',
   boardNodesMove: 'atlas:boards:nodes-move',
+  boardNodesResize: 'atlas:boards:nodes-resize',
   boardNodesRemove: 'atlas:boards:nodes-remove',
   boardEdgesList: 'atlas:boards:edges-list',
   boardEdgesAdd: 'atlas:boards:edges-add',
   boardEdgesRemove: 'atlas:boards:edges-remove',
+  boardEdgesSetLabel: 'atlas:boards:edges-set-label',
   boardNodeEdgesList: 'atlas:boards:node-edges-list',
   boardNodeEdgesAdd: 'atlas:boards:node-edges-add',
   boardNodeEdgesRemove: 'atlas:boards:node-edges-remove',
+  boardNodeEdgesSetLabel: 'atlas:boards:node-edges-set-label',
   calendarGet: 'atlas:calendar:get',
   calendarSave: 'atlas:calendar:save',
   timelineList: 'atlas:timeline:list',
@@ -319,14 +322,20 @@ export interface AtlasApi {
     /** Reinsere um nó com o mesmo id (Ctrl+Z de uma exclusão). */
     restoreNode: (node: BoardNode) => Promise<IpcResult<BoardNode>>
     moveNode: (id: string, x: number, y: number) => Promise<IpcResult<BoardNode>>
+    /** Redimensiona texto, imagem ou card em branco (0.6.11). */
+    resizeNode: (id: string, width: number, height: number) => Promise<IpcResult<BoardNode>>
     removeNode: (id: string) => Promise<IpcResult<void>>
     edges: (boardId: string) => Promise<IpcResult<BoardEdge[]>>
     addEdge: (input: { boardId: string; sourceCardId: string; targetCardId: string; label?: string | null }) => Promise<IpcResult<BoardEdge>>
     removeEdge: (id: string) => Promise<IpcResult<void>>
+    /** Edita o rótulo de uma ligação card-card já criada (0.6.11). */
+    setEdgeLabel: (id: string, label: string | null) => Promise<IpcResult<BoardEdge>>
     /** Ligações do quadro com nós de em branco/texto/imagem (0.6.10). */
     nodeEdges: (boardId: string) => Promise<IpcResult<BoardNodeEdge[]>>
     addNodeEdge: (input: { boardId: string; fromNodeId: string; toNodeId: string; label?: string | null }) => Promise<IpcResult<BoardNodeEdge>>
     removeNodeEdge: (id: string) => Promise<IpcResult<void>>
+    /** Edita o rótulo de uma ligação do quadro já criada (0.6.11). */
+    setNodeEdgeLabel: (id: string, label: string | null) => Promise<IpcResult<BoardNodeEdge>>
   }
   /** Calendário de fantasia e linha do tempo (Fase 3, 0.4.0). */
   calendar: {

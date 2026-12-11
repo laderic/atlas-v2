@@ -569,6 +569,22 @@ export interface Board {
  */
 export type BoardNodeKind = 'card' | 'blank' | 'text' | 'image'
 
+/** Tamanho inicial de cada nó do quadro, em px do canvas. */
+export const BOARD_NODE_DEFAULT_SIZES: Record<BoardNodeKind, { width: number; height: number }> = {
+  card: { width: 160, height: 116 },
+  blank: { width: 200, height: 100 },
+  text: { width: 200, height: 80 },
+  image: { width: 220, height: 160 },
+}
+
+/** Limites do redimensionar de texto, imagem e card em branco (0.6.11). */
+export const BOARD_NODE_SIZE_LIMITS = {
+  minWidth: 140,
+  maxWidth: 640,
+  minHeight: 64,
+  maxHeight: 720,
+} as const
+
 export interface BoardNode {
   id: string
   boardId: string
@@ -581,6 +597,14 @@ export interface BoardNode {
   /** Posição em px no canvas (infinito, pode ser negativa). */
   x: number
   y: number
+  /**
+   * Tamanho em px do canvas (0.6.11). Texto, imagem e card em branco
+   * podem ser redimensionados arrastando a borda/canto; o card normal
+   * mantém o tamanho padrão. No texto, `height` é a altura mínima — o
+   * conteúdo pode crescer além dela sem ser cortado.
+   */
+  width: number
+  height: number
 }
 
 /**
