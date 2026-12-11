@@ -71,6 +71,13 @@ export const ptMobile = {
   'mobile.loading': 'Abrindo o Atlas…',
   'mobile.loadError': 'Não foi possível abrir o Atlas neste celular.',
   'mobile.loadErrorHint': 'Feche e abra o app de novo. Se continuar, seus dados continuam guardados — não apague o app.',
+  // 0.7.2 — atualizar sem desinstalar, aviso de dados e erro de tela
+  'mobile.more.backupWarning':
+    'Atualizar o app por cima não apaga nada. Mas desinstalar apaga os mundos deste celular — antes de desinstalar, exporte os mundos que quiser guardar.',
+  'mobile.error.title': 'Algo deu errado nesta tela.',
+  'mobile.error.hint': 'Seus mundos continuam guardados. Volte e tente de novo.',
+  'mobile.error.back': 'Voltar aos mundos',
+  'mobile.error.generic': 'Algo deu errado, mas seus mundos continuam guardados.',
   // 0.7.1 — menções, tags, nascimento, linha do tempo e escrita
   'mobile.nav.timeline': 'Linha do tempo',
   'mobile.nav.writing': 'Escrita',
@@ -194,6 +201,13 @@ export const enMobile = {
   'mobile.loading': 'Opening Atlas…',
   'mobile.loadError': 'Could not open Atlas on this phone.',
   'mobile.loadErrorHint': 'Close and reopen the app. If it persists, your data is still stored — do not delete the app.',
+  // 0.7.2 — update in place, data warning and screen error
+  'mobile.more.backupWarning':
+    'Updating the app in place erases nothing. But uninstalling erases the worlds on this phone — before uninstalling, export the worlds you want to keep.',
+  'mobile.error.title': 'Something went wrong on this screen.',
+  'mobile.error.hint': 'Your worlds are still stored. Go back and try again.',
+  'mobile.error.back': 'Back to worlds',
+  'mobile.error.generic': 'Something went wrong, but your worlds are still stored.',
   // 0.7.1 — mentions, tags, birth, timeline and writing
   'mobile.nav.timeline': 'Timeline',
   'mobile.nav.writing': 'Writing',
