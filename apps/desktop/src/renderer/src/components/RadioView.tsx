@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RadioState, RadioTrack, YouTubePlaylist } from '@atlas/core'
-import { formatRadioTime } from '@atlas/core/browser'
+import { formatRadioTime, youTubeTitleBatches } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
 import { useT } from '../store/locale'
 import { useRadioPlayer } from '../store/radio'
@@ -43,29 +43,56 @@ function RadioPlayerPanel({ tracks, unavailable }: { tracks: RadioTrack[]; unava
   const player = useRadioPlayer()
   const [dragTime, setDragTime] = useState<number | null>(null)
   const [ytTitles, setYtTitles] = useState<Record<string, string | null>>({})
+  const [titlesLoading, setTitlesLoading] = useState(false)
   const titlesRequestedFor = useRef<string>('')
 
   const ytIds = player.source === 'youtube' ? player.ytPlaylistIds : []
   const ytIdsKey = ytIds.join(',')
+  const titlesLoaded = ytIds.filter((id) => ytTitles[id]).length
 
-  // Títulos das faixas do YouTube: busca no main (oEmbed com cache), em
-  // lotes, sem travar a tela — a lista aparece com os ids e os nomes vão
-  // chegando. Playlist trocou, busca de novo só o que falta.
+  // Títulos das faixas do YouTube (0.6.12, progressivo na 0.6.13): busca
+  // no main (oEmbed com cache) em lotes pequenos, do começo da playlist,
+  // e atualiza a lista a cada lote que volta — numa playlist de 200
+  // músicas os primeiros nomes aparecem em segundos, em vez de esperar
+  // os 200 terminarem (era o bug: a lista ficava só com os ids). O que
+  // falhar (timeout, limite de pedidos do oEmbed) ganha passadas
+  // seguintes com espera, em vez de ficar como id até reabrir o app.
   useEffect(() => {
     if (!ytIdsKey) return
     if (titlesRequestedFor.current === ytIdsKey) return
     titlesRequestedFor.current = ytIdsKey
     let cancelled = false
     const ids = ytIdsKey.split(',')
+    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
     void (async () => {
-      for (let i = 0; i < ids.length; i += 200) {
-        try {
-          const result = await window.atlas.radio.fetchYoutubeVideoTitles(ids.slice(i, i + 200))
-          if (cancelled) return
-          if (result.ok) setYtTitles((prev) => ({ ...prev, ...result.data }))
-        } catch {
-          // Sem título a lista mostra o id — não é erro para a tela.
+      setTitlesLoading(true)
+      try {
+        let pending = ids
+        // Até 3 passadas: a primeira busca tudo; as seguintes só o que
+        // faltou, com uma espera maior entre elas para o limite de
+        // pedidos do oEmbed respirar.
+        for (let pass = 0; pass < 3 && pending.length > 0; pass++) {
+          if (pass > 0) await sleep(pass * 4000)
+          const stillMissing: string[] = []
+          for (const batch of youTubeTitleBatches(pending)) {
+            if (cancelled) return
+            try {
+              const result = await window.atlas.radio.fetchYoutubeVideoTitles(batch)
+              if (cancelled) return
+              if (result.ok) {
+                setYtTitles((prev) => ({ ...prev, ...result.data }))
+                for (const id of batch) if (!result.data[id]) stillMissing.push(id)
+              } else {
+                stillMissing.push(...batch)
+              }
+            } catch {
+              stillMissing.push(...batch)
+            }
+          }
+          pending = stillMissing
         }
+      } finally {
+        if (!cancelled) setTitlesLoading(false)
       }
     })()
     return () => {
@@ -184,6 +211,11 @@ function RadioPlayerPanel({ tracks, unavailable }: { tracks: RadioTrack[]; unava
           {t('radio.player.queueTitle')}
           {player.source === 'youtube' && ytIds.length > 0 && (
             <span className="ml-2 text-xs font-normal text-muted">{t('radio.player.queueCount', { count: ytIds.length })}</span>
+          )}
+          {player.source === 'youtube' && titlesLoading && ytIds.length > 0 && (
+            <span className="ml-2 text-xs font-normal text-muted">
+              {t('radio.player.titlesLoading', { loaded: titlesLoaded, count: ytIds.length })}
+            </span>
           )}
           {player.source === 'local' && localQueue.length > 0 && (
             <span className="ml-2 text-xs font-normal text-muted">{t('radio.player.queueCount', { count: localQueue.length })}</span>

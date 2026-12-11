@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { WorldTheme } from '@atlas/core'
+import { classifyUpdateError, type UpdateState } from '@atlas/core/browser'
 import { LOCALES, translateError, type Locale } from '@atlas/core/locales'
 import { safeCall } from '../lib/safeApi'
 import { useLocale, useT } from '../store/locale'
@@ -22,6 +23,12 @@ import { LoadingState } from './LoadingState'
  * Idioma (0.6.7): Português ou English — troca na hora, sem reiniciar,
  * e vale para o app inteiro. Só a interface muda de idioma; o que o
  * usuário escreveu continua como está.
+ *
+ * Atualização (0.6.13): o Atlas se atualiza pelos Releases do GitHub,
+ * aqui nas Configurações — verificar, baixar e reiniciar são cliques
+ * do usuário; ao abrir, o app só verifica e avisa se houver versão
+ * nova. O estado vive no processo principal (`main/updater.ts`) e
+ * chega aqui por IPC, inclusive o progresso do download.
  */
 
 const THEMES: { id: WorldTheme; labelKey: 'settings.theme.dark' | 'settings.theme.light' | 'settings.theme.parchment' }[] = [
@@ -41,6 +48,112 @@ function formatBytes(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
   if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`
   return `${bytes} B`
+}
+
+/** Seção Atualização (0.6.13): estado ao vivo vindo do processo principal. */
+function UpdateSection() {
+  const t = useT()
+  const [update, setUpdate] = useState<UpdateState | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    void window.atlas.updates
+      .state()
+      .then((result) => {
+        if (alive && result.ok) setUpdate(result.data)
+      })
+      .catch(() => undefined)
+    const unsubscribe = window.atlas.updates.onChanged((state) => setUpdate(state))
+    return () => {
+      alive = false
+      unsubscribe()
+    }
+  }, [])
+
+  const act = (action: () => Promise<{ ok: boolean; data?: UpdateState }>) => {
+    void action()
+      .then((result) => {
+        if (result.ok && result.data) setUpdate(result.data)
+      })
+      .catch(() => undefined)
+  }
+
+  const statusText = (): string | null => {
+    if (!update) return null
+    switch (update.status) {
+      case 'checking':
+        return t('settings.update.checking')
+      case 'up-to-date':
+        return t('settings.update.upToDate')
+      case 'available':
+        return t('settings.update.available', { version: update.availableVersion ?? '' })
+      case 'downloading':
+        return t('settings.update.downloading', {
+          version: update.availableVersion ?? '',
+          percent: update.percent ?? 0,
+        })
+      case 'downloaded':
+        return t('settings.update.downloaded', { version: update.availableVersion ?? '' })
+      case 'error': {
+        const kind = classifyUpdateError(update.error ?? '')
+        return t(
+          kind === 'network'
+            ? 'settings.update.errorNetwork'
+            : kind === 'not-found'
+              ? 'settings.update.errorNotFound'
+              : 'settings.update.errorGeneric',
+        )
+      }
+      case 'unsupported':
+        return t('settings.update.unsupported')
+      default:
+        return null
+    }
+  }
+
+  const busy = update?.status === 'checking' || update?.status === 'downloading'
+
+  return (
+    <section className="card-surface flex flex-col gap-3 p-5" aria-label={t('settings.update.title')}>
+      <h3 className="font-serif text-lg">{t('settings.update.title')}</h3>
+      <p className="text-sm text-muted">{t('settings.update.description')}</p>
+      {update && (
+        <p className="text-sm">
+          {t('settings.update.currentVersion', { version: update.currentVersion })}
+        </p>
+      )}
+      {statusText() && <p className="text-sm text-muted">{statusText()}</p>}
+      {update?.status === 'downloading' && (
+        <div className="h-2 overflow-hidden rounded bg-raised" role="progressbar" aria-valuenow={update.percent ?? 0} aria-valuemin={0} aria-valuemax={100}>
+          <div className="h-full bg-accent transition-all" style={{ width: `${update.percent ?? 0}%` }} />
+        </div>
+      )}
+      {update?.status === 'error' && update.error && (
+        <p className="break-all text-xs text-muted">{update.error}</p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {(update?.status === 'available' || (update?.status === 'error' && update.availableVersion)) && (
+          <button className="btn btn-primary btn-sm" onClick={() => act(() => window.atlas.updates.download())}>
+            {t('settings.update.download')}
+          </button>
+        )}
+        {update?.status === 'downloaded' && (
+          <button className="btn btn-primary btn-sm" onClick={() => act(() => window.atlas.updates.install())}>
+            {t('settings.update.restart')}
+          </button>
+        )}
+        {update?.status !== 'unsupported' && update?.status !== 'downloaded' && (
+          <button
+            className={`btn btn-sm ${update?.status === 'available' ? 'btn-ghost' : 'btn-primary'}`}
+            onClick={() => act(() => window.atlas.updates.check())}
+            disabled={busy || !update}
+          >
+            {update?.status === 'checking' ? t('settings.update.checking') : t('settings.update.check')}
+          </button>
+        )}
+      </div>
+    </section>
+  )
 }
 
 export function SettingsView() {
@@ -169,6 +282,8 @@ export function SettingsView() {
           <p className="text-sm text-muted">{t('settings.theme.noWorld')}</p>
         )}
       </section>
+
+      <UpdateSection />
 
       {info.notice && (
         <div className="rounded-lg border border-line bg-raised p-4" role="alert">

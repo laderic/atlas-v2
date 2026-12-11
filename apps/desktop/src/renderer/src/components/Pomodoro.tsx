@@ -135,6 +135,15 @@ export function Pomodoro() {
               />
             </label>
           </div>
+          <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-current"
+              checked={settings.sound}
+              onChange={(e) => saveSettings({ ...settings, sound: e.target.checked })}
+            />
+            <span>{t('pomodoro.settings.sound')}</span>
+          </label>
           <p className="mt-2 text-xs text-muted">
             {t('pomodoro.settings.hint', { count: settings.cyclesBeforeLong, cycleWord: settings.cyclesBeforeLong === 1 ? t('pomodoro.focusCycle.one') : t('pomodoro.focusCycle.other') })}
           </p>
@@ -145,7 +154,7 @@ export function Pomodoro() {
             <button
               className="rounded border border-line px-4 py-2 text-sm"
               onClick={() => {
-                saveSettings({ focus: 25, short: 5, long: 15, cyclesBeforeLong: 4 })
+                saveSettings({ focus: 25, short: 5, long: 15, cyclesBeforeLong: 4, sound: settings.sound })
                 setShowSettings(false)
               }}
             >
