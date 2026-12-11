@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Card, MediaItem } from '@atlas/core'
-import { extractTags } from '@atlas/core/browser'
+import { BOARD_NODE_SIZE_LIMITS, extractTags } from '@atlas/core/browser'
 import { isPdfMedia, isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { useLocale, useT } from '../store/locale'
@@ -24,13 +24,14 @@ import { MediaLibrary } from './MediaLibrary'
  * no modo Ligar, qualquer nó liga com qualquer outro. Card com card
  * continua relação de verdade (`edges`); as demais são ligações do
  * quadro (`nodeEdges`, tabela board_node_edges).
+ *
+ * 0.6.11: texto, imagem e card em branco redimensionam arrastando a
+ * borda direita ou o canto inferior direito (tamanho salvo no nó), e o
+ * rótulo de uma ligação já criada pode ser editado na faixa da ligação
+ * selecionada. Ctrl+Z desfaz os dois.
  */
 const NODE_W = 160
 const NODE_H = 116
-/** Largura dos nós de texto e de card em branco. */
-const TEXT_NODE_W = 200
-/** Largura dos nós de imagem. */
-const IMAGE_NODE_W = 220
 const MAX_UNDO = 50
 /**
  * Elementos dentro do canvas que têm clique próprio (0.6.9): botões e
@@ -40,21 +41,9 @@ const MAX_UNDO = 50
  * e o onClick do botão nunca dispara (era o bug do "Colocar foto" do
  * card em branco na 0.6.8).
  */
-const INTERACTIVE_SELECTOR = 'button, textarea, input, select, a, [data-board-edge]'
+const INTERACTIVE_SELECTOR = 'button, textarea, input, select, a, [data-board-edge], [data-board-resize]'
 
-/** Largura de um nó no canvas (para o minimapa e o centro da vista). */
-function nodeWidth(node: BoardNode): number {
-  if (node.kind === 'image') return IMAGE_NODE_W
-  if (node.kind === 'card') return NODE_W
-  return TEXT_NODE_W
-}
-
-/** Altura aproximada de um nó (só para o minimapa — o texto cresce com o conteúdo). */
-function nodeHeight(node: BoardNode): number {
-  if (node.kind === 'card') return NODE_H
-  if (node.kind === 'image') return 160
-  return 100
-}
+const clampSize = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
 /** Uma ação desfeita pelo Ctrl+Z — guarda o inverso, não o estado. */
 type UndoAction =
@@ -65,6 +54,9 @@ type UndoAction =
   | { kind: 'removeEdge'; edge: BoardEdge }
   | { kind: 'addNodeEdge'; edgeId: string }
   | { kind: 'removeNodeEdge'; edge: BoardNodeEdge }
+  | { kind: 'resizeNode'; nodeId: string; from: { width: number; height: number } }
+  | { kind: 'edgeLabel'; edgeId: string; from: string | null }
+  | { kind: 'nodeEdgeLabel'; edgeId: string; from: string | null }
 
 export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard: (id: string) => void }) {
   const t = useT()
@@ -93,6 +85,13 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
   // Posição otimista enquanto um nó é arrastado.
   const [dragPos, setDragPos] = useState<{ id: string; x: number; y: number } | null>(null)
+  // Tamanho otimista enquanto a borda/canto de um nó é arrastado (0.6.11).
+  const [resizePreview, setResizePreview] = useState<{ id: string; width: number; height: number } | null>(null)
+  // Proporção real (largura/altura) de cada foto já carregada, para a
+  // imagem acompanhar o redimensionar sem distorcer nem cortar.
+  const [imageAspects, setImageAspects] = useState<Record<string, number>>({})
+  // Rascunho do rótulo da ligação selecionada (0.6.11).
+  const [edgeLabelDraft, setEdgeLabelDraft] = useState('')
   // Menu do nó (abrir / ligar / apagar), na posição do clique na tela.
   const [nodeMenu, setNodeMenu] = useState<{ nodeId: string; x: number; y: number } | null>(null)
   // O menu abre 250 ms depois do clique simples: se um segundo clique
@@ -128,6 +127,25 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
   const cardById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards])
   const mediaById = useMemo(() => new Map(media.map((m) => [m.id, m])), [media])
   const typeOf = (card: Card) => cardTypes.find((t) => t.id === card.typeId)
+
+  /** Largura atual do nó (prévia do redimensionar, se houver). */
+  const nodeWidth = (node: BoardNode): number =>
+    resizePreview?.id === node.id ? resizePreview.width : node.width
+  /**
+   * Altura atual do nó. Na imagem, a proporção real da foto manda (a
+   * altura salva é a do último redimensionar); no texto é a altura
+   * mínima salva — o conteúdo pode crescer além dela.
+   */
+  const nodeHeight = (node: BoardNode): number => {
+    if (resizePreview?.id === node.id) return resizePreview.height
+    if (node.kind === 'image') {
+      const aspect = imageAspects[node.id]
+      if (aspect) {
+        return clampSize(node.width / aspect, BOARD_NODE_SIZE_LIMITS.minHeight, BOARD_NODE_SIZE_LIMITS.maxHeight)
+      }
+    }
+    return node.height
+  }
 
   // Busca no quadro (0.3.2): texto + tipo + tag, combinados.
   const [boardSearch, setBoardSearch] = useState('')
@@ -182,6 +200,8 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     setLinkMode(false)
     setLinkFrom(null)
     setSelectedEdgeId(null)
+    setEdgeLabelDraft('')
+    setResizePreview(null)
     if (!activeBoardId) {
       setNodes([])
       setEdges([])
@@ -320,11 +340,34 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
           setNodeEdges((prev) => [...prev, edge])
           break
         }
+        case 'resizeNode': {
+          const updated = await safeCall(t('board.undoError'), () =>
+            window.atlas.boards.resizeNode(action.nodeId, action.from.width, action.from.height),
+          )
+          setNodes((prev) => prev.map((n) => (n.id === updated.id ? updated : n)))
+          break
+        }
+        case 'edgeLabel': {
+          const updated = await safeCall(t('board.undoError'), () =>
+            window.atlas.boards.setEdgeLabel(action.edgeId, action.from),
+          )
+          setEdges((prev) => prev.map((e) => (e.id === updated.id ? updated : e)))
+          if (selectedEdgeId === updated.id) setEdgeLabelDraft(updated.label ?? '')
+          break
+        }
+        case 'nodeEdgeLabel': {
+          const updated = await safeCall(t('board.undoError'), () =>
+            window.atlas.boards.setNodeEdgeLabel(action.edgeId, action.from),
+          )
+          setNodeEdges((prev) => prev.map((e) => (e.id === updated.id ? updated : e)))
+          if (selectedEdgeId === updated.id) setEdgeLabelDraft(updated.label ?? '')
+          break
+        }
       }
     } catch {
       // O safeCall já mostrou o toast de erro.
     }
-  }, [undoStack, board])
+  }, [undoStack, board, selectedEdgeId])
 
   // Ctrl+Z (ou Cmd+Z) desfaz no quadro — menos quando o foco está num
   // campo de texto, onde o Ctrl+Z é do próprio campo.
@@ -483,7 +526,8 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
       autoFocus
       spellCheck
       lang={locale}
-      className="min-h-[80px] w-full resize-y rounded-xl border border-line bg-panel px-3 py-2 text-sm leading-relaxed shadow outline-none"
+      className="w-full resize-none rounded-xl border border-line bg-panel px-3 py-2 text-sm leading-relaxed shadow outline-none"
+      style={{ minHeight: nodeHeight(node) }}
       value={editDraft}
       onChange={(e) => setEditDraft(e.target.value)}
       onKeyDown={(e) => {
@@ -556,6 +600,39 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
       setNodeEdges((prev) => prev.filter((e) => e.id !== edge.id))
       setSelectedEdgeId(null)
       pushUndo({ kind: 'removeNodeEdge', edge })
+    } catch {
+      // O safeCall já mostrou o toast de erro.
+    }
+  }
+
+  /**
+   * Salva o rótulo editado da ligação selecionada (0.6.11) — vale para
+   * card-card e para as ligações do quadro. Rótulo vazio apaga o
+   * rótulo. Ctrl+Z desfaz.
+   */
+  const saveEdgeLabel = async () => {
+    if (!selectedEdgeId) return
+    const label = edgeLabelDraft.trim() || null
+    const edge = edges.find((e) => e.id === selectedEdgeId)
+    const nodeEdge = edge ? undefined : nodeEdges.find((e) => e.id === selectedEdgeId)
+    const current = edge ?? nodeEdge
+    if (!current || current.label === label) return
+    try {
+      if (edge) {
+        const updated = await safeCall(t('board.edge.labelError'), () =>
+          window.atlas.boards.setEdgeLabel(edge.id, label),
+        )
+        setEdges((prev) => prev.map((e) => (e.id === updated.id ? updated : e)))
+        setEdgeLabelDraft(updated.label ?? '')
+        pushUndo({ kind: 'edgeLabel', edgeId: edge.id, from: edge.label })
+      } else if (nodeEdge) {
+        const updated = await safeCall(t('board.edge.labelError'), () =>
+          window.atlas.boards.setNodeEdgeLabel(nodeEdge.id, label),
+        )
+        setNodeEdges((prev) => prev.map((e) => (e.id === updated.id ? updated : e)))
+        setEdgeLabelDraft(updated.label ?? '')
+        pushUndo({ kind: 'nodeEdgeLabel', edgeId: nodeEdge.id, from: nodeEdge.label })
+      }
     } catch {
       // O safeCall já mostrou o toast de erro.
     }
@@ -747,6 +824,140 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     } catch {
       // O safeCall já mostrou o toast de erro.
     }
+  }
+
+  // --- Redimensionar nós (0.6.11) ---
+  // Arrastar a borda direita muda a largura; arrastar o canto inferior
+  // direito muda largura e altura. Na imagem a proporção da foto é
+  // mantida nos dois casos; no texto, a altura é mínima (o conteúdo
+  // quebra as linhas na nova largura e pode crescer). As alças têm
+  // data-board-resize e param a propagação: o arrasto não move o nó nem
+  // vira pan do fundo (mesma lição do bug da 0.6.9).
+  const resizeDrag = useRef<{
+    id: string
+    mode: 'edge' | 'corner'
+    startClientX: number
+    startClientY: number
+    origWidth: number
+    origHeight: number
+    /** Proporção largura/altura da foto (só imagem). */
+    aspect: number | null
+    moved: boolean
+  } | null>(null)
+
+  const onResizePointerDown = (e: React.PointerEvent, node: BoardNode, mode: 'edge' | 'corner') => {
+    if (e.button !== 0) return
+    e.stopPropagation()
+    e.preventDefault()
+    clearMenuTimer()
+    setNodeMenu(null)
+    resizeDrag.current = {
+      id: node.id,
+      mode,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      origWidth: nodeWidth(node),
+      origHeight: nodeHeight(node),
+      aspect: node.kind === 'image' ? (imageAspects[node.id] ?? node.width / node.height) : null,
+      moved: false,
+    }
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+  }
+
+  const onResizePointerMove = (e: React.PointerEvent, node: BoardNode) => {
+    const drag = resizeDrag.current
+    if (!drag || drag.id !== node.id) return
+    e.stopPropagation()
+    const dx = (e.clientX - drag.startClientX) / zoom
+    const dy = (e.clientY - drag.startClientY) / zoom
+    if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true
+    if (!drag.moved) return
+    const { minWidth, maxWidth, minHeight, maxHeight } = BOARD_NODE_SIZE_LIMITS
+    let width: number
+    let height: number
+    if (drag.aspect) {
+      // Imagem: a proporção manda. Na borda, a largura comanda; no
+      // canto, vale o eixo que o usuário puxou mais.
+      const aspect = drag.aspect
+      const minW = Math.max(minWidth, minHeight * aspect)
+      const maxW = Math.min(maxWidth, maxHeight * aspect)
+      if (drag.mode === 'edge') {
+        width = clampSize(drag.origWidth + dx, minW, maxW)
+      } else {
+        const scale = Math.max((drag.origWidth + dx) / drag.origWidth, (drag.origHeight + dy) / drag.origHeight)
+        width = clampSize(drag.origWidth * scale, minW, maxW)
+      }
+      height = width / aspect
+    } else if (drag.mode === 'edge') {
+      width = clampSize(drag.origWidth + dx, minWidth, maxWidth)
+      height = drag.origHeight
+    } else {
+      width = clampSize(drag.origWidth + dx, minWidth, maxWidth)
+      height = clampSize(drag.origHeight + dy, minHeight, maxHeight)
+    }
+    setResizePreview({ id: node.id, width: Math.round(width), height: Math.round(height) })
+  }
+
+  const onResizePointerUp = async (e: React.PointerEvent, node: BoardNode) => {
+    const drag = resizeDrag.current
+    resizeDrag.current = null
+    if (!drag || drag.id !== node.id) return
+    e.stopPropagation()
+    const preview = resizePreview?.id === node.id ? resizePreview : null
+    setResizePreview(null)
+    if (!drag.moved || !preview) return
+    if (preview.width === Math.round(drag.origWidth) && preview.height === Math.round(drag.origHeight)) return
+    try {
+      const updated = await safeCall(t('board.node.resizeError'), () =>
+        window.atlas.boards.resizeNode(node.id, preview.width, preview.height),
+      )
+      setNodes((prev) => prev.map((n) => (n.id === updated.id ? updated : n)))
+      pushUndo({
+        kind: 'resizeNode',
+        nodeId: node.id,
+        from: { width: Math.round(drag.origWidth), height: Math.round(drag.origHeight) },
+      })
+    } catch {
+      // O safeCall já mostrou o toast de erro; a prévia já foi limpa,
+      // então o nó volta ao tamanho salvo.
+    }
+  }
+
+  /** Alças de redimensionar (borda direita + canto) de um nó. */
+  const resizeHandles = (node: BoardNode) => {
+    if (node.kind === 'card' || linkMode || editingNodeId === node.id) return null
+    return (
+      <>
+        <div
+          data-board-resize="edge"
+          title={t('board.resizeHandle')}
+          aria-label={t('board.resizeHandle')}
+          className="absolute -right-[5px] top-0 z-20 h-full w-[10px] cursor-ew-resize touch-none rounded hover:bg-accent/30"
+          onPointerDown={(e) => onResizePointerDown(e, node, 'edge')}
+          onPointerMove={(e) => onResizePointerMove(e, node)}
+          onPointerUp={(e) => void onResizePointerUp(e, node)}
+          onPointerCancel={() => {
+            resizeDrag.current = null
+            setResizePreview(null)
+          }}
+          onDoubleClick={(e) => e.stopPropagation()}
+        />
+        <div
+          data-board-resize="corner"
+          title={t('board.resizeCorner')}
+          aria-label={t('board.resizeCorner')}
+          className="absolute -bottom-[7px] -right-[7px] z-20 h-4 w-4 cursor-nwse-resize touch-none rounded-full border border-line bg-panel shadow hover:bg-accent/40"
+          onPointerDown={(e) => onResizePointerDown(e, node, 'corner')}
+          onPointerMove={(e) => onResizePointerMove(e, node)}
+          onPointerUp={(e) => void onResizePointerUp(e, node)}
+          onPointerCancel={() => {
+            resizeDrag.current = null
+            setResizePreview(null)
+          }}
+          onDoubleClick={(e) => e.stopPropagation()}
+        />
+      </>
+    )
   }
 
   /** Duplo clique no nó (0.6.8): card abre, em branco/texto edita, imagem troca a foto. */
@@ -1013,6 +1224,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                 onChange={(e) => setLinkLabel(e.target.value)}
                 placeholder={t('board.linkLabelPlaceholder')}
                 aria-label={t('board.linkLabel')}
+                maxLength={200}
               />
               <button
                 className={`rounded px-3 py-1.5 text-sm ${linkMode ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
@@ -1044,7 +1256,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
             </div>
 
             {selectedEdgeId && (
-              <div className="flex items-center gap-3 rounded-lg border border-line bg-panel px-3 py-2 text-sm">
+              <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-panel px-3 py-2 text-sm">
                 <span>
                   {t('board.selectedLink')}
                   {(() => {
@@ -1052,15 +1264,41 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                     if (edge) {
                       const a = cardById.get(edge.sourceCardId)?.title
                       const b = cardById.get(edge.targetCardId)?.title
-                      return `: ${a ?? '?'} → ${b ?? '?'}${edge.label ? ` (${edge.label})` : ''}`
+                      return `: ${a ?? '?'} → ${b ?? '?'}`
                     }
                     const nodeEdge = nodeEdges.find((e) => e.id === selectedEdgeId)
                     if (!nodeEdge) return null
                     const a = nodeDisplayName(nodes.find((n) => n.id === nodeEdge.fromNodeId))
                     const b = nodeDisplayName(nodes.find((n) => n.id === nodeEdge.toNodeId))
-                    return `: ${a} → ${b}${nodeEdge.label ? ` (${nodeEdge.label})` : ''}`
+                    return `: ${a} → ${b}`
                   })()}
                 </span>
+                {/* Editar o rótulo da ligação já criada (0.6.11): Enter
+                    ou o botão salva; vazio apaga o rótulo; Esc volta. */}
+                <input
+                  id="board-edge-label-input"
+                  className="w-44 rounded bg-raised px-2 py-1.5 text-sm outline-none"
+                  value={edgeLabelDraft}
+                  onChange={(e) => setEdgeLabelDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      void saveEdgeLabel()
+                    }
+                    if (e.key === 'Escape') {
+                      e.preventDefault()
+                      const current =
+                        edges.find((x) => x.id === selectedEdgeId) ?? nodeEdges.find((x) => x.id === selectedEdgeId)
+                      setEdgeLabelDraft(current?.label ?? '')
+                    }
+                  }}
+                  placeholder={t('board.linkLabelPlaceholder')}
+                  aria-label={t('board.editLinkLabel')}
+                  maxLength={200}
+                />
+                <button className="rounded bg-raised px-3 py-1.5 text-sm" onClick={() => void saveEdgeLabel()}>
+                  {t('board.saveLinkLabel')}
+                </button>
                 <button
                   className="rounded bg-raised px-3 py-1.5 text-sm text-danger"
                   onClick={() => {
@@ -1075,7 +1313,13 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                 >
                   {t('board.removeLink')}
                 </button>
-                <button className="text-sm text-muted hover:text-ink" onClick={() => setSelectedEdgeId(null)}>
+                <button
+                  className="text-sm text-muted hover:text-ink"
+                  onClick={() => {
+                    setSelectedEdgeId(null)
+                    setEdgeLabelDraft('')
+                  }}
+                >
                   {t('common.close')}
                 </button>
               </div>
@@ -1119,7 +1363,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                 // (e não chega aqui, porque o nó para a propagação).
                 const mediaId = e.dataTransfer.getData('text/atlas-media-id')
                 if (mediaId) {
-                  void addImageAt(mediaId, { x: pos.x - IMAGE_NODE_W / 2, y: pos.y - 80 })
+                  void addImageAt(mediaId, { x: pos.x - 110, y: pos.y - 80 })
                 }
               }}
             >
@@ -1173,6 +1417,19 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                           onClick={(e) => {
                             e.stopPropagation()
                             setSelectedEdgeId(edge.id)
+                            setEdgeLabelDraft(edge.label ?? '')
+                          }}
+                          onDoubleClick={(e) => {
+                            e.stopPropagation()
+                            setSelectedEdgeId(edge.id)
+                            setEdgeLabelDraft(edge.label ?? '')
+                            // A faixa com o campo aparece no próximo
+                            // render; foca e seleciona o texto dela.
+                            setTimeout(() => {
+                              const input = document.getElementById('board-edge-label-input') as HTMLInputElement | null
+                              input?.focus()
+                              input?.select()
+                            }, 0)
                           }}
                         >
                           <title>{edge.label ?? t('board.linkFallback')}</title>
@@ -1211,6 +1468,8 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                   return (
                     <div
                       key={node.id}
+                      data-board-node-id={node.id}
+                      data-board-node-kind={node.kind}
                       className={`absolute z-10 touch-none ${isLinkFrom ? 'outline-2 outline-accent' : ''}`}
                       style={{ left: pos.x, top: pos.y, width: nodeWidth(node), cursor: linkMode ? 'pointer' : 'grab' }}
                       onPointerDown={(e) => onNodePointerDown(e, node)}
@@ -1266,9 +1525,10 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                           textEditor(node)
                         ) : (
                           <div
-                            className={`flex min-h-[100px] flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-3 text-center shadow ${
+                            className={`flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-3 text-center shadow ${
                               isDragOver ? 'border-accent bg-raised' : 'border-line bg-panel'
                             }`}
+                            style={{ minHeight: nodeHeight(node) }}
                           >
                             <p className="text-xs text-muted">{t('board.blank.hint')}</p>
                             {/* No modo Ligar os botões não roubam o clique: o nó inteiro é o alvo da ligação (0.6.10). */}
@@ -1292,30 +1552,47 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                         editingNodeId === node.id ? (
                           textEditor(node)
                         ) : (
-                          <div className="min-h-[80px] whitespace-pre-wrap break-words rounded-xl border border-line bg-panel px-3 py-2 text-sm leading-relaxed shadow">
+                          <div
+                            className="whitespace-pre-wrap break-words rounded-xl border border-line bg-panel px-3 py-2 text-sm leading-relaxed shadow"
+                            style={{ minHeight: nodeHeight(node) }}
+                          >
                             {node.text}
                           </div>
                         )
                       ) : (
-                        <div className="overflow-hidden rounded-xl border border-line bg-panel shadow">
+                        <div
+                          className="overflow-hidden rounded-xl border border-line bg-panel shadow"
+                          style={{ height: nodeHeight(node) }}
+                        >
                           {(() => {
                             const image = node.mediaId ? mediaById.get(node.mediaId) : undefined
                             return image ? (
                               <img
                                 src={mediaUrl(image.filePath)}
                                 alt={image.name}
-                                className="max-h-[280px] w-full object-cover"
+                                className="h-full w-full object-contain"
                                 draggable={false}
                                 loading="lazy"
+                                onLoad={(e) => {
+                                  const img = e.currentTarget
+                                  if (!img.naturalWidth || !img.naturalHeight) return
+                                  const aspect = img.naturalWidth / img.naturalHeight
+                                  setImageAspects((prev) =>
+                                    Math.abs((prev[node.id] ?? 0) - aspect) < 0.001
+                                      ? prev
+                                      : { ...prev, [node.id]: aspect },
+                                  )
+                                }}
                               />
                             ) : (
-                              <div className="flex h-24 items-center justify-center px-3 text-center text-xs text-muted">
+                              <div className="flex h-full items-center justify-center px-3 text-center text-xs text-muted">
                                 {t('board.image.missing')}
                               </div>
                             )
                           })()}
                         </div>
                       )}
+                      {resizeHandles(node)}
                     </div>
                   )
                 })}
