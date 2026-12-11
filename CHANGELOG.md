@@ -4,6 +4,34 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.6.12 — Player de verdade na aba Rádio (2026-12-11)
+
+### Novo
+
+- **Painel "Tocando agora" na aba Rádio**, com os controles que faltavam, estilo YouTube Music — tudo mexível na aba; o mini player do topo continua simples, como sempre. Vale para as músicas do PC e para as playlists do YouTube.
+- **Lista de músicas da playlist ativa.** Clicar numa faixa toca ela, e a faixa atual fica destacada. No YouTube, os ids das faixas vêm do próprio player e o título de cada vídeo é buscado no oEmbed do YouTube pelo processo principal (com a rede do Chromium, que usa o proxy do sistema), com **cache no banco** — a lista não busca tudo de novo a cada abertura, e playlist grande carrega em lotes sem travar a tela (o nome vai chegando; enquanto não chega, aparece o id). Nas músicas do PC, a lista mostra a fila na ordem que vai tocar.
+- **Aleatório (🔀)** liga e desliga: no YouTube usa o aleatório do próprio player; nas músicas do PC embaralha a fila mantendo a faixa atual na frente — ligar no meio de uma música não troca a música, só o que vem depois.
+- **Repetir (🔁/🔂)**: desligado → repetir tudo → repetir esta faixa. No YouTube, repetir tudo é o loop do player e repetir uma volta ao começo da mesma faixa no fim; nas músicas do PC, o fim natural da fila para sem repetir, volta ao início com repetir tudo e recomeça a mesma faixa com repetir uma. Apertar "Próxima" avança mesmo com repetir uma ligado, como nos players de verdade.
+- **Próxima e anterior** também no painel da aba. "Anterior" já tendo passado do começo da faixa volta ao início dela, em vez de trocar de música.
+- **Barra de progresso arrastável** (tempo atual / duração) para pular na música, e **volume** no painel — nos dois modos.
+- **Aleatório, repetir e volume persistem** entre aberturas do app, guardados no banco como as playlists.
+- **Textos traduzidos**: os controles novos do painel estão em português e inglês.
+
+### Corrigido
+
+- **Trocar de faixa com o player já tocando podia cair numa faixa pausada no começo** (a fonte do áudio trocava e ninguém chamava o play de novo). A sonda da 0.6.12 pegou — "Próxima" com aleatório caía numa faixa parada — e a correção garante o play a cada troca de faixa.
+
+### Limitações
+
+- **Sem letras, recomendações, baixar música nem curtidas** — o player embutido do YouTube não oferece isso, e o Atlas não inventa.
+- **A lista do YouTube aparece quando a playlist começa a tocar** (os ids vêm do player embutido); antes disso o painel avisa que a lista está carregando. Título que não deu para buscar (sem internet, vídeo privado) aparece como id e é tentado de novo na próxima abertura.
+- **Repetir uma no YouTube volta ao começo perto do fim da faixa** (o loop do player repete a playlist inteira, que é o repetir tudo) — pode cortar o último instante da música.
+
+### Testes
+
+- 18 testes novos em `v0612.test.ts` (fila local: ordem natural e aleatória com a atual na frente, próxima/anterior, repetir uma só no fim natural, fim da fila com e sem repetir, giro do botão de repetir, formato do tempo; aleatório/repetir persistindo e valor estranho caindo no padrão; títulos do oEmbed com cache — busca só o que falta, falha volta `null` sem entrar no cache, id inválido ignorado, teto do cache; leitura das mensagens do player; textos traduzidos) — 441 testes no total. `npm run typecheck` passa.
+- Verificação com o app empacotado no Linux: 28/28 checks passaram (`~/workspace/atlas-probe-0612/probe0612.mjs`, contra o AppImage `Atlas-0.6.12.AppImage`, banco estilo v1, cliques e arrastos reais de mouse via CDP, 3 músicas locais geradas para a sonda). Música local: lista com as 3 faixas e atual destacada, clicar na faixa toca, próxima/anterior, aleatório ligando/desligando e persistindo, repetir tudo/uma/desligado persistindo, arrastar o progresso pula na música e repetir uma recomeça a mesma faixa no fim, volume do painel muda o áudio e persiste, pausar pelo painel. YouTube (o embed carregou na VM nesta rodada): a playlist tocou, a lista apareceu com os títulos dos vídeos buscados no oEmbed, clicar na segunda faixa tocou ela, aleatório e repetir tudo ligaram e persistiram, o progresso mostrou tempo/duração reais e arrastar pulou no vídeo. Fechar e reabrir mantém aleatório, repetir e volume; telas sem erro de console/SQL. (Numa rodada anterior o embed do YouTube demorou a carregar na VM e a lista não apareceu em 6 s — na rodada final, com espera maior, carregou e passou tudo; o teste final continua sendo no Windows do laderic, onde o YouTube já funciona desde a 0.6.3.)
+
 ## 0.6.11 — Redimensionar texto/foto e editar rótulo de ligação no quadro (2026-12-11)
 
 ### Novo
