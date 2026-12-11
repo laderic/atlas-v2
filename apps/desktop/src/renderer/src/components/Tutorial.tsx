@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useT } from '../store/locale'
 import { useUi } from '../store/ui'
 import type { NavSection } from './IconNav'
 
@@ -23,32 +24,37 @@ interface TutorialStep {
  * Fechar, pular ou concluir marca o tutorial como visto nas configurações
  * do app (`tutorial.seen`) — depois disso ele não abre sozinho de novo.
  */
-const STEPS: TutorialStep[] = [
-  {
-    title: 'Bem-vindo ao Atlas',
-    text: 'Este é um passeio rápido pelas áreas do app. Cada passo destaca onde apertar. Dá para pular a qualquer momento — o tutorial fica sempre disponível na tela Sobre.',
-  },
-  { title: 'Mundos', text: 'Aqui ficam os seus mundos. Cada mundo tem seus próprios cards, mapas, escrita e fichas.', section: 'mundos', nav: 'mundos' },
-  { title: 'Cards', text: 'As fichas do mundo: personagens, lugares, magias, criaturas… Clique num card para abrir e editar; use @ para mencionar outro card e # para marcar uma tag.', section: 'cards', nav: 'cards' },
-  { title: 'Mapas', text: 'Coloque pins sobre a imagem do mapa e desenhe com carimbos no editor de pergaminho.', section: 'mapas', nav: 'mapas' },
-  { title: 'Linha do tempo', text: 'Os eventos do mundo no calendário de fantasia — com meses, luas e os aniversários dos personagens.', section: 'timeline', nav: 'timeline' },
-  { title: 'Quadro', text: 'Um canvas livre: puxe cards para cá e ligue uns aos outros para ver as relações do mundo.', section: 'quadros', nav: 'quadros' },
-  { title: 'Escrever', text: 'Livros e capítulos com salvamento automático — e exportação do livro em PDF e EPUB.', section: 'escrita', nav: 'escrita' },
-  { title: 'Fichas', text: 'Fichas de personagem, NPC e criatura, com planilha de fórmulas em português e importação de PDF e Excel.', section: 'fichas', nav: 'fichas' },
-  { title: 'Tags', text: 'Todas as #tags do mundo, com descrição e os cards que usam cada uma.', section: 'tags', nav: 'tags' },
-  { title: 'Eventos', text: 'Quests e o registro das sessões da campanha, com o que aconteceu em cada uma.', section: 'eventos', nav: 'eventos' },
-  { title: 'Wiki', text: 'A enciclopédia do mundo, gerada a partir dos cards — dá para exportar em PDF, a “bíblia do mundo”.', section: 'wiki', nav: 'wiki' },
-  { title: 'Metas diárias', text: 'Todo dia uma meta diferente para fazer no app — criar cards, escrever, colocar pins… — valendo até a meia-noite.', section: 'metas', nav: 'metas' },
-  { title: 'Rádio', text: 'Suas músicas do PC ou uma playlist do YouTube, tocando dentro do Atlas sem deixar o YouTube aberto.', section: 'radio', nav: 'radio' },
-  { title: 'Importar / Exportar', text: 'Traga mundos do Atlas antigo, faça backup de tudo e exporte o save de um mundo em .zip.', section: 'importar', nav: 'importar' },
-  { title: 'Configurações', text: 'Aqui dá para trocar o tema (Escuro, Claro ou Pergaminho), escolher a pasta de dados e rever este tutorial.', section: 'configuracoes', nav: 'configuracoes' },
-  {
-    title: 'Pronto!',
-    text: 'É isso — o Atlas é seu. Dá para rever este tutorial quando quiser, na tela Sobre ou em Configurações.',
-  },
-]
+function buildSteps(t: (key: string) => string): TutorialStep[] {
+  const step = (n: number, section?: NavSection, nav?: string): TutorialStep => ({
+    title: t(`tutorial.step.${n}.title`),
+    text: t(`tutorial.step.${n}.text`),
+    section,
+    nav,
+  })
+  return [
+    step(1),
+    step(2, 'mundos', 'mundos'),
+    step(3, 'cards', 'cards'),
+    step(4, 'mapas', 'mapas'),
+    step(5, 'timeline', 'timeline'),
+    step(6, 'quadros', 'quadros'),
+    step(7, 'escrita', 'escrita'),
+    step(8, 'fichas', 'fichas'),
+    step(9, 'tags', 'tags'),
+    step(10, 'eventos', 'eventos'),
+    step(11, 'wiki', 'wiki'),
+    step(12, 'metas', 'metas'),
+    step(13, 'radio', 'radio'),
+    step(14, 'importar', 'importar'),
+    step(15, 'configuracoes', 'configuracoes'),
+    step(16),
+  ]
+}
+
 
 export function Tutorial({ onOpenSection }: { onOpenSection: (section: NavSection) => void }) {
+  const t = useT()
+  const STEPS = buildSteps(t)
   const open = useUi((s) => s.tutorialOpen)
   const closeTutorial = useUi((s) => s.closeTutorial)
   const [index, setIndex] = useState(0)
@@ -69,7 +75,7 @@ export function Tutorial({ onOpenSection }: { onOpenSection: (section: NavSectio
       const step = STEPS[clamped]
       if (step.section) onOpenSection(step.section)
     },
-    [onOpenSection],
+    [onOpenSection, STEPS],
   )
 
   // Ao abrir, começa do primeiro passo.
@@ -124,7 +130,7 @@ export function Tutorial({ onOpenSection }: { onOpenSection: (section: NavSectio
   const last = index === STEPS.length - 1
 
   return (
-    <div className="fixed inset-0 z-50" role="dialog" aria-label="Tutorial guiado" aria-modal="true">
+    <div className="fixed inset-0 z-50" role="dialog" aria-label={t('tutorial.title')} aria-modal="true">
       {/* Sem alvo, escurece a tela toda; com alvo, só a sombra do destaque escurece o resto — o botão fica claro. */}
       {!rect && <div className="absolute inset-0 bg-black/60" onClick={finish} aria-hidden="true" />}
       {rect && (
@@ -143,20 +149,20 @@ export function Tutorial({ onOpenSection }: { onOpenSection: (section: NavSectio
         }
       >
         <p className="text-xs uppercase tracking-wide text-muted">
-          Tutorial · passo {index + 1} de {STEPS.length}
+          {t('tutorial.stepOf', { step: index + 1, total: STEPS.length })}
         </p>
         <h3 className="mt-1 font-serif text-xl">{step.title}</h3>
         <p className="mt-2 text-sm text-muted">{step.text}</p>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <button className="btn btn-ghost btn-sm" onClick={() => goTo(index - 1)} disabled={index === 0}>
-            Voltar
+            {t('common.back')}
           </button>
           <button className="btn btn-ghost btn-sm" onClick={finish}>
-            Pular
+            {t('common.skip')}
           </button>
           <span className="flex-1" />
           <button className="btn btn-primary btn-sm" onClick={() => (last ? finish() : goTo(index + 1))}>
-            {last ? 'Concluir' : 'Próximo'}
+            {last ? t('tutorial.finish') : t('tutorial.next')}
           </button>
         </div>
       </div>

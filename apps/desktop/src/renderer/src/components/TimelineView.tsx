@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Card, CardBirthday, TimelineEvent, WorldCalendar } from '@atlas/core'
 import { formatFantasyDate, formatFantasyDateShort } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
+import { useLocale, useT } from '../store/locale'
 import { useWorkspace } from '../store/workspace'
 import { ConfirmDialog } from './ConfirmDialog'
 
@@ -11,6 +12,8 @@ import { ConfirmDialog } from './ConfirmDialog'
  * com card ligado abre o card.
  */
 export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenCard: (id: string) => void }) {
+  const t = useT()
+  const locale = useLocale((s) => s.locale)
   const cards = useWorkspace((s) => s.cards)
   const [calendar, setCalendar] = useState<WorldCalendar | null>(null)
   const [events, setEvents] = useState<TimelineEvent[]>([])
@@ -31,7 +34,7 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
 
   const loadBirthdays = useCallback(async () => {
     try {
-      const list = await safeCall('Não foi possível carregar os aniversários', () => window.atlas.timeline.birthdays(worldId))
+      const list = await safeCall(t('timeline.birthdays.loadError'), () => window.atlas.timeline.birthdays(worldId))
       setBirthdays(list)
     } catch {
       // A seção de aniversários fica vazia em vez de quebrar a tela.
@@ -47,14 +50,14 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
     // e a tela ficava travada em "Carregando a linha do tempo…" sem o
     // botão de tentar de novo.
     try {
-      const cal = await safeCall('Não foi possível carregar o calendário', () => window.atlas.calendar.get(worldId))
+      const cal = await safeCall(t('timeline.calendar.loadError'), () => window.atlas.calendar.get(worldId))
       setCalendar(cal)
       setCalendarDraft(cal)
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : String(err))
     }
     try {
-      const evts = await safeCall('Não foi possível carregar os eventos', () => window.atlas.timeline.list(worldId))
+      const evts = await safeCall(t('timeline.events.loadError'), () => window.atlas.timeline.list(worldId))
       setEvents(evts)
     } catch (err) {
       setLoadError((prev) => prev ?? (err instanceof Error ? err.message : String(err)))
@@ -88,12 +91,12 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
 
   const saveCalendar = async () => {
     if (!calendarDraft) return
-    const saved = await safeCall('Não foi possível salvar o calendário', () => window.atlas.calendar.save(worldId, calendarDraft))
+    const saved = await safeCall(t('timeline.calendar.saveError'), () => window.atlas.calendar.save(worldId, calendarDraft))
     setCalendar(saved)
     setCalendarDraft(saved)
     setShowCalendar(false)
     // A data dos eventos pode ter mudado de validade — recarrega a lista.
-    const evts = await safeCall('Não foi possível carregar os eventos', () => window.atlas.timeline.list(worldId))
+    const evts = await safeCall(t('timeline.events.loadError'), () => window.atlas.timeline.list(worldId))
     setEvents(evts)
     // O calendário mudou: a ordem e os dias até os aniversários também.
     await loadBirthdays()
@@ -101,7 +104,7 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
 
   const createEvent = async () => {
     if (!title.trim()) return
-    const created = await safeCall('Não foi possível criar o evento', () =>
+    const created = await safeCall(t('timeline.events.createError'), () =>
       window.atlas.timeline.create(worldId, {
         title: title.trim(),
         description,
@@ -122,22 +125,22 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
 
   const deleteEvent = async () => {
     if (!eventToDelete) return
-    await safeCall('Não foi possível apagar o evento', () => window.atlas.timeline.remove(eventToDelete.id))
+    await safeCall(t('timeline.events.deleteError'), () => window.atlas.timeline.remove(eventToDelete.id))
     setEvents((prev) => prev.filter((e) => e.id !== eventToDelete.id))
     setEventToDelete(null)
   }
 
   if (loading) {
-    return <p className="text-muted">Carregando a linha do tempo…</p>
+    return <p className="text-muted">{t('timeline.loading')}</p>
   }
 
   if (!calendar) {
     return (
       <div className="flex flex-col items-start gap-3 rounded-xl border border-line bg-panel p-5">
-        <h2 className="font-serif text-2xl">Linha do tempo</h2>
-        <p className="text-sm text-danger">Não foi possível carregar a linha do tempo: {loadError ?? 'erro desconhecido'}</p>
+        <h2 className="font-serif text-2xl">{t('nav.timeline')}</h2>
+        <p className="text-sm text-danger">{t('timeline.loadFailed', { error: loadError ?? t('timeline.unknownError') })}</p>
         <button className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-ink" onClick={() => void load()}>
-          Tentar de novo
+          {t('common.retry')}
         </button>
       </div>
     )
@@ -147,10 +150,10 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="font-serif text-2xl">Linha do tempo</h2>
+          <h2 className="font-serif text-2xl">{t('nav.timeline')}</h2>
           <p className="text-sm text-muted">
-            {calendar.months.length} meses · semana de {calendar.weekdays.length} dias
-            {calendar.moons.length > 0 && ` · ${calendar.moons.map((m) => `${m.name} (${m.cycleDays} dias)`).join(', ')}`}
+            {calendar.months.length} {calendar.months.length === 1 ? t('timeline.summary.month.one') : t('timeline.summary.month.other')} · {t('timeline.summary.week', { count: calendar.weekdays.length })}
+            {calendar.moons.length > 0 && ` · ${calendar.moons.map((m) => t('timeline.summary.moon', { name: m.name, days: m.cycleDays })).join(', ')}`}
           </p>
         </div>
         <button
@@ -160,19 +163,19 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
             setShowCalendar((v) => !v)
           }}
         >
-          {showCalendar ? 'Fechar calendário' : 'Configurar calendário'}
+          {showCalendar ? t('timeline.calendar.close') : t('timeline.calendar.configure')}
         </button>
       </div>
 
       {showCalendar && calendarDraft && (
-        <section className="flex flex-col gap-4 rounded-xl border border-line bg-panel p-4" aria-label="Configuração do calendário">
-          <h3 className="font-serif text-lg">Calendário do mundo</h3>
+        <section className="flex flex-col gap-4 rounded-xl border border-line bg-panel p-4" aria-label={t('timeline.calendar.configure')}>
+          <h3 className="font-serif text-lg">{t('timeline.calendar.title')}</h3>
           <div>
-            <span className="text-sm text-muted">Meses (nome e dias)</span>
+            <span className="text-sm text-muted">{t('timeline.calendar.monthsLabel')}</span>
             <div className="mt-2 flex flex-col gap-2">
               {calendarDraft.months.map((m, i) => (
                 <div key={i} className="flex items-center gap-2">
-                  <span className="w-6 text-sm text-muted">{i + 1}º</span>
+                  <span className="w-6 text-sm text-muted">{t('timeline.calendar.monthNumber', { n: i + 1 })}</span>
                   <input
                     className="min-w-0 flex-1 rounded bg-raised px-3 py-2 text-sm outline-none"
                     value={m.name}
@@ -180,7 +183,7 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
                       const months = calendarDraft.months.map((x, j) => (j === i ? { ...x, name: e.target.value } : x))
                       setCalendarDraft({ ...calendarDraft, months })
                     }}
-                    aria-label={`Nome do mês ${i + 1}`}
+                    aria-label={t('timeline.calendar.monthNameAria', { n: i + 1 })}
                   />
                   <input
                     className="w-20 rounded bg-raised px-3 py-2 text-sm outline-none"
@@ -193,14 +196,14 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
                       const months = calendarDraft.months.map((x, j) => (j === i ? { ...x, days } : x))
                       setCalendarDraft({ ...calendarDraft, months })
                     }}
-                    aria-label={`Dias do mês ${i + 1}`}
+                    aria-label={t('timeline.calendar.monthDaysAria', { n: i + 1 })}
                   />
-                  <span className="text-sm text-muted">dias</span>
+                  <span className="text-sm text-muted">{t('timeline.calendar.days')}</span>
                   <button
                     className="rounded border border-line px-2 py-1 text-sm text-danger"
                     onClick={() => setCalendarDraft({ ...calendarDraft, months: calendarDraft.months.filter((_, j) => j !== i) })}
                     disabled={calendarDraft.months.length <= 1}
-                    aria-label={`Remover mês ${m.name}`}
+                    aria-label={t('timeline.calendar.removeMonthAria', { name: m.name })}
                   >
                     ×
                   </button>
@@ -209,24 +212,24 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
             </div>
             <button
               className="mt-2 rounded border border-line px-3 py-1.5 text-sm"
-              onClick={() => setCalendarDraft({ ...calendarDraft, months: [...calendarDraft.months, { name: `Mês ${calendarDraft.months.length + 1}`, days: 30 }] })}
+              onClick={() => setCalendarDraft({ ...calendarDraft, months: [...calendarDraft.months, { name: t('timeline.calendar.newMonth', { n: calendarDraft.months.length + 1 }), days: 30 }] })}
             >
-              + Mês
+              {t('timeline.calendar.addMonth')}
             </button>
           </div>
           <div>
-            <span className="text-sm text-muted">Dias da semana (separados por vírgula)</span>
+            <span className="text-sm text-muted">{t('timeline.calendar.weekdaysLabel')}</span>
             <input
               className="mt-1 w-full rounded bg-raised px-3 py-2 text-sm outline-none"
               value={calendarDraft.weekdays.join(', ')}
               onChange={(e) =>
                 setCalendarDraft({ ...calendarDraft, weekdays: e.target.value.split(',').map((w) => w.trim()).filter((w) => w !== '') })
               }
-              aria-label="Dias da semana"
+              aria-label={t('timeline.calendar.weekdaysAria')}
             />
           </div>
           <div>
-            <span className="text-sm text-muted">Luas (nome e ciclo em dias)</span>
+            <span className="text-sm text-muted">{t('timeline.calendar.moonsLabel')}</span>
             <div className="mt-2 flex flex-col gap-2">
               {calendarDraft.moons.map((moon, i) => (
                 <div key={i} className="flex items-center gap-2">
@@ -237,7 +240,7 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
                       const moons = calendarDraft.moons.map((x, j) => (j === i ? { ...x, name: e.target.value } : x))
                       setCalendarDraft({ ...calendarDraft, moons })
                     }}
-                    aria-label={`Nome da lua ${i + 1}`}
+                    aria-label={t('timeline.calendar.moonNameAria', { n: i + 1 })}
                   />
                   <input
                     className="w-20 rounded bg-raised px-3 py-2 text-sm outline-none"
@@ -250,13 +253,13 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
                       const moons = calendarDraft.moons.map((x, j) => (j === i ? { ...x, cycleDays } : x))
                       setCalendarDraft({ ...calendarDraft, moons })
                     }}
-                    aria-label={`Ciclo da lua ${i + 1}`}
+                    aria-label={t('timeline.calendar.moonCycleAria', { n: i + 1 })}
                   />
-                  <span className="text-sm text-muted">dias</span>
+                  <span className="text-sm text-muted">{t('timeline.calendar.days')}</span>
                   <button
                     className="rounded border border-line px-2 py-1 text-sm text-danger"
                     onClick={() => setCalendarDraft({ ...calendarDraft, moons: calendarDraft.moons.filter((_, j) => j !== i) })}
-                    aria-label={`Remover lua ${moon.name}`}
+                    aria-label={t('timeline.calendar.removeMoonAria', { name: moon.name })}
                   >
                     ×
                   </button>
@@ -265,20 +268,20 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
             </div>
             <button
               className="mt-2 rounded border border-line px-3 py-1.5 text-sm"
-              onClick={() => setCalendarDraft({ ...calendarDraft, moons: [...calendarDraft.moons, { name: 'Lua', cycleDays: 28 }] })}
+              onClick={() => setCalendarDraft({ ...calendarDraft, moons: [...calendarDraft.moons, { name: t('timeline.calendar.newMoon'), cycleDays: 28 }] })}
             >
-              + Lua
+              {t('timeline.calendar.addMoon')}
             </button>
           </div>
           <div>
-            <span className="text-sm text-muted">Data atual do mundo</span>
+            <span className="text-sm text-muted">{t('timeline.calendar.currentDateTitle')}</span>
             <p className="text-xs text-muted">
-              O "hoje" do calendário — serve para calcular quantos dias faltam para cada aniversário. Sem ela, a seção de aniversários mostra só a data.
+              {t('timeline.calendar.currentDateHint')}
             </p>
             {calendarDraft.currentDate ? (
               <div className="mt-2 flex flex-wrap items-end gap-2">
                 <label className="flex flex-col gap-1 text-sm">
-                  <span className="text-muted">Dia</span>
+                  <span className="text-muted">{t('timeline.date.day')}</span>
                   <input
                     className="w-20 rounded bg-raised px-3 py-2 outline-none"
                     type="number"
@@ -290,11 +293,11 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
                       const day = Math.max(1, Math.min(days, Number(e.target.value) || 1))
                       setCalendarDraft({ ...calendarDraft, currentDate: { ...calendarDraft.currentDate!, day } })
                     }}
-                    aria-label="Dia atual do mundo"
+                    aria-label={t('timeline.date.day')}
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-sm">
-                  <span className="text-muted">Mês</span>
+                  <span className="text-muted">{t('timeline.date.month')}</span>
                   <select
                     className="rounded bg-raised px-3 py-2 outline-none"
                     value={calendarDraft.currentDate.month}
@@ -306,17 +309,17 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
                         currentDate: { ...calendarDraft.currentDate!, month: m, day: Math.min(calendarDraft.currentDate!.day, days) },
                       })
                     }}
-                    aria-label="Mês atual do mundo"
+                    aria-label={t('timeline.date.month')}
                   >
                     {calendarDraft.months.map((m, i) => (
                       <option key={i} value={i}>
-                        {m.name} ({m.days} dias)
+                        {m.name} ({t('timeline.date.daysInMonth', { count: m.days })})
                       </option>
                     ))}
                   </select>
                 </label>
                 <label className="flex flex-col gap-1 text-sm">
-                  <span className="text-muted">Ano</span>
+                  <span className="text-muted">{t('timeline.date.year')}</span>
                   <input
                     className="w-24 rounded bg-raised px-3 py-2 outline-none"
                     type="number"
@@ -326,14 +329,14 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
                       const year = Math.max(1, Number(e.target.value) || 1)
                       setCalendarDraft({ ...calendarDraft, currentDate: { ...calendarDraft.currentDate!, year } })
                     }}
-                    aria-label="Ano atual do mundo"
+                    aria-label={t('timeline.date.year')}
                   />
                 </label>
                 <button
                   className="rounded border border-line px-3 py-2 text-sm text-danger"
                   onClick={() => setCalendarDraft({ ...calendarDraft, currentDate: null })}
                 >
-                  Limpar data atual
+                  {t('timeline.calendar.clearCurrentDate')}
                 </button>
               </div>
             ) : (
@@ -341,32 +344,32 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
                 className="mt-2 rounded border border-line px-3 py-1.5 text-sm"
                 onClick={() => setCalendarDraft({ ...calendarDraft, currentDate: { day: 1, month: 0, year: 1 } })}
               >
-                Definir data atual do mundo
+                {t('timeline.calendar.setCurrentDate')}
               </button>
             )}
           </div>
           <div>
             <button className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-ink" onClick={() => void saveCalendar()}>
-              Salvar calendário
+              {t('timeline.calendar.save')}
             </button>
           </div>
         </section>
       )}
 
-      <section className="flex flex-col gap-2 rounded-xl border border-line bg-panel p-4" aria-label="Novo evento">
-        <h3 className="font-serif text-lg">Novo evento</h3>
+      <section className="flex flex-col gap-2 rounded-xl border border-line bg-panel p-4" aria-label={t('timeline.events.newTitle')}>
+        <h3 className="font-serif text-lg">{t('timeline.events.newTitle')}</h3>
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm">
-            <span className="text-muted">Título</span>
+            <span className="text-muted">{t('timeline.events.titleLabel')}</span>
             <input
               className="rounded bg-raised px-3 py-2 outline-none"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Ex.: A coroação do rei"
+              placeholder={t('timeline.events.titlePlaceholder')}
             />
           </label>
           <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted">Dia</span>
+            <span className="text-muted">{t('timeline.date.day')}</span>
             <input
               className="w-20 rounded bg-raised px-3 py-2 outline-none"
               type="number"
@@ -374,11 +377,11 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
               max={monthDays}
               value={day}
               onChange={(e) => setDay(Math.max(1, Math.min(monthDays, Number(e.target.value) || 1)))}
-              aria-label="Dia do evento"
+              aria-label={t('timeline.events.dayAria')}
             />
           </label>
           <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted">Mês</span>
+            <span className="text-muted">{t('timeline.date.month')}</span>
             <select
               className="rounded bg-raised px-3 py-2 outline-none"
               value={month}
@@ -387,35 +390,35 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
                 setMonth(m)
                 setDay((d) => Math.min(d, calendar.months[m]?.days ?? 30))
               }}
-              aria-label="Mês do evento"
+              aria-label={t('timeline.events.monthAria')}
             >
               {calendar.months.map((m, i) => (
                 <option key={i} value={i}>
-                  {m.name} ({m.days} dias)
+                  {m.name} ({t('timeline.date.daysInMonth', { count: m.days })})
                 </option>
               ))}
             </select>
           </label>
           <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted">Ano</span>
+            <span className="text-muted">{t('timeline.date.year')}</span>
             <input
               className="w-24 rounded bg-raised px-3 py-2 outline-none"
               type="number"
               min={1}
               value={year}
               onChange={(e) => setYear(Math.max(1, Number(e.target.value) || 1))}
-              aria-label="Ano do evento"
+              aria-label={t('timeline.events.yearAria')}
             />
           </label>
           <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted">Card ligado (opcional)</span>
+            <span className="text-muted">{t('timeline.events.linkedCardLabel')}</span>
             <select
               className="rounded bg-raised px-3 py-2 outline-none"
               value={cardId}
               onChange={(e) => setCardId(e.target.value)}
-              aria-label="Card ligado ao evento"
+              aria-label={t('timeline.events.linkedCardAria')}
             >
-              <option value="">Nenhum</option>
+              <option value="">{t('timeline.events.noCard')}</option>
               {cards.map((c: Card) => (
                 <option key={c.id} value={c.id}>
                   {c.title}
@@ -428,26 +431,26 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
             disabled={!title.trim()}
             onClick={() => void createEvent()}
           >
-            Adicionar evento
+            {t('timeline.events.add')}
           </button>
         </div>
         <label className="flex flex-col gap-1 text-sm">
-          <span className="text-muted">Descrição</span>
+          <span className="text-muted">{t('timeline.events.descriptionLabel')}</span>
           <textarea
             spellCheck
-            lang="pt-BR"
+            lang={locale}
             className="min-h-16 rounded bg-raised px-3 py-2 outline-none"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="O que aconteceu…"
+            placeholder={t('timeline.events.descriptionPlaceholder')}
           />
         </label>
       </section>
 
-      <section aria-label="Eventos">
-        <h3 className="mb-2 font-serif text-lg">Eventos ({events.length})</h3>
+      <section aria-label={t('timeline.events.title', { count: events.length })}>
+        <h3 className="mb-2 font-serif text-lg">{t('timeline.events.title', { count: events.length })}</h3>
         {events.length === 0 ? (
-          <p className="text-sm text-muted">Nenhum evento ainda — adicione o primeiro acima.</p>
+          <p className="text-sm text-muted">{t('timeline.events.empty')}</p>
         ) : (
           <ol className="flex flex-col gap-0 border-l-2 border-line pl-0">
             {events.map((event) => {
@@ -459,14 +462,14 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="font-medium">{event.title}</p>
-                        <p className="text-sm text-muted">{formatFantasyDate(calendar, event)}</p>
+                        <p className="text-sm text-muted">{formatFantasyDate(calendar, event, locale)}</p>
                       </div>
                       <button
                         className="shrink-0 rounded border border-line px-2 py-1 text-xs text-danger"
                         onClick={() => setEventToDelete(event)}
-                        aria-label={`Apagar evento ${event.title}`}
+                        aria-label={t('timeline.events.deleteAria', { title: event.title })}
                       >
-                        Apagar
+                        {t('timeline.delete')}
                       </button>
                     </div>
                     {event.description && <p className="whitespace-pre-wrap text-sm">{event.description}</p>}
@@ -483,11 +486,11 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
         )}
       </section>
 
-      <section aria-label="Aniversários">
-        <h3 className="mb-2 font-serif text-lg">Aniversários ({birthdays.length})</h3>
+      <section aria-label={t('timeline.birthdays.title', { count: birthdays.length })}>
+        <h3 className="mb-2 font-serif text-lg">{t('timeline.birthdays.title', { count: birthdays.length })}</h3>
         {birthdays.length === 0 ? (
           <p className="text-sm text-muted">
-            Nenhum aniversário ainda — coloque a data de nascimento no card de um personagem (campo Nascimento).
+            {t('timeline.birthdays.empty')}
           </p>
         ) : (
           <ol className="flex flex-col gap-2">
@@ -496,21 +499,21 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
                 <button className="font-medium text-accent hover:underline" onClick={() => onOpenCard(b.cardId)}>
                   {b.title}
                 </button>
-                <span className="text-sm text-muted">{formatFantasyDateShort(calendar, b)}</span>
+                <span className="text-sm text-muted">{formatFantasyDateShort(calendar, b, locale)}</span>
                 {b.daysUntil !== null && (
                   <span className="text-sm">
                     {b.daysUntil === 0 ? (
-                      <span className="font-medium text-accent">Hoje!</span>
+                      <span className="font-medium text-accent">{t('timeline.birthdays.today')}</span>
                     ) : b.daysUntil === 1 ? (
-                      'falta 1 dia'
+                      t('timeline.birthdays.oneDayLeft')
                     ) : (
-                      `faltam ${b.daysUntil} dias`
+                      t('timeline.birthdays.daysLeft', { count: b.daysUntil })
                     )}
-                    {b.nextAge !== null && ` · faz ${b.nextAge} anos`}
+                    {b.nextAge !== null && ` · ${t('timeline.birthdays.nextAge', { age: b.nextAge })}`}
                   </span>
                 )}
                 {b.cardId === nextBirthdayId && b.daysUntil !== null && b.daysUntil > 0 && (
-                  <span className="rounded bg-accent px-2 py-0.5 text-xs font-medium text-accent-ink">Próximo aniversário</span>
+                  <span className="rounded bg-accent px-2 py-0.5 text-xs font-medium text-accent-ink">{t('timeline.birthdays.next')}</span>
                 )}
               </li>
             ))}
@@ -518,16 +521,16 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
         )}
         {birthdays.length > 0 && !calendar.currentDate && (
           <p className="mt-2 text-sm text-muted">
-            Defina a data atual do mundo em "Configurar calendário" para ver quantos dias faltam para cada aniversário.
+            {t('timeline.birthdays.setCurrentDateHint')}
           </p>
         )}
       </section>
 
       {eventToDelete !== null && (
         <ConfirmDialog
-          title="Apagar evento?"
-          message={`O evento "${eventToDelete.title}" será apagado da linha do tempo.`}
-          confirmLabel="Apagar"
+          title={t('timeline.events.deleteTitle')}
+          message={t('timeline.events.deleteMessage', { title: eventToDelete.title })}
+          confirmLabel={t('timeline.delete')}
           onCancel={() => setEventToDelete(null)}
           onConfirm={() => void deleteEvent()}
         />

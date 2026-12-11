@@ -1,4 +1,5 @@
-import { formatPomodoroTime, MODE_LABELS } from '@atlas/core/browser'
+import { formatPomodoroTime, type PomodoroMode } from '@atlas/core/browser'
+import { useT } from '../store/locale'
 import { usePomodoro } from '../store/pomodoro'
 import type { NavSection } from './IconNav'
 
@@ -15,11 +16,14 @@ import type { NavSection } from './IconNav'
  * espaço grande que ficava vazio no meio da barra.
  */
 export function MiniPomodoro({ onOpenSection }: { onOpenSection: (section: NavSection) => void }) {
+  const t = useT()
   const mode = usePomodoro((s) => s.mode)
   const secondsLeft = usePomodoro((s) => s.secondsLeft)
   const running = usePomodoro((s) => s.running)
   const finishedMode = usePomodoro((s) => s.finishedMode)
   const toggle = usePomodoro((s) => s.toggle)
+
+  const modeLabel = (m: PomodoroMode) => t(`pomodoro.mode.${m}`)
 
   const totalSeconds = usePomodoro((s) => {
     const settings = s.settings
@@ -27,17 +31,17 @@ export function MiniPomodoro({ onOpenSection }: { onOpenSection: (section: NavSe
   })
 
   return (
-    <div className="flex min-w-0 shrink-0 items-center gap-3 text-sm" role="timer" aria-label={`Pomodoro: ${formatPomodoroTime(secondsLeft)} restantes`}>
+    <div className="flex min-w-0 shrink-0 items-center gap-3 text-sm" role="timer" aria-label={t('pomodoro.mini.aria', { time: formatPomodoroTime(secondsLeft) })}>
       <span aria-hidden="true">🍅</span>
-      <span className="font-medium">Pomodoro</span>
-      <span className="text-muted">{MODE_LABELS[mode]}</span>
+      <span className="font-medium">{t('nav.pomodoro')}</span>
+      <span className="text-muted">{modeLabel(mode)}</span>
       <span className="font-mono font-medium tabular-nums">{formatPomodoroTime(secondsLeft)}</span>
-      {finishedMode && <span className="text-accent-text">Tempo! {finishedMode === 'focus' ? 'Hora da pausa.' : 'De volta ao foco.'}</span>}
+      {finishedMode && <span className="text-accent-text">{t('pomodoro.finished')} {finishedMode === 'focus' ? t('pomodoro.finishedFocus') : t('pomodoro.finishedBreak')}</span>}
       <button className="rounded bg-accent px-3 py-1 text-xs font-medium text-accent-ink" onClick={() => toggle()}>
-        {running ? 'Pausar' : secondsLeft < totalSeconds ? 'Continuar' : 'Iniciar'}
+        {running ? t('pomodoro.pause') : secondsLeft < totalSeconds ? t('pomodoro.continue') : t('pomodoro.start')}
       </button>
       <button className="rounded border border-line px-3 py-1 text-xs" onClick={() => onOpenSection('pomodoro')}>
-        Abrir pomodoro
+        {t('pomodoro.mini.open')}
       </button>
     </div>
   )

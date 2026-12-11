@@ -3,6 +3,7 @@ import type { MediaItem } from '@atlas/core'
 import { safeCall } from '../lib/safeApi'
 import { formatMediaSize, isPdfMedia, isVideoMedia, mediaKind, mediaUrl } from '../lib/media'
 import { ImportByLink } from './ImportByLink'
+import { useT } from '../store/locale'
 import { useWorkspace } from '../store/workspace'
 import { useUi } from '../store/ui'
 
@@ -10,13 +11,7 @@ const ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,image/avif,video/mp4,v
 
 type TypeFilter = 'all' | 'image' | 'gif' | 'video' | 'pdf'
 
-const TYPE_FILTERS: { id: TypeFilter; label: string }[] = [
-  { id: 'all', label: 'Todos' },
-  { id: 'image', label: 'Imagens' },
-  { id: 'gif', label: 'GIF' },
-  { id: 'video', label: 'Vídeo' },
-  { id: 'pdf', label: 'PDFs' },
-]
+const TYPE_FILTERS: TypeFilter[] = ['all', 'image', 'gif', 'video', 'pdf']
 
 /**
  * Biblioteca de mídia (0.2.2, ampliada na 0.2.3): as imagens, gifs e vídeos
@@ -35,6 +30,7 @@ const TYPE_FILTERS: { id: TypeFilter; label: string }[] = [
  * vez de só mostrar os detalhes.
  */
 export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void }) {
+  const t = useT()
   const { media, mediaFolders, loadMedia, loadMediaFolders, createMediaFolder, moveMediaItem, removeMediaItem, renameMediaItem, activeWorldId } = useWorkspace()
   const [uploading, setUploading] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
@@ -77,12 +73,12 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
     setUploading(true)
     try {
       const path = window.atlas.media.getPathForFile(file)
-      const item = await safeCall('Não foi possível importar a mídia', () =>
+      const item = await safeCall(t('media.importError'), () =>
         window.atlas.media.store({ worldId: activeWorldId, filePath: path }),
       )
       useWorkspace.getState().addMediaItem(item)
       await loadMedia(activeWorldId)
-      useUi.getState().showToast(`"${item.name}" importada para a biblioteca`)
+      useUi.getState().showToast(t('media.importedToast', { name: item.name }))
     } catch {
       // O safeCall já mostrou o toast de erro.
     } finally {
@@ -116,9 +112,9 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="font-serif text-2xl">Biblioteca de mídia</h2>
+        <h2 className="font-serif text-2xl">{t('media.title')}</h2>
         <span className="text-sm text-muted">
-          {visible.length} de {media.length} {media.length === 1 ? 'arquivo' : 'arquivos'}
+          {t(media.length === 1 ? 'media.files.one' : 'media.files.other', { shown: visible.length, total: media.length })}
         </span>
         <span className="flex-1" />
         <input
@@ -126,7 +122,7 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
           type="file"
           accept={ACCEPT}
           className="hidden"
-          aria-label="Enviar imagem ou vídeo"
+          aria-label={t('media.uploadAria')}
           onChange={(e) => {
             const file = e.target.files?.[0]
             if (file) void upload(file)
@@ -138,12 +134,11 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
           disabled={uploading || !activeWorldId}
           onClick={() => fileRef.current?.click()}
         >
-          {uploading ? 'Enviando…' : '+ Enviar imagem ou vídeo'}
+          {uploading ? t('media.uploading') : t('media.upload')}
         </button>
       </div>
       <p className="text-sm text-muted">
-        Imagens, gifs e vídeos (até 20 MB cada). Arquivos iguais são guardados uma só vez. Clique numa mídia para{' '}
-        {onPick ? 'usá-la como capa.' : 'ver a prévia dela no canto inferior esquerdo — com o nome, o tamanho e os botões para mover, renomear ou excluir.'}
+        {t('media.intro')} {onPick ? t('media.introPick') : t('media.introPreview')}
       </p>
       <ImportByLink
         worldId={activeWorldId}
@@ -154,22 +149,22 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
       />
 
       {/* Filtro por tipo + busca por nome */}
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filtrar por tipo de mídia">
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('media.filterByType')}>
         {TYPE_FILTERS.map((f) => (
           <button
-            key={f.id}
-            className={`rounded-full px-3 py-1.5 text-sm ${typeFilter === f.id ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
-            onClick={() => setTypeFilter(f.id)}
+            key={f}
+            className={`rounded-full px-3 py-1.5 text-sm ${typeFilter === f ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
+            onClick={() => setTypeFilter(f)}
           >
-            {f.label}
+            {t(`media.filter.${f}`)}
           </button>
         ))}
         <input
           className="min-w-40 flex-1 rounded bg-panel px-3 py-1.5 text-sm outline-none sm:max-w-xs"
           value={nameQuery}
           onChange={(e) => setNameQuery(e.target.value)}
-          placeholder="Buscar por nome…"
-          aria-label="Buscar mídia por nome"
+          placeholder={t('media.searchPlaceholder')}
+          aria-label={t('media.searchAria')}
         />
       </div>
 
@@ -188,19 +183,19 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
             grade. Agora as pastas têm só a altura do conteúdo (com rolagem
             própria se passar de max-h-64) e a prévia cresce (`flex-1`) para
             ocupar todo o resto da coluna. */}
-        <aside className="flex min-h-0 w-72 shrink-0 flex-col gap-1 overflow-y-auto" aria-label="Pastas da biblioteca">
+        <aside className="flex min-h-0 w-72 shrink-0 flex-col gap-1 overflow-y-auto" aria-label={t('media.folders')}>
           <div className="flex max-h-64 shrink-0 flex-col gap-1 overflow-auto">
           <button
             className={`rounded px-3 py-2 text-left text-sm ${folderFilter === null ? 'bg-raised font-medium' : 'hover:bg-raised'}`}
             onClick={() => setFolderFilter(null)}
           >
-            Todas as pastas · {media.length}
+            {t('media.allFolders', { count: media.length })}
           </button>
           <button
             className={`rounded px-3 py-2 text-left text-sm ${folderFilter === '' ? 'bg-raised font-medium' : 'hover:bg-raised'}`}
             onClick={() => setFolderFilter('')}
           >
-            Sem pasta · {countsByFolder.get(null) ?? 0}
+            {t('media.noFolderCount', { count: countsByFolder.get(null) ?? 0 })}
           </button>
           {mediaFolders.map((f) => (
             <button
@@ -216,8 +211,8 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
               className="min-w-0 flex-1 rounded bg-panel px-2 py-1.5 text-sm outline-none"
               value={newFolderName}
               onChange={(e) => setNewFolderName(e.target.value)}
-              placeholder="Nova pasta…"
-              aria-label="Nome da nova pasta da biblioteca"
+              placeholder={t('media.newFolderPlaceholder')}
+              aria-label={t('media.newFolderAria')}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') void submitNewFolder()
               }}
@@ -226,7 +221,7 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
               +
             </button>
           </div>
-          <p className="mt-2 text-xs text-muted">Mova uma mídia para uma pasta pelo botão “Mover” em cada item.</p>
+          <p className="mt-2 text-xs text-muted">{t('media.moveHint')}</p>
           </div>
 
           {/* Prévia da mídia selecionada, no canto inferior esquerdo: imagem
@@ -241,7 +236,7 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
             <div
               ref={previewRef}
               className="mt-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-accent bg-panel"
-              aria-label={`Prévia de ${selected.name}`}
+              aria-label={t('media.previewOf', { name: selected.name })}
             >
               <span className="relative block min-h-0 w-full flex-1 overflow-hidden bg-raised">
                 {isPdfMedia(selected) ? (
@@ -251,7 +246,7 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
                       <path d="M14 2v6h6" />
                       <path d="M8 13h8M8 17h5" />
                     </svg>
-                    <span className="text-sm">PDF importado de ficha — para ver e preencher, abra a ficha na seção Fichas.</span>
+                    <span className="text-sm">{t('media.pdfSheetHint')}</span>
                   </span>
                 ) : isVideoMedia(selected) ? (
                   <video src={mediaUrl(selected.filePath)} className="absolute inset-0 h-full w-full object-contain" preload="metadata" muted controls />
@@ -259,14 +254,14 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
                   <img src={mediaUrl(selected.filePath)} alt={selected.name} className="absolute inset-0 h-full w-full object-contain" />
                 )}
                 <span className="absolute left-2 top-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white">
-                  {isPdfMedia(selected) ? 'PDF' : mediaKind(selected) === 'video' ? 'Vídeo' : mediaKind(selected) === 'gif' ? 'GIF' : 'Imagem'}
+                  {isPdfMedia(selected) ? t('media.kind.pdf') : mediaKind(selected) === 'video' ? t('media.kind.video') : mediaKind(selected) === 'gif' ? t('media.kind.gif') : t('media.kind.image')}
                 </span>
               </span>
               <span className="block shrink-0 p-3">
                 <span className="block break-words text-sm font-medium leading-tight">{selected.name}</span>
                 <span className="mt-0.5 block text-xs text-muted">
                   {formatMediaSize(selected.size)}
-                  {selectedFolder ? ` · ${selectedFolder.name}` : ' · Sem pasta'}
+                  {selectedFolder ? ` · ${selectedFolder.name}` : ` · ${t('media.noFolder')}`}
                 </span>
                 {/* Renomear (0.4.2): mesmo editor da grade, na prévia. */}
                 {renamingId === selected.id ? (
@@ -275,7 +270,7 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
                       className="min-w-0 flex-1 rounded bg-raised px-2 py-1.5 text-xs outline-none"
                       value={renameDraft}
                       autoFocus
-                      aria-label={`Novo nome de ${selected.name}`}
+                      aria-label={t('media.newName', { name: selected.name })}
                       onChange={(e) => setRenameDraft(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') void submitRename(selected.id)
@@ -283,7 +278,7 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
                       }}
                     />
                     <button className="shrink-0 rounded bg-accent px-2 py-1.5 text-xs text-accent-ink" onClick={() => void submitRename(selected.id)}>
-                      Salvar
+                      {t('common.save')}
                     </button>
                     <button className="shrink-0 rounded border border-line px-2 py-1.5 text-xs" onClick={() => setRenamingId(null)}>
                       ×
@@ -297,17 +292,17 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
                       setRenameDraft(selected.name)
                     }}
                   >
-                    Renomear
+                    {t('media.rename')}
                   </button>
                 )}
                 <span className="mt-2 flex flex-wrap items-center gap-1">
                   <select
                     className="min-w-0 flex-1 rounded bg-raised px-2 py-1.5 text-xs outline-none"
                     value={selected.folderId ?? ''}
-                    aria-label={`Pasta de ${selected.name}`}
+                    aria-label={t('media.folderOf', { name: selected.name })}
                     onChange={(e) => void moveMediaItem(selected.id, e.target.value === '' ? null : e.target.value)}
                   >
-                    <option value="">Sem pasta</option>
+                    <option value="">{t('media.noFolder')}</option>
                     {mediaFolders.map((f) => (
                       <option key={f.id} value={f.id}>
                         {f.name}
@@ -324,10 +319,10 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
                           void removeMediaItem(selected.id).catch(() => undefined)
                         }}
                       >
-                        Excluir mesmo
+                        {t('media.deleteAnyway')}
                       </button>
                       <button className="rounded border border-line px-2 py-1.5 text-xs" onClick={() => setConfirmDelete(null)}>
-                        Cancelar
+                        {t('common.cancel')}
                       </button>
                     </>
                   ) : (
@@ -335,7 +330,7 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
                       className="rounded border border-line px-2 py-1.5 text-xs text-muted hover:text-danger"
                       onClick={() => setConfirmDelete(selected.id)}
                     >
-                      Excluir
+                      {t('common.delete')}
                     </button>
                   )}
                 </span>
@@ -346,7 +341,7 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
 
         {visible.length === 0 ? (
           <p className="flex-1 py-8 text-center text-sm text-muted">
-            {media.length === 0 ? 'Nenhuma mídia ainda. Envie a primeira imagem ou vídeo do mundo.' : 'Nenhuma mídia neste filtro.'}
+            {media.length === 0 ? t('media.empty') : t('media.emptyFilter')}
           </p>
         ) : (
           <ul className="grid min-h-0 flex-1 auto-rows-max grid-cols-5 content-start gap-3 overflow-auto pr-1">
@@ -361,7 +356,7 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
                 >
                   <button
                     className="block w-full text-left"
-                    title={onPick ? `Usar "${item.name}" como capa` : item.name}
+                    title={onPick ? t('media.useAsCover', { name: item.name }) : item.name}
                     aria-pressed={selectedId === item.id}
                     onClick={() => {
                       if (onPick) onPick(item)
@@ -382,7 +377,7 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
                             <path d="M14 2v6h6" />
                             <path d="M8 13h8M8 17h5" />
                           </svg>
-                          <span className="text-xs">PDF — ficha importada</span>
+                          <span className="text-xs">{t('media.pdfSheet')}</span>
                         </span>
                       ) : video ? (
                         <video src={mediaUrl(item.filePath)} className="absolute inset-0 h-full w-full object-cover" preload="metadata" muted />
@@ -390,7 +385,7 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
                         <img src={mediaUrl(item.filePath)} alt={item.name} className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
                       )}
                       <span className="absolute left-2 top-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white">
-                        {isPdfMedia(item) ? 'PDF' : kind === 'video' ? 'Vídeo' : kind === 'gif' ? 'GIF' : 'Imagem'}
+                        {isPdfMedia(item) ? t('media.kind.pdf') : kind === 'video' ? t('media.kind.video') : kind === 'gif' ? t('media.kind.gif') : t('media.kind.image')}
                       </span>
                     </span>
                     <span className="block px-3 pt-2 text-sm font-medium leading-tight">
@@ -410,7 +405,7 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
                           className="min-w-0 flex-1 rounded bg-raised px-2 py-1 text-xs outline-none"
                           value={renameDraft}
                           autoFocus
-                          aria-label={`Novo nome de ${item.name}`}
+                          aria-label={t('media.newName', { name: item.name })}
                           onChange={(e) => setRenameDraft(e.target.value)}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') void submitRename(item.id)
@@ -418,7 +413,7 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
                           }}
                         />
                         <button className="shrink-0 rounded bg-accent px-2 py-1 text-xs text-accent-ink" onClick={() => void submitRename(item.id)}>
-                          Salvar
+                          {t('common.save')}
                         </button>
                         <button className="shrink-0 rounded border border-line px-2 py-1 text-xs" onClick={() => setRenamingId(null)}>
                           ×
@@ -433,20 +428,20 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
                             setRenameDraft(item.name)
                           }}
                         >
-                          Renomear
+                          {t('media.rename')}
                         </button>
                         {moveFor === item.id ? (
                       <span className="flex w-full gap-1">
                         <select
                           className="min-w-0 flex-1 rounded bg-raised px-2 py-1 text-xs outline-none"
                           value={item.folderId ?? ''}
-                          aria-label={`Pasta de ${item.name}`}
+                          aria-label={t('media.folderOf', { name: item.name })}
                           onChange={async (e) => {
                             setMoveFor(null)
                             await moveMediaItem(item.id, e.target.value === '' ? null : e.target.value)
                           }}
                         >
-                          <option value="">Sem pasta</option>
+                          <option value="">{t('media.noFolder')}</option>
                           {mediaFolders.map((f) => (
                             <option key={f.id} value={f.id}>
                               {f.name}
@@ -459,7 +454,7 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
                       </span>
                     ) : (
                       <button className="rounded border border-line px-2 py-1 text-xs text-muted hover:text-ink" onClick={() => setMoveFor(item.id)}>
-                        Mover
+                        {t('media.move')}
                       </button>
                     )}
                     {confirmDelete === item.id ? (
@@ -471,10 +466,10 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
                             void removeMediaItem(item.id).catch(() => undefined)
                           }}
                         >
-                          Excluir mesmo
+                          {t('media.deleteAnyway')}
                         </button>
                         <button className="rounded border border-line px-2 py-1 text-xs" onClick={() => setConfirmDelete(null)}>
-                          Cancelar
+                          {t('common.cancel')}
                         </button>
                       </span>
                     ) : (
@@ -482,7 +477,7 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
                         className="rounded border border-line px-2 py-1 text-xs text-muted hover:text-danger"
                         onClick={() => setConfirmDelete(item.id)}
                       >
-                        Excluir
+                        {t('common.delete')}
                       </button>
                     )}
                       </>

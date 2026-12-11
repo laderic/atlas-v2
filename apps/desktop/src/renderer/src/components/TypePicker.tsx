@@ -1,5 +1,6 @@
 import type { CardType } from '@atlas/core'
 import { GLYPHS } from '../lib/typeGlyphs'
+import { useT } from '../store/locale'
 
 function TypeGlyph({ type }: { type: CardType | null }) {
   const paths = type?.icon ? GLYPHS[type.icon] : undefined
@@ -35,29 +36,30 @@ export function TypePicker({
   onPick: (typeId: string | null) => void
   onClose: () => void
 }) {
+  const t = useT()
   const tiles: (CardType | null)[] = [...types, null]
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Escolher o tipo do card" onClick={onClose}>
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label={t('typepicker.aria')} onClick={onClose}>
       <div className="w-full max-w-lg rounded-xl border border-line bg-panel p-5" onClick={(e) => e.stopPropagation()}>
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="font-serif text-xl">Que tipo de card é este?</h2>
-          <button className="rounded px-2 py-1 text-muted hover:text-ink" onClick={onClose} aria-label="Fechar">
+          <h2 className="font-serif text-xl">{t('typepicker.title')}</h2>
+          <button className="rounded px-2 py-1 text-muted hover:text-ink" onClick={onClose} aria-label={t('common.close')}>
             ×
           </button>
         </div>
         <div className="grid grid-cols-3 gap-3">
-          {tiles.map((t) => (
+          {tiles.map((tile) => (
             <button
-              key={t?.id ?? 'sem-tipo'}
+              key={tile?.id ?? 'sem-tipo'}
               className="flex flex-col items-center gap-2 rounded-xl border border-line bg-raised px-3 py-4 hover:border-accent"
-              onClick={() => onPick(t?.id ?? null)}
+              onClick={() => onPick(tile?.id ?? null)}
             >
-              <TypeGlyph type={t} />
-              <span className="text-sm font-medium">{t?.name ?? 'Sem tipo'}</span>
+              <TypeGlyph type={tile} />
+              <span className="text-sm font-medium">{tile?.name ?? t('common.noType')}</span>
             </button>
           ))}
         </div>
-        <p className="mt-4 text-xs text-muted">Dá para trocar o tipo depois, dentro do editor do card.</p>
+        <p className="mt-4 text-xs text-muted">{t('typepicker.hint')}</p>
       </div>
     </div>
   )

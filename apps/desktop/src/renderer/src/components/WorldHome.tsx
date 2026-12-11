@@ -3,6 +3,7 @@ import type { Card, MapSummary, World, WorldHomeData, WorldTheme } from '@atlas/
 import { extractTags, plainText } from '@atlas/core/browser'
 import { mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
+import { useLocale, useT } from '../store/locale'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { CardObject } from './CardObject'
@@ -10,10 +11,10 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { EmptyState, LoadingState } from './LoadingState'
 import { TypePicker } from './TypePicker'
 
-const THEMES: { id: WorldTheme; label: string }[] = [
-  { id: 'dark', label: 'Escuro' },
-  { id: 'light', label: 'Claro' },
-  { id: 'parchment', label: 'Pergaminho' },
+const THEMES: { id: WorldTheme; labelKey: string }[] = [
+  { id: 'dark', labelKey: 'settings.theme.dark' },
+  { id: 'light', labelKey: 'settings.theme.light' },
+  { id: 'parchment', labelKey: 'settings.theme.parchment' },
 ]
 
 /**
@@ -35,6 +36,8 @@ export function WorldHome({
   onOpenTag: (tag: string) => void
   onOpenMap: (mapId: string) => void
 }) {
+  const t = useT()
+  const locale = useLocale((s) => s.locale)
   const { updateWorld, removeWorld, createCard, cardTypes, media, patchCardLocal, ensureMediaItems } = useWorkspace()
   const [home, setHome] = useState<WorldHomeData | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -46,7 +49,7 @@ export function WorldHome({
   const load = useCallback(async () => {
     setError(null)
     try {
-      const data = await safeCall('Não foi possível carregar a home do mundo', () => window.atlas.worlds.home(world.id))
+      const data = await safeCall(t('home.loadHomeError'), () => window.atlas.worlds.home(world.id))
       setHome(data)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -90,7 +93,7 @@ export function WorldHome({
   }
 
   const togglePin = async (card: Card) => {
-    const updated = await safeCall('Não foi possível fixar o card', () =>
+    const updated = await safeCall(t('home.pinError'), () =>
       window.atlas.cards.update(card.id, { pinned: !card.pinned }),
     )
     patchCardLocal(card.id, { pinned: updated.pinned })
@@ -117,18 +120,18 @@ export function WorldHome({
     <div className="flex flex-col gap-6">
       {error ? (
         <div className="card-surface p-4" role="alert">
-          <p className="text-danger">Não foi possível carregar a home do mundo: {error}</p>
+          <p className="text-danger">{t('home.loadHomeFailed', { error })}</p>
           <button className="btn btn-primary btn-sm mt-2" onClick={() => void load()}>
-            Tentar de novo
+            {t('common.retry')}
           </button>
         </div>
       ) : !home || !stats ? (
-        <LoadingState label="Carregando a home do mundo…" lines={4} />
+        <LoadingState label={t('home.homeLoading')} lines={4} />
       ) : (
         <>
           {/* Linha principal: mapa em destaque no centro, fixados ao lado. */}
           <div className="grid gap-4 lg:grid-cols-3">
-            <section className="card-surface flex flex-col overflow-hidden lg:col-span-2" aria-label="Mapa do mundo">
+            <section className="card-surface flex flex-col overflow-hidden lg:col-span-2" aria-label={t('home.map.aria')}>
               {featuredMap ? (
                 <>
                   <div className="relative h-64 w-full overflow-hidden">
@@ -146,43 +149,43 @@ export function WorldHome({
                       </div>
                     )}
                     <span className="absolute left-3 top-3 rounded bg-black/60 px-2 py-1 text-xs font-medium text-white">
-                      {featuredMap.map.kind === 'drawn' ? 'Mapa desenhado' : 'Mapa de imagem'}
+                      {featuredMap.map.kind === 'drawn' ? t('home.map.drawn') : t('home.map.image')}
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-3 p-4">
                     <div className="min-w-0 flex-1">
                       <h3 className="truncate font-serif text-xl">{featuredMap.map.name}</h3>
                       <p className="text-sm text-muted">
-                        {featuredMap.pinCount} {featuredMap.pinCount === 1 ? 'pin' : 'pins'} · {featuredMap.stampCount}{' '}
-                        {featuredMap.stampCount === 1 ? 'carimbo' : 'carimbos'} · {featuredMap.pathCount}{' '}
-                        {featuredMap.pathCount === 1 ? 'caminho' : 'caminhos'}
-                        {home.maps.length > 1 && ` · +${home.maps.length - 1} ${home.maps.length - 1 === 1 ? 'outro mapa' : 'outros mapas'}`}
+                        {featuredMap.pinCount} {featuredMap.pinCount === 1 ? t('home.map.pin.one') : t('home.map.pin.other')} · {featuredMap.stampCount}{' '}
+                        {featuredMap.stampCount === 1 ? t('home.map.stamp.one') : t('home.map.stamp.other')} · {featuredMap.pathCount}{' '}
+                        {featuredMap.pathCount === 1 ? t('home.map.path.one') : t('home.map.path.other')}
+                        {home.maps.length > 1 && ` · +${home.maps.length - 1} ${home.maps.length - 1 === 1 ? t('home.map.other.one') : t('home.map.other.other')}`}
                       </p>
                     </div>
                     <button className="btn btn-primary btn-sm" onClick={() => onOpenMap(featuredMap.map.id)}>
-                      Abrir mapa
+                      {t('home.map.open')}
                     </button>
                   </div>
                 </>
               ) : (
                 <EmptyState
-                  title="Nenhum mapa ainda"
-                  hint="O mapa do mundo aparece aqui em destaque, com os cards ao redor. Crie um mapa desenhado ou de imagem para começar."
+                  title={t('home.map.empty.title')}
+                  hint={t('home.map.empty.hint')}
                   action={
                     <button className="btn btn-primary btn-sm" onClick={() => onOpenMap('')}>
-                      Criar o primeiro mapa
+                      {t('home.map.createFirst')}
                     </button>
                   }
                 />
               )}
             </section>
 
-            <section className="card-surface flex flex-col p-4" aria-label="Cards fixados">
-              <h3 className="mb-1 font-serif text-xl">Fixados</h3>
-              <p className="mb-3 text-sm text-muted">Os cards mais importantes do mundo, sempre à mão.</p>
+            <section className="card-surface flex flex-col p-4" aria-label={t('home.pinned.aria')}>
+              <h3 className="mb-1 font-serif text-xl">{t('home.pinned.title')}</h3>
+              <p className="mb-3 text-sm text-muted">{t('home.pinned.hint')}</p>
               {stats.pinned.length === 0 ? (
                 <p className="text-sm text-muted">
-                  Nada fixado ainda. Na lista de cards, toque na estrela (☆) de um card para fixá-lo aqui.
+                  {t('home.pinned.empty')}
                 </p>
               ) : (
                 <ul className="flex flex-col gap-2 overflow-auto">
@@ -197,10 +200,10 @@ export function WorldHome({
           </div>
 
           {/* Destaques: cards com capa. */}
-          <section aria-label="Destaques do mundo">
-            <h3 className="mb-2 font-serif text-xl">Destaques</h3>
+          <section aria-label={t('home.featured.aria')}>
+            <h3 className="mb-2 font-serif text-xl">{t('home.featured.title')}</h3>
             {stats.featured.length === 0 ? (
-              <p className="text-sm text-muted">Nenhum card com capa ainda — a capa de um card o traz para cá.</p>
+              <p className="text-sm text-muted">{t('home.featured.empty')}</p>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {stats.featured.map((card) => (
@@ -219,24 +222,24 @@ export function WorldHome({
           </section>
 
           {/* Visão geral: contagens por tipo + recentes. */}
-          <section aria-label="Visão geral do mundo">
-            <h3 className="mb-2 font-serif text-xl">Visão geral</h3>
+          <section aria-label={t('home.overview.aria')}>
+            <h3 className="mb-2 font-serif text-xl">{t('home.overview.title')}</h3>
             <p className="text-sm text-muted">
-              {stats.totalCards} {stats.totalCards === 1 ? 'card' : 'cards'} · {stats.totalTypes} tipos ·{' '}
-              {stats.totalFolders} {stats.totalFolders === 1 ? 'pasta' : 'pastas'}
+              {stats.totalCards} {stats.totalCards === 1 ? t('home.overview.card.one') : t('home.overview.card.other')} · {stats.totalTypes} {stats.totalTypes === 1 ? t('home.overview.type.one') : t('home.overview.type.other')} ·{' '}
+              {stats.totalFolders} {stats.totalFolders === 1 ? t('home.overview.folder.one') : t('home.overview.folder.other')}
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
-              {stats.byType.map((t) => (
-                <span key={t.typeId ?? 'sem-tipo'} className="inline-flex items-center gap-1.5 rounded-full bg-raised px-3 py-1 text-sm">
-                  <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: t.color ?? 'var(--muted)' }} aria-hidden />
-                  {t.name} · {t.count}
+              {stats.byType.map((byType) => (
+                <span key={byType.typeId ?? 'sem-tipo'} className="inline-flex items-center gap-1.5 rounded-full bg-raised px-3 py-1 text-sm">
+                  <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: byType.color ?? 'var(--muted)' }} aria-hidden />
+                  {byType.typeId === null ? t('home.overview.noType') : byType.name} · {byType.count}
                 </span>
               ))}
-              {stats.byType.length === 0 && <span className="text-sm text-muted">Nenhum card ainda.</span>}
+              {stats.byType.length === 0 && <span className="text-sm text-muted">{t('home.overview.noCards')}</span>}
             </div>
-            <h4 className="mb-2 mt-5 text-sm font-medium text-muted">Recentes</h4>
+            <h4 className="mb-2 mt-5 text-sm font-medium text-muted">{t('home.overview.recent')}</h4>
             {stats.recent.length === 0 ? (
-              <p className="text-sm text-muted">Crie o primeiro card para vê-lo aqui.</p>
+              <p className="text-sm text-muted">{t('home.overview.recentEmpty')}</p>
             ) : (
               <ul className="flex flex-col gap-2">
                 {stats.recent.map((card) => (
@@ -247,7 +250,7 @@ export function WorldHome({
               </ul>
             )}
             <button className="btn btn-primary mt-4" onClick={() => setShowTypePicker(true)}>
-              + Novo card
+              {t('home.overview.newCard')}
             </button>
             {showTypePicker && (
               <TypePicker
@@ -255,7 +258,7 @@ export function WorldHome({
                 onClose={() => setShowTypePicker(false)}
                 onPick={async (typeId) => {
                   setShowTypePicker(false)
-                  const card = await createCard({ title: 'Novo card', typeId: typeId ?? undefined })
+                  const card = await createCard({ title: t('cards.newCardTitle'), typeId: typeId ?? undefined })
                   onOpenCard(card.id)
                 }}
               />
@@ -264,47 +267,47 @@ export function WorldHome({
         </>
       )}
 
-      <section aria-label="Configurações do mundo" className="card-surface p-5">
-        <h3 className="mb-3 font-serif text-xl">Configurações do mundo</h3>
+      <section aria-label={t('home.worldSettings.aria')} className="card-surface p-5">
+        <h3 className="mb-3 font-serif text-xl">{t('home.worldSettings.title')}</h3>
         <label className="mb-3 block text-sm">
-          <span className="text-muted">Nome</span>
+          <span className="text-muted">{t('home.worldSettings.name')}</span>
           <input
             className="input mt-1"
             value={name}
             onChange={(e) => setName(e.target.value)}
             onBlur={() => void saveName()}
-            aria-label="Nome do mundo"
+            aria-label={t('home.worldSettings.nameAria')}
           />
         </label>
         <label className="mb-3 block text-sm">
-          <span className="text-muted">Descrição</span>
-          <textarea spellCheck lang="pt-BR" className="input mt-1" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} onBlur={() => void saveDescription()} aria-label="Descrição do mundo" />
+          <span className="text-muted">{t('home.worldSettings.description')}</span>
+          <textarea spellCheck lang={locale} className="input mt-1" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} onBlur={() => void saveDescription()} aria-label={t('home.worldSettings.descriptionAria')} />
         </label>
         <div className="mb-4">
-          <span className="text-sm text-muted">Tema</span>
+          <span className="text-sm text-muted">{t('home.worldSettings.theme')}</span>
           <div className="mt-1 flex gap-2">
-            {THEMES.map((t) => (
+            {THEMES.map((theme) => (
               <button
-                key={t.id}
-                className={`btn btn-sm ${world.theme === t.id ? 'btn-primary' : 'btn-ghost'}`}
-                onClick={() => void updateWorld(world.id, { theme: t.id })}
-                aria-pressed={world.theme === t.id}
+                key={theme.id}
+                className={`btn btn-sm ${world.theme === theme.id ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => void updateWorld(world.id, { theme: theme.id })}
+                aria-pressed={world.theme === theme.id}
               >
-                {t.label}
+                {t(theme.labelKey)}
               </button>
             ))}
           </div>
         </div>
         <button className="btn btn-danger btn-sm" onClick={() => setConfirmDelete(true)}>
-          Excluir mundo…
+          {t('home.worldSettings.delete')}
         </button>
       </section>
 
       {confirmDelete && (
         <ConfirmDialog
-          title={`Excluir o mundo "${world.name}"?`}
-          message="O mundo, todos os seus cards e a mídia serão apagados. Um backup automático é feito antes, para você poder restaurar se mudar de ideia."
-          confirmLabel="Excluir mundo"
+          title={t('home.worldSettings.deleteTitle', { name: world.name })}
+          message={t('home.worldSettings.deleteMessage')}
+          confirmLabel={t('home.worldSettings.deleteConfirm')}
           onCancel={() => setConfirmDelete(false)}
           onConfirm={() => {
             setConfirmDelete(false)

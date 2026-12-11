@@ -3,6 +3,7 @@ import * as pdfjsLib from 'pdfjs-dist'
 import * as pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs'
 import type { PdfFormField } from '@atlas/core'
 import { mediaUrl } from '../lib/media'
+import { useT } from '../store/locale'
 
 /**
  * Visualizador de PDF com campos editáveis em cima (0.4.2).
@@ -62,6 +63,7 @@ export function PdfViewer({
   saving: boolean
   savedAt: number | null
 }) {
+  const t = useT()
   const [pages, setPages] = useState<PageRender[]>([])
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -75,7 +77,7 @@ export function PdfViewer({
     void (async () => {
       try {
         const res = await fetch(mediaUrl(filePath))
-        if (!res.ok) throw new Error(`não consegui baixar o PDF (HTTP ${res.status})`)
+        if (!res.ok) throw new Error(t('sheets.pdf.downloadError', { status: res.status }))
         const bytes = new Uint8Array(await res.arrayBuffer())
         const doc = await pdfjsLib.getDocument({ data: bytes }).promise
         const out: PageRender[] = []
@@ -86,7 +88,7 @@ export function PdfViewer({
           canvas.width = Math.floor(viewport.width)
           canvas.height = Math.floor(viewport.height)
           const ctx = canvas.getContext('2d')
-          if (!ctx) throw new Error('não consegui criar o canvas do PDF')
+          if (!ctx) throw new Error(t('sheets.pdf.canvasError'))
           await page.render({ canvasContext: ctx, viewport }).promise
           const annotations = await page.getAnnotations()
           const pageFields: OverlayField[] = []
@@ -118,7 +120,7 @@ export function PdfViewer({
         setLoading(false)
       } catch (err) {
         if (!alive) return
-        setError(err instanceof Error ? err.message : 'Não consegui abrir este PDF.')
+        setError(err instanceof Error ? err.message : t('sheets.pdf.openError'))
         setLoading(false)
       }
     })()
@@ -129,13 +131,13 @@ export function PdfViewer({
   }, [filePath, fields, savedAt])
 
   if (loading) {
-    return <p className="text-sm text-muted">Abrindo o PDF…</p>
+    return <p className="text-sm text-muted">{t('sheets.pdf.opening')}</p>
   }
   if (error) {
-    return <p className="text-sm text-danger">Não consegui abrir este PDF: {error}</p>
+    return <p className="text-sm text-danger">{t('sheets.pdf.openFailed', { error })}</p>
   }
   if (pages.length === 0) {
-    return <p className="text-sm text-muted">Este PDF não tem páginas para mostrar.</p>
+    return <p className="text-sm text-muted">{t('sheets.pdf.noPages')}</p>
   }
 
   const fieldCount = pages.reduce((n, p) => n + p.fields.length, 0)
@@ -144,23 +146,23 @@ export function PdfViewer({
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm text-muted">
-          {pages.length} {pages.length === 1 ? 'página' : 'páginas'}
-          {fieldCount > 0 ? ` · ${fieldCount} ${fieldCount === 1 ? 'campo editável' : 'campos editáveis'} — clique num campo do PDF e digite` : ' · sem campos editáveis'}
+          {t(pages.length === 1 ? 'sheets.pdf.page.one' : 'sheets.pdf.page.other', { count: pages.length })}
+          {fieldCount > 0 ? ` · ${t(fieldCount === 1 ? 'sheets.pdf.editableField.one' : 'sheets.pdf.editableField.other', { count: fieldCount })}` : ` · ${t('sheets.pdf.noEditableFields')}`}
         </span>
         <span className="flex-1" />
-        <button className="rounded border border-line px-2 py-1 text-xs" onClick={() => setScale((v) => Math.max(0.5, v - 0.25))} aria-label="Diminuir zoom do PDF">
+        <button className="rounded border border-line px-2 py-1 text-xs" onClick={() => setScale((v) => Math.max(0.5, v - 0.25))} aria-label={t('sheets.pdf.zoomOut')}>
           −
         </button>
         <span className="text-xs text-muted">{Math.round(scale * 100)}%</span>
-        <button className="rounded border border-line px-2 py-1 text-xs" onClick={() => setScale((v) => Math.min(2, v + 0.25))} aria-label="Aumentar zoom do PDF">
+        <button className="rounded border border-line px-2 py-1 text-xs" onClick={() => setScale((v) => Math.min(2, v + 0.25))} aria-label={t('sheets.pdf.zoomIn')}>
           +
         </button>
         {fieldCount > 0 && (
           <button className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-ink disabled:opacity-40" disabled={saving} onClick={onSave}>
-            {saving ? 'Salvando…' : 'Salvar preenchimento'}
+            {saving ? t('common.save.saving') : t('sheets.pdf.saveFill')}
           </button>
         )}
-        {savedAt !== null && <span className="text-sm text-muted">Salvo</span>}
+        {savedAt !== null && <span className="text-sm text-muted">{t('sheets.saved')}</span>}
       </div>
       <div className="flex min-h-0 flex-1 flex-col items-center gap-4 overflow-auto rounded-lg border border-line bg-raised p-4">
         {pages.map((page) => (
@@ -168,9 +170,9 @@ export function PdfViewer({
             key={page.index}
             className="relative shrink-0 rounded bg-white shadow"
             style={{ width: page.width * scale, height: page.height * scale }}
-            aria-label={`Página ${page.index + 1} do PDF`}
+            aria-label={t('sheets.pdf.pageAria', { n: page.index + 1 })}
           >
-            <img src={page.image} alt={`Página ${page.index + 1} da ficha em PDF`} className="absolute inset-0 h-full w-full" draggable={false} />
+            <img src={page.image} alt={t('sheets.pdf.pageAlt', { n: page.index + 1 })} className="absolute inset-0 h-full w-full" draggable={false} />
             {page.fields.map((field) => {
               const [x, y, w, h] = field.rect
               const style: React.CSSProperties = {
@@ -194,7 +196,7 @@ export function PdfViewer({
                     checked={values[field.name] === true}
                     onChange={(e) => onChange(field.name, e.target.checked)}
                     title={label || field.name}
-                    aria-label={label || `Campo ${field.name}`}
+                    aria-label={label || t('sheets.pdf.fieldAria', { name: field.name })}
                   />
                 )
               }
@@ -207,7 +209,7 @@ export function PdfViewer({
                     value={typeof values[field.name] === 'string' ? (values[field.name] as string) : ''}
                     onChange={(e) => onChange(field.name, e.target.value)}
                     title={label || field.name}
-                    aria-label={label || `Campo ${field.name}`}
+                    aria-label={label || t('sheets.pdf.fieldAria', { name: field.name })}
                   >
                     <option value="">—</option>
                     {(field.options ?? []).map((opt) => (
@@ -226,7 +228,7 @@ export function PdfViewer({
                   value={typeof values[field.name] === 'string' ? (values[field.name] as string) : ''}
                   onChange={(e) => onChange(field.name, e.target.value)}
                   title={label || field.name}
-                  aria-label={label || `Campo ${field.name}`}
+                  aria-label={label || t('sheets.pdf.fieldAria', { name: field.name })}
                   placeholder={label}
                 />
               )
@@ -234,7 +236,7 @@ export function PdfViewer({
           </div>
         ))}
       </div>
-      {fieldCount > 0 && <p className="text-xs text-muted">Os valores ficam guardados na ficha e dentro do arquivo PDF — edite em cima do documento e salve.</p>}
+      {fieldCount > 0 && <p className="text-xs text-muted">{t('sheets.pdf.valuesNote')}</p>}
     </div>
   )
 }

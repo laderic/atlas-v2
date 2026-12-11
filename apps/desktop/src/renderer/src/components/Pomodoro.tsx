@@ -1,4 +1,5 @@
-import { formatPomodoroTime, MODE_LABELS, type PomodoroMode, type PomodoroSettings } from '@atlas/core/browser'
+import { formatPomodoroTime, type PomodoroMode, type PomodoroSettings } from '@atlas/core/browser'
+import { useT } from '../store/locale'
 import { usePomodoro } from '../store/pomodoro'
 
 /**
@@ -15,6 +16,7 @@ import { usePomodoro } from '../store/pomodoro'
  * mostra o tempo em todas as telas.
  */
 export function Pomodoro() {
+  const t = useT()
   const settings = usePomodoro((s) => s.settings)
   const showSettings = usePomodoro((s) => s.showSettings)
   const setShowSettings = usePomodoro((s) => s.setShowSettings)
@@ -30,6 +32,7 @@ export function Pomodoro() {
   const setSettings = usePomodoro((s) => s.setSettings)
   const applySettings = usePomodoro((s) => s.applySettings)
 
+  const modeLabel = (m: PomodoroMode) => t(`pomodoro.mode.${m}`)
   const minutesFor = (m: PomodoroMode) => (m === 'focus' ? settings.focus : m === 'short' ? settings.short : settings.long)
   const totalSeconds = minutesFor(mode) * 60
   const time = formatPomodoroTime(secondsLeft)
@@ -38,7 +41,7 @@ export function Pomodoro() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center gap-6 py-8">
-      <h2 className="font-serif text-2xl">Pomodoro</h2>
+      <h2 className="font-serif text-2xl">{t('nav.pomodoro')}</h2>
       <div className="flex gap-2">
         {(['focus', 'short', 'long'] as PomodoroMode[]).map((m) => (
           <button
@@ -46,21 +49,21 @@ export function Pomodoro() {
             className={`rounded-full px-4 py-1.5 text-sm ${mode === m ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
             onClick={() => pickMode(m)}
           >
-            {MODE_LABELS[m]} · {minutesFor(m)} min
+            {modeLabel(m)} · {minutesFor(m)} min
           </button>
         ))}
       </div>
       <div
         className="flex h-56 w-56 flex-col items-center justify-center rounded-full border-8 border-accent"
         role="timer"
-        aria-label={`${time} restantes`}
+        aria-label={t('pomodoro.timeLeftAria', { time })}
       >
         <span className="font-serif text-6xl tabular-nums">{time}</span>
-        <span className="text-sm text-muted">{MODE_LABELS[mode]}</span>
+        <span className="text-sm text-muted">{modeLabel(mode)}</span>
       </div>
       {finished && finishedMode && (
         <p className="rounded bg-raised px-4 py-2 text-sm">
-          Tempo! {finishedMode === 'focus' ? 'Hora da pausa.' : 'De volta ao foco.'} O próximo período já está pronto — é só iniciar.
+          {t('pomodoro.finished')} {finishedMode === 'focus' ? t('pomodoro.finishedFocus') : t('pomodoro.finishedBreak')} {t('pomodoro.finishedReady')}
         </p>
       )}
       <div className="flex gap-2">
@@ -70,25 +73,25 @@ export function Pomodoro() {
             toggle()
           }}
         >
-          {running ? 'Pausar' : secondsLeft < totalSeconds ? 'Continuar' : 'Iniciar'}
+          {running ? t('pomodoro.pause') : secondsLeft < totalSeconds ? t('pomodoro.continue') : t('pomodoro.start')}
         </button>
         <button className="rounded border border-line px-6 py-2.5" onClick={() => reset()}>
-          Recomeçar
+          {t('pomodoro.reset')}
         </button>
         <button className="rounded border border-line px-6 py-2.5" onClick={() => setShowSettings(!showSettings)}>
-          Configurar
+          {t('pomodoro.configure')}
         </button>
       </div>
       <p className="text-sm text-muted">
-        Ciclos de foco concluídos: {cycles} · Pausa longa a cada {settings.cyclesBeforeLong} {settings.cyclesBeforeLong === 1 ? 'ciclo' : 'ciclos'}.
+        {t('pomodoro.cyclesDone', { cycles, count: settings.cyclesBeforeLong })} {settings.cyclesBeforeLong === 1 ? t('pomodoro.cycle.one') : t('pomodoro.cycle.other')}.
       </p>
 
       {showSettings && (
         <div className="w-full max-w-md rounded-xl border border-line bg-panel p-4">
-          <h3 className="mb-3 font-medium">Configurar pomodoro</h3>
+          <h3 className="mb-3 font-medium">{t('pomodoro.settings.title')}</h3>
           <div className="grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-1 text-sm">
-              <span className="text-muted">Foco (minutos)</span>
+              <span className="text-muted">{t('pomodoro.settings.focus')}</span>
               <input
                 type="number"
                 min={1}
@@ -99,7 +102,7 @@ export function Pomodoro() {
               />
             </label>
             <label className="flex flex-col gap-1 text-sm">
-              <span className="text-muted">Pausa curta (minutos)</span>
+              <span className="text-muted">{t('pomodoro.settings.short')}</span>
               <input
                 type="number"
                 min={1}
@@ -110,7 +113,7 @@ export function Pomodoro() {
               />
             </label>
             <label className="flex flex-col gap-1 text-sm">
-              <span className="text-muted">Pausa longa (minutos)</span>
+              <span className="text-muted">{t('pomodoro.settings.long')}</span>
               <input
                 type="number"
                 min={1}
@@ -121,7 +124,7 @@ export function Pomodoro() {
               />
             </label>
             <label className="flex flex-col gap-1 text-sm">
-              <span className="text-muted">Pausas até a longa (ciclos)</span>
+              <span className="text-muted">{t('pomodoro.settings.cyclesBeforeLong')}</span>
               <input
                 type="number"
                 min={1}
@@ -133,12 +136,11 @@ export function Pomodoro() {
             </label>
           </div>
           <p className="mt-2 text-xs text-muted">
-            A pausa longa acontece a cada {settings.cyclesBeforeLong} {settings.cyclesBeforeLong === 1 ? 'ciclo de foco' : 'ciclos de foco'}. Os
-            valores ficam salvos e valem na próxima abertura.
+            {t('pomodoro.settings.hint', { count: settings.cyclesBeforeLong, cycleWord: settings.cyclesBeforeLong === 1 ? t('pomodoro.focusCycle.one') : t('pomodoro.focusCycle.other') })}
           </p>
           <div className="mt-3 flex gap-2">
             <button className="rounded bg-accent px-4 py-2 text-sm text-accent-ink" onClick={() => applySettings()}>
-              Aplicar e voltar ao foco
+              {t('pomodoro.settings.apply')}
             </button>
             <button
               className="rounded border border-line px-4 py-2 text-sm"
@@ -147,7 +149,7 @@ export function Pomodoro() {
                 setShowSettings(false)
               }}
             >
-              Voltar ao padrão (25/5/15)
+              {t('pomodoro.settings.resetDefault')}
             </button>
           </div>
         </div>

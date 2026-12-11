@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Card, World } from '@atlas/core'
 import { safeCall } from '../lib/safeApi'
+import { useLocale, useT } from '../store/locale'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 
@@ -17,6 +18,8 @@ interface PaletteItem {
  * cria card e faz backup — sem tirar a mão do teclado.
  */
 export function CommandPalette() {
+  const t = useT()
+  const locale = useLocale((s) => s.locale)
   const open = useUi((s) => s.paletteOpen)
   const setOpen = useUi((s) => s.setPaletteOpen)
   const { worlds, activeWorldId, setActiveWorld, selectCard, createCard } = useWorkspace()
@@ -42,7 +45,7 @@ export function CommandPalette() {
       return
     }
     timerRef.current = window.setTimeout(() => {
-      safeCall('Não foi possível buscar', () => window.atlas.cards.search(activeWorldId, query))
+      safeCall(t('palette.searchError'), () => window.atlas.cards.search(activeWorldId, query))
         .then(setResults)
         .catch(() => undefined)
     }, 200)
@@ -53,45 +56,45 @@ export function CommandPalette() {
     const list: PaletteItem[] = [
       {
         key: 'new-card',
-        section: 'Ações',
-        label: 'Novo card',
-        hint: 'cria e abre para editar',
+        section: t('palette.sectionActions'),
+        label: t('palette.newCard'),
+        hint: t('palette.newCardHint'),
         run: () => {
-          void createCard({ title: 'Novo card' }).then((c) => selectCard(c.id))
+          void createCard({ title: t('palette.newCard') }).then((c) => selectCard(c.id))
         },
       },
       {
         key: 'backup',
-        section: 'Ações',
-        label: 'Fazer backup agora',
+        section: t('palette.sectionActions'),
+        label: t('palette.backupNow'),
         run: () => {
-          void safeCall('Não foi possível fazer o backup', () => window.atlas.backup.now()).then((r) =>
-            useUi.getState().showToast(`Backup feito em ${r.path}`),
+          void safeCall(t('palette.backupError'), () => window.atlas.backup.now()).then((r) =>
+            useUi.getState().showToast(t('palette.backupDone', { path: r.path })),
           )
         },
       },
       {
         key: 'home',
-        section: 'Ações',
-        label: 'Ir para a home do mundo',
+        section: t('palette.sectionActions'),
+        label: t('palette.goHome'),
         run: () => selectCard(null),
       },
     ]
     for (const card of results.slice(0, 8)) {
-      list.push({ key: `card-${card.id}`, section: 'Cards', label: card.title, run: () => selectCard(card.id) })
+      list.push({ key: `card-${card.id}`, section: t('palette.sectionCards'), label: card.title, run: () => selectCard(card.id) })
     }
     for (const world of worlds) {
       list.push({
         key: `world-${world.id}`,
-        section: 'Mundos',
-        label: `Ir para ${world.name}`,
-        hint: world.id === activeWorldId ? 'atual' : undefined,
+        section: t('palette.sectionWorlds'),
+        label: t('palette.goToWorld', { name: world.name }),
+        hint: world.id === activeWorldId ? t('palette.currentWorld') : undefined,
         run: () => setActiveWorld(world.id),
       })
     }
     const q = query.trim().toLowerCase()
-    return q ? list.filter((i) => i.label.toLowerCase().includes(q) || i.section === 'Ações') : list
-  }, [query, results, worlds, activeWorldId, createCard, selectCard, setActiveWorld])
+    return q ? list.filter((i) => i.label.toLowerCase().includes(q) || i.section === t('palette.sectionActions')) : list
+  }, [query, results, worlds, activeWorldId, createCard, selectCard, setActiveWorld, locale])
 
   useEffect(() => {
     setActive(0)
@@ -106,15 +109,15 @@ export function CommandPalette() {
 
   let lastSection = ''
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-4 pt-24" role="dialog" aria-modal="true" aria-label="Paleta de comandos" onClick={() => setOpen(false)}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-4 pt-24" role="dialog" aria-modal="true" aria-label={t('palette.aria')} onClick={() => setOpen(false)}>
       <div className="w-full max-w-lg overflow-hidden rounded-xl border border-line bg-panel shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <input
           ref={inputRef}
           className="w-full border-b border-line bg-panel px-4 py-3 text-base outline-none"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Buscar cards, mundos, ações…"
-          aria-label="Buscar na paleta de comandos"
+          placeholder={t('palette.searchPlaceholder')}
+          aria-label={t('palette.searchAria')}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') {
               e.preventDefault()
@@ -130,7 +133,7 @@ export function CommandPalette() {
           }}
         />
         <ul className="max-h-80 overflow-auto p-2">
-          {items.length === 0 && <li className="px-3 py-3 text-sm text-muted">Nada encontrado.</li>}
+          {items.length === 0 && <li className="px-3 py-3 text-sm text-muted">{t('palette.noResults')}</li>}
           {items.map((item, i) => {
             const header = item.section !== lastSection ? item.section : null
             lastSection = item.section
@@ -149,7 +152,7 @@ export function CommandPalette() {
             )
           })}
         </ul>
-        <p className="border-t border-line px-4 py-2 text-xs text-muted">↑↓ navegar · Enter abrir · Esc fechar</p>
+        <p className="border-t border-line px-4 py-2 text-xs text-muted">{t('palette.footer')}</p>
       </div>
     </div>
   )

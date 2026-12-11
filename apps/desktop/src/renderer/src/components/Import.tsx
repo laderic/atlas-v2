@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react'
 import type { ImportV1Summary, SaveImportSummary } from '@atlas/core'
+import { translateError } from '@atlas/core/locales'
+import { useLocale, useT } from '../store/locale'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 
@@ -19,6 +21,8 @@ import { useWorkspace } from '../store/workspace'
  * IMPORTAR DA V1 (0.2.3): os mundos do Atlas antigo, sem apagar nada.
  */
 export function Import() {
+  const t = useT()
+  const locale = useLocale((s) => s.locale)
   const load = useWorkspace((s) => s.load)
   const worlds = useWorkspace((s) => s.worlds)
   const showToast = useUi((s) => s.showToast)
@@ -45,13 +49,16 @@ export function Import() {
       if (!result.ok) throw new Error(result.error.message)
       setSummary(result.data)
       showToast(
-        `Importado: ${result.data.worldsImported} ${result.data.worldsImported === 1 ? 'mundo' : 'mundos'}, ${result.data.cardsImported} cards.`,
+        t(result.data.worldsImported === 1 ? 'import.legacy.toast.one' : 'import.legacy.toast.other', {
+          worlds: result.data.worldsImported,
+          cards: result.data.cardsImported,
+        }),
       )
       await load()
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
+      const message = translateError(locale, err instanceof Error ? err.message : String(err))
       setError(message)
-      showToast(`Importação falhou: ${message}`)
+      showToast(t('import.legacy.failed', { message }))
     } finally {
       setBusy(null)
     }
@@ -68,11 +75,11 @@ export function Import() {
       if (!result.ok) throw new Error(result.error.message)
       if (result.data.cancelled) return
       setExportedPath(result.data.path ?? null)
-      showToast(`Save exportado: ${result.data.path}`)
+      showToast(t('import.exportedToast', { path: result.data.path ?? '' }))
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
+      const message = translateError(locale, err instanceof Error ? err.message : String(err))
       setError(message)
-      showToast(`Exportação falhou: ${message}`)
+      showToast(t('import.exportFailed', { message }))
     } finally {
       setBusy(null)
     }
@@ -88,14 +95,14 @@ export function Import() {
       setSaveSummary(result.data)
       showToast(
         result.data.scope === 'full'
-          ? `Save completo restaurado: ${result.data.worldsImported} mundos.`
-          : `Mundo importado: ${result.data.worldsImported} mundo, ${result.data.cardsImported} cards.`,
+          ? t('import.save.toastFull', { worlds: result.data.worldsImported })
+          : t('import.save.toastSingle', { worlds: result.data.worldsImported, cards: result.data.cardsImported }),
       )
       await load()
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
+      const message = translateError(locale, err instanceof Error ? err.message : String(err))
       setError(message)
-      showToast(`Importação do save falhou: ${message}`)
+      showToast(t('import.save.failed', { message }))
     } finally {
       setBusy(null)
     }
@@ -104,34 +111,28 @@ export function Import() {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h2 className="font-serif text-2xl">Importar ou Exportar</h2>
-        <p className="text-sm text-muted">
-          Guarde os seus mundos como arquivos de save (.zip) e traga eles de volta quando quiser — para
-          backup, para levar para outro computador ou para mandar para alguém.
-        </p>
+        <h2 className="font-serif text-2xl">{t('import.title')}</h2>
+        <p className="text-sm text-muted">{t('import.intro')}</p>
       </div>
 
       <div className="flex flex-col gap-3 rounded-xl border border-line bg-panel p-4">
-        <h3 className="font-medium">Exportar — guardar os saves dos mundos</h3>
-        <p className="text-sm text-muted">
-          O save é um arquivo .zip com os mundos, cards, pastas, tipos, tags e imagens. Você escolhe onde
-          guardar. Para restaurar, use "Importar save" abaixo.
-        </p>
+        <h3 className="font-medium">{t('import.exportTitle')}</h3>
+        <p className="text-sm text-muted">{t('import.exportDescription')}</p>
         <div className="flex flex-wrap items-center gap-2">
           <button
             className="rounded bg-accent px-4 py-2 font-medium text-accent-ink disabled:opacity-50"
             disabled={busy !== null}
             onClick={() => void runExport(null)}
           >
-            {busy === 'export' ? 'Exportando…' : 'Exportar todos os mundos (save completo)'}
+            {busy === 'export' ? t('import.exporting') : t('import.exportAll')}
           </button>
           <select
             className="rounded bg-raised px-3 py-2 text-sm outline-none"
             value={exportWorldId}
             onChange={(e) => setExportWorldId(e.target.value)}
-            aria-label="Mundo para exportar"
+            aria-label={t('import.exportWorldAria')}
           >
-            <option value="">Escolher um mundo…</option>
+            <option value="">{t('import.chooseWorld')}</option>
             {worlds.map((w) => (
               <option key={w.id} value={w.id}>
                 {w.name}
@@ -143,18 +144,17 @@ export function Import() {
             disabled={busy !== null || !exportWorldId}
             onClick={() => void runExport(exportWorldId)}
           >
-            {busy === 'export-world' ? 'Exportando…' : 'Exportar só este mundo'}
+            {busy === 'export-world' ? t('import.exporting') : t('import.exportOneWorld')}
           </button>
         </div>
-        {exportedPath && <p className="text-sm text-accent">Save guardado em: {exportedPath}</p>}
+        {exportedPath && <p className="text-sm text-accent">{t('import.savedAt', { path: exportedPath })}</p>}
       </div>
 
       <div className="flex flex-col gap-3 rounded-xl border border-line bg-panel p-4">
-        <h3 className="font-medium">Importar save da v2 (.zip)</h3>
+        <h3 className="font-medium">{t('import.importSaveTitle')}</h3>
         <p className="text-sm text-muted">
-          Traga de volta um save exportado por esta versão. <strong>Save completo:</strong> substitui
-          todos os mundos atuais — um backup de segurança é feito antes, para poder voltar atrás.{' '}
-          <strong>Save de um mundo só:</strong> o mundo entra sem apagar nada; se ele já existe, é pulado.
+          {t('import.importSaveIntro')} <strong>{t('import.importSaveFullLabel')}</strong> {t('import.importSaveFullText')}{' '}
+          <strong>{t('import.importSaveSingleLabel')}</strong> {t('import.importSaveSingleText')}
         </p>
         <div>
           <input
@@ -173,37 +173,35 @@ export function Import() {
             disabled={busy !== null}
             onClick={() => saveInput.current?.click()}
           >
-            {busy === 'save' ? 'Importando…' : 'Escolher save .zip da v2'}
+            {busy === 'save' ? t('import.importing') : t('import.chooseSave')}
           </button>
         </div>
       </div>
 
       {saveSummary && (
         <div className="rounded-xl border border-line bg-panel p-4">
-          <h3 className="font-medium">Save importado</h3>
+          <h3 className="font-medium">{t('import.saveSummaryTitle')}</h3>
           <ul className="mt-2 list-disc pl-5 text-sm">
             <li>
               {saveSummary.scope === 'full'
-                ? `Save completo restaurado: ${saveSummary.worldsImported} mundos (os mundos antigos foram substituídos).`
-                : `Mundo importado: ${saveSummary.worldsImported} mundo${saveSummary.worldsSkipped > 0 ? ` (${saveSummary.worldsSkipped} já existia e foi pulado)` : ''}.`}
+                ? t('import.saveSummary.full', { worlds: saveSummary.worldsImported })
+                : saveSummary.worldsSkipped > 0
+                  ? t('import.saveSummary.singleSkipped', { worlds: saveSummary.worldsImported, skipped: saveSummary.worldsSkipped })
+                  : t('import.saveSummary.single', { worlds: saveSummary.worldsImported })}
             </li>
-            <li>Cards importados: {saveSummary.cardsImported}</li>
-            <li>Tipos importados: {saveSummary.typesImported}</li>
-            <li>Pastas importadas: {saveSummary.foldersImported}</li>
-            <li>Tags importadas: {saveSummary.tagsImported}</li>
-            <li>Mídias importadas: {saveSummary.mediaImported}</li>
+            <li>{t('import.summary.cards', { count: saveSummary.cardsImported })}</li>
+            <li>{t('import.summary.types', { count: saveSummary.typesImported })}</li>
+            <li>{t('import.summary.folders', { count: saveSummary.foldersImported })}</li>
+            <li>{t('import.summary.tags', { count: saveSummary.tagsImported })}</li>
+            <li>{t('import.summary.media', { count: saveSummary.mediaImported })}</li>
           </ul>
-          <p className="mt-2 text-xs text-muted">Backup de segurança feito antes da importação: {saveSummary.checkpoint}</p>
+          <p className="mt-2 text-xs text-muted">{t('import.summary.checkpoint', { checkpoint: saveSummary.checkpoint })}</p>
         </div>
       )}
 
       <div className="flex flex-col gap-3 rounded-xl border border-line bg-panel p-4">
-        <h3 className="font-medium">Importar do Atlas antigo — backup JSON da v1</h3>
-        <p className="text-sm text-muted">
-          No Atlas antigo: faça o backup (exportar) e salve o arquivo .json. Depois escolha o arquivo aqui.
-          Os mundos que já existem na v2 não são apagados — mundos com o mesmo nome/id são pulados. Antes de
-          importar, o Atlas faz um backup automático de segurança.
-        </p>
+        <h3 className="font-medium">{t('import.importJsonTitle')}</h3>
+        <p className="text-sm text-muted">{t('import.importJsonDescription')}</p>
         <div>
           <input
             ref={jsonInput}
@@ -221,17 +219,14 @@ export function Import() {
             disabled={busy !== null}
             onClick={() => jsonInput.current?.click()}
           >
-            {busy === 'json' ? 'Importando…' : 'Escolher backup .json da v1'}
+            {busy === 'json' ? t('import.importing') : t('import.chooseJson')}
           </button>
         </div>
       </div>
 
       <div className="flex flex-col gap-3 rounded-xl border border-line bg-panel p-4">
-        <h3 className="font-medium">Importar do Atlas antigo — banco de dados atlas.db da v1</h3>
-        <p className="text-sm text-muted">
-          Se você ainda tem o arquivo atlas.db do Atlas antigo (na pasta de dados do app), escolha ele aqui. As
-          imagens dos cards são copiadas junto quando a pasta de mídia está ao lado do banco.
-        </p>
+        <h3 className="font-medium">{t('import.importDbTitle')}</h3>
+        <p className="text-sm text-muted">{t('import.importDbDescription')}</p>
         <div>
           <input
             ref={dbInput}
@@ -249,48 +244,49 @@ export function Import() {
             disabled={busy !== null}
             onClick={() => dbInput.current?.click()}
           >
-            {busy === 'db' ? 'Importando…' : 'Escolher atlas.db da v1'}
+            {busy === 'db' ? t('import.importing') : t('import.chooseDb')}
           </button>
         </div>
       </div>
 
       {error && (
         <div className="rounded-xl border border-danger bg-raised p-4">
-          <p className="font-medium text-danger">Não foi possível importar ou exportar</p>
+          <p className="font-medium text-danger">{t('import.errorTitle')}</p>
           <p className="text-sm">{error}</p>
         </div>
       )}
 
       {summary && (
         <div className="rounded-xl border border-line bg-panel p-4">
-          <h3 className="font-medium">Importação concluída</h3>
+          <h3 className="font-medium">{t('import.summaryTitle')}</h3>
           <ul className="mt-2 list-disc pl-5 text-sm">
             <li>
-              Mundos importados: {summary.worldsImported}
-              {summary.worldsSkipped > 0 && ` (${summary.worldsSkipped} já existiam e foram pulados)`}
+              {summary.worldsSkipped > 0
+                ? t('import.summary.worldsSkipped', { count: summary.worldsImported, skipped: summary.worldsSkipped })
+                : t('import.summary.worlds', { count: summary.worldsImported })}
             </li>
-            <li>Cards importados: {summary.cardsImported}</li>
-            <li>Tipos importados: {summary.typesImported}</li>
-            <li>Pastas importadas: {summary.foldersImported}</li>
-            <li>Tags importadas: {summary.tagsImported}</li>
-            <li>Mídias importadas: {summary.mediaImported}</li>
+            <li>{t('import.summary.cards', { count: summary.cardsImported })}</li>
+            <li>{t('import.summary.types', { count: summary.typesImported })}</li>
+            <li>{t('import.summary.folders', { count: summary.foldersImported })}</li>
+            <li>{t('import.summary.tags', { count: summary.tagsImported })}</li>
+            <li>{t('import.summary.media', { count: summary.mediaImported })}</li>
             {summary.ignoredTables.length > 0 && (
-              <li>Partes da v1 que a v2 ainda não tem e foram ignoradas: {summary.ignoredTables.join(', ')}</li>
+              <li>{t('import.summary.ignoredTables', { tables: summary.ignoredTables.join(', ') })}</li>
             )}
             {summary.skippedMedia.length > 0 && (
               <li>
-                Arquivos de mídia ignorados ({summary.skippedMedia.length}) — a importação seguiu sem eles:
+                {t('import.summary.skippedMedia', { count: summary.skippedMedia.length })}
                 <ul className="mt-1 list-disc pl-5">
                   {summary.skippedMedia.map((s) => (
                     <li key={s.path}>
-                      {s.path} — {s.reason}
+                      {s.path} — {translateError(locale, s.reason)}
                     </li>
                   ))}
                 </ul>
               </li>
             )}
           </ul>
-          <p className="mt-2 text-xs text-muted">Backup de segurança feito antes da importação: {summary.checkpoint}</p>
+          <p className="mt-2 text-xs text-muted">{t('import.summary.checkpoint', { checkpoint: summary.checkpoint })}</p>
         </div>
       )}
     </div>

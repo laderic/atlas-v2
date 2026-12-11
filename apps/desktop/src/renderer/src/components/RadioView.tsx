@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { RadioState, RadioTrack, YouTubePlaylist } from '@atlas/core'
-import { youtubeDisplayName } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
+import { useT } from '../store/locale'
 import { useRadioPlayer } from '../store/radio'
 import { LoadingState } from './LoadingState'
 
@@ -25,6 +25,7 @@ import { LoadingState } from './LoadingState'
  * mini Pomodoro); esta tela só gerencia a biblioteca e manda tocar.
  */
 export function RadioView() {
+  const t = useT()
   const [state, setState] = useState<RadioState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [unavailable, setUnavailable] = useState<Set<string>>(new Set())
@@ -37,10 +38,12 @@ export function RadioView() {
   const [renameDraft, setRenameDraft] = useState('')
 
   const player = useRadioPlayer()
+  const displayName = (item: YouTubePlaylist) =>
+    item.name ?? t(item.parsed.kind === 'playlist' ? 'radio.youtube.displayPlaylist' : 'radio.youtube.displayVideo', { id: item.parsed.kind === 'playlist' ? item.parsed.listId : item.parsed.videoId })
 
   const load = useCallback(async () => {
     try {
-      const data = await safeCall('Não foi possível carregar o Rádio', () => window.atlas.radio.state())
+      const data = await safeCall(t('radio.loadError'), () => window.atlas.radio.state())
       setState(data)
       setError(null)
       // Playlist migrada da 0.6.1 (ou adicionada sem internet) ainda sem
@@ -60,7 +63,7 @@ export function RadioView() {
       await Promise.all(
         data.tracks.map(async (track) => {
           try {
-            const check = await safeCall('Não foi possível verificar a faixa', () => window.atlas.radio.checkTrack(track.id))
+            const check = await safeCall(t('radio.local.checkError'), () => window.atlas.radio.checkTrack(track.id))
             if (!check.exists) missing.add(track.id)
           } catch {
             missing.add(track.id)
@@ -86,7 +89,7 @@ export function RadioView() {
   }, [load])
 
   const addFiles = async () => {
-    const result = await safeCall('Não foi possível adicionar as músicas', () => window.atlas.radio.pickFiles())
+    const result = await safeCall(t('radio.local.addError'), () => window.atlas.radio.pickFiles())
     if (result.cancelled) return
     if (result.added.length === 0) return
     await load()
@@ -99,7 +102,7 @@ export function RadioView() {
   }
 
   const removeTrack = async (track: RadioTrack) => {
-    await safeCall('Não foi possível remover a música', () => window.atlas.radio.removeTrack(track.id))
+    await safeCall(t('radio.local.removeError'), () => window.atlas.radio.removeTrack(track.id))
     await load()
   }
 
@@ -109,7 +112,7 @@ export function RadioView() {
     if (!url) return
     setSavingYt(true)
     try {
-      await safeCall('Não foi possível salvar a playlist', () => window.atlas.radio.addYoutube(url))
+      await safeCall(t('radio.youtube.saveError'), () => window.atlas.radio.addYoutube(url))
       setYtInput('')
       await load()
     } catch (err) {
@@ -125,7 +128,7 @@ export function RadioView() {
       return
     }
     setRemovingId(null)
-    await safeCall('Não foi possível apagar a playlist', () => window.atlas.radio.removeYoutube(item.id))
+    await safeCall(t('radio.youtube.deleteError'), () => window.atlas.radio.removeYoutube(item.id))
     await load()
   }
 
@@ -133,7 +136,7 @@ export function RadioView() {
     const name = renameDraft.trim()
     setRenamingId(null)
     if (!name || name === item.name) return
-    await safeCall('Não foi possível renomear a playlist', () => window.atlas.radio.renameYoutube(item.id, name))
+    await safeCall(t('radio.youtube.renameError'), () => window.atlas.radio.renameYoutube(item.id, name))
     await load()
   }
 
@@ -144,11 +147,11 @@ export function RadioView() {
   if (error && !state) {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <h2 className="font-serif text-2xl">Rádio</h2>
+        <h2 className="font-serif text-2xl">{t('nav.radio')}</h2>
         <div className="rounded-lg bg-raised p-4">
-          <p className="text-danger">Não foi possível carregar o Rádio: {error}</p>
+          <p className="text-danger">{t('radio.loadFailed', { error })}</p>
           <button className="btn btn-primary btn-sm mt-3" onClick={() => void load()}>
-            Tentar de novo
+            {t('common.retry')}
           </button>
         </div>
       </div>
@@ -158,8 +161,8 @@ export function RadioView() {
   if (!state) {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">
-        <h2 className="font-serif text-2xl">Rádio</h2>
-        <LoadingState label="Carregando o Rádio…" lines={3} />
+        <h2 className="font-serif text-2xl">{t('nav.radio')}</h2>
+        <LoadingState label={t('radio.loading')} lines={3} />
       </div>
     )
   }
@@ -170,22 +173,20 @@ export function RadioView() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto">
       <div>
-        <h2 className="font-serif text-2xl">Rádio</h2>
-        <p className="mt-1 text-sm text-muted">
-          Ouça suas músicas ou playlists do YouTube sem sair do Atlas. Só o YouTube precisa de internet — o resto do app continua offline.
-        </p>
+        <h2 className="font-serif text-2xl">{t('nav.radio')}</h2>
+        <p className="mt-1 text-sm text-muted">{t('radio.intro')}</p>
       </div>
 
-      <section className="card-surface flex flex-col gap-3 p-5" aria-label="Músicas do PC">
+      <section className="card-surface flex flex-col gap-3 p-5" aria-label={t('radio.local.title')}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-serif text-lg">Músicas do PC</h3>
+          <h3 className="font-serif text-lg">{t('radio.local.title')}</h3>
           <button className="btn btn-primary btn-sm" onClick={() => void addFiles()}>
-            Adicionar músicas…
+            {t('radio.local.add')}
           </button>
         </div>
-        <p className="text-sm text-muted">MP3, OGG, WAV, FLAC, M4A, AAC, Opus e WebM. Os arquivos ficam no seu computador — o Atlas só guarda o caminho deles.</p>
+        <p className="text-sm text-muted">{t('radio.local.formats')}</p>
         {state.tracks.length === 0 ? (
-          <p className="text-sm text-muted">Nenhuma música adicionada ainda. Use “Adicionar músicas…” para escolher arquivos de áudio do seu computador.</p>
+          <p className="text-sm text-muted">{t('radio.local.empty')}</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {state.tracks.map((track) => {
@@ -196,20 +197,20 @@ export function RadioView() {
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">
                       {track.name}
-                      {isCurrent && <span className="ml-2 text-accent">· tocando</span>}
+                      {isCurrent && <span className="ml-2 text-accent">{t('radio.nowPlaying')}</span>}
                     </p>
                     {missing ? (
-                      <p className="text-xs text-danger">Arquivo não encontrado no computador — movido ou apagado.</p>
+                      <p className="text-xs text-danger">{t('radio.local.missing')}</p>
                     ) : (
                       <p className="truncate text-xs text-muted">{track.path}</p>
                     )}
                   </div>
                   <div className="flex shrink-0 gap-2">
                     <button className="btn btn-ghost btn-sm" disabled={missing} onClick={() => playTrack(track)}>
-                      Tocar
+                      {t('radio.play')}
                     </button>
                     <button className="btn btn-ghost btn-sm" onClick={() => void removeTrack(track)}>
-                      Remover
+                      {t('radio.remove')}
                     </button>
                   </div>
                 </li>
@@ -219,17 +220,14 @@ export function RadioView() {
         )}
       </section>
 
-      <section className="card-surface flex flex-col gap-3 p-5" aria-label="Playlists do YouTube">
-        <h3 className="font-serif text-lg">Playlists do YouTube</h3>
-        <p className="text-sm text-muted">
-          Cole o link de uma playlist (ou de um vídeo) do YouTube e ouça dentro do Atlas, sem deixar o YouTube aberto. Dá para guardar várias —
-          o app busca o nome de cada uma. Precisa de internet — só o player do YouTube usa a rede.
-        </p>
+      <section className="card-surface flex flex-col gap-3 p-5" aria-label={t('radio.youtube.title')}>
+        <h3 className="font-serif text-lg">{t('radio.youtube.title')}</h3>
+        <p className="text-sm text-muted">{t('radio.youtube.intro')}</p>
         {!online && (
           <div className="rounded-lg border border-line bg-raised p-3" role="alert">
-            <p className="text-sm font-medium">Você está sem internet</p>
+            <p className="text-sm font-medium">{t('radio.youtube.offlineTitle')}</p>
             <p className="mt-1 text-sm text-muted">
-              O player do YouTube não funciona offline. Suas músicas do PC continuam tocando normalmente — o resto do app também.
+              {t('radio.youtube.offlineBody')}
             </p>
           </div>
         )}
@@ -239,18 +237,18 @@ export function RadioView() {
             value={ytInput}
             onChange={(e) => setYtInput(e.target.value)}
             placeholder="https://www.youtube.com/playlist?list=…"
-            aria-label="Link da playlist do YouTube"
+            aria-label={t('radio.youtube.inputAria')}
             onKeyDown={(e) => {
               if (e.key === 'Enter') void addYoutube()
             }}
           />
           <button className="btn btn-primary btn-sm" onClick={() => void addYoutube()} disabled={savingYt || !ytInput.trim()}>
-            {savingYt ? 'Adicionando…' : 'Adicionar playlist'}
+            {savingYt ? t('radio.youtube.adding') : t('radio.youtube.add')}
           </button>
         </div>
         {ytError && <p className="text-sm text-danger">{ytError}</p>}
         {state.youtubePlaylists.length === 0 ? (
-          <p className="text-sm text-muted">Nenhuma playlist ainda. Cole o link acima para adicionar a primeira.</p>
+          <p className="text-sm text-muted">{t('radio.youtube.empty')}</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {state.youtubePlaylists.map((item) => {
@@ -265,7 +263,7 @@ export function RadioView() {
                           className="min-w-0 flex-1 rounded bg-panel px-2 py-1 text-sm outline-none"
                           value={renameDraft}
                           autoFocus
-                          aria-label={`Novo nome de ${item.name ?? youtubeDisplayName(item.parsed)}`}
+                          aria-label={t('radio.youtube.renameAria', { name: displayName(item) })}
                           onChange={(e) => setRenameDraft(e.target.value)}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') void submitRename(item)
@@ -273,28 +271,28 @@ export function RadioView() {
                           }}
                         />
                         <button className="shrink-0 rounded bg-accent px-2 py-1 text-sm text-accent-ink" onClick={() => void submitRename(item)}>
-                          Salvar
+                          {t('common.save')}
                         </button>
-                        <button className="shrink-0 rounded border border-line px-2 py-1 text-sm" onClick={() => setRenamingId(null)}>
+                        <button className="shrink-0 rounded border border-line px-2 py-1 text-sm" onClick={() => setRenamingId(null)} aria-label={t('common.cancel')}>
                           ×
                         </button>
                       </span>
                     ) : (
                       <p className="truncate text-sm font-medium">
-                        {item.name ?? youtubeDisplayName(item.parsed)}
-                        {isCurrent && <span className="ml-2 text-accent">· tocando</span>}
+                        {displayName(item)}
+                        {isCurrent && <span className="ml-2 text-accent">{t('radio.nowPlaying')}</span>}
                       </p>
                     )}
                     <p className="truncate text-xs text-muted">
-                      {item.parsed.kind === 'playlist' ? 'Playlist' : 'Vídeo'} · {item.parsed.kind === 'playlist' ? item.parsed.listId : item.parsed.videoId}
+                      {item.parsed.kind === 'playlist' ? t('radio.youtube.kindPlaylist') : t('radio.youtube.kindVideo')} · {item.parsed.kind === 'playlist' ? item.parsed.listId : item.parsed.videoId}
                     </p>
                     {isCurrent && player.ytVideoTitle && (
-                      <p className="truncate text-xs text-accent">Tocando agora: {player.ytVideoTitle}</p>
+                      <p className="truncate text-xs text-accent">{t('radio.youtube.nowPlaying', { title: player.ytVideoTitle })}</p>
                     )}
                   </div>
                   <div className="flex shrink-0 gap-2">
                     <button className="btn btn-ghost btn-sm" disabled={!online} onClick={() => playYoutube(item)}>
-                      Tocar
+                      {t('radio.play')}
                     </button>
                     <button
                       className="btn btn-ghost btn-sm"
@@ -303,20 +301,20 @@ export function RadioView() {
                         setRenameDraft(item.name ?? '')
                       }}
                     >
-                      Renomear
+                      {t('radio.youtube.rename')}
                     </button>
                     {removingId === item.id ? (
                       <>
                         <button className="btn btn-danger btn-sm" onClick={() => void removeYoutube(item)}>
-                          Apagar mesmo
+                          {t('radio.youtube.deleteConfirm')}
                         </button>
                         <button className="btn btn-ghost btn-sm" onClick={() => setRemovingId(null)}>
-                          Cancelar
+                          {t('common.cancel')}
                         </button>
                       </>
                     ) : (
                       <button className="btn btn-ghost btn-sm" onClick={() => void removeYoutube(item)}>
-                        Apagar
+                        {t('radio.youtube.delete')}
                       </button>
                     )}
                   </div>

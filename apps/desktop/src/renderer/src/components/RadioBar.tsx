@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { YOUTUBE_MAX_AUTO_SKIPS, currentYouTubeTitle, extractYouTubeVideoDataTitle, youtubeEmbedUrl, youtubePlayerErrorAction, youtubeWatchUrl } from '@atlas/core/browser'
+import { YOUTUBE_MAX_AUTO_SKIPS, extractYouTubeVideoDataTitle, youtubeEmbedUrl, youtubePlayerErrorAction, youtubeWatchUrl } from '@atlas/core/browser'
+import { useLocale, useT } from '../store/locale'
 import { safeCall } from '../lib/safeApi'
 import { useRadioPlayer } from '../store/radio'
 import type { NavSection } from './IconNav'
@@ -48,7 +49,24 @@ import type { NavSection } from './IconNav'
  * playlist só aparece como provisório, enquanto o título real ainda não
  * chegou. Música local já mostrava a faixa atual (`track.name`).
  */
+/**
+ * Chave traduzida da mensagem de um erro do player do YouTube (0.6.7):
+ * `youtubePlayerErrorAction` (core) decide pular ou parar, mas a mensagem
+ * dele vem em português — aqui a mensagem vem do dicionário, pelo código
+ * do erro e pelo tipo (playlist/vídeo).
+ */
+function ytErrorKey(code: number, kind: 'playlist' | 'video', skip: boolean): string {
+  if (code === 100) return skip ? 'radio.youtube.error.notFoundSkip' : 'radio.youtube.error.notFoundStop'
+  if (code === 101 || code === 150) return skip ? 'radio.youtube.error.embedSkip' : 'radio.youtube.error.embedStop'
+  if (code === 153) return 'radio.youtube.error.153'
+  if (code === 5) return 'radio.youtube.error.5'
+  if (code === 2) return 'radio.youtube.error.2'
+  return 'radio.youtube.error.unknown'
+}
+
 export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSection) => void }) {
+  const t = useT()
+  const locale = useLocale((s) => s.locale)
   const player = useRadioPlayer()
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
@@ -60,7 +78,7 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
   // Volume e lista de faixas guardados no banco, carregados na abertura.
   useEffect(() => {
     let cancelled = false
-    safeCall('Não foi possível carregar o Rádio', () => window.atlas.radio.state())
+    safeCall(t('radio.loadError'), () => window.atlas.radio.state())
       .then((s) => {
         if (cancelled) return
         useRadioPlayer.getState().setTracks(s.tracks)
@@ -97,7 +115,7 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
     }
     if (player.playing) {
       void audio.play().catch((err: unknown) => {
-        setAudioError(err instanceof Error ? err.message : 'Não foi possível tocar esta música.')
+        setAudioError(err instanceof Error ? err.message : t('radio.audio.playError'))
       })
     } else {
       audio.pause()
@@ -167,7 +185,7 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
       const s = useRadioPlayer.getState()
       if (s.source === 'youtube' && !s.ytReady) {
         s.setYtLoading(false)
-        s.setYtError('Não foi possível carregar o player do YouTube. Verifique a internet e aperte ▶ para tentar de novo.')
+        s.setYtError(t('radio.youtube.loadTimeout'))
       }
     }, 12000)
     return () => window.clearTimeout(timer)
@@ -214,10 +232,10 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
         // com o botão "Assistir no YouTube". Depois de vários pulos
         // seguidos, para também, para não atravessar a playlist inteira.
         const kind = s.youtube?.kind ?? 'video'
-        const decision = youtubePlayerErrorAction(data.info, kind)
+        const decision = youtubePlayerErrorAction(data.info, kind, locale)
         if (decision.action === 'skip' && s.ytSkips < YOUTUBE_MAX_AUTO_SKIPS) {
           s.setYtSkips(s.ytSkips + 1)
-          s.setYtNotice(decision.notice)
+          s.setYtNotice(t(ytErrorKey(data.info, kind, true), { code: data.info }))
           // O título do vídeo com erro não pode ficar na barra enquanto
           // o próximo carrega (0.6.5): limpa e volta o nome da playlist
           // como provisório, até o título do próximo chegar.
@@ -225,11 +243,11 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
           s.sendYouTubeCommand('next')
         } else if (decision.action === 'skip') {
           s.setYtNotice(null)
-          s.setYtError('Vários vídeos seguidos não puderam ser tocados dentro do Atlas. Tente outra playlist ou assista no YouTube.')
+          s.setYtError(t('radio.youtube.tooManySkips'))
           s.setYtWatchUrl(s.youtube ? youtubeWatchUrl(s.youtube) : null)
         } else {
           s.setYtNotice(null)
-          s.setYtError(decision.message)
+          s.setYtError(t(ytErrorKey(data.info, kind, false), { code: data.info }))
           s.setYtWatchUrl(s.youtube ? youtubeWatchUrl(s.youtube) : null)
         }
         return
@@ -300,23 +318,25 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
   // mostra o nome da faixa atual (troca em avançar/voltar).
   const title =
     player.source === 'youtube'
-      ? currentYouTubeTitle(player.ytVideoTitle, player.youtubeName, player.youtube?.kind ?? 'video')
-      : (player.track?.name ?? 'Rádio')
+      ? player.ytVideoTitle?.trim() ||
+        player.youtubeName?.trim() ||
+        t(player.youtube?.kind === 'video' ? 'radio.youtube.fallbackVideo' : 'radio.youtube.fallbackPlaylist')
+      : (player.track?.name ?? t('nav.radio'))
   const subtitle = audioMissing
-    ? 'Arquivo não encontrado no computador — movido ou apagado. Use “Próxima” para seguir.'
+    ? t('radio.bar.fileMissingNext')
     : audioError
-      ? `Não foi possível tocar: ${audioError}`
+      ? t('radio.bar.playFailed', { error: audioError })
       : player.ytError
         ? player.ytError
         : player.ytNotice
           ? player.ytNotice
           : player.source === 'youtube'
             ? player.ytLoading
-              ? 'Carregando o player do YouTube…'
+              ? t('radio.bar.loadingYoutube')
               : player.playing
-                ? 'Tocando dentro do Atlas (precisa de internet)'
-                : 'Pausado — aperte ▶ para tocar'
-            : 'Música do seu PC'
+                ? t('radio.bar.playingYoutube')
+                : t('radio.bar.pausedYoutube')
+            : t('radio.bar.localMusic')
 
   // "Assistir no YouTube" (0.6.3): abre a playlist/vídeo no navegador
   // quando o player não toca dentro do Atlas. Tenta o IPC (só YouTube é
@@ -333,7 +353,7 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
   }
 
   return (
-    <div className="flex min-w-0 shrink-0 items-center gap-2" role="region" aria-label="Player do Rádio">
+    <div className="flex min-w-0 shrink-0 items-center gap-2" role="region" aria-label={t('radio.bar.playerAria')}>
       {/* O <audio> vive sempre montado: desmontar cortaria o som ao trocar de seção. */}
       <audio
         ref={audioRef}
@@ -346,7 +366,7 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
         <iframe
           key={player.youtubeUrl ?? 'youtube'}
           ref={iframeRef}
-          title="Player do YouTube"
+          title={t('radio.bar.youtubePlayer')}
           src={`${youtubeEmbedUrl(player.youtube)}&autoplay=1`}
           width={96}
           height={54}
@@ -368,37 +388,37 @@ export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSectio
         <p className={`truncate text-xs ${audioMissing || audioError || player.ytError ? 'text-danger' : 'text-muted'}`}>{subtitle}</p>
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        <button className="btn btn-ghost btn-sm" onClick={() => player.prev()} aria-label="Anterior">
+        <button className="btn btn-ghost btn-sm" onClick={() => player.prev()} aria-label={t('radio.bar.prev')}>
           ⏮
         </button>
-        <button className="btn btn-ghost btn-sm" onClick={() => player.toggle()} aria-label={player.playing ? 'Pausar' : 'Tocar'}>
+        <button className="btn btn-ghost btn-sm" onClick={() => player.toggle()} aria-label={player.playing ? t('radio.bar.pause') : t('radio.bar.play')}>
           {player.playing ? '⏸' : '▶'}
         </button>
-        <button className="btn btn-ghost btn-sm" onClick={() => player.next()} aria-label="Próxima">
+        <button className="btn btn-ghost btn-sm" onClick={() => player.next()} aria-label={t('radio.bar.next')}>
           ⏭
         </button>
       </div>
       <label className="flex shrink-0 items-center gap-2 text-xs text-muted">
-        Vol.
+        {t('radio.bar.volumeShort')}
         <input
           type="range"
           min={0}
           max={100}
           value={Math.round(player.volume * 100)}
           onChange={(e) => player.setVolume(Number(e.target.value) / 100)}
-          aria-label="Volume do Rádio"
+          aria-label={t('radio.bar.volume')}
           className="w-20"
         />
       </label>
       <button className="btn btn-ghost btn-sm shrink-0" onClick={() => onOpenSection('radio')}>
-        Abrir rádio
+        {t('radio.bar.openRadio')}
       </button>
       {player.ytWatchUrl && (
         <button className="btn btn-ghost btn-sm shrink-0" onClick={() => void openYoutube()}>
-          Assistir no YouTube
+          {t('radio.bar.watchYoutube')}
         </button>
       )}
-      <button className="btn btn-ghost btn-sm shrink-0" onClick={() => player.stop()} aria-label="Parar o Rádio">
+      <button className="btn btn-ghost btn-sm shrink-0" onClick={() => player.stop()} aria-label={t('radio.bar.stop')}>
         ✕
       </button>
     </div>

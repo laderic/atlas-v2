@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { World } from '@atlas/core'
 import { safeCall } from '../lib/safeApi'
 import { mediaUrl } from '../lib/media'
+import { useT } from '../store/locale'
 import { useWorkspace } from '../store/workspace'
 
 /**
@@ -10,6 +11,7 @@ import { useWorkspace } from '../store/workspace'
  * mídia do mundo (dedup por hash) e grava como `coverMediaId`.
  */
 export function WorldBanner({ world }: { world: World }) {
+  const t = useT()
   const updateWorld = useWorkspace((s) => s.updateWorld)
   const [coverUrl, setCoverUrl] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -20,7 +22,7 @@ export function WorldBanner({ world }: { world: World }) {
       setCoverUrl(null)
       return
     }
-    safeCall('Não foi possível carregar a capa', () => window.atlas.media.get(world.coverMediaId!))
+    safeCall(t('home.banner.loadError'), () => window.atlas.media.get(world.coverMediaId!))
       .then((item) => {
         if (alive) setCoverUrl(item ? mediaUrl(item.filePath) : null)
       })
@@ -32,7 +34,7 @@ export function WorldBanner({ world }: { world: World }) {
 
   const onPickCover = async (file: File) => {
     const path = window.atlas.media.getPathForFile(file)
-    const item = await safeCall('Não foi possível importar a imagem', () =>
+    const item = await safeCall(t('home.banner.importError'), () =>
       window.atlas.media.store({ worldId: world.id, filePath: path }),
     )
     await updateWorld(world.id, { coverMediaId: item.id })
@@ -55,7 +57,7 @@ export function WorldBanner({ world }: { world: World }) {
           type="file"
           accept="image/png,image/jpeg,image/gif,image/webp,image/avif"
           className="hidden"
-          aria-label="Escolher imagem de capa"
+          aria-label={t('home.banner.coverAria')}
           onChange={(e) => {
             const file = e.target.files?.[0]
             if (file) void onPickCover(file)
@@ -66,14 +68,14 @@ export function WorldBanner({ world }: { world: World }) {
           className="rounded bg-black/50 px-3 py-1.5 text-sm text-white backdrop-blur hover:bg-black/70"
           onClick={() => fileRef.current?.click()}
         >
-          {coverUrl ? 'Trocar capa' : 'Adicionar capa'}
+          {coverUrl ? t('home.banner.changeCover') : t('home.banner.addCover')}
         </button>
         {coverUrl && (
           <button
             className="rounded bg-black/50 px-3 py-1.5 text-sm text-white backdrop-blur hover:bg-black/70"
             onClick={() => void updateWorld(world.id, { coverMediaId: null })}
           >
-            Remover capa
+            {t('home.banner.removeCover')}
           </button>
         )}
       </div>

@@ -1,5 +1,6 @@
 import type { Card, CardType, MediaItem } from '@atlas/core'
 import { isVideoMedia, mediaUrl } from '../lib/media'
+import { useT } from '../store/locale'
 import { TypeFallback } from '../lib/typeGlyphs'
 
 /**
@@ -31,6 +32,7 @@ export function CardObject({
   onOpenTag?: (tag: string) => void
   layout?: 'row' | 'grid'
 }) {
+  const t = useT()
   const initial = card.title.trim().charAt(0).toUpperCase() || '?'
   return (
     <article
@@ -57,18 +59,18 @@ export function CardObject({
             <TypeFallback icon={type?.icon} initial={initial} size={28} />
           </span>
         )}
-        <button className="min-w-0 flex-1 text-left" onClick={onOpen} aria-label={`Abrir ${card.title}`}>
+        <button className="min-w-0 flex-1 text-left" onClick={onOpen} aria-label={t('cardobject.openAria', { title: card.title })}>
           <span className="flex items-center gap-2">
             <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: type?.color ?? 'var(--muted)' }} aria-hidden />
             <span className="min-w-0 flex-1 truncate font-serif text-base font-medium leading-tight">{card.title}</span>
             {card.pinned && (
-              <span className="shrink-0 text-xs font-medium text-accent-text" title="Fixado na home">
-                ★ Fixado
+              <span className="shrink-0 text-xs font-medium text-accent-text" title={t('cardobject.pinnedTitle')}>
+                {t('cardobject.pinned')}
               </span>
             )}
             {card.status === 'rascunho' && (
-              <span className="shrink-0 rounded-full bg-raised px-2 py-0.5 text-xs font-medium text-muted" title="Ainda é ideia — não é oficial no mundo">
-                Rascunho
+              <span className="shrink-0 rounded-full bg-raised px-2 py-0.5 text-xs font-medium text-muted" title={t('cardobject.draftTitle')}>
+                {t('cardobject.draft')}
               </span>
             )}
           </span>
@@ -78,8 +80,8 @@ export function CardObject({
         {onTogglePin && (
           <button
             className="shrink-0 self-start rounded px-2 py-1 text-sm text-muted hover:bg-raised hover:text-ink"
-            title={card.pinned ? 'Desafixar da home' : 'Fixar na home'}
-            aria-label={card.pinned ? `Desafixar ${card.title} da home` : `Fixar ${card.title} na home`}
+            title={card.pinned ? t('cardobject.unpinTitle') : t('cardobject.pinTitle')}
+            aria-label={card.pinned ? t('cardobject.unpinAria', { title: card.title }) : t('cardobject.pinAria', { title: card.title })}
             aria-pressed={card.pinned}
             onClick={onTogglePin}
           >
@@ -89,14 +91,14 @@ export function CardObject({
       </div>
       {tags.length > 0 && (
         <div className="flex flex-wrap gap-1 border-t border-line px-3 py-2">
-          {tags.map((t) => (
+          {tags.map((tag) => (
             <button
-              key={t}
+              key={tag}
               className="rounded-full bg-raised px-2 py-0.5 text-xs font-medium text-tag hover:underline"
-              onClick={() => onOpenTag?.(t)}
-              title={onOpenTag ? `Ver a tag #${t}` : undefined}
+              onClick={() => onOpenTag?.(tag)}
+              title={onOpenTag ? t('cardobject.viewTag', { tag }) : undefined}
             >
-              #{t}
+              #{tag}
             </button>
           ))}
         </div>

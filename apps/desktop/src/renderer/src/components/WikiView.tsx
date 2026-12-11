@@ -4,6 +4,7 @@ import { asDoc, docText, extractTags, isFantasyDateValue, normalizeTag, type Tip
 import { mediaUrl } from '../lib/media'
 import { TypeGlyphIcon, typeIconKind } from '../lib/typeGlyphs'
 import { safeCall } from '../lib/safeApi'
+import { useLocale, useT } from '../store/locale'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 
@@ -16,6 +17,8 @@ import { useWorkspace } from '../store/workspace'
  * leitura dos cards: sem edição separada — editar é no card.
  */
 export function WikiView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
+  const t = useT()
+  const locale = useLocale((s) => s.locale)
   const cards = useWorkspace((s) => s.cards)
   const cardTypes = useWorkspace((s) => s.cardTypes)
   const worldId = useWorkspace((s) => s.activeWorldId)
@@ -28,9 +31,9 @@ export function WikiView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
     if (!worldId || exporting) return
     setExporting(true)
     try {
-      const result = await safeCall('Não foi possível exportar a wiki em PDF', () => window.atlas.exports.wikiPdf(worldId))
+      const result = await safeCall(t('wiki.export.error'), () => window.atlas.exports.wikiPdf(worldId))
       if (!result.cancelled && result.path) {
-        useUi.getState().showToast(`Wiki exportada em PDF: ${result.path}`)
+        useUi.getState().showToast(t('wiki.export.done', { path: result.path }))
       }
     } finally {
       setExporting(false)
@@ -43,8 +46,8 @@ export function WikiView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
 
   const typeName = useMemo(() => {
     const map = new Map(cardTypes.map((t) => [t.id, t.name]))
-    return (card: Card) => (card.typeId ? map.get(card.typeId) ?? 'Sem tipo' : 'Sem tipo')
-  }, [cardTypes])
+    return (card: Card) => (card.typeId ? map.get(card.typeId) ?? t('common.noType') : t('common.noType'))
+  }, [cardTypes, t])
 
   const typeIcon = useMemo(() => {
     const map = new Map(cardTypes.map((t) => [t.id, t.icon ?? '']))
@@ -78,8 +81,8 @@ export function WikiView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
       list.push(card)
       map.set(name, list)
     }
-    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'))
-  }, [filtered, typeName])
+    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0], locale))
+  }, [filtered, typeName, locale])
 
   const openCard = openCardId ? cards.find((c) => c.id === openCardId) ?? null : null
 
@@ -95,15 +98,15 @@ export function WikiView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
   return (
     <div className="flex min-h-0 flex-1 gap-4">
       {/* Barra lateral: busca no topo + árvore de artigos por categoria. */}
-      <aside className="flex w-72 shrink-0 flex-col gap-3 overflow-auto rounded-xl border border-line bg-panel p-4" aria-label="Índice da wiki">
+      <aside className="flex w-72 shrink-0 flex-col gap-3 overflow-auto rounded-xl border border-line bg-panel p-4" aria-label={t('wiki.index.aria')}>
         <div>
-          <h2 className="font-serif text-2xl">Wiki</h2>
+          <h2 className="font-serif text-2xl">{t('nav.wiki')}</h2>
           <p className="text-sm text-muted">
-            {cards.length} {cards.length === 1 ? 'artigo' : 'artigos'}
+            {cards.length} {cards.length === 1 ? t('wiki.articles.one') : t('wiki.articles.other')}
             {tagFilter && (
               <>
                 {' · tag '}
-                <button className="font-medium text-accent hover:underline" onClick={() => setTagFilter(null)} title="Limpar o filtro de tag">
+                <button className="font-medium text-accent hover:underline" onClick={() => setTagFilter(null)} title={t('wiki.tagFilter.clearTitle')}>
                   #{tagFilter} ×
                 </button>
               </>
@@ -114,20 +117,20 @@ export function WikiView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
           className="rounded bg-raised px-3 py-2 text-sm outline-none"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Buscar na wiki…"
-          aria-label="Buscar na wiki"
+          placeholder={t('wiki.search.placeholder')}
+          aria-label={t('wiki.search.aria')}
         />
         <button className="rounded bg-accent px-3 py-2 text-sm font-medium text-accent-ink disabled:opacity-50" onClick={() => void exportWiki()} disabled={exporting || cards.length === 0}>
-          Exportar wiki em PDF
+          {t('wiki.export.button')}
         </button>
         {filtered.length === 0 ? (
-          <p className="text-sm text-muted">Nenhum artigo encontrado.</p>
+          <p className="text-sm text-muted">{t('wiki.empty.noArticles')}</p>
         ) : (
-          <nav className="flex flex-col gap-3" aria-label="Artigos por categoria">
+          <nav className="flex flex-col gap-3" aria-label={t('wiki.groups.aria')}>
             {grouped.map(([name, list]) => {
               const isCollapsed = collapsed.has(name)
               return (
-                <section key={name} aria-label={`Artigos de ${name}`}>
+                <section key={name} aria-label={t('wiki.groups.ariaName', { name })}>
                   <button className="flex w-full items-center justify-between rounded px-1 py-1 text-left text-sm font-medium hover:bg-raised" onClick={() => toggleGroup(name)} aria-expanded={!isCollapsed}>
                     <span>
                       {name} <span className="text-muted">({list.length})</span>
@@ -154,11 +157,11 @@ export function WikiView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
             })}
           </nav>
         )}
-        <p className="mt-auto text-xs text-muted">A wiki é feita dos seus cards — para editar um artigo, abra o card.</p>
+        <p className="mt-auto text-xs text-muted">{t('wiki.footer.note')}</p>
       </aside>
 
       {/* Painel de leitura. */}
-      <article className="flex min-w-0 flex-1 flex-col overflow-auto rounded-xl border border-line bg-panel p-6" aria-label="Artigo">
+      <article className="flex min-w-0 flex-1 flex-col overflow-auto rounded-xl border border-line bg-panel p-6" aria-label={t('wiki.article.aria')}>
         {openCard ? (
           <WikiArticle
             card={openCard}
@@ -170,8 +173,8 @@ export function WikiView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
           />
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
-            <h3 className="font-serif text-2xl">Escolha um artigo</h3>
-            <p className="text-muted">Use a busca ou navegue pelas categorias à esquerda.</p>
+            <h3 className="font-serif text-2xl">{t('wiki.article.emptyTitle')}</h3>
+            <p className="text-muted">{t('wiki.article.emptyHint')}</p>
           </div>
         )}
       </article>
@@ -195,6 +198,7 @@ function WikiArticle({
   onFilterTag: (tag: string) => void
 }) {
   const { cardTypes, cards } = useWorkspace()
+  const t = useT()
   const [coverItem, setCoverItem] = useState<MediaItem | null>(null)
   const [mentions, setMentions] = useState<Card[]>([])
   const [backlinks, setBacklinks] = useState<Card[]>([])
@@ -210,7 +214,7 @@ function WikiArticle({
     let alive = true
     setCoverItem(null)
     if (card.coverMediaId) {
-      safeCall('Não foi possível carregar a capa', () => window.atlas.media.get(card.coverMediaId!))
+      safeCall(t('wiki.article.coverError'), () => window.atlas.media.get(card.coverMediaId!))
         .then((item) => {
           if (alive) setCoverItem(item)
         })
@@ -218,8 +222,8 @@ function WikiArticle({
     }
     void (async () => {
       const [m, b] = await Promise.all([
-        safeCall('Não foi possível carregar as menções', () => window.atlas.cards.mentions(card.id)),
-        safeCall('Não foi possível carregar os backlinks', () => window.atlas.cards.backlinks(card.id)),
+        safeCall(t('wiki.article.mentionsError'), () => window.atlas.cards.mentions(card.id)),
+        safeCall(t('wiki.article.backlinksError'), () => window.atlas.cards.backlinks(card.id)),
       ])
       if (alive) {
         setMentions(m)
@@ -240,7 +244,7 @@ function WikiArticle({
         <button
           key={key}
           className="font-medium text-blue-400 underline hover:text-blue-300"
-          title={exists ? `Abrir o artigo ${label}` : label}
+          title={exists ? t('wiki.article.openArticle', { label }) : label}
           onClick={() => exists && onOpenArticle(id)}
         >
           @{label}
@@ -251,7 +255,7 @@ function WikiArticle({
       const label = normalizeTag(String(node.attrs?.label ?? ''))
       if (!label) return null
       return (
-        <button key={key} className="font-medium text-orange-400 underline hover:text-orange-300" title={`Filtrar a wiki pela tag #${label}`} onClick={() => onFilterTag(label)}>
+        <button key={key} className="font-medium text-orange-400 underline hover:text-orange-300" title={t('wiki.article.filterTag', { tag: label })} onClick={() => onFilterTag(label)}>
           #{label}
         </button>
       )
@@ -265,7 +269,7 @@ function WikiArticle({
   return (
     <>
       <p className="text-sm text-muted">
-        Wiki
+        {t('nav.wiki')}
         {iconKind === 'glyph' ? (
           <>
             {' · '}
@@ -282,21 +286,21 @@ function WikiArticle({
       </p>
       <h3 className="mt-1 font-serif text-3xl">{card.title}</h3>
       {coverItem && (
-        <img src={mediaUrl(coverItem.filePath)} alt={`Capa de ${card.title}`} className="mt-4 max-h-72 w-full rounded-lg object-cover" />
+        <img src={mediaUrl(coverItem.filePath)} alt={t('wiki.article.coverAlt', { title: card.title })} className="mt-4 max-h-72 w-full rounded-lg object-cover" />
       )}
       {type && type.schema.length > 0 && (
         <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-2 rounded-lg bg-raised p-4">
           {type.schema.map((field) => (
             <div key={field.key} className="flex flex-col">
               <dt className="text-sm text-muted">{field.label}</dt>
-              <dd className="font-medium">{formatProperty((card.properties as Record<string, unknown>)[field.key])}</dd>
+              <dd className="font-medium">{formatProperty((card.properties as Record<string, unknown>)[field.key], t)}</dd>
             </div>
           ))}
         </dl>
       )}
       <div className="mt-5 whitespace-pre-wrap font-serif text-base leading-relaxed">
         {paragraphs.length === 0 || paragraphs.every((p) => (p.content ?? []).length === 0) ? (
-          <span className="text-muted">{text === '' ? 'Sem texto.' : text}</span>
+          <span className="text-muted">{text === '' ? t('wiki.article.noText') : text}</span>
         ) : (
           paragraphs.map((p, i) => (
             <p key={i} className="mb-3 min-h-6">
@@ -316,7 +320,7 @@ function WikiArticle({
       )}
       {mentions.length > 0 && (
         <section className="mt-6 border-t border-line pt-4">
-          <h4 className="font-serif text-lg">Menciona</h4>
+          <h4 className="font-serif text-lg">{t('wiki.article.mentions')}</h4>
           <ul className="mt-2 flex flex-col gap-1">
             {mentions.map((m) => (
               <li key={m.id}>
@@ -330,7 +334,7 @@ function WikiArticle({
       )}
       {backlinks.length > 0 && (
         <section className="mt-6 border-t border-line pt-4">
-          <h4 className="font-serif text-lg">Mencionado por</h4>
+          <h4 className="font-serif text-lg">{t('wiki.article.backlinks')}</h4>
           <ul className="mt-2 flex flex-col gap-1">
             {backlinks.map((b) => (
               <li key={b.id}>
@@ -344,21 +348,22 @@ function WikiArticle({
       )}
       <div className="mt-6">
         <button className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-ink" onClick={() => onOpenCard(card.id)}>
-          Abrir o card
+          {t('wiki.article.openCard')}
         </button>
       </div>
     </>
   )
 }
 
-function formatProperty(value: unknown): string {
+function formatProperty(value: unknown, t: (key: string, vars?: Record<string, string | number>) => string): string {
   if (value === null || value === undefined || value === '') return '—'
   if (Array.isArray(value)) return value.map((v) => String(v)).join(', ')
   // Data de fantasia (ex.: o Nascimento do Personagem, 0.4.4): sem o
   // calendário aqui, mostra "dia 15 do mês 3, ano 320" em vez de objeto.
   if (isFantasyDateValue(value)) {
-    const year = typeof value.year === 'number' ? `, ano ${value.year}` : ''
-    return `dia ${value.day} do mês ${value.month + 1}${year}`
+    const month = value.month + 1
+    if (typeof value.year === 'number') return t('wiki.property.fantasyDateYear', { day: value.day, month, year: value.year })
+    return t('wiki.property.fantasyDate', { day: value.day, month })
   }
   return String(value)
 }

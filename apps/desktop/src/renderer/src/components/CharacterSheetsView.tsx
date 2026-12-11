@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { CharacterSheet, MediaItem, PdfFormField, SheetField, SheetFieldKind, SimpleSheetData, SpreadsheetSheetData } from '@atlas/core'
-import { cellRefName, displayCellValue, evaluateSheet, SHEET_TEMPLATES, spreadsheetBounds, spreadsheetMergeMap } from '@atlas/core/browser'
+import { cellRefName, displayCellValue, evaluateSheet, localizedSheetTemplates, SHEET_TEMPLATES, spreadsheetBounds, spreadsheetMergeMap, templateAppliesToCardType, templateCardTypeNames } from '@atlas/core/browser'
+import { translateError } from '@atlas/core/locales'
 import { safeCall } from '../lib/safeApi'
+import { useLocale, useT } from '../store/locale'
 import { useWorkspace } from '../store/workspace'
 import { ConfirmDialog } from './ConfirmDialog'
 import { PdfViewer } from './PdfViewer'
@@ -18,41 +20,43 @@ import { SheetEditor } from './SheetEditor'
  * só existe importada de um .xlsx (não há mais "Planilha em branco").
  */
 
-const KIND_LABEL: Record<string, string> = {
-  simples: 'Ficha simples',
-  planilha: 'Planilha',
-  pdf: 'PDF importado',
+function kindLabel(t: ReturnType<typeof useT>, kind: string): string {
+  if (kind === 'simples') return t('sheets.kind.simples')
+  if (kind === 'planilha') return t('sheets.kind.planilha')
+  if (kind === 'pdf') return t('sheets.kind.pdf')
+  return kind
 }
 
 /** Tipos de campo da ficha simples (0.4.2) — o que o "+ Campo" oferece. */
-const FIELD_KINDS: { kind: SheetFieldKind; label: string; hint: string }[] = [
-  { kind: 'text', label: 'Texto (1 linha)', hint: 'Nome, local, um valor curto' },
-  { kind: 'notes', label: 'Bloco de notas', hint: 'Texto longo, anotações livres' },
-  { kind: 'dots', label: 'Bolinhas', hint: 'Ex.: Carisma ○○○○○ — clica para marcar' },
-  { kind: 'number', label: 'Número', hint: 'Vida, nível, ouro…' },
-  { kind: 'date', label: 'Data', hint: 'Uma data' },
-  { kind: 'checkbox', label: 'Caixa de seleção', hint: 'Sim ou não' },
-  { kind: 'select', label: 'Lista de opções', hint: 'Uma opção entre várias' },
+const FIELD_KINDS: { kind: SheetFieldKind; labelKey: string; hintKey: string }[] = [
+  { kind: 'text', labelKey: 'sheets.fieldKind.text.label', hintKey: 'sheets.fieldKind.text.hint' },
+  { kind: 'notes', labelKey: 'sheets.fieldKind.notes.label', hintKey: 'sheets.fieldKind.notes.hint' },
+  { kind: 'dots', labelKey: 'sheets.fieldKind.dots.label', hintKey: 'sheets.fieldKind.dots.hint' },
+  { kind: 'number', labelKey: 'sheets.fieldKind.number.label', hintKey: 'sheets.fieldKind.number.hint' },
+  { kind: 'date', labelKey: 'sheets.fieldKind.date.label', hintKey: 'sheets.fieldKind.date.hint' },
+  { kind: 'checkbox', labelKey: 'sheets.fieldKind.checkbox.label', hintKey: 'sheets.fieldKind.checkbox.hint' },
+  { kind: 'select', labelKey: 'sheets.fieldKind.select.label', hintKey: 'sheets.fieldKind.select.hint' },
 ]
 
-function fieldKindLabel(kind: SheetFieldKind): string {
-  return FIELD_KINDS.find((k) => k.kind === kind)?.label ?? 'Texto (1 linha)'
+function fieldKindLabel(t: ReturnType<typeof useT>, kind: SheetFieldKind): string {
+  return t(FIELD_KINDS.find((k) => k.kind === kind)?.labelKey ?? 'sheets.fieldKind.text.label')
 }
 
 /** Bolinhas clicáveis: `value` é o nº de bolinhas marcadas, em texto. */
 function DotsInput({ field, onChange }: { field: SheetField; onChange: (value: string) => void }) {
+  const t = useT()
   const total = field.dots ?? 5
   // Se a quantidade diminuiu depois de marcar, mostra no máximo o total.
   const marked = Math.min(Number(field.value) || 0, total)
   return (
-    <span className="flex min-w-0 flex-1 items-center gap-1" role="group" aria-label={`${field.label}: ${marked} de ${total} bolinhas marcadas`}>
+    <span className="flex min-w-0 flex-1 items-center gap-1" role="group" aria-label={t('sheets.simple.dotsGroupAria', { label: field.label, marked, total })}>
       {Array.from({ length: total }, (_, i) => (
         <button
           key={i}
           type="button"
           className="text-xl leading-none text-accent"
           onClick={() => onChange(String(marked === i + 1 ? 0 : i + 1))}
-          aria-label={`${field.label}: ${i + 1} bolinha${i + 1 === 1 ? '' : 's'}${marked === i + 1 ? ' (marcada)' : ''}`}
+          aria-label={`${t(i + 1 === 1 ? 'sheets.simple.dot.one' : 'sheets.simple.dot.other', { label: field.label, n: i + 1 })}${marked === i + 1 ? t('sheets.simple.dot.marked') : ''}`}
         >
           {i < marked ? '●' : '○'}
         </button>
@@ -67,6 +71,8 @@ function DotsInput({ field, onChange }: { field: SheetField; onChange: (value: s
 /* ---------------- editor da ficha simples ---------------- */
 
 function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
+  const t = useT()
+  const locale = useLocale((s) => s.locale)
   const initial = (sheet.data as SimpleSheetData).sections ?? []
   const [sections, setSections] = useState(initial)
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
@@ -94,7 +100,7 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
       timerRef.current = window.setTimeout(() => {
         void (async () => {
           try {
-            await safeCall('Não foi possível salvar a ficha', () => window.atlas.fichas.update(sheet.id, { data: { sections: next } }))
+            await safeCall(t('sheets.simple.saveError'), () => window.atlas.fichas.update(sheet.id, { data: { sections: next } }))
             setSaveState('saved')
           } catch {
             setSaveState('error')
@@ -138,10 +144,10 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-xs text-muted">
-        {saveState === 'saving' ? 'Salvando…' : saveState === 'saved' ? 'Salvo' : saveState === 'error' ? 'Não salvo — tente de novo' : 'Os campos salvam sozinhos.'}
+        {saveState === 'saving' ? t('common.save.saving') : saveState === 'saved' ? t('sheets.saved') : saveState === 'error' ? t('sheets.simple.notSaved') : t('sheets.simple.autosaveHint')}
       </p>
       {sections.map((section, si) => (
-        <section key={section.id} className="flex flex-col gap-2 rounded-xl border border-line bg-panel p-4" aria-label={`Seção ${section.title}`}>
+        <section key={section.id} className="flex flex-col gap-2 rounded-xl border border-line bg-panel p-4" aria-label={t('sheets.simple.sectionAria', { title: section.title })}>
           <div className="flex items-center gap-2">
             <input
               className="min-w-0 flex-1 rounded bg-raised px-3 py-1.5 font-serif text-lg outline-none"
@@ -150,14 +156,14 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
                 const next = sections.map((s, i) => (i === si ? { ...s, title: e.target.value } : s))
                 setNext(next)
               }}
-              aria-label="Título da seção"
+              aria-label={t('sheets.simple.sectionTitleAria')}
             />
             <button
               className="shrink-0 rounded border border-line px-2 py-1 text-xs text-danger"
               onClick={() => setNext(sections.filter((_, i) => i !== si))}
-              aria-label={`Remover seção ${section.title}`}
+              aria-label={t('sheets.simple.removeSectionAria', { title: section.title })}
             >
-              Remover seção
+              {t('sheets.simple.removeSection')}
             </button>
           </div>
           {section.fields.map((field, fi) => {
@@ -169,33 +175,33 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
                     className="w-44 shrink-0 rounded bg-raised px-3 py-2 text-sm outline-none"
                     value={field.label}
                     onChange={(e) => updateField(si, fi, { label: e.target.value })}
-                    placeholder="Rótulo"
-                    aria-label="Rótulo do campo"
+                    placeholder={t('sheets.simple.fieldLabelPlaceholder')}
+                    aria-label={t('sheets.simple.fieldLabelAria')}
                   />
                   {kind === 'notes' ? (
                     <textarea
                       spellCheck
-                      lang="pt-BR"
+                      lang={locale}
                       className="min-w-0 flex-1 resize-y rounded bg-raised px-3 py-2 text-sm outline-none"
                       rows={4}
                       value={field.value}
                       onChange={(e) => updateField(si, fi, { value: e.target.value })}
-                      placeholder="Escreva aqui…"
-                      aria-label={`Anotações de ${field.label || 'campo'}`}
+                      placeholder={t('sheets.simple.notesPlaceholder')}
+                      aria-label={t('sheets.simple.notesAria', { label: field.label || t('sheets.simple.unnamedField') })}
                     />
                   ) : kind === 'dots' ? (
                     <DotsInput field={field} onChange={(value) => updateField(si, fi, { value })} />
                   ) : kind === 'checkbox' ? (
                     <label className="flex min-w-0 flex-1 items-center gap-2 text-sm">
-                      <input type="checkbox" checked={field.value === 'true'} onChange={(e) => updateField(si, fi, { value: e.target.checked ? 'true' : 'false' })} aria-label={field.label || 'Caixa de seleção'} />
-                      {field.value === 'true' ? 'Sim' : 'Não'}
+                      <input type="checkbox" checked={field.value === 'true'} onChange={(e) => updateField(si, fi, { value: e.target.checked ? 'true' : 'false' })} aria-label={field.label || t('sheets.fieldKind.checkbox.label')} />
+                      {field.value === 'true' ? t('common.yes') : t('common.no')}
                     </label>
                   ) : kind === 'select' ? (
                     <select
                       className="min-w-0 flex-1 rounded bg-raised px-3 py-2 text-sm outline-none"
                       value={field.value}
                       onChange={(e) => updateField(si, fi, { value: e.target.value })}
-                      aria-label={`Valor de ${field.label || 'campo'}`}
+                      aria-label={t('sheets.simple.valueAria', { label: field.label || t('sheets.simple.unnamedField') })}
                     >
                       <option value="">—</option>
                       {(field.options ?? []).map((opt) => (
@@ -210,7 +216,7 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
                       className="min-w-0 flex-1 rounded bg-raised px-3 py-2 text-sm outline-none"
                       value={field.value}
                       onChange={(e) => updateField(si, fi, { value: e.target.value })}
-                      aria-label={`Data de ${field.label || 'campo'}`}
+                      aria-label={t('sheets.simple.dateAria', { label: field.label || t('sheets.simple.unnamedField') })}
                     />
                   ) : kind === 'number' ? (
                     <input
@@ -219,15 +225,15 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
                       value={field.value}
                       onChange={(e) => updateField(si, fi, { value: e.target.value })}
                       placeholder="0"
-                      aria-label={`Número de ${field.label || 'campo'}`}
+                      aria-label={t('sheets.simple.numberAria', { label: field.label || t('sheets.simple.unnamedField') })}
                     />
                   ) : (
                     <input
                       className="min-w-0 flex-1 rounded bg-raised px-3 py-2 text-sm outline-none"
                       value={field.value}
                       onChange={(e) => updateField(si, fi, { value: e.target.value })}
-                      placeholder="Valor"
-                      aria-label={`Valor de ${field.label || 'campo'}`}
+                      placeholder={t('sheets.simple.valuePlaceholder')}
+                      aria-label={t('sheets.simple.valueAria', { label: field.label || t('sheets.simple.unnamedField') })}
                     />
                   )}
                   <button
@@ -236,16 +242,16 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
                       const next = sections.map((s, i) => (i === si ? { ...s, fields: s.fields.filter((_, j) => j !== fi) } : s))
                       setNext(next)
                     }}
-                    aria-label={`Remover campo ${field.label}`}
+                    aria-label={t('sheets.simple.removeFieldAria', { label: field.label })}
                   >
                     ×
                   </button>
                 </div>
                 <div className="flex items-center gap-2 pl-48 text-xs text-muted">
-                  <span>{fieldKindLabel(kind)}</span>
+                  <span>{fieldKindLabel(t, kind)}</span>
                   {kind === 'dots' && (
                     <label className="flex items-center gap-1">
-                      Bolinhas:
+                      {t('sheets.simple.dotsLabel')}
                       <input
                         type="number"
                         min={1}
@@ -257,13 +263,13 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
                           // Diminuir a quantidade não deixa marcado além do total.
                           updateField(si, fi, { dots, value: String(Math.min(Number(field.value) || 0, dots)) })
                         }}
-                        aria-label={`Quantas bolinhas em ${field.label}`}
+                        aria-label={t('sheets.simple.dotsCountAria', { label: field.label })}
                       />
                     </label>
                   )}
                   {kind === 'select' && (
                     <label className="flex min-w-0 flex-1 items-center gap-1">
-                      Opções (separadas por vírgula):
+                      {t('sheets.simple.optionsLabel')}
                       <input
                         className="min-w-0 flex-1 rounded bg-raised px-2 py-1 text-xs outline-none"
                         value={(field.options ?? []).join(', ')}
@@ -276,8 +282,8 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
                               .slice(0, 20),
                           })
                         }
-                        placeholder="Vivo, Morto, Desconhecido"
-                        aria-label={`Opções de ${field.label}`}
+                        placeholder={t('sheets.simple.optionsPlaceholder')}
+                        aria-label={t('sheets.simple.optionsAria', { label: field.label })}
                       />
                     </label>
                   )}
@@ -286,27 +292,27 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
             )
           })}
           {addingTo === si ? (
-            <div className="flex flex-col gap-2 rounded-lg border border-line bg-raised p-3" role="group" aria-label="Escolher o tipo do novo campo">
-              <p className="text-sm font-medium">Novo campo — que tipo?</p>
+            <div className="flex flex-col gap-2 rounded-lg border border-line bg-raised p-3" role="group" aria-label={t('sheets.simple.newFieldGroupAria')}>
+              <p className="text-sm font-medium">{t('sheets.simple.newFieldTitle')}</p>
               <input
                 className="rounded bg-panel px-3 py-2 text-sm outline-none"
                 value={newFieldLabel}
                 onChange={(e) => setNewFieldLabel(e.target.value)}
-                placeholder="Nome do campo…"
-                aria-label="Nome do novo campo"
+                placeholder={t('sheets.simple.newFieldNamePlaceholder')}
+                aria-label={t('sheets.simple.newFieldNameAria')}
               />
               <div className="flex flex-col gap-1">
                 {FIELD_KINDS.map((k) => (
                   <label key={k.kind} className="flex cursor-pointer items-center gap-2 text-sm">
                     <input type="radio" name={`field-kind-${section.id}`} checked={newFieldKind === k.kind} onChange={() => setNewFieldKind(k.kind)} />
-                    <span className="font-medium">{k.label}</span>
-                    <span className="text-muted">{k.hint}</span>
+                    <span className="font-medium">{t(k.labelKey)}</span>
+                    <span className="text-muted">{t(k.hintKey)}</span>
                   </label>
                 ))}
               </div>
               {newFieldKind === 'dots' && (
                 <label className="flex items-center gap-2 text-sm">
-                  Quantas bolinhas?
+                  {t('sheets.simple.newFieldDotsLabel')}
                   <input
                     type="number"
                     min={1}
@@ -314,7 +320,7 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
                     className="w-16 rounded bg-panel px-2 py-1 text-sm outline-none"
                     value={newFieldDots}
                     onChange={(e) => setNewFieldDots(Math.max(1, Math.min(10, Number(e.target.value) || 5)))}
-                    aria-label="Quantas bolinhas no novo campo"
+                    aria-label={t('sheets.simple.newFieldDotsAria')}
                   />
                 </label>
               )}
@@ -323,8 +329,8 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
                   className="rounded bg-panel px-3 py-2 text-sm outline-none"
                   value={newFieldOptions}
                   onChange={(e) => setNewFieldOptions(e.target.value)}
-                  placeholder="Opções separadas por vírgula: Vivo, Morto, Desconhecido"
-                  aria-label="Opções do novo campo"
+                  placeholder={t('sheets.simple.newFieldOptionsPlaceholder')}
+                  aria-label={t('sheets.simple.newFieldOptionsAria')}
                 />
               )}
               <div className="flex gap-2">
@@ -333,10 +339,10 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
                   disabled={!newFieldLabel.trim()}
                   onClick={() => addField(si)}
                 >
-                  Criar campo
+                  {t('sheets.simple.createField')}
                 </button>
                 <button className="rounded border border-line px-3 py-1.5 text-sm" onClick={() => setAddingTo(null)}>
-                  Cancelar
+                  {t('common.cancel')}
                 </button>
               </div>
             </div>
@@ -349,16 +355,16 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
                 setAddingTo(si)
               }}
             >
-              + Campo
+              {t('sheets.simple.addField')}
             </button>
           )}
         </section>
       ))}
       <button
         className="self-start rounded border border-line px-3 py-2 text-sm"
-        onClick={() => setNext([...sections, { id: newId(), title: 'Nova seção', fields: [] }])}
+        onClick={() => setNext([...sections, { id: newId(), title: t('sheets.simple.newSectionTitle'), fields: [] }])}
       >
-        + Seção
+        {t('sheets.simple.addSection')}
       </button>
     </div>
   )
@@ -367,6 +373,8 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
 /* ---------------- visualizador e campos do PDF ---------------- */
 
 function PdfSheetPanel({ sheet, onSaved }: { sheet: CharacterSheet; onSaved: (updated: CharacterSheet) => void }) {
+  const t = useT()
+  const locale = useLocale((s) => s.locale)
   const [mediaItem, setMediaItem] = useState<MediaItem | null>(null)
   const [fields, setFields] = useState<PdfFormField[]>([])
   const [fillable, setFillable] = useState(false)
@@ -383,10 +391,10 @@ function PdfSheetPanel({ sheet, onSaved }: { sheet: CharacterSheet; onSaved: (up
     setSavedAt(null)
     if (!sheet.fileMediaId) return
     void (async () => {
-      const item = await safeCall('Não foi possível carregar o PDF', () => window.atlas.media.get(sheet.fileMediaId!))
+      const item = await safeCall(t('sheets.pdf.loadError'), () => window.atlas.media.get(sheet.fileMediaId!))
       if (!alive) return
       setMediaItem(item)
-      const info = await safeCall('Não foi possível ler os campos do PDF', () => window.atlas.fichas.pdfFields(sheet.id))
+      const info = await safeCall(t('sheets.pdf.fieldsError'), () => window.atlas.fichas.pdfFields(sheet.id))
       if (!alive) return
       setFields(info.fields)
       setFillable(info.fillable)
@@ -403,7 +411,7 @@ function PdfSheetPanel({ sheet, onSaved }: { sheet: CharacterSheet; onSaved: (up
   const saveFill = async () => {
     setSaving(true)
     try {
-      const updated = await safeCall('Não foi possível salvar o preenchimento', () => window.atlas.fichas.fillPdf(sheet.id, values))
+      const updated = await safeCall(t('sheets.pdf.saveError'), () => window.atlas.fichas.fillPdf(sheet.id, values))
       setSavedAt(updated.updatedAt)
       onSaved(updated)
     } finally {
@@ -412,11 +420,11 @@ function PdfSheetPanel({ sheet, onSaved }: { sheet: CharacterSheet; onSaved: (up
   }
 
   if (!mediaItem) {
-    return <p className="text-sm text-muted">Carregando o PDF…</p>
+    return <p className="text-sm text-muted">{t('sheets.pdf.loading')}</p>
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      {fieldsError && <p className="text-sm text-danger">{fieldsError}</p>}
+      {fieldsError && <p className="text-sm text-danger">{translateError(locale, fieldsError)}</p>}
       <PdfViewer
         filePath={mediaItem.filePath}
         fields={fields}
@@ -426,25 +434,27 @@ function PdfSheetPanel({ sheet, onSaved }: { sheet: CharacterSheet; onSaved: (up
         saving={saving}
         savedAt={savedAt}
       />
-      {!fillable && <p className="text-sm text-muted">Este PDF não tem campos para preencher — dá para visualizar e guardar, mas os campos não são editáveis.</p>}
+      {!fillable && <p className="text-sm text-muted">{t('sheets.pdf.noFields')}</p>}
     </div>
   )
 }
 
 /* ---------------- impressão da ficha ---------------- */
 
-function fieldPrintValue(field: SheetField): string {
+function fieldPrintValue(field: SheetField, t: ReturnType<typeof useT>): string {
   const kind = field.kind ?? 'text'
   if (kind === 'dots') {
     const total = field.dots ?? 5
     const marked = Number(field.value) || 0
     return Array.from({ length: total }, (_, i) => (i < marked ? '●' : '○')).join(' ')
   }
-  if (kind === 'checkbox') return field.value === 'true' ? 'Sim' : 'Não'
+  if (kind === 'checkbox') return field.value === 'true' ? t('common.yes') : t('common.no')
   return field.value === '' ? '—' : field.value
 }
 
 function PrintCharacterSheet({ sheet, onClose }: { sheet: CharacterSheet; onClose: () => void }) {
+  const t = useT()
+  const locale = useLocale((s) => s.locale)
   // Os dados da ficha no estado do pai ficam desatualizados quando o
   // editor salva (a planilha e a ficha simples salvam direto no banco) —
   // a prévia busca os dados frescos ao abrir, senão imprimiria vazio.
@@ -453,7 +463,7 @@ function PrintCharacterSheet({ sheet, onClose }: { sheet: CharacterSheet; onClos
   useEffect(() => {
     let alive = true
     void (async () => {
-      const latest = await safeCall('Não foi possível carregar a ficha para imprimir', () => window.atlas.fichas.get(sheet.id))
+      const latest = await safeCall(t('sheets.print.loadError'), () => window.atlas.fichas.get(sheet.id))
       if (alive && latest) setFresh(latest)
     })()
     return () => {
@@ -469,23 +479,23 @@ function PrintCharacterSheet({ sheet, onClose }: { sheet: CharacterSheet; onClos
 
   // Portal no <body> (0.6.2): igual à ficha do card — ver PrintSheet.
   return createPortal(
-    <div id="print-overlay" className="fixed inset-0 z-50 flex flex-col items-center overflow-auto bg-black/70 p-6" role="dialog" aria-modal="true" aria-label={`Prévia da ficha ${fresh.name}`}>
+    <div id="print-overlay" className="fixed inset-0 z-50 flex flex-col items-center overflow-auto bg-black/70 p-6" role="dialog" aria-modal="true" aria-label={t('sheets.print.previewAria', { name: fresh.name })}>
       <div className="print-controls mb-4 flex w-full max-w-3xl items-center justify-between">
-        <h2 className="font-serif text-xl text-white">Prévia da ficha — {fresh.name}</h2>
+        <h2 className="font-serif text-xl text-white">{t('sheets.print.previewTitle', { name: fresh.name })}</h2>
         <div className="flex gap-2">
           <button className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-ink" onClick={() => window.print()}>
-            Imprimir
+            {t('sheets.print.print')}
           </button>
           <button className="rounded border border-line bg-panel px-4 py-2 text-sm" onClick={onClose}>
-            Fechar
+            {t('common.close')}
           </button>
         </div>
       </div>
       <div id="print-sheet" className="w-full max-w-3xl rounded-lg bg-white p-8 text-black shadow-xl">
         <header className="border-b-2 border-black pb-4">
-          <p className="text-sm uppercase tracking-wide text-neutral-500">{KIND_LABEL[fresh.kind] ?? fresh.kind}</p>
+          <p className="text-sm uppercase tracking-wide text-neutral-500">{kindLabel(t, fresh.kind)}</p>
           <h1 className="mt-1 font-serif text-3xl font-bold">{fresh.name}</h1>
-          {linkedCard && <p className="mt-1 text-sm text-neutral-500">Card ligado: {linkedCard.title}</p>}
+          {linkedCard && <p className="mt-1 text-sm text-neutral-500">{t('sheets.print.linkedCard', { title: linkedCard.title })}</p>}
         </header>
         {fresh.kind === 'simples' &&
           simple.map((section) => (
@@ -495,7 +505,7 @@ function PrintCharacterSheet({ sheet, onClose }: { sheet: CharacterSheet; onClos
                 {section.fields.map((field) => (
                   <div key={field.id} className="flex flex-col">
                     <dt className="text-sm text-neutral-500">{field.label}</dt>
-                    <dd className={`font-medium ${(field.kind ?? 'text') === 'notes' ? 'whitespace-pre-wrap font-normal' : ''}`}>{fieldPrintValue(field)}</dd>
+                    <dd className={`font-medium ${(field.kind ?? 'text') === 'notes' ? 'whitespace-pre-wrap font-normal' : ''}`}>{fieldPrintValue(field, t)}</dd>
                   </div>
                 ))}
               </dl>
@@ -503,7 +513,7 @@ function PrintCharacterSheet({ sheet, onClose }: { sheet: CharacterSheet; onClos
           ))}
         {fresh.kind === 'planilha' && bounds.cols > 0 && bounds.rows > 0 && (
           <section className="mt-6">
-            <h2 className="font-serif text-lg font-bold">Planilha</h2>
+            <h2 className="font-serif text-lg font-bold">{t('sheets.print.spreadsheetTitle')}</h2>
             <table className="mt-2 w-full border-collapse text-sm">
               <thead>
                 <tr>
@@ -533,7 +543,7 @@ function PrintCharacterSheet({ sheet, onClose }: { sheet: CharacterSheet; onClos
                           rowSpan={merged && !('covered' in merged) ? merged.rowSpan : undefined}
                           style={{ fontWeight: style?.bold ? 700 : undefined, backgroundColor: style?.fill, color: style?.fontColor, textAlign: style?.align }}
                         >
-                          {displayCellValue(results[ref], raw)}
+                          {translateError(locale, displayCellValue(results[ref], raw))}
                         </td>
                       )
                     })}
@@ -545,7 +555,7 @@ function PrintCharacterSheet({ sheet, onClose }: { sheet: CharacterSheet; onClos
         )}
         {fresh.kind === 'pdf' && (
           <section className="mt-6">
-            <p className="text-sm">Ficha em PDF importada — para imprimir o documento, abra o visualizador do PDF e use a impressão dele.</p>
+            <p className="text-sm">{t('sheets.print.pdfNote')}</p>
           </section>
         )}
       </div>
@@ -557,6 +567,8 @@ function PrintCharacterSheet({ sheet, onClose }: { sheet: CharacterSheet; onClos
 /* ---------------- tela principal ---------------- */
 
 export function CharacterSheetsView({ worldId, openSheetId }: { worldId: string; openSheetId?: string | null }) {
+  const t = useT()
+  const locale = useLocale((s) => s.locale)
   const cards = useWorkspace((s) => s.cards)
   const cardTypes = useWorkspace((s) => s.cardTypes)
   const [sheets, setSheets] = useState<CharacterSheet[]>([])
@@ -576,7 +588,7 @@ export function CharacterSheetsView({ worldId, openSheetId }: { worldId: string;
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const list = await safeCall('Não foi possível carregar as fichas', () => window.atlas.fichas.list(worldId))
+      const list = await safeCall(t('sheets.loadError'), () => window.atlas.fichas.list(worldId))
       setSheets(list)
       if (list.length > 0) setSelectedId((prev) => (list.some((s) => s.id === prev) ? prev : list[0].id))
     } finally {
@@ -619,14 +631,18 @@ export function CharacterSheetsView({ worldId, openSheetId }: { worldId: string;
         >
           <span className="block truncate">{sheet.name}</span>
           <span className="block truncate text-xs text-muted">
-            {KIND_LABEL[sheet.kind] ?? sheet.kind}
-            {sheet.cardId ? ` · Ficha de ${linkedCard?.title ?? 'card'}` : template?.cardTypes?.length ? ` · Para card de ${template.cardTypes.join(' ou ')}` : ' · Base'}
+            {kindLabel(t, sheet.kind)}
+            {sheet.cardId
+              ? ` · ${t('sheets.listItem.cardCopy', { title: linkedCard?.title ?? t('sheets.listItem.cardFallback') })}`
+              : template?.cardTypes?.length
+                ? ` · ${t('sheets.listItem.forCardTypes', { types: templateCardTypeNames(locale, template).join(` ${t('sheets.or')} `) })}`
+                : ` · ${t('sheets.listItem.base')}`}
           </span>
         </button>
         <button
           className="shrink-0 rounded border border-line px-2 py-1 text-xs text-danger"
           onClick={() => setSheetToDelete(sheet)}
-          aria-label={`Apagar ficha ${sheet.name}`}
+          aria-label={t('sheets.deleteAria', { name: sheet.name })}
         >
           ×
         </button>
@@ -653,7 +669,7 @@ export function CharacterSheetsView({ worldId, openSheetId }: { worldId: string;
         if (!s.templateId) return true // PDF/Excel importado serve para qualquer card
         const template = SHEET_TEMPLATES.find((t) => t.id === s.templateId)
         if (!template) return true
-        return typeName !== null && (template.cardTypes ?? []).includes(typeName)
+        return typeName !== null && templateAppliesToCardType(template, typeName)
       })
     },
     [sheets, cardTypeName],
@@ -661,7 +677,7 @@ export function CharacterSheetsView({ worldId, openSheetId }: { worldId: string;
 
   const createFromTemplate = async (templateId: string) => {
     if (!newName.trim()) return
-    const created = await safeCall('Não foi possível criar a ficha', () => window.atlas.fichas.create(worldId, { name: newName.trim(), templateId }))
+    const created = await safeCall(t('sheets.createError'), () => window.atlas.fichas.create(worldId, { name: newName.trim(), templateId }))
     setSheets((prev) => [...prev, created])
     setSelectedId(created.id)
     setShowTemplates(false)
@@ -670,7 +686,7 @@ export function CharacterSheetsView({ worldId, openSheetId }: { worldId: string;
 
   const deleteSheet = async () => {
     if (!sheetToDelete) return
-    await safeCall('Não foi possível apagar a ficha', () => window.atlas.fichas.remove(sheetToDelete.id))
+    await safeCall(t('sheets.deleteError'), () => window.atlas.fichas.remove(sheetToDelete.id))
     setSheets((prev) => prev.filter((s) => s.id !== sheetToDelete.id))
     if (selectedId === sheetToDelete.id) setSelectedId(null)
     setSheetToDelete(null)
@@ -680,7 +696,7 @@ export function CharacterSheetsView({ worldId, openSheetId }: { worldId: string;
     if (!copySource) return
     const card = cards.find((c) => c.id === cardId)
     if (!card) return
-    const copy = await safeCall('Não foi possível criar a cópia da ficha', () => window.atlas.fichas.copy(copySource.id, { name: `Ficha de ${card.title}`, cardId }))
+    const copy = await safeCall(t('sheets.copyError'), () => window.atlas.fichas.copy(copySource.id, { name: t('sheets.copyName', { title: card.title }), cardId }))
     setSheets((prev) => [...prev, copy])
     setSelectedId(copy.id)
     setCopySource(null)
@@ -688,13 +704,18 @@ export function CharacterSheetsView({ worldId, openSheetId }: { worldId: string;
 
   const importXlsxFile = async (file: File) => {
     const path = window.atlas.media.getPathForFile(file)
-    const result = await safeCall('Não foi possível importar o Excel', () => window.atlas.fichas.importXlsx(worldId, { filePath: path, name: file.name.replace(/\.xlsx$/i, '') }))
+    const result = await safeCall(t('sheets.importXlsxError'), () => window.atlas.fichas.importXlsx(worldId, { filePath: path, name: file.name.replace(/\.xlsx$/i, '') }))
     setSheets((prev) => [...prev, result.sheet])
     setSelectedId(result.sheet.id)
     const notes: string[] = []
-    if (result.sheetCount > 1) notes.push(`O arquivo tem ${result.sheetCount} planilhas — só a primeira ("${result.sheetName}") foi importada.`)
+    if (result.sheetCount > 1) notes.push(t('sheets.importXlsx.multiSheet', { count: result.sheetCount, name: result.sheetName }))
     if (result.warnings.length > 0) {
-      notes.push(`Planilha "${result.sheetName}" importada — ${result.warnings.length} ${result.warnings.length === 1 ? 'célula ficou' : 'células ficaram'} só com o valor calculado:`)
+      notes.push(
+        t(result.warnings.length === 1 ? 'sheets.importXlsx.formulaValues.one' : 'sheets.importXlsx.formulaValues.other', {
+          name: result.sheetName,
+          count: result.warnings.length,
+        }),
+      )
       notes.push(...result.warnings.slice(0, 8).map((w) => `${w.ref}: ${w.reason}`))
     }
     if (notes.length > 0) setImportWarnings(notes)
@@ -702,7 +723,7 @@ export function CharacterSheetsView({ worldId, openSheetId }: { worldId: string;
 
   const importPdfFile = async (file: File) => {
     const path = window.atlas.media.getPathForFile(file)
-    const result = await safeCall('Não foi possível importar o PDF', () => window.atlas.fichas.importPdf(worldId, { filePath: path, name: file.name.replace(/\.pdf$/i, '') }))
+    const result = await safeCall(t('sheets.importPdfError'), () => window.atlas.fichas.importPdf(worldId, { filePath: path, name: file.name.replace(/\.pdf$/i, '') }))
     setSheets((prev) => [...prev, result.sheet])
     setSelectedId(result.sheet.id)
     // O PDF importado vira um item da Biblioteca de mídia — recarrega a
@@ -710,55 +731,55 @@ export function CharacterSheetsView({ worldId, openSheetId }: { worldId: string;
     // precisar trocar de mundo ou reiniciar.
     void useWorkspace.getState().loadMedia(worldId)
     if (!result.fillable) {
-      setImportWarnings(['O PDF foi guardado, mas não tem campos preenchíveis — dá para visualizar, sem preencher.'])
+      setImportWarnings([t('sheets.importPdf.noFields')])
     }
   }
 
   const exportXlsx = async () => {
     if (!selected || selected.kind !== 'planilha') return
-    const result = await safeCall('Não foi possível exportar o Excel', () => window.atlas.fichas.exportXlsx(selected.id))
+    const result = await safeCall(t('sheets.exportXlsxError'), () => window.atlas.fichas.exportXlsx(selected.id))
     if (!result.cancelled) {
       if (result.warnings.length > 0) {
-        setImportWarnings(['Exportado — algumas fórmulas ficaram só com o valor calculado:', ...result.warnings.slice(0, 8).map((w) => `${w.ref}: ${w.reason}`)])
+        setImportWarnings([t('sheets.exportXlsx.formulaValues'), ...result.warnings.slice(0, 8).map((w) => `${w.ref}: ${w.reason}`)])
       }
     }
   }
 
   const spreadsheetLoadData = useCallback(async (): Promise<SpreadsheetSheetData> => {
     if (!selectedId) return { cells: {} }
-    const sheet = await safeCall('Não foi possível carregar a planilha', () => window.atlas.fichas.get(selectedId))
+    const sheet = await safeCall(t('sheets.spreadsheetLoadError'), () => window.atlas.fichas.get(selectedId))
     return (sheet?.data as SpreadsheetSheetData) ?? { cells: {} }
   }, [selectedId])
 
   const spreadsheetSaveData = useCallback(
     async (data: SpreadsheetSheetData): Promise<void> => {
       if (!selectedId) return
-      await safeCall('Não foi possível salvar a planilha', () => window.atlas.fichas.update(selectedId, { data }))
+      await safeCall(t('sheets.spreadsheetSaveError'), () => window.atlas.fichas.update(selectedId, { data }))
     },
     [selectedId],
   )
 
   if (loading) {
-    return <p className="text-muted">Carregando as fichas…</p>
+    return <p className="text-muted">{t('sheets.loading')}</p>
   }
 
   return (
     <div className="flex min-h-0 flex-1 gap-4">
-      <aside className="flex w-72 shrink-0 flex-col gap-4 overflow-auto" aria-label="Fichas do mundo">
+      <aside className="flex w-72 shrink-0 flex-col gap-4 overflow-auto" aria-label={t('nav.fichas')}>
         <section>
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-serif text-2xl">Fichas</h2>
+            <h2 className="font-serif text-2xl">{t('nav.fichas')}</h2>
             <button className="rounded bg-accent px-3 py-1.5 text-sm font-medium text-accent-ink" onClick={() => setShowTemplates((v) => !v)}>
-              + Nova ficha
+              {t('sheets.newSheet')}
             </button>
           </div>
-          <p className="mt-1 text-sm text-muted">Fichas-base do mundo — modelo pronto ou importada de fora (PDF ou Excel). Para usar numa ficha de personagem, escolha a base no card: o Atlas cria uma cópia com o nome do card, e a base continua intacta. As cópias ficam na pasta “Fichas de cards” abaixo.</p>
+          <p className="mt-1 text-sm text-muted">{t('sheets.intro')}</p>
           <div className="mt-3 flex flex-col gap-2">
             <button className="rounded border border-line px-3 py-2 text-sm" onClick={() => pdfInputRef.current?.click()}>
-              Importar PDF
+              {t('sheets.importPdf')}
             </button>
             <button className="rounded border border-line px-3 py-2 text-sm" onClick={() => xlsxInputRef.current?.click()}>
-              Importar Excel (.xlsx)
+              {t('sheets.importXlsx')}
             </button>
             <input
               ref={pdfInputRef}
@@ -770,7 +791,7 @@ export function CharacterSheetsView({ worldId, openSheetId }: { worldId: string;
                 e.target.value = ''
                 if (file) void importPdfFile(file)
               }}
-              aria-label="Importar ficha em PDF"
+              aria-label={t('sheets.importPdfAria')}
             />
             <input
               ref={xlsxInputRef}
@@ -782,22 +803,22 @@ export function CharacterSheetsView({ worldId, openSheetId }: { worldId: string;
                 e.target.value = ''
                 if (file) void importXlsxFile(file)
               }}
-              aria-label="Importar ficha em Excel"
+              aria-label={t('sheets.importXlsxAria')}
             />
           </div>
         </section>
         {showTemplates && (
-          <section className="flex flex-col gap-2 rounded-xl border border-line bg-panel p-3" aria-label="Escolher um modelo de ficha">
-            <h3 className="font-serif text-lg">Escolher um modelo</h3>
+          <section className="flex flex-col gap-2 rounded-xl border border-line bg-panel p-3" aria-label={t('sheets.chooseTemplateAria')}>
+            <h3 className="font-serif text-lg">{t('sheets.chooseTemplate')}</h3>
             <input
               className="rounded bg-raised px-3 py-2 text-sm outline-none"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              placeholder="Nome da ficha…"
-              aria-label="Nome da nova ficha"
+              placeholder={t('sheets.newNamePlaceholder')}
+              aria-label={t('sheets.newNameAria')}
             />
             <div className="flex flex-col gap-2">
-              {SHEET_TEMPLATES.map((template) => (
+              {localizedSheetTemplates(locale).map((template) => (
                 <button
                   key={template.id}
                   className="rounded-lg border border-line bg-raised px-3 py-2 text-left hover:bg-panel disabled:opacity-40"
@@ -807,45 +828,48 @@ export function CharacterSheetsView({ worldId, openSheetId }: { worldId: string;
                   <span className="block font-medium">{template.name}</span>
                   <span className="block text-sm text-muted">{template.description}</span>
                   <span className="block text-xs text-muted">
-                    Ficha simples
-                    {(template.cardTypes ?? []).length > 0 ? ` · Para card de ${(template.cardTypes ?? []).join(' ou ')}` : ''}
+                    {t('sheets.templateSimpleKind')}
+                    {(template.cardTypes ?? []).length > 0 ? ` · ${t('sheets.templateForCardTypes', { types: (template.cardTypes ?? []).join(` ${t('sheets.or')} `) })}` : ''}
                   </span>
                 </button>
               ))}
             </div>
-            <p className="text-xs text-muted">Depois de criar, a ficha é sua: dá para mudar os campos, as seções e o nome.</p>
+            <p className="text-xs text-muted">{t('sheets.templateHint')}</p>
           </section>
         )}
         <section>
           <ul className="flex flex-col gap-1">
             {bases.map((sheet) => renderSheetItem(sheet))}
-            {bases.length === 0 && <li className="text-sm text-muted">Nenhuma ficha-base ainda — escolha um modelo ou importe uma pronta.</li>}
+            {bases.length === 0 && <li className="text-sm text-muted">{t('sheets.noBases')}</li>}
           </ul>
         </section>
         {/* Pasta fixa "Fichas de cards" (0.4.3): toda cópia criada a partir
             de um card cai aqui dentro; as bases continuam na lista acima.
             Nasce fechada — clica para abrir e ver as fichas dos personagens. */}
-        <section aria-label="Fichas de cards">
+        <section aria-label={t('sheets.cardCopies')}>
           <button
             className="flex w-full items-center gap-2 rounded-lg border border-line bg-panel px-3 py-2 text-left hover:bg-raised"
             onClick={() => setCardCopiesOpen((v) => !v)}
             aria-expanded={cardCopiesOpen}
-            aria-label={`Fichas de cards, ${cardCopies.length} ${cardCopies.length === 1 ? 'ficha' : 'fichas'}${cardCopiesOpen ? ' — recolher' : ' — abrir'}`}
+            aria-label={t(cardCopies.length === 1 ? 'sheets.cardCopiesAria.one' : 'sheets.cardCopiesAria.other', {
+              count: cardCopies.length,
+              action: t(cardCopiesOpen ? 'sheets.cardCopiesAria.collapse' : 'sheets.cardCopiesAria.expand'),
+            })}
           >
             <span aria-hidden>{cardCopiesOpen ? '▾' : '▸'}</span>
-            <span className="font-medium">Fichas de cards</span>
+            <span className="font-medium">{t('sheets.cardCopies')}</span>
             <span className="text-xs text-muted">({cardCopies.length})</span>
           </button>
           {cardCopiesOpen && (
             <ul className="mt-1 flex flex-col gap-1 pl-3">
               {cardCopies.map((sheet) => renderSheetItem(sheet))}
-              {cardCopies.length === 0 && <li className="text-sm text-muted">Nenhuma ficha de card ainda — escolha uma ficha-base num card para criar a cópia dele aqui.</li>}
+              {cardCopies.length === 0 && <li className="text-sm text-muted">{t('sheets.noCardCopies')}</li>}
             </ul>
           )}
         </section>
       </aside>
 
-      <section className="flex min-w-0 flex-1 flex-col gap-3 overflow-auto" aria-label="Editor da ficha">
+      <section className="flex min-w-0 flex-1 flex-col gap-3 overflow-auto" aria-label={t('sheets.editorAria')}>
         {selected ? (
           <>
             <div className="flex flex-wrap items-center gap-2">
@@ -859,48 +883,48 @@ export function CharacterSheetsView({ worldId, openSheetId }: { worldId: string;
                 onBlur={(e) => {
                   // Salva ao sair do campo (o nome digitado já está no estado).
                   if (e.target.value.trim() !== '') {
-                    void safeCall('Não foi possível renomear a ficha', () => window.atlas.fichas.update(selected.id, { name: e.target.value.trim() }))
+                    void safeCall(t('sheets.renameError'), () => window.atlas.fichas.update(selected.id, { name: e.target.value.trim() }))
                   }
                 }}
-                aria-label="Nome da ficha"
+                aria-label={t('sheets.nameAria')}
               />
-              <span className="shrink-0 rounded border border-line px-2 py-1 text-xs text-muted">{KIND_LABEL[selected.kind] ?? selected.kind}</span>
+              <span className="shrink-0 rounded border border-line px-2 py-1 text-xs text-muted">{kindLabel(t, selected.kind)}</span>
               {selected.cardId === null && (
                 <button className="shrink-0 rounded bg-accent px-3 py-1.5 text-sm font-medium text-accent-ink" onClick={() => setCopySource(selected)}>
-                  Usar como base
+                  {t('sheets.useAsBase')}
                 </button>
               )}
               <button className="shrink-0 rounded border border-line px-3 py-1.5 text-sm" onClick={() => setShowPrint(true)}>
-                Imprimir ficha
+                {t('sheets.printSheet')}
               </button>
               {selected.kind === 'planilha' && (
                 <button className="shrink-0 rounded border border-line px-3 py-1.5 text-sm" onClick={() => void exportXlsx()}>
-                  Exportar .xlsx
+                  {t('sheets.exportXlsx')}
                 </button>
               )}
             </div>
             {selected.cardId ? (
               <p className="text-sm text-muted">
-                Ficha de {cards.find((c) => c.id === selected.cardId)?.title ?? 'card'} — esta é a cópia do card; a base continua intacta na lista de fichas.
+                {t('sheets.copyNote', { title: cards.find((c) => c.id === selected.cardId)?.title ?? t('sheets.listItem.cardFallback') })}
               </p>
             ) : (
-              <p className="text-sm text-muted">Ficha-base — não é editada direto no card: use “Usar como base” para criar uma cópia com o nome do card.</p>
+              <p className="text-sm text-muted">{t('sheets.baseNote')}</p>
             )}
             <label className="flex items-center gap-2 text-sm">
-              <span className="text-muted">Card ligado</span>
+              <span className="text-muted">{t('sheets.linkedCard')}</span>
               <select
                 className="rounded bg-panel px-3 py-2 outline-none"
                 value={selected.cardId ?? ''}
                 onChange={(e) => {
                   const cardId = e.target.value === '' ? null : e.target.value
                   void (async () => {
-                    const updated = await safeCall('Não foi possível ligar o card', () => window.atlas.fichas.update(selected.id, { cardId }))
+                    const updated = await safeCall(t('sheets.linkCardError'), () => window.atlas.fichas.update(selected.id, { cardId }))
                     setSheets((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))
                   })()
                 }}
-                aria-label="Card ligado à ficha"
+                aria-label={t('sheets.linkedCardAria')}
               >
-                <option value="">Nenhum</option>
+                <option value="">{t('sheets.noCard')}</option>
                 {cards.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.title}
@@ -920,26 +944,26 @@ export function CharacterSheetsView({ worldId, openSheetId }: { worldId: string;
           </>
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
-            <h3 className="font-serif text-2xl">Escolha uma ficha</h3>
-            <p className="text-muted">Crie a partir de um modelo pronto ou importe uma ficha em PDF ou Excel.</p>
+            <h3 className="font-serif text-2xl">{t('sheets.chooseSheet')}</h3>
+            <p className="text-muted">{t('sheets.chooseSheetHint')}</p>
           </div>
         )}
       </section>
 
       {sheetToDelete !== null && (
         <ConfirmDialog
-          title="Apagar ficha?"
-          message={`A ficha "${sheetToDelete.name}" será apagada.${sheetToDelete.kind === 'pdf' ? ' O PDF importado sai junto, se nenhuma outra ficha usar ele.' : ''}`}
-          confirmLabel="Apagar"
+          title={t('sheets.deleteTitle')}
+          message={`${t('sheets.deleteMessage', { name: sheetToDelete.name })}${sheetToDelete.kind === 'pdf' ? t('sheets.deleteMessagePdf') : ''}`}
+          confirmLabel={t('sheets.deleteConfirm')}
           onCancel={() => setSheetToDelete(null)}
           onConfirm={() => void deleteSheet()}
         />
       )}
       {copySource !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label={`Criar cópia de ${copySource.name}`}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label={t('sheets.copyDialogAria', { name: copySource.name })}>
           <div className="w-full max-w-lg rounded-lg bg-panel p-5 shadow-xl">
-            <h2 className="font-serif text-xl">Usar “{copySource.name}” como base</h2>
-            <p className="mt-1 text-sm text-muted">Escolha o card que vai receber a cópia — ela nasce com o nome do card e é a cópia que você edita; a base continua intacta.</p>
+            <h2 className="font-serif text-xl">{t('sheets.copyDialogTitle', { name: copySource.name })}</h2>
+            <p className="mt-1 text-sm text-muted">{t('sheets.copyDialogHint')}</p>
             <div className="mt-3 flex max-h-72 flex-col gap-1 overflow-auto">
               {cards.map((card) => {
                 const eligible = basesForCard(card.id).some((s) => s.id === copySource.id)
@@ -953,17 +977,17 @@ export function CharacterSheetsView({ worldId, openSheetId }: { worldId: string;
                   >
                     <span className="block font-medium">{card.title}</span>
                     <span className="block text-xs text-muted">
-                      {typeName ? `Card de ${typeName}` : 'Card sem tipo'}
-                      {!eligible ? ' — esta ficha não serve para este tipo de card' : ''}
+                      {typeName ? t('sheets.copyDialog.cardType', { type: typeName }) : t('sheets.copyDialog.cardNoType')}
+                      {!eligible ? ` — ${t('sheets.copyDialog.notEligible')}` : ''}
                     </span>
                   </button>
                 )
               })}
-              {cards.length === 0 && <p className="text-sm text-muted">Nenhum card neste mundo ainda — crie um card primeiro.</p>}
+              {cards.length === 0 && <p className="text-sm text-muted">{t('sheets.copyDialog.noCards')}</p>}
             </div>
             <div className="mt-5 flex justify-end">
               <button className="rounded border border-line px-4 py-2" onClick={() => setCopySource(null)}>
-                Cancelar
+                {t('common.cancel')}
               </button>
             </div>
           </div>
@@ -971,9 +995,9 @@ export function CharacterSheetsView({ worldId, openSheetId }: { worldId: string;
       )}
       {showPrint && selected && <PrintCharacterSheet sheet={selected} onClose={() => setShowPrint(false)} />}
       {importWarnings !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Importação com avisos">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label={t('sheets.warningsAria')}>
           <div className="w-full max-w-lg rounded-lg bg-panel p-5 shadow-xl">
-            <h2 className="font-serif text-xl">Importação com avisos</h2>
+            <h2 className="font-serif text-xl">{t('sheets.warningsTitle')}</h2>
             <ul className="mt-2 flex flex-col gap-1 text-sm text-muted">
               {importWarnings.map((w, i) => (
                 <li key={i}>{w}</li>
@@ -981,7 +1005,7 @@ export function CharacterSheetsView({ worldId, openSheetId }: { worldId: string;
             </ul>
             <div className="mt-5 flex justify-end">
               <button className="rounded bg-accent px-4 py-2 font-medium text-accent-ink" onClick={() => setImportWarnings(null)}>
-                Entendi
+                {t('sheets.warningsOk')}
               </button>
             </div>
           </div>

@@ -1,5 +1,6 @@
 import type { WorldCalendar } from '@atlas/core'
 import { isFantasyDateValue } from '@atlas/core/browser'
+import { useT } from '../store/locale'
 
 /**
  * Campo de data nas propriedades do card (0.4.4, ex.: o Nascimento do
@@ -17,6 +18,7 @@ export function DateFieldInput({
   value: unknown
   onChange: (value: { day: number; month: number; year: number | null } | undefined) => void
 }) {
+  const t = useT()
   const parsed = isFantasyDateValue(value) ? value : null
   const year = parsed && typeof parsed.year === 'number' ? parsed.year : null
   const day = parsed ? parsed.day : 1
@@ -31,7 +33,7 @@ export function DateFieldInput({
   return (
     <span className="flex flex-wrap items-end gap-2">
       <span className="flex flex-col gap-1">
-        <span className="text-xs text-muted">Dia</span>
+        <span className="text-xs text-muted">{t('timeline.date.day')}</span>
         <input
           className="w-16 rounded bg-panel px-3 py-2 outline-none"
           type="number"
@@ -39,21 +41,21 @@ export function DateFieldInput({
           max={monthDays}
           value={day}
           onChange={(e) => emit(Number(e.target.value) || 1, month, year)}
-          aria-label="Dia"
+          aria-label={t('timeline.date.day')}
         />
       </span>
       <span className="flex flex-col gap-1">
-        <span className="text-xs text-muted">Mês</span>
+        <span className="text-xs text-muted">{t('timeline.date.month')}</span>
         {calendar ? (
           <select
             className="rounded bg-panel px-3 py-2 outline-none"
             value={month}
             onChange={(e) => emit(day, Number(e.target.value), year)}
-            aria-label="Mês"
+            aria-label={t('timeline.date.month')}
           >
             {calendar.months.map((m, i) => (
               <option key={i} value={i}>
-                {m.name} ({m.days} dias)
+                {m.name} ({t('timeline.date.daysInMonth', { count: m.days })})
               </option>
             ))}
           </select>
@@ -65,12 +67,12 @@ export function DateFieldInput({
             max={12}
             value={month + 1}
             onChange={(e) => emit(day, Math.max(0, Math.min(11, (Number(e.target.value) || 1) - 1)), year)}
-            aria-label="Mês"
+            aria-label={t('timeline.date.month')}
           />
         )}
       </span>
       <span className="flex flex-col gap-1">
-        <span className="text-xs text-muted">Ano (opcional)</span>
+        <span className="text-xs text-muted">{t('timeline.date.yearOptional')}</span>
         <input
           className="w-24 rounded bg-panel px-3 py-2 outline-none"
           type="number"
@@ -78,16 +80,16 @@ export function DateFieldInput({
           value={year ?? ''}
           placeholder="—"
           onChange={(e) => emit(day, month, e.target.value === '' ? null : Math.max(1, Number(e.target.value) || 1))}
-          aria-label="Ano"
+          aria-label={t('timeline.date.year')}
         />
       </span>
       {parsed && (
         <button
           className="rounded border border-line px-2 py-2 text-xs text-danger"
           onClick={() => onChange(undefined)}
-          aria-label="Limpar data"
+          aria-label={t('timeline.date.clearAria')}
         >
-          Limpar
+          {t('timeline.date.clear')}
         </button>
       )}
     </span>

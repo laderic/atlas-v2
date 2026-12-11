@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Card, CardContent, CardVersion, CharacterSheet, MediaItem, WorldCalendar } from '@atlas/core'
-import { addMention, asDoc, docText, extractTags, findTrigger, inventoryCandidates, inventoryOf, normalizeTag, removeMention, replaceRange, setBodyText, setTags, SHEET_TEMPLATES, type TextTrigger, type TiptapNode } from '@atlas/core/browser'
+import { addMention, asDoc, docText, extractTags, findTrigger, inventoryCandidates, inventoryOf, normalizeTag, removeMention, replaceRange, setBodyText, setTags, SHEET_TEMPLATES, templateAppliesToCardType, templateCardTypeNames, type TextTrigger, type TiptapNode } from '@atlas/core/browser'
 import { useCardAutosave } from '../lib/autosave'
 import { isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
+import { useLocale, useT } from '../store/locale'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { ConfirmButton, ConfirmDialog } from './ConfirmDialog'
@@ -11,14 +12,6 @@ import { DateFieldInput } from './DateFieldInput'
 import { ImportByLink } from './ImportByLink'
 import { MediaLibrary } from './MediaLibrary'
 import { PrintSheet } from './PrintSheet'
-
-const SAVE_LABEL: Record<string, string> = {
-  idle: '',
-  dirty: 'Editando…',
-  saving: 'Salvando…',
-  saved: 'Salvo',
-  error: 'Não salvo — tente de novo',
-}
 
 /**
  * Editor de card — Fase 1.
@@ -28,7 +21,16 @@ const SAVE_LABEL: Record<string, string> = {
  * preserva as menções e as tags.
  */
 export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }: { card: Card; onClose: () => void; onOpenCard: (id: string) => void; onOpenTag: (tag: string) => void; onOpenSheet: (sheetId: string) => void }) {
+  const t = useT()
+  const locale = useLocale((s) => s.locale)
   const { cardTypes, folders, cards, tags: worldTags, tagMeta, patchCardLocal, removeCard, addMediaItem } = useWorkspace()
+  const saveLabel: Record<string, string> = {
+    idle: '',
+    dirty: t('cardeditor.save.editing'),
+    saving: t('common.save.saving'),
+    saved: t('cardeditor.save.saved'),
+    error: t('cardeditor.save.error'),
+  }
   const { stage, flush, status } = useCardAutosave(card.id)
   const textRef = useRef<HTMLTextAreaElement | null>(null)
 
@@ -75,26 +77,26 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
   const [versionToDelete, setVersionToDelete] = useState<CardVersion | null>(null)
 
   const loadVersions = async () => {
-    const list = await safeCall('Não foi possível carregar as versões', () => window.atlas.cards.versions(card.id))
+    const list = await safeCall(t('cardeditor.error.versionsLoad'), () => window.atlas.cards.versions(card.id))
     setVersions(list)
   }
 
   /** Restaura uma versão: grava a edição pendente antes, para não perder nada. */
   const restoreVersion = async (version: CardVersion) => {
     await flush()
-    const restored = await safeCall('Não foi possível restaurar a versão', () => window.atlas.cards.restoreVersion(version.id))
+    const restored = await safeCall(t('cardeditor.error.versionRestore'), () => window.atlas.cards.restoreVersion(version.id))
     setTitle(restored.title)
     setDoc(restored.content)
     setProperties(restored.properties)
     patchCardLocal(restored.id, restored)
     setViewingVersion(null)
     await loadVersions()
-    useUi.getState().showToast('Versão restaurada — o estado anterior foi guardado como versão.')
+    useUi.getState().showToast(t('cardeditor.version.restored'))
   }
 
   const deleteVersion = async () => {
     if (!versionToDelete) return
-    await safeCall('Não foi possível apagar a versão', () => window.atlas.cards.removeVersion(versionToDelete.id))
+    await safeCall(t('cardeditor.error.versionDelete'), () => window.atlas.cards.removeVersion(versionToDelete.id))
     setVersions((prev) => prev.filter((v) => v.id !== versionToDelete.id))
     setVersionToDelete(null)
   }
@@ -106,8 +108,8 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
 
   const loadLinks = async () => {
     const [m, b] = await Promise.all([
-      safeCall('Não foi possível carregar as menções', () => window.atlas.cards.mentions(card.id)),
-      safeCall('Não foi possível carregar os backlinks', () => window.atlas.cards.backlinks(card.id)),
+      safeCall(t('cardeditor.error.mentionsLoad'), () => window.atlas.cards.mentions(card.id)),
+      safeCall(t('cardeditor.error.backlinksLoad'), () => window.atlas.cards.backlinks(card.id)),
     ])
     setMentions(m)
     setBacklinks(b)
@@ -115,22 +117,22 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
 
   /** Fichas ligadas a este card e as bases que servem para ele (0.4.2). */
   const loadSheets = async () => {
-    const list = await safeCall('Não foi possível carregar as fichas', () => window.atlas.fichas.list(card.worldId))
+    const list = await safeCall(t('cardeditor.error.sheetsLoad'), () => window.atlas.fichas.list(card.worldId))
     setCardSheets(list.filter((s) => s.cardId === card.id))
     const typeName = type?.name ?? null
     setSheetBases(
       list.filter((s) => {
         if (s.cardId !== null) return false
         if (!s.templateId) return true // PDF/Excel importado serve para qualquer card
-        const template = SHEET_TEMPLATES.find((t) => t.id === s.templateId)
+        const template = SHEET_TEMPLATES.find((tpl) => tpl.id === s.templateId)
         if (!template) return true
-        return typeName !== null && (template.cardTypes ?? []).includes(typeName)
+        return typeName !== null && templateAppliesToCardType(template, typeName)
       }),
     )
   }
 
   const chooseSheetBase = async (base: CharacterSheet) => {
-    const copy = await safeCall('Não foi possível criar a cópia da ficha', () => window.atlas.fichas.copy(base.id, { name: `Ficha de ${card.title}`, cardId: card.id }))
+    const copy = await safeCall(t('cardeditor.error.sheetCopy'), () => window.atlas.fichas.copy(base.id, { name: `Ficha de ${card.title}`, cardId: card.id }))
     setCardSheets((prev) => [...prev, copy])
     setSheetPickerOpen(false)
     onOpenSheet(copy.id)
@@ -158,7 +160,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
       setCoverItem(null)
       return
     }
-    safeCall('Não foi possível carregar a capa', () => window.atlas.media.get(card.coverMediaId!))
+    safeCall(t('cardeditor.error.coverLoad'), () => window.atlas.media.get(card.coverMediaId!))
       .then((item) => {
         if (alive) setCoverItem(item)
       })
@@ -176,7 +178,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
       return
     }
     let alive = true
-    safeCall('Não foi possível carregar o calendário', () => window.atlas.calendar.get(card.worldId))
+    safeCall(t('cardeditor.error.calendarLoad'), () => window.atlas.calendar.get(card.worldId))
       .then((cal) => {
         if (alive) setCalendar(cal)
       })
@@ -194,7 +196,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
 
   const uploadCover = async (file: File) => {
     const path = window.atlas.media.getPathForFile(file)
-    const item = await safeCall('Não foi possível importar a mídia', () =>
+    const item = await safeCall(t('cardeditor.error.mediaImport'), () =>
       window.atlas.media.store({ worldId: card.worldId, filePath: path }),
     )
     useWorkspace.getState().addMediaItem(item)
@@ -353,7 +355,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
       const id = String(node.attrs?.id ?? '')
       const label = String(node.attrs?.label ?? '')
       return (
-        <button key={key} className="font-medium text-blue-400 underline hover:text-blue-300" title={`Abrir o card ${label}`} onClick={() => id && onOpenCard(id)}>
+        <button key={key} className="font-medium text-blue-400 underline hover:text-blue-300" title={t('cardeditor.openMentionCard', { label })} onClick={() => id && onOpenCard(id)}>
           @{label}
         </button>
       )
@@ -366,7 +368,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
         <button
           key={key}
           className="font-medium text-orange-400 underline hover:text-orange-300"
-          title={description ? `#${label} — ${description}` : `Ver os cards com a tag #${label}`}
+          title={description ? `#${label} — ${description}` : t('cardeditor.viewCardsWithTag', { label })}
           onClick={() => onOpenTag(label)}
         >
           #{label}
@@ -399,14 +401,14 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto pr-1">
       <div className="flex items-center justify-between gap-2">
         <button className="text-sm text-muted hover:text-ink" onClick={onClose}>
-          ← Voltar para a home
+          {t('cardeditor.backHome')}
         </button>
         <span className="flex items-center gap-3">
           <button className="rounded border border-line px-3 py-1.5 text-sm" onClick={() => setShowPrint(true)}>
-            Imprimir ficha
+            {t('cardeditor.printSheet')}
           </button>
           <span className={status === 'error' ? 'text-sm text-danger' : 'text-sm text-muted'} aria-live="polite">
-            {SAVE_LABEL[status]}
+            {saveLabel[status]}
           </span>
         </span>
       </div>
@@ -427,18 +429,18 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
                 patchCardLocal(card.id, { title: e.target.value })
               }
             }}
-            aria-label="Título do card"
+            aria-label={t('cardeditor.titleAria')}
           />
           <div className="flex flex-wrap gap-3">
             <label className="flex flex-col gap-1 text-sm">
-              <span className="text-muted">Tipo</span>
+              <span className="text-muted">{t('cardeditor.type')}</span>
             <select
               className="rounded bg-panel px-3 py-2 outline-none"
               value={card.typeId ?? ''}
               onChange={(e) => onTypeChange(e.target.value)}
-              aria-label="Tipo do card"
+              aria-label={t('cardeditor.type')}
             >
-              <option value="">Sem tipo</option>
+              <option value="">{t('common.noType')}</option>
               {cardTypes.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}
@@ -447,7 +449,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
             </select>
           </label>
         <label className="flex flex-col gap-1 text-sm">
-          <span className="text-muted">Pasta</span>
+          <span className="text-muted">{t('cardeditor.folder')}</span>
           <span className="flex gap-1">
             <select
               className="rounded bg-panel px-3 py-2 outline-none"
@@ -457,9 +459,9 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
                 stage({ folderId })
                 patchCardLocal(card.id, { folderId })
               }}
-              aria-label="Pasta do card"
+              aria-label={t('cardeditor.folder')}
             >
-              <option value="">Sem pasta</option>
+              <option value="">{t('cards.folder.none')}</option>
               {folders.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.name}
@@ -470,8 +472,8 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
               className="w-28 rounded bg-panel px-2 py-2 text-sm outline-none"
               value={newFolderName}
               onChange={(e) => setNewFolderName(e.target.value)}
-              placeholder="Nova pasta…"
-              aria-label="Nome da nova pasta"
+              placeholder={t('cardeditor.newFolderPlaceholder')}
+              aria-label={t('cardeditor.newFolderAria')}
               onKeyDown={async (e) => {
                 if (e.key === 'Enter' && newFolderName.trim()) {
                   const created = await useWorkspace.getState().createFolder(newFolderName.trim())
@@ -484,7 +486,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
           </span>
         </label>
         <label className="flex flex-col gap-1 text-sm">
-          <span className="text-muted">Status</span>
+          <span className="text-muted">{t('cardeditor.status')}</span>
           <select
             className="rounded bg-panel px-3 py-2 outline-none"
             value={card.status}
@@ -493,10 +495,10 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
               stage({ status })
               patchCardLocal(card.id, { status })
             }}
-            aria-label="Status do card"
+            aria-label={t('cardeditor.status')}
           >
-            <option value="canon">Canon — oficial no mundo</option>
-            <option value="rascunho">Rascunho — ainda é ideia</option>
+            <option value="canon">{t('cardeditor.status.canon')}</option>
+            <option value="rascunho">{t('cardeditor.status.draft')}</option>
           </select>
         </label>
         </div>
@@ -546,7 +548,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
                   <input
                     className="rounded bg-panel px-3 py-2 outline-none"
                     value={Array.isArray(properties[field.key]) ? (properties[field.key] as string[]).join(', ') : String(properties[field.key] ?? '')}
-                    placeholder="Separados por vírgula"
+                    placeholder={t('cardeditor.chipsPlaceholder')}
                     onChange={(e) =>
                       onPropertyChange(
                         field.key,
@@ -576,7 +578,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
             ~560px e a coluna da esquerda ficava espremida a ~130px — o
             título mostrava só "Pati". */}
         <div className="w-[38%] min-w-56 max-w-96 shrink-0">
-          <span className="text-sm text-muted">Imagem de capa</span>
+          <span className="text-sm text-muted">{t('cardeditor.cover')}</span>
           <div className="mt-1 overflow-hidden rounded-lg border border-line bg-panel">
             {coverItem ? (
               isVideoMedia(coverItem) ? (
@@ -585,7 +587,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
                 <img src={mediaUrl(coverItem.filePath)} alt={`Capa de ${card.title}`} className="h-72 w-full object-cover" />
               )
             ) : (
-              <div className="flex h-72 w-full items-center justify-center px-3 text-center text-sm text-muted">Sem capa — o card mostra a letra inicial na galeria.</div>
+              <div className="flex h-72 w-full items-center justify-center px-3 text-center text-sm text-muted">{t('cardeditor.noCover')}</div>
             )}
           </div>
         <div className="mt-2 flex flex-wrap gap-2">
@@ -594,7 +596,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
             type="file"
             accept="image/png,image/jpeg,image/gif,image/webp,image/avif,video/mp4,video/webm,video/quicktime,video/x-m4v"
             className="hidden"
-            aria-label="Enviar imagem ou vídeo de capa"
+            aria-label={t('cardeditor.uploadCoverAria')}
             onChange={(e) => {
               const file = e.target.files?.[0]
               if (file) void uploadCover(file)
@@ -602,14 +604,14 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
             }}
           />
           <button className="rounded bg-raised px-3 py-1.5 text-sm" onClick={() => coverFileRef.current?.click()}>
-            Enviar imagem ou vídeo
+            {t('cardeditor.uploadCover')}
           </button>
           <button className="rounded bg-raised px-3 py-1.5 text-sm" onClick={() => setShowCoverLibrary((v) => !v)}>
-            Escolher da biblioteca
+            {t('cardeditor.chooseFromLibrary')}
           </button>
           {coverItem && (
             <button className="rounded border border-line px-3 py-1.5 text-sm text-muted hover:text-danger" onClick={() => setCover(null)}>
-              Remover capa
+              {t('cardeditor.removeCover')}
             </button>
           )}
         </div>
@@ -639,7 +641,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6"
           role="dialog"
           aria-modal="true"
-          aria-label="Escolher capa da biblioteca"
+          aria-label={t('cardeditor.coverLibraryAria')}
           onClick={() => setShowCoverLibrary(false)}
           onKeyDown={(e) => {
             if (e.key === 'Escape') setShowCoverLibrary(false)
@@ -650,9 +652,9 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex shrink-0 items-center justify-between gap-3">
-              <h2 className="font-serif text-xl">Escolher capa da biblioteca</h2>
+              <h2 className="font-serif text-xl">{t('cardeditor.coverLibraryTitle')}</h2>
               <button className="rounded border border-line px-3 py-1.5 text-sm" onClick={() => setShowCoverLibrary(false)}>
-                Fechar
+                {t('common.close')}
               </button>
             </div>
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -668,11 +670,11 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
       )}
 
       <label className="relative flex flex-col gap-1 text-sm">
-        <span className="text-muted">Texto</span>
+        <span className="text-muted">{t('cardeditor.text')}</span>
         <textarea
           ref={textRef}
           spellCheck
-          lang="pt-BR"
+          lang={locale}
           className="min-h-40 rounded-lg bg-panel px-4 py-3 font-serif text-base leading-relaxed text-ink outline-none"
           value={docText(doc)}
           onChange={(e) => {
@@ -687,8 +689,8 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
             // Deixa o clique na sugestão acontecer antes de fechar.
             window.setTimeout(() => setTrigger(null), 150)
           }}
-          placeholder="Escreva sobre este card… (digite @ para mencionar um card, # para uma tag)"
-          aria-label="Texto do card"
+          placeholder={t('cardeditor.textPlaceholder')}
+          aria-label={t('cardeditor.textAria')}
         />
         {trigger && triggerCount > 0 && (
           <div className="absolute left-0 top-full z-20 mt-1 max-h-48 w-full overflow-auto rounded-lg border border-line bg-raised shadow-lg">
@@ -710,16 +712,16 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
               </ul>
             ) : (
               <ul>
-                {triggerTags.map((t, i) => (
-                  <li key={t}>
+                {triggerTags.map((tag, i) => (
+                  <li key={tag}>
                     <button
                       className={`w-full px-3 py-2 text-left text-sm ${i === triggerIndex ? 'bg-accent text-accent-ink' : 'hover:bg-panel'}`}
                       onMouseDown={(e) => {
                         e.preventDefault()
-                        insertTriggerTag(t)
+                        insertTriggerTag(tag)
                       }}
                     >
-                      #{t}
+                      #{tag}
                     </button>
                   </li>
                 ))}
@@ -732,7 +734,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
                         insertTriggerTag(trigger.query)
                       }}
                     >
-                      Criar tag #{normalizeTag(trigger.query)}
+                      {t('cardeditor.createTag', { tag: normalizeTag(trigger.query) })}
                     </button>
                   </li>
                 )}
@@ -744,10 +746,10 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
 
       {/* Leitura (0.2.3): o texto com @ em azul e # em laranja, clicáveis. */}
       <div>
-        <span className="text-sm text-muted">Leitura</span>
+        <span className="text-sm text-muted">{t('cardeditor.reading')}</span>
         <div className="mt-1 whitespace-pre-wrap rounded-lg bg-panel px-4 py-3 font-serif text-base leading-relaxed">
           {previewParagraphs.length === 0 || previewParagraphs.every((p) => (p.content ?? []).length === 0) ? (
-            <span className="text-muted">Nada escrito ainda.</span>
+            <span className="text-muted">{t('cardeditor.nothingWritten')}</span>
           ) : (
             previewParagraphs.map((p, i) => (
               <p key={i} className="min-h-6">
@@ -756,20 +758,20 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
             ))
           )}
         </div>
-        <p className="mt-1 text-xs text-muted">Clique numa menção azul para abrir o card, ou numa tag laranja para ir para a tela de Tags.</p>
+        <p className="mt-1 text-xs text-muted">{t('cardeditor.readingHint')}</p>
       </div>
 
       <div>
-        <span className="text-sm text-muted">Tags</span>
+        <span className="text-sm text-muted">{t('cardeditor.tags')}</span>
         <div className="relative mt-1 flex flex-wrap items-center gap-1.5">
-          {tags.map((t) => {
-            const description = tagMeta.find((m) => m.tag === t)?.description
+          {tags.map((tag) => {
+            const description = tagMeta.find((m) => m.tag === tag)?.description
             return (
-              <span key={t} className="inline-flex items-center gap-1 rounded-full bg-raised px-3 py-1 text-sm" title={description ? `#${t} — ${description}` : undefined}>
-                <button className="font-medium text-tag hover:underline" onClick={() => onOpenTag(t)} title="Ir para a tela de Tags">
-                  #{t}
+              <span key={tag} className="inline-flex items-center gap-1 rounded-full bg-raised px-3 py-1 text-sm" title={description ? `#${tag} — ${description}` : undefined}>
+                <button className="font-medium text-tag hover:underline" onClick={() => onOpenTag(tag)} title={t('cardeditor.goToTags')}>
+                  #{tag}
                 </button>
-                <button className="text-muted hover:text-danger" onClick={() => onTagsChange(tags.filter((x) => x !== t))} aria-label={`Remover tag ${t}`}>
+                <button className="text-muted hover:text-danger" onClick={() => onTagsChange(tags.filter((x) => x !== tag))} aria-label={t('cardeditor.removeTag', { tag })}>
                   ×
                 </button>
               </span>
@@ -782,8 +784,8 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
               setNewTag(e.target.value)
               setTagSuggestIndex(0)
             }}
-            placeholder="+ tag (Enter)"
-            aria-label="Adicionar tag"
+            placeholder={t('cardeditor.addTagPlaceholder')}
+            aria-label={t('cardeditor.addTagAria')}
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
                 setNewTag('')
@@ -813,16 +815,16 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
           {tagSuggestions.length > 0 && newTag.trim() && (
             <div className="absolute left-0 top-full z-20 mt-1 max-h-48 w-56 overflow-auto rounded-lg border border-line bg-raised shadow-lg">
               <ul>
-                {tagSuggestions.map((t, i) => (
-                  <li key={t}>
+                {tagSuggestions.map((tag, i) => (
+                  <li key={tag}>
                     <button
                       className={`w-full px-3 py-2 text-left text-sm ${i === tagSuggestIndex ? 'bg-accent text-accent-ink' : 'hover:bg-panel'}`}
                       onMouseDown={(e) => {
                         e.preventDefault()
-                        addTagInput(t)
+                        addTagInput(tag)
                       }}
                     >
-                      #{t}
+                      #{tag}
                     </button>
                   </li>
                 ))}
@@ -830,24 +832,24 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
             </div>
           )}
         </div>
-        <p className="mt-1 text-xs text-muted">Digite e veja as tags que já existem — se não houver, o Enter cria a tag nova.</p>
+        <p className="mt-1 text-xs text-muted">{t('cardeditor.tagsHint')}</p>
       </div>
 
       <div>
-        <span className="text-sm text-muted">Menções</span>
+        <span className="text-sm text-muted">{t('cardeditor.mentions')}</span>
         <div className="mt-1 flex flex-wrap items-center gap-1.5">
           {mentions.map((m) => (
             <span key={m.id} className="inline-flex items-center gap-1 rounded-full bg-raised px-3 py-1 text-sm">
               <button className="hover:underline" onClick={() => onOpenCard(m.id)}>
                 @{m.title}
               </button>
-              <button className="text-muted hover:text-danger" onClick={() => void removeMentionOf(m.id)} aria-label={`Remover menção a ${m.title}`}>
+              <button className="text-muted hover:text-danger" onClick={() => void removeMentionOf(m.id)} aria-label={t('cardeditor.removeMention', { title: m.title })}>
                 ×
               </button>
             </span>
           ))}
           <button className="rounded-full border border-line px-3 py-1 text-sm" onClick={() => setMentionPicker((v) => !v)}>
-            + Mencionar card
+            {t('cardeditor.addMention')}
           </button>
         </div>
         {mentionPicker && (
@@ -856,8 +858,8 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
               className="w-full rounded bg-raised px-3 py-2 text-sm outline-none"
               value={mentionQuery}
               onChange={(e) => setMentionQuery(e.target.value)}
-              placeholder="Buscar card para mencionar…"
-              aria-label="Buscar card para mencionar"
+              placeholder={t('cardeditor.mentionSearchPlaceholder')}
+              aria-label={t('cardeditor.mentionSearchAria')}
               autoFocus
             />
             <ul className="mt-1 max-h-40 overflow-auto">
@@ -868,7 +870,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
                   </button>
                 </li>
               ))}
-              {otherCards.length === 0 && <li className="px-3 py-2 text-sm text-muted">Nenhum card encontrado.</li>}
+              {otherCards.length === 0 && <li className="px-3 py-2 text-sm text-muted">{t('cardeditor.mentionNone')}</li>}
             </ul>
           </div>
         )}
@@ -876,7 +878,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
 
       {backlinks.length > 0 && (
         <div>
-          <span className="text-sm text-muted">Mencionado por</span>
+          <span className="text-sm text-muted">{t('cardeditor.mentionedBy')}</span>
           <ul className="mt-1 flex flex-col gap-1">
             {backlinks.map((b) => (
               <li key={b.id}>
@@ -893,9 +895,9 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
           único que já está no inventário de outro card não aparece nas
           opções — item único não pode estar em dois inventários. */}
       <div>
-        <span className="text-sm text-muted">Inventário</span>
+        <span className="text-sm text-muted">{t('cardeditor.inventory')}</span>
         <div className="mt-1 flex flex-wrap items-center gap-1.5">
-          {inventory.length === 0 && <span className="text-sm text-muted">Nenhum item. Adicione itens do tipo Item.</span>}
+          {inventory.length === 0 && <span className="text-sm text-muted">{t('cardeditor.inventoryEmpty')}</span>}
           {inventory.map((id) => {
             const item = cards.find((c) => c.id === id)
             if (!item) return null
@@ -907,7 +909,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
                 <button
                   className="text-muted hover:text-danger"
                   onClick={() => setInventory(inventory.filter((x) => x !== id))}
-                  aria-label={`Remover ${item.title} do inventário`}
+                  aria-label={t('cardeditor.removeFromInventory', { title: item.title })}
                 >
                   ×
                 </button>
@@ -915,14 +917,14 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
             )
           })}
           <button className="rounded-full border border-line px-3 py-1 text-sm" onClick={() => setInventoryPickerOpen((v) => !v)}>
-            + Adicionar item
+            {t('cardeditor.addItem')}
           </button>
         </div>
         {inventoryPickerOpen && (
           <div className="mt-2 rounded-lg border border-line bg-panel p-2">
             {candidates.length === 0 ? (
               <p className="px-3 py-2 text-sm text-muted">
-                Nenhum item disponível — crie cards do tipo Item. Itens únicos que já estão no inventário de outro card não aparecem aqui.
+                {t('cardeditor.noItemsAvailable')}
               </p>
             ) : (
               <ul className="max-h-40 overflow-auto">
@@ -949,34 +951,33 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
           ficha" cria uma cópia com o nome do card, vinculada a ele, e é
           a cópia que se edita. A base continua intacta na seção Fichas. */}
       <div>
-        <span className="text-sm text-muted">Ficha</span>
+        <span className="text-sm text-muted">{t('cardeditor.sheet')}</span>
         <div className="mt-1 flex flex-col gap-1.5">
-          {cardSheets.length === 0 && <span className="text-sm text-muted">Nenhuma ficha ligada a este card ainda.</span>}
+          {cardSheets.length === 0 && <span className="text-sm text-muted">{t('cardeditor.noSheets')}</span>}
           {cardSheets.map((sheet) => (
             <button key={sheet.id} className="w-fit rounded-lg border border-line bg-panel px-3 py-2 text-left text-sm hover:bg-raised" onClick={() => onOpenSheet(sheet.id)}>
               <span className="block font-medium">{sheet.name}</span>
               <span className="block text-xs text-muted">
-                {sheet.kind === 'simples' ? 'Ficha simples' : sheet.kind === 'planilha' ? 'Planilha' : 'PDF importado'} · Abrir ficha
+                {sheet.kind === 'simples' ? t('cardeditor.sheetKind.simple') : sheet.kind === 'planilha' ? t('cardeditor.sheetKind.spreadsheet') : t('cardeditor.sheetKind.pdf')} · {t('cardeditor.sheetOpen')}
               </span>
             </button>
           ))}
           <button className="w-fit rounded-full border border-line px-3 py-1 text-sm" onClick={() => setSheetPickerOpen((v) => !v)}>
-            + Escolher ficha
+            {t('cardeditor.chooseSheet')}
           </button>
         </div>
         {sheetPickerOpen && (
           <div className="mt-2 rounded-lg border border-line bg-panel p-2">
             {sheetBases.length === 0 ? (
               <p className="px-3 py-2 text-sm text-muted">
-                Nenhuma ficha-base serve para este card
-                {type ? ` (card de ${type.name})` : ''} — crie uma na seção Fichas ou importe um PDF/Excel.
+                {type ? t('cardeditor.noSheetBasesTyped', { name: type.name }) : t('cardeditor.noSheetBases')}
               </p>
             ) : (
               <>
                 <p className="px-3 py-2 text-sm text-muted">
                   {type
-                    ? `Fichas para card de ${type.name} — a base continua intacta: o Atlas cria uma cópia com o nome do card, e é a cópia que você edita.`
-                    : 'Fichas importadas (PDF/Excel) — este card não tem tipo, então só elas servem; a base continua intacta: o Atlas cria uma cópia com o nome do card.'}
+                    ? t('cardeditor.sheetPickerTyped', { name: type.name })
+                    : t('cardeditor.sheetPickerNoType')}
                 </p>
                 <ul className="max-h-40 overflow-auto">
                   {sheetBases.map((base) => {
@@ -986,12 +987,12 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
                         <button
                           className="w-full rounded px-3 py-2 text-left text-sm hover:bg-raised"
                           onClick={() => void chooseSheetBase(base)}
-                          aria-label={`Usar ${base.name} como base da ficha deste card`}
+                          aria-label={t('cardeditor.useSheetBase', { name: base.name })}
                         >
                           <span className="block font-medium">{base.name}</span>
                           <span className="block text-xs text-muted">
-                            {base.kind === 'simples' ? 'Ficha simples' : base.kind === 'planilha' ? 'Planilha' : 'PDF importado'}
-                            {template?.cardTypes?.length ? ` · Para card de ${template.cardTypes.join(' ou ')}` : ''}
+                            {base.kind === 'simples' ? t('cardeditor.sheetKind.simple') : base.kind === 'planilha' ? t('cardeditor.sheetKind.spreadsheet') : t('cardeditor.sheetKind.pdf')}
+                            {template?.cardTypes?.length ? t('cardeditor.sheetForTypes', { types: templateCardTypeNames(locale, template).join(locale === 'en' ? ' or ' : ' ou ') }) : ''}
                           </span>
                         </button>
                       </li>
@@ -1009,26 +1010,26 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
           Restaurar volta o card para ela (e guarda o estado atual como
           versão, para dar para voltar atrás); Excluir apaga só a versão. */}
       <div>
-        <span className="text-sm text-muted">Versões</span>
+        <span className="text-sm text-muted">{t('cardeditor.versions')}</span>
         <div className="mt-1">
           <button
             className="rounded border border-line px-3 py-1.5 text-sm"
             onClick={() => void (async () => { await loadVersions(); setShowVersions((v) => !v) })()}
           >
-            {showVersions ? 'Esconder versões' : `Ver versões (${versions.length})`}
+            {showVersions ? t('cardeditor.versionsHide') : t('cardeditor.versionsShow', { count: versions.length })}
           </button>
         </div>
         {showVersions && (
           <div className="mt-2 flex flex-col gap-2 rounded-xl border border-line bg-panel p-3">
             {versions.length === 0 ? (
-              <p className="text-sm text-muted">Nenhuma versão ainda — elas aparecem quando você edita e salva uma mudança maior.</p>
+              <p className="text-sm text-muted">{t('cardeditor.noVersions')}</p>
             ) : (
               versions.map((v) => (
                 <div key={v.id} className="rounded bg-raised px-3 py-2">
                   <div className="flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-sm">
-                        {new Date(v.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                        {new Date(v.createdAt).toLocaleString(locale, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
                         {v.title ? ` · ${v.title}` : ''}
                       </p>
                       <p className="truncate text-xs text-muted">
@@ -1038,23 +1039,23 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
                     </div>
                     <span className="flex shrink-0 gap-2">
                       <button className="rounded border border-line px-3 py-1 text-sm" onClick={() => setViewingVersion(viewingVersion?.id === v.id ? null : v)}>
-                        {viewingVersion?.id === v.id ? 'Fechar' : 'Ver'}
+                        {viewingVersion?.id === v.id ? t('common.close') : t('cardeditor.versionView')}
                       </button>
                       <button className="rounded border border-line px-3 py-1 text-sm" onClick={() => void restoreVersion(v)}>
-                        Restaurar
+                        {t('cardeditor.versionRestore')}
                       </button>
                       <button
                         className="rounded border border-line px-3 py-1 text-sm text-danger"
                         onClick={() => setVersionToDelete(v)}
-                        aria-label={`Apagar versão de ${new Date(v.createdAt).toLocaleString('pt-BR')}`}
+                        aria-label={t('cardeditor.deleteVersionAria', { date: new Date(v.createdAt).toLocaleString(locale) })}
                       >
-                        Excluir
+                        {t('common.delete')}
                       </button>
                     </span>
                   </div>
                   {viewingVersion?.id === v.id && (
                     <div className="mt-2 border-t border-line pt-2">
-                      <p className="whitespace-pre-wrap text-sm">{docText(v.content) || '(sem texto)'}</p>
+                      <p className="whitespace-pre-wrap text-sm">{docText(v.content) || t('cardeditor.noText')}</p>
                       {Object.keys(v.properties).length > 0 && (
                         <ul className="mt-2 flex flex-col gap-1 text-xs text-muted">
                           {Object.entries(v.properties).map(([key, value]) => (
@@ -1074,9 +1075,9 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
       </div>
       {versionToDelete !== null && (
         <ConfirmDialog
-          title="Apagar versão?"
-          message={`A versão de ${new Date(versionToDelete.createdAt).toLocaleString('pt-BR')} será apagada. O card não muda.`}
-          confirmLabel="Apagar"
+          title={t('cardeditor.deleteVersionTitle')}
+          message={t('cardeditor.deleteVersionMessage', { date: new Date(versionToDelete.createdAt).toLocaleString(locale) })}
+          confirmLabel={t('cardeditor.deleteVersionConfirm')}
           onCancel={() => setVersionToDelete(null)}
           onConfirm={() => void deleteVersion()}
         />
@@ -1084,8 +1085,8 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
 
       <div className="mt-auto border-t border-line pt-4">
         <ConfirmButton
-          label="Excluir card"
-          confirmLabel="Confirmar exclusão"
+          label={t('cardeditor.deleteCard')}
+          confirmLabel={t('cardeditor.confirmDeleteCard')}
           className="rounded border border-danger px-3 py-2 text-sm text-danger"
           onConfirm={() => {
             void removeCard(card.id)

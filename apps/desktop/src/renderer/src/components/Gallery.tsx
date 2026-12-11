@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { extractTags, plainText } from '@atlas/core/browser'
 import type { Card } from '@atlas/core'
 import { isVideoMedia, mediaUrl } from '../lib/media'
+import { useLocale, useT } from '../store/locale'
 import { useWorkspace } from '../store/workspace'
 
 /**
@@ -11,6 +12,8 @@ import { useWorkspace } from '../store/workspace'
  * mais recentes. Clicar num card abre o editor dele.
  */
 export function Gallery({ onOpenCard }: { onOpenCard: (id: string) => void }) {
+  const t = useT()
+  const locale = useLocale((s) => s.locale)
   const { cards, cardTypes, tags, media } = useWorkspace()
   const [query, setQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState<string | null>(null)
@@ -35,31 +38,31 @@ export function Gallery({ onOpenCard }: { onOpenCard: (id: string) => void }) {
     }
     if (tagFilter) list = list.filter((c) => extractTags(c.content).includes(tagFilter))
     list.sort((a, b) =>
-      sort === 'name' ? a.title.localeCompare(b.title) : b.updatedAt - a.updatedAt || b.createdAt - a.createdAt,
+      sort === 'name' ? a.title.localeCompare(b.title, locale) : b.updatedAt - a.updatedAt || b.createdAt - a.createdAt,
     )
     return list
-  }, [cards, query, typeFilter, tagFilter, sort])
+  }, [cards, query, typeFilter, tagFilter, sort, locale])
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="font-serif text-2xl">Galeria</h2>
+        <h2 className="font-serif text-2xl">{t('gallery.title')}</h2>
         <select
           className="rounded bg-panel px-2 py-1.5 text-sm outline-none"
           value={sort}
           onChange={(e) => setSort(e.target.value as 'name' | 'recent')}
-          aria-label="Ordenar galeria"
+          aria-label={t('gallery.sortAria')}
         >
-          <option value="name">Nome</option>
-          <option value="recent">Mais recentes</option>
+          <option value="name">{t('gallery.sort.name')}</option>
+          <option value="recent">{t('gallery.sort.recent')}</option>
         </select>
         <span className="flex-1" />
         <input
           className="w-56 rounded bg-panel px-3 py-2 text-sm outline-none"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Buscar…"
-          aria-label="Buscar na galeria"
+          placeholder={t('gallery.searchPlaceholder')}
+          aria-label={t('gallery.searchAria')}
         />
       </div>
 
@@ -68,7 +71,7 @@ export function Gallery({ onOpenCard }: { onOpenCard: (id: string) => void }) {
           className={`rounded-full px-3 py-1.5 text-sm ${typeFilter === null ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
           onClick={() => setTypeFilter(null)}
         >
-          Todos · {cards.length}
+          {t('gallery.all', { count: cards.length })}
         </button>
         {cardTypes.map((t) => (
           <button
@@ -84,7 +87,7 @@ export function Gallery({ onOpenCard }: { onOpenCard: (id: string) => void }) {
             className={`rounded-full px-3 py-1.5 text-sm ${typeFilter === '' ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
             onClick={() => setTypeFilter(typeFilter === '' ? null : '')}
           >
-            Sem tipo · {counts.get(null)}
+            {t('gallery.noTypeCount', { count: counts.get(null) ?? 0 })}
           </button>
         )}
       </div>
@@ -104,7 +107,7 @@ export function Gallery({ onOpenCard }: { onOpenCard: (id: string) => void }) {
       )}
 
       {visible.length === 0 ? (
-        <p className="py-8 text-center text-sm text-muted">Nenhum card encontrado.</p>
+        <p className="py-8 text-center text-sm text-muted">{t('gallery.empty')}</p>
       ) : (
         <ul className="grid min-h-0 flex-1 auto-rows-max grid-cols-[repeat(auto-fill,minmax(180px,1fr))] content-start gap-3 overflow-auto pr-1">
           {visible.map((card) => {
@@ -142,7 +145,7 @@ export function Gallery({ onOpenCard }: { onOpenCard: (id: string) => void }) {
                     )}
                   </span>
                   <span className="block px-3 py-2">
-                    <span className="block text-xs uppercase tracking-wide text-muted">{type?.name ?? 'Sem tipo'}</span>
+                    <span className="block text-xs uppercase tracking-wide text-muted">{type?.name ?? t('common.noType')}</span>
                     <span className="block truncate font-serif text-lg leading-tight">{card.title}</span>
                     {excerpt && <span className="mt-0.5 block truncate text-xs text-muted">{excerpt.slice(0, 80)}</span>}
                   </span>

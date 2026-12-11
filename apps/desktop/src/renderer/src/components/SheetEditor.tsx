@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { cellRefName, displayCellValue, evaluateSheet, isFormula, parseCellRef, spreadsheetBounds, spreadsheetMergeMap, type SpreadsheetCellStyle, type SpreadsheetSheetData } from '@atlas/core/browser'
+import { translateError } from '@atlas/core/locales'
+import { useLocale, useT } from '../store/locale'
 
 /**
  * Planilha (0.4.3): grade com letras de coluna e números de linha, fórmulas
@@ -18,8 +20,6 @@ const DEFAULT_COLS = 8
 const DEFAULT_ROWS = 12
 const MAX_COLS = 100
 const MAX_ROWS = 200
-
-const FORMULA_HINT = 'Fórmulas em português: =SOMA(A1:A3) · =MÉDIA(B1:B5) · =SE(A1>10;"Alto";"Baixo") · =MÁXIMO(A1:A5) · =MÍNIMO(A1:A5) · =E(A1>1;A1<10) · =OU(A1=5;A1=6) · =INT(A1) · =ARRED.PARA.BAIXO(A1) · =ARRED.PARA.CIMA(A1) · argumentos separados por ;'
 
 /** Estilo do .xlsx -> estilo da célula na tela. */
 function cellStyle(style: SpreadsheetCellStyle | undefined): React.CSSProperties {
@@ -52,6 +52,8 @@ export function SheetEditor({
   loadData?: () => Promise<SpreadsheetSheetData>
   saveData?: (data: SpreadsheetSheetData) => Promise<void>
 }) {
+  const t = useT()
+  const locale = useLocale((s) => s.locale)
   const [data, setData] = useState<SpreadsheetSheetData>({ cells: {} })
   const [loaded, setLoaded] = useState(false)
   const [cols, setCols] = useState(DEFAULT_COLS)
@@ -195,7 +197,7 @@ export function SheetEditor({
   }
 
   if (!loaded) {
-    return <p className="text-sm text-muted">Carregando a planilha…</p>
+    return <p className="text-sm text-muted">{t('sheeteditor.loading')}</p>
   }
 
   return (
@@ -229,15 +231,15 @@ export function SheetEditor({
               setDraft(selectedRaw)
             }
           }}
-          placeholder="Digite um valor ou uma fórmula (=SOMA(A1:A3))"
-          aria-label={`Fórmula da célula ${selectedRef}`}
+          placeholder={t('sheeteditor.formulaPlaceholder')}
+          aria-label={t('sheeteditor.formulaAria', { ref: selectedRef })}
         />
         <span className="shrink-0 text-xs text-muted">
-          {saveState === 'saving' ? 'Salvando…' : saveState === 'saved' ? 'Salvo' : saveState === 'error' ? 'Não salvo' : ''}
+          {saveState === 'saving' ? t('common.save.saving') : saveState === 'saved' ? t('sheeteditor.saved') : saveState === 'error' ? t('common.save.notSaved') : ''}
         </span>
       </div>
-      <p className="text-xs text-muted">{FORMULA_HINT}</p>
-      <div className="overflow-auto rounded-lg border border-line" role="grid" aria-label="Planilha do card">
+      <p className="text-xs text-muted">{t('sheeteditor.formulaHint')}</p>
+      <div className="overflow-auto rounded-lg border border-line" role="grid" aria-label={t('sheeteditor.gridAria')}>
         <table className="table-fixed border-collapse">
           <colgroup>
             <col className="w-10" />
@@ -247,7 +249,7 @@ export function SheetEditor({
           </colgroup>
           <thead>
             <tr>
-              <th className="sticky left-0 w-10 bg-raised px-1 py-1 text-xs text-muted" aria-label="Linhas" />
+              <th className="sticky left-0 w-10 bg-raised px-1 py-1 text-xs text-muted" aria-label={t('sheeteditor.rowsAria')} />
               {Array.from({ length: cols }, (_, c) => (
                 <th key={c} className="bg-raised px-1 py-1 text-xs text-muted">
                   {cellRefName(c, 0).replace(/[0-9]/g, '')}
@@ -265,8 +267,10 @@ export function SheetEditor({
                   if (merged && 'covered' in merged) return null
                   const raw = cells[ref] ?? ''
                   const isSelected = master.col === c && master.row === r
-                  const display = displayCellValue(results[ref], raw)
-                  const isError = display === '#ERRO'
+                  // Erro de fórmula no idioma (0.6.7): o motor devolve
+                  // `codigo: ...` e aqui vira a mensagem traduzida.
+                  const display = translateError(locale, displayCellValue(results[ref], raw))
+                  const isError = results[ref] !== undefined && !results[ref].ok
                   const style = cellStyle(data.styles?.[ref])
                   return (
                     <td
@@ -283,7 +287,7 @@ export function SheetEditor({
                           value={draft}
                           onChange={(e) => setDraft(e.target.value)}
                           onBlur={() => confirmEdit()}
-                          aria-label={`Editar célula ${ref}`}
+                          aria-label={t('sheeteditor.editCellAria', { ref })}
                         />
                       ) : (
                         <button
@@ -296,7 +300,7 @@ export function SheetEditor({
                             setEditing(false)
                           }}
                           onDoubleClick={() => startEditing(c, r)}
-                          aria-label={`Célula ${ref}${raw ? `, ${display}` : ', vazia'}`}
+                          aria-label={raw ? `${t('sheeteditor.cellAria', { ref })}, ${display}` : t('sheeteditor.cellAriaEmpty', { ref })}
                         >
                           {display || '\u00a0'}
                         </button>
@@ -311,10 +315,10 @@ export function SheetEditor({
       </div>
       <div className="flex gap-2">
         <button className="rounded border border-line px-3 py-1.5 text-sm" onClick={() => setCols((v) => Math.min(MAX_COLS, v + 1))}>
-          + Coluna
+          {t('sheeteditor.addColumn')}
         </button>
         <button className="rounded border border-line px-3 py-1.5 text-sm" onClick={() => setRows((v) => Math.min(MAX_ROWS, v + 1))}>
-          + Linha
+          {t('sheeteditor.addRow')}
         </button>
       </div>
     </div>

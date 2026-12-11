@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useLocale, useT } from '../store/locale'
 import { useWorkspace } from '../store/workspace'
 
 type TagsViewMode = 'list' | 'grid'
@@ -23,6 +24,8 @@ function loadMode(): TagsViewMode {
  *   pequenos cards quadrados. O botão alterna e o app lembra a escolha.
  */
 export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) => void; selectedTag?: string | null }) {
+  const t = useT()
+  const locale = useLocale((s) => s.locale)
   const tags = useWorkspace((s) => s.tags)
   const tagMeta = useWorkspace((s) => s.tagMeta)
   const setTagDescription = useWorkspace((s) => s.setTagDescription)
@@ -67,12 +70,12 @@ export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) 
     if (draft === undefined) {
       return (
         <p className="mt-2 text-sm text-muted">
-          {desc ?? 'Sem descrição.'}{' '}
+          {desc ?? t('tags.noDescription')}{' '}
           <button
             className="text-accent hover:underline"
             onClick={() => setEditing((e) => ({ ...e, [tag]: desc ?? '' }))}
           >
-            {desc ? 'Editar descrição' : 'Adicionar descrição'}
+            {desc ? t('tags.editDescription') : t('tags.addDescription')}
           </button>
         </p>
       )
@@ -81,12 +84,12 @@ export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) 
       <div className="mt-2 flex flex-col gap-2">
         <textarea
           spellCheck
-          lang="pt-BR"
+          lang={locale}
           className="min-h-16 w-full rounded bg-raised px-3 py-2 text-sm outline-none"
           value={draft}
           onChange={(e) => setEditing((prev) => ({ ...prev, [tag]: e.target.value }))}
-          placeholder="O que esta tag significa?"
-          aria-label={`Descrição da tag ${tag}`}
+          placeholder={t('tags.descriptionPlaceholder')}
+          aria-label={t('tags.descriptionAria', { tag })}
         />
         <div className="flex gap-2">
           <button
@@ -94,7 +97,7 @@ export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) 
             disabled={saving === tag}
             onClick={() => void save(tag)}
           >
-            Salvar
+            {t('common.save')}
           </button>
           <button
             className="rounded border border-line px-3 py-1.5 text-sm"
@@ -106,66 +109,65 @@ export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) 
               })
             }
           >
-            Cancelar
+            {t('common.cancel')}
           </button>
         </div>
       </div>
     )
   }
 
-  const selectedInfo = selected ? tags.find((t) => t.tag === selected) : undefined
+  const selectedInfo = selected ? tags.find((item) => item.tag === selected) : undefined
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex-1">
-          <h2 className="font-serif text-2xl">Tags</h2>
+          <h2 className="font-serif text-2xl">{t('nav.tags')}</h2>
           <p className="text-sm text-muted">
-            Cada tag pode ter uma descrição — o que ela significa no seu mundo. Clique numa tag para ver a descrição
-            dela aqui.
+            {t('tags.intro')}
           </p>
         </div>
-        <div className="flex rounded-lg border border-line p-0.5" role="group" aria-label="Modo de visualização das tags">
+        <div className="flex rounded-lg border border-line p-0.5" role="group" aria-label={t('tags.viewModeAria')}>
           <button
             className={`rounded-md px-3 py-1.5 text-sm ${mode === 'list' ? 'bg-accent font-medium text-accent-ink' : 'text-muted hover:text-ink'}`}
             aria-pressed={mode === 'list'}
             onClick={() => setViewMode('list')}
           >
-            Lista
+            {t('tags.list')}
           </button>
           <button
             className={`rounded-md px-3 py-1.5 text-sm ${mode === 'grid' ? 'bg-accent font-medium text-accent-ink' : 'text-muted hover:text-ink'}`}
             aria-pressed={mode === 'grid'}
             onClick={() => setViewMode('grid')}
           >
-            Grade
+            {t('tags.grid')}
           </button>
         </div>
       </div>
 
       {selectedInfo && (
-        <div className="rounded-xl border border-accent bg-panel p-4" aria-label={`Tag selecionada #${selectedInfo.tag}`}>
+        <div className="rounded-xl border border-accent bg-panel p-4" aria-label={t('tags.selectedAria', { tag: selectedInfo.tag })}>
           <div className="flex flex-wrap items-center gap-3">
             <span className="font-medium text-tag">#{selectedInfo.tag}</span>
             <span className="text-sm text-muted">
-              {selectedInfo.count} {selectedInfo.count === 1 ? 'card' : 'cards'}
+              {t(selectedInfo.count === 1 ? 'tags.count.one' : 'tags.count.other', { count: selectedInfo.count })}
             </span>
             <span className="flex-1" />
             <button
               className="rounded bg-accent px-3 py-1.5 text-sm font-medium text-accent-ink"
               onClick={() => onOpenTag(selectedInfo.tag)}
             >
-              Ver cards com esta tag
+              {t('tags.viewCards')}
             </button>
             <button className="rounded border border-line px-3 py-1.5 text-sm" onClick={() => setSelected(null)}>
-              Fechar
+              {t('common.close')}
             </button>
           </div>
           {descriptionEditor(selectedInfo.tag)}
         </div>
       )}
 
-      {tags.length === 0 && <p className="text-muted">Nenhuma tag ainda. Use #nome no texto de um card para criar uma.</p>}
+      {tags.length === 0 && <p className="text-muted">{t('tags.empty')}</p>}
 
       {mode === 'grid' ? (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
@@ -179,14 +181,14 @@ export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) 
                     active ? 'border-accent ring-1 ring-accent' : 'border-line'
                   }`}
                   aria-pressed={active}
-                  title={`Tag #${tag} — ${count} ${count === 1 ? 'card' : 'cards'}`}
+                  title={t(count === 1 ? 'tags.gridTitle.one' : 'tags.gridTitle.other', { tag, count })}
                   onClick={() => setSelected(tag)}
                 >
                   <span className="font-medium text-tag">#{tag}</span>
                   <span className="text-xs text-muted">
-                    {count} {count === 1 ? 'card' : 'cards'}
+                    {t(count === 1 ? 'tags.count.one' : 'tags.count.other', { count })}
                   </span>
-                  <span className="mt-1 line-clamp-4 text-left text-xs text-muted">{desc ?? 'Sem descrição.'}</span>
+                  <span className="mt-1 line-clamp-4 text-left text-xs text-muted">{desc ?? t('tags.noDescription')}</span>
                 </button>
               </li>
             )
@@ -208,21 +210,21 @@ export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) 
                     className="rounded bg-raised px-2.5 py-1 font-medium text-tag hover:underline"
                     aria-pressed={active}
                     onClick={() => setSelected(tag)}
-                    title="Ver a descrição desta tag"
+                    title={t('tags.viewDescription')}
                   >
                     #{tag}
                   </button>
                   <span className="text-sm text-muted">
-                    {count} {count === 1 ? 'card' : 'cards'}
+                    {t(count === 1 ? 'tags.count.one' : 'tags.count.other', { count })}
                   </span>
                   <span className="flex-1" />
                   <button className="rounded border border-line px-3 py-1 text-sm" onClick={() => onOpenTag(tag)}>
-                    Ver cards
+                    {t('tags.viewCardsShort')}
                   </button>
                 </div>
                 {active && descriptionEditor(tag)}
                 {!active && (
-                  <p className="mt-2 text-sm text-muted">{descriptionOf(tag) ?? 'Sem descrição.'}</p>
+                  <p className="mt-2 text-sm text-muted">{descriptionOf(tag) ?? t('tags.noDescription')}</p>
                 )}
               </li>
             )

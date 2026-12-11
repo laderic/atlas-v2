@@ -3,6 +3,7 @@ import type { Book, Card, Chapter, ChapterRevision, TimelineEvent, WorldCalendar
 import { countWords, findTrigger, formatFantasyDate, normalizeTag, replaceRange, type TextTrigger } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
 import { useChapterAutosave } from '../lib/autosave'
+import { useLocale, useT } from '../store/locale'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -14,16 +15,9 @@ import { ConfirmDialog } from './ConfirmDialog'
  * (snapshots com data, que podem ser restaurados — e apagados).
  */
 
-const SAVE_LABEL: Record<string, string> = {
-  idle: '',
-  dirty: 'Editando…',
-  saving: 'Salvando…',
-  saved: 'Salvo',
-  error: 'Não salvo — tente de novo',
-}
-
 /** Menções `@Título` e tags `#tag` do texto, clicáveis, na leitura do capítulo. */
 function ChapterReading({ text, onOpenCard, onOpenTag }: { text: string; onOpenCard: (id: string) => void; onOpenTag: (tag: string) => void }) {
+  const t = useT()
   const cards = useWorkspace((s) => s.cards)
   const parts = useMemo(() => {
     const titles = cards.map((c) => c.title).filter((t) => t !== '').sort((a, b) => b.length - a.length)
@@ -40,7 +34,7 @@ function ChapterReading({ text, onOpenCard, onOpenTag }: { text: string; onOpenC
         out.push({
           key: key++,
           node: card ? (
-            <button className="font-medium text-blue-400 underline hover:text-blue-300" title={`Abrir o card ${card.title}`} onClick={() => onOpenCard(card.id)}>
+            <button className="font-medium text-blue-400 underline hover:text-blue-300" title={t('writing.mention.openCard', { title: card.title })} onClick={() => onOpenCard(card.id)}>
               @{m[1]}
             </button>
           ) : (
@@ -52,7 +46,7 @@ function ChapterReading({ text, onOpenCard, onOpenTag }: { text: string; onOpenC
         out.push({
           key: key++,
           node: (
-            <button className="font-medium text-orange-400 underline hover:text-orange-300" title={`Ver os cards com a tag #${tag}`} onClick={() => onOpenTag(tag)}>
+            <button className="font-medium text-orange-400 underline hover:text-orange-300" title={t('writing.mention.openTag', { tag })} onClick={() => onOpenTag(tag)}>
               #{tag}
             </button>
           ),
@@ -64,7 +58,7 @@ function ChapterReading({ text, onOpenCard, onOpenTag }: { text: string; onOpenC
     return out
   }, [text, cards, onOpenCard, onOpenTag])
 
-  if (text === '') return <span className="text-muted">Nada escrito ainda.</span>
+  if (text === '') return <span className="text-muted">{t('writing.reading.empty')}</span>
   return (
     <>
       {parts.map((p) => (
@@ -90,6 +84,8 @@ function ChapterEditor({
   onOpenCard: (id: string) => void
   onOpenTag: (tag: string) => void
 }) {
+  const t = useT()
+  const locale = useLocale((s) => s.locale)
   const cards = useWorkspace((s) => s.cards)
   const worldTags = useWorkspace((s) => s.tags)
   const [text, setText] = useState(chapter.content)
@@ -103,12 +99,20 @@ function ChapterEditor({
   const [trigger, setTrigger] = useState<TextTrigger | null>(null)
   const [triggerIndex, setTriggerIndex] = useState(0)
 
+  const SAVE_LABEL: Record<string, string> = {
+    idle: '',
+    dirty: t('writing.save.editing'),
+    saving: t('common.save.saving'),
+    saved: t('writing.save.saved'),
+    error: t('writing.save.error'),
+  }
+
   // Trocar de capítulo recarrega o texto e as revisões.
   useEffect(() => {
     setText(chapter.content)
     setTitle(chapter.title)
     void (async () => {
-      const list = await safeCall('Não foi possível carregar as revisões', () => window.atlas.books.revisions(chapter.id))
+      const list = await safeCall(t('writing.revisions.loadError'), () => window.atlas.books.revisions(chapter.id))
       setRevisions(list)
     })()
   }, [chapter.id, chapter.content, chapter.title])
@@ -154,13 +158,13 @@ function ChapterEditor({
   }, [insertAtCursor, insertRef])
 
   const reloadRevisions = async () => {
-    const list = await safeCall('Não foi possível carregar as revisões', () => window.atlas.books.revisions(chapter.id))
+    const list = await safeCall(t('writing.revisions.loadError'), () => window.atlas.books.revisions(chapter.id))
     setRevisions(list)
   }
 
   const restore = async (revision: ChapterRevision) => {
     await flush()
-    const updated = await safeCall('Não foi possível restaurar a revisão', () => window.atlas.books.restoreRevision(revision.id))
+    const updated = await safeCall(t('writing.revisions.restoreError'), () => window.atlas.books.restoreRevision(revision.id))
     setText(updated.content)
     await reloadRevisions()
   }
@@ -168,7 +172,7 @@ function ChapterEditor({
   const deleteRevision = async () => {
     if (!revisionToDelete) return
     await flush()
-    await safeCall('Não foi possível apagar a revisão', () => window.atlas.books.removeRevision(revisionToDelete.id))
+    await safeCall(t('writing.revisions.deleteError'), () => window.atlas.books.removeRevision(revisionToDelete.id))
     setRevisions((prev) => prev.filter((r) => r.id !== revisionToDelete.id))
     setRevisionToDelete(null)
   }
@@ -240,21 +244,21 @@ function ChapterEditor({
             setTitle(e.target.value)
             if (e.target.value.trim()) void onTitleChange(e.target.value)
           }}
-          aria-label="Título do capítulo"
+          aria-label={t('writing.editor.titleAria')}
         />
         <span className="shrink-0 text-sm text-muted" aria-live="polite">
           {SAVE_LABEL[status] ?? ''}
         </span>
       </div>
       <p className="text-sm text-muted">
-        {words} {words === 1 ? 'palavra' : 'palavras'}
-        {revisions.length > 0 && ` · ${revisions.length} ${revisions.length === 1 ? 'revisão' : 'revisões'}`}
+        {words} {words === 1 ? t('common.words.one') : t('common.words.other')}
+        {revisions.length > 0 && ` · ${revisions.length} ${revisions.length === 1 ? t('writing.revisions.count.one') : t('writing.revisions.count.other')}`}
       </p>
       <label className="relative flex min-h-0 flex-1 flex-col">
         <textarea
           ref={textRef}
           spellCheck
-          lang="pt-BR"
+          lang={locale}
           className="min-h-64 flex-1 resize-y rounded-lg bg-panel px-4 py-3 font-serif text-base leading-relaxed outline-none"
           value={text}
           onChange={(e) => {
@@ -270,8 +274,8 @@ function ChapterEditor({
             // Deixa o clique na sugestão acontecer antes de fechar.
             window.setTimeout(() => setTrigger(null), 150)
           }}
-          placeholder="Escreva o capítulo aqui… (digite @ para mencionar um card, # para uma tag)"
-          aria-label="Texto do capítulo"
+          placeholder={t('writing.editor.placeholder')}
+          aria-label={t('writing.editor.textAria')}
         />
         {trigger && triggerCount > 0 && (
           <div className="absolute left-0 top-full z-20 mt-1 max-h-48 w-full overflow-auto rounded-lg border border-line bg-raised shadow-lg">
@@ -315,7 +319,7 @@ function ChapterEditor({
                         insertTriggerTag(trigger.query)
                       }}
                     >
-                      Criar tag #{normalizeTag(trigger.query)}
+                      {t('writing.trigger.createTag', { tag: normalizeTag(trigger.query) })}
                     </button>
                   </li>
                 )}
@@ -326,43 +330,43 @@ function ChapterEditor({
       </label>
       {/* Leitura: o texto com @ em azul e # em laranja, clicáveis. */}
       <div>
-        <span className="text-sm text-muted">Leitura</span>
+        <span className="text-sm text-muted">{t('writing.reading.title')}</span>
         <div className="mt-1 whitespace-pre-wrap rounded-lg bg-panel px-4 py-3 font-serif text-base leading-relaxed">
           <ChapterReading text={text} onOpenCard={onOpenCard} onOpenTag={onOpenTag} />
         </div>
-        <p className="mt-1 text-xs text-muted">Clique numa menção azul para abrir o card, ou numa tag laranja para ir para a tela de Tags.</p>
+        <p className="mt-1 text-xs text-muted">{t('writing.reading.hint')}</p>
       </div>
       <div>
         <button className="rounded border border-line px-3 py-1.5 text-sm" onClick={() => void (async () => { await reloadRevisions(); setShowRevisions((v) => !v) })()}>
-          {showRevisions ? 'Esconder revisões' : `Ver revisões (${revisions.length})`}
+          {showRevisions ? t('writing.revisions.hide') : t('writing.revisions.show', { count: revisions.length })}
         </button>
       </div>
       {showRevisions && (
         <div className="flex flex-col gap-2 rounded-xl border border-line bg-panel p-3">
           {revisions.length === 0 ? (
-            <p className="text-sm text-muted">Nenhuma revisão ainda — elas aparecem quando você escreve e salva uma mudança maior.</p>
+            <p className="text-sm text-muted">{t('writing.revisions.empty')}</p>
           ) : (
             revisions.map((rev) => (
               <div key={rev.id} className="flex items-center justify-between gap-2 rounded bg-raised px-3 py-2">
                 <div className="min-w-0">
                   <p className="text-sm">
-                    {new Date(rev.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                    {new Date(rev.createdAt).toLocaleString(locale, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
                   </p>
                   <p className="truncate text-xs text-muted">
-                    {rev.wordCount} palavras · {rev.content.slice(0, 80)}
+                    {rev.wordCount} {rev.wordCount === 1 ? t('common.words.one') : t('common.words.other')} · {rev.content.slice(0, 80)}
                     {rev.content.length > 80 ? '…' : ''}
                   </p>
                 </div>
                 <span className="flex shrink-0 gap-2">
                   <button className="rounded border border-line px-3 py-1 text-sm" onClick={() => void restore(rev)}>
-                    Restaurar
+                    {t('writing.revisions.restore')}
                   </button>
                   <button
                     className="rounded border border-line px-3 py-1 text-sm text-danger"
                     onClick={() => setRevisionToDelete(rev)}
-                    aria-label={`Apagar revisão de ${new Date(rev.createdAt).toLocaleString('pt-BR')}`}
+                    aria-label={t('writing.revisions.deleteAria', { date: new Date(rev.createdAt).toLocaleString(locale) })}
                   >
-                    Excluir
+                    {t('common.delete')}
                   </button>
                 </span>
               </div>
@@ -372,9 +376,9 @@ function ChapterEditor({
       )}
       {revisionToDelete !== null && (
         <ConfirmDialog
-          title="Apagar revisão?"
-          message={`A revisão de ${new Date(revisionToDelete.createdAt).toLocaleString('pt-BR')} será apagada. O texto atual do capítulo não muda.`}
-          confirmLabel="Apagar"
+          title={t('writing.revisions.deleteTitle')}
+          message={t('writing.revisions.deleteMessage', { date: new Date(revisionToDelete.createdAt).toLocaleString(locale) })}
+          confirmLabel={t('writing.delete')}
           onCancel={() => setRevisionToDelete(null)}
           onConfirm={() => void deleteRevision()}
         />
@@ -389,6 +393,8 @@ function ChapterEditor({
  * posição do cursor; clicar num evento insere a referência a ele.
  */
 function WorldPanel({ worldId, onInsert }: { worldId: string; onInsert: (text: string) => void }) {
+  const t = useT()
+  const locale = useLocale((s) => s.locale)
   const cards = useWorkspace((s) => s.cards)
   const [tab, setTab] = useState<'cards' | 'eventos'>('cards')
   const [query, setQuery] = useState('')
@@ -398,8 +404,8 @@ function WorldPanel({ worldId, onInsert }: { worldId: string; onInsert: (text: s
   useEffect(() => {
     void (async () => {
       const [cal, evts] = await Promise.all([
-        safeCall('Não foi possível carregar o calendário', () => window.atlas.calendar.get(worldId)),
-        safeCall('Não foi possível carregar os eventos', () => window.atlas.timeline.list(worldId)),
+        safeCall(t('writing.panel.calendarError'), () => window.atlas.calendar.get(worldId)),
+        safeCall(t('writing.panel.eventsError'), () => window.atlas.timeline.list(worldId)),
       ])
       setCalendar(cal)
       setEvents(evts)
@@ -411,16 +417,16 @@ function WorldPanel({ worldId, onInsert }: { worldId: string; onInsert: (text: s
   const filteredEvents = events.filter((e) => q === '' || e.title.toLowerCase().includes(q) || e.description.toLowerCase().includes(q))
 
   return (
-    <aside className="flex w-64 shrink-0 flex-col gap-3 overflow-auto rounded-xl border border-line bg-panel p-4" aria-label="Coisas do mundo">
-      <h3 className="font-serif text-lg">Do mundo</h3>
-      <div className="flex gap-1 rounded-lg bg-raised p-1" role="tablist" aria-label="Acesso ao mundo">
+    <aside className="flex w-64 shrink-0 flex-col gap-3 overflow-auto rounded-xl border border-line bg-panel p-4" aria-label={t('writing.panel.aria')}>
+      <h3 className="font-serif text-lg">{t('writing.panel.title')}</h3>
+      <div className="flex gap-1 rounded-lg bg-raised p-1" role="tablist" aria-label={t('writing.panel.tabsAria')}>
         <button
           role="tab"
           aria-selected={tab === 'cards'}
           className={`flex-1 rounded-md px-2 py-1.5 text-sm ${tab === 'cards' ? 'bg-accent font-medium text-accent-ink' : 'text-muted hover:text-ink'}`}
           onClick={() => setTab('cards')}
         >
-          Cards
+          {t('nav.cards')}
         </button>
         <button
           role="tab"
@@ -428,31 +434,31 @@ function WorldPanel({ worldId, onInsert }: { worldId: string; onInsert: (text: s
           className={`flex-1 rounded-md px-2 py-1.5 text-sm ${tab === 'eventos' ? 'bg-accent font-medium text-accent-ink' : 'text-muted hover:text-ink'}`}
           onClick={() => setTab('eventos')}
         >
-          Eventos
+          {t('nav.eventos')}
         </button>
       </div>
       <input
         className="rounded bg-raised px-3 py-2 text-sm outline-none"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder={tab === 'cards' ? 'Buscar card…' : 'Buscar evento…'}
-        aria-label={tab === 'cards' ? 'Buscar card' : 'Buscar evento'}
+        placeholder={tab === 'cards' ? t('writing.panel.searchCard') : t('writing.panel.searchEvent')}
+        aria-label={tab === 'cards' ? t('writing.panel.searchCardAria') : t('writing.panel.searchEventAria')}
       />
-      <p className="text-xs text-muted">Clique para inserir no texto do capítulo.</p>
+      <p className="text-xs text-muted">{t('writing.panel.hint')}</p>
       {tab === 'cards' ? (
         <ul className="flex flex-col gap-1">
           {filteredCards.map((card) => (
             <li key={card.id}>
               <button
                 className="w-full rounded-lg border border-line bg-raised px-3 py-2 text-left text-sm hover:bg-panel"
-                title={`Inserir @${card.title} no texto`}
+                title={t('writing.panel.insertCard', { title: card.title })}
                 onClick={() => onInsert(`@${card.title} `)}
               >
                 <span className="block truncate">@{card.title}</span>
               </button>
             </li>
           ))}
-          {filteredCards.length === 0 && <li className="text-sm text-muted">Nenhum card encontrado.</li>}
+          {filteredCards.length === 0 && <li className="text-sm text-muted">{t('writing.panel.noCards')}</li>}
         </ul>
       ) : (
         <ul className="flex flex-col gap-1">
@@ -460,15 +466,15 @@ function WorldPanel({ worldId, onInsert }: { worldId: string; onInsert: (text: s
             <li key={event.id}>
               <button
                 className="w-full rounded-lg border border-line bg-raised px-3 py-2 text-left text-sm hover:bg-panel"
-                title="Inserir a referência a este evento no texto"
-                onClick={() => onInsert(`[Evento: ${event.title}${calendar ? ` — ${formatFantasyDate(calendar, event)}` : ''}] `)}
+                title={t('writing.panel.insertEvent')}
+                onClick={() => onInsert(`[Evento: ${event.title}${calendar ? ` — ${formatFantasyDate(calendar, event, locale)}` : ''}] `)}
               >
                 <span className="block truncate font-medium">{event.title}</span>
-                {calendar && <span className="block truncate text-xs text-muted">{formatFantasyDate(calendar, event)}</span>}
+                {calendar && <span className="block truncate text-xs text-muted">{formatFantasyDate(calendar, event, locale)}</span>}
               </button>
             </li>
           ))}
-          {filteredEvents.length === 0 && <li className="text-sm text-muted">Nenhum evento ainda — crie na Linha do tempo.</li>}
+          {filteredEvents.length === 0 && <li className="text-sm text-muted">{t('writing.panel.noEvents')}</li>}
         </ul>
       )}
     </aside>
@@ -476,6 +482,7 @@ function WorldPanel({ worldId, onInsert }: { worldId: string; onInsert: (text: s
 }
 
 export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: string; onOpenCard: (id: string) => void; onOpenTag: (tag: string) => void }) {
+  const t = useT()
   const [books, setBooks] = useState<Book[]>([])
   const [chapters, setChapters] = useState<Chapter[]>([])
   const [selectedBookId, setSelectedBookId] = useState<string | null>(null)
@@ -492,7 +499,7 @@ export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: strin
   const loadBooks = useCallback(async () => {
     setLoading(true)
     try {
-      const list = await safeCall('Não foi possível carregar os livros', () => window.atlas.books.list(worldId))
+      const list = await safeCall(t('writing.books.loadError'), () => window.atlas.books.list(worldId))
       setBooks(list)
       if (list.length > 0) setSelectedBookId((prev) => prev ?? list[0].id)
     } finally {
@@ -505,7 +512,7 @@ export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: strin
   }, [loadBooks])
 
   const loadChapters = useCallback(async (bookId: string) => {
-    const list = await safeCall('Não foi possível carregar os capítulos', () => window.atlas.books.chapters(bookId))
+    const list = await safeCall(t('writing.chapters.loadError'), () => window.atlas.books.chapters(bookId))
     setChapters(list)
     setSelectedChapterId((prev) => (list.some((c) => c.id === prev) ? prev : (list[0]?.id ?? null)))
   }, [])
@@ -520,7 +527,7 @@ export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: strin
 
   const createBook = async () => {
     if (!newBookTitle.trim()) return
-    const created = await safeCall('Não foi possível criar o livro', () => window.atlas.books.create(worldId, { title: newBookTitle.trim() }))
+    const created = await safeCall(t('writing.books.createError'), () => window.atlas.books.create(worldId, { title: newBookTitle.trim() }))
     setBooks((prev) => [...prev, created])
     setSelectedBookId(created.id)
     setNewBookTitle('')
@@ -528,7 +535,7 @@ export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: strin
 
   const deleteBook = async () => {
     if (!bookToDelete) return
-    await safeCall('Não foi possível apagar o livro', () => window.atlas.books.remove(bookToDelete.id))
+    await safeCall(t('writing.books.deleteError'), () => window.atlas.books.remove(bookToDelete.id))
     setBooks((prev) => prev.filter((b) => b.id !== bookToDelete.id))
     if (selectedBookId === bookToDelete.id) setSelectedBookId(null)
     setBookToDelete(null)
@@ -541,11 +548,11 @@ export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: strin
     setExporting(true)
     try {
       const result = await safeCall(
-        format === 'pdf' ? 'Não foi possível exportar o livro em PDF' : 'Não foi possível exportar o livro em EPUB',
+        format === 'pdf' ? t('writing.books.exportPdfError') : t('writing.books.exportEpubError'),
         () => (format === 'pdf' ? window.atlas.exports.bookPdf(selectedBook.id) : window.atlas.exports.bookEpub(selectedBook.id)),
       )
       if (!result.cancelled && result.path) {
-        useUi.getState().showToast(`Livro exportado em ${format.toUpperCase()}: ${result.path}`)
+        useUi.getState().showToast(t('writing.books.exported', { format: format.toUpperCase(), path: result.path }))
       }
     } finally {
       setExporting(false)
@@ -554,7 +561,7 @@ export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: strin
 
   const createChapter = async () => {
     if (!selectedBook || !newChapterTitle.trim()) return
-    const created = await safeCall('Não foi possível criar o capítulo', () => window.atlas.books.addChapter(selectedBook.id, { title: newChapterTitle.trim() }))
+    const created = await safeCall(t('writing.chapters.createError'), () => window.atlas.books.addChapter(selectedBook.id, { title: newChapterTitle.trim() }))
     setChapters((prev) => [...prev, created])
     setSelectedChapterId(created.id)
     setNewChapterTitle('')
@@ -562,7 +569,7 @@ export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: strin
 
   const deleteChapter = async () => {
     if (!chapterToDelete) return
-    await safeCall('Não foi possível apagar o capítulo', () => window.atlas.books.removeChapter(chapterToDelete.id))
+    await safeCall(t('writing.chapters.deleteError'), () => window.atlas.books.removeChapter(chapterToDelete.id))
     setChapters((prev) => prev.filter((c) => c.id !== chapterToDelete.id))
     if (selectedChapterId === chapterToDelete.id) setSelectedChapterId(null)
     setChapterToDelete(null)
@@ -570,26 +577,26 @@ export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: strin
 
   const changeChapterTitle = async (title: string) => {
     if (!selectedChapter) return
-    const updated = await safeCall('Não foi possível renomear o capítulo', () => window.atlas.books.updateChapter(selectedChapter.id, { title }))
+    const updated = await safeCall(t('writing.chapters.renameError'), () => window.atlas.books.updateChapter(selectedChapter.id, { title }))
     setChapters((prev) => prev.map((c) => (c.id === updated.id ? updated : c)))
   }
 
   if (loading) {
-    return <p className="text-muted">Carregando os livros…</p>
+    return <p className="text-muted">{t('writing.books.loading')}</p>
   }
 
   return (
     <div className="flex min-h-0 flex-1 gap-4">
-      <aside className="flex w-60 shrink-0 flex-col gap-4 overflow-auto" aria-label="Livros e capítulos">
+      <aside className="flex w-60 shrink-0 flex-col gap-4 overflow-auto" aria-label={t('writing.books.asideAria')}>
         <section>
-          <h2 className="font-serif text-2xl">Livros</h2>
+          <h2 className="font-serif text-2xl">{t('writing.books.title')}</h2>
           <div className="mt-2 flex gap-2">
             <input
               className="min-w-0 flex-1 rounded bg-panel px-3 py-2 text-sm outline-none"
               value={newBookTitle}
               onChange={(e) => setNewBookTitle(e.target.value)}
-              placeholder="Novo livro…"
-              aria-label="Título do novo livro"
+              placeholder={t('writing.books.newPlaceholder')}
+              aria-label={t('writing.books.newAria')}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') void createBook()
               }}
@@ -610,39 +617,39 @@ export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: strin
                 <button
                   className="shrink-0 rounded border border-line px-2 py-1 text-xs text-danger"
                   onClick={() => setBookToDelete(book)}
-                  aria-label={`Apagar livro ${book.title}`}
+                  aria-label={t('writing.books.deleteAria', { title: book.title })}
                 >
                   ×
                 </button>
               </li>
             ))}
-            {books.length === 0 && <li className="text-sm text-muted">Nenhum livro ainda.</li>}
+            {books.length === 0 && <li className="text-sm text-muted">{t('writing.books.empty')}</li>}
           </ul>
           {selectedBook && (
             <div className="mt-3 flex flex-col gap-2 rounded-lg border border-line bg-raised p-3">
-              <span className="text-xs font-medium text-muted">Exportar “{selectedBook.title}”</span>
+              <span className="text-xs font-medium text-muted">{t('writing.books.exportTitle', { title: selectedBook.title })}</span>
               <div className="flex gap-2">
                 <button className="flex-1 rounded bg-accent px-3 py-2 text-sm font-medium text-accent-ink disabled:opacity-50" onClick={() => void exportBook('pdf')} disabled={exporting}>
-                  Exportar PDF
+                  {t('writing.books.exportPdf')}
                 </button>
                 <button className="flex-1 rounded border border-line bg-panel px-3 py-2 text-sm disabled:opacity-50" onClick={() => void exportBook('epub')} disabled={exporting}>
-                  Exportar EPUB
+                  {t('writing.books.exportEpub')}
                 </button>
               </div>
-              <span className="text-xs text-muted">O PDF sai com a capa do mundo, se houver; o EPUB abre em leitores comuns.</span>
+              <span className="text-xs text-muted">{t('writing.books.exportNote')}</span>
             </div>
           )}
         </section>
         {selectedBook && (
           <section>
-            <h3 className="font-serif text-lg">Capítulos</h3>
+            <h3 className="font-serif text-lg">{t('writing.chapters.title')}</h3>
             <div className="mt-2 flex gap-2">
               <input
                 className="min-w-0 flex-1 rounded bg-panel px-3 py-2 text-sm outline-none"
                 value={newChapterTitle}
                 onChange={(e) => setNewChapterTitle(e.target.value)}
-                placeholder="Novo capítulo…"
-                aria-label="Título do novo capítulo"
+                placeholder={t('writing.chapters.newPlaceholder')}
+                aria-label={t('writing.chapters.newAria')}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') void createChapter()
                 }}
@@ -663,19 +670,19 @@ export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: strin
                   <button
                     className="shrink-0 rounded border border-line px-2 py-1 text-xs text-danger"
                     onClick={() => setChapterToDelete(chapter)}
-                    aria-label={`Apagar capítulo ${chapter.title}`}
+                    aria-label={t('writing.chapters.deleteAria', { title: chapter.title })}
                   >
                     ×
                   </button>
                 </li>
               ))}
-              {chapters.length === 0 && <li className="text-sm text-muted">Nenhum capítulo ainda.</li>}
+              {chapters.length === 0 && <li className="text-sm text-muted">{t('writing.chapters.empty')}</li>}
             </ul>
           </section>
         )}
       </aside>
 
-      <section className="flex min-w-0 flex-1 flex-col" aria-label="Editor do capítulo">
+      <section className="flex min-w-0 flex-1 flex-col" aria-label={t('writing.editor.sectionAria')}>
         {selectedChapter ? (
           <ChapterEditor
             key={selectedChapter.id}
@@ -688,9 +695,9 @@ export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: strin
           />
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
-            <h3 className="font-serif text-2xl">{selectedBook ? 'Escolha um capítulo' : 'Crie seu primeiro livro'}</h3>
+            <h3 className="font-serif text-2xl">{selectedBook ? t('writing.empty.chooseChapter') : t('writing.empty.createFirstBook')}</h3>
             <p className="text-muted">
-              {selectedBook ? 'Clique num capítulo à esquerda para escrever.' : 'Livros e capítulos guardam a escrita do mundo, com revisões.'}
+              {selectedBook ? t('writing.empty.chooseChapterHint') : t('writing.empty.createFirstBookHint')}
             </p>
           </div>
         )}
@@ -705,18 +712,18 @@ export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: strin
 
       {bookToDelete !== null && (
         <ConfirmDialog
-          title="Apagar livro?"
-          message={`O livro "${bookToDelete.title}" e todos os capítulos dele serão apagados.`}
-          confirmLabel="Apagar"
+          title={t('writing.books.deleteTitle')}
+          message={t('writing.books.deleteMessage', { title: bookToDelete.title })}
+          confirmLabel={t('writing.delete')}
           onCancel={() => setBookToDelete(null)}
           onConfirm={() => void deleteBook()}
         />
       )}
       {chapterToDelete !== null && (
         <ConfirmDialog
-          title="Apagar capítulo?"
-          message={`O capítulo "${chapterToDelete.title}" e as revisões dele serão apagados.`}
-          confirmLabel="Apagar"
+          title={t('writing.chapters.deleteTitle')}
+          message={t('writing.chapters.deleteMessage', { title: chapterToDelete.title })}
+          confirmLabel={t('writing.delete')}
           onCancel={() => setChapterToDelete(null)}
           onConfirm={() => void deleteChapter()}
         />

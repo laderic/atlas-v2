@@ -3,6 +3,7 @@ import type { Board, BoardEdge, BoardNode, Card, MediaItem } from '@atlas/core'
 import { extractTags } from '@atlas/core/browser'
 import { mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
+import { useT } from '../store/locale'
 import { useWorkspace } from '../store/workspace'
 import { LoadingState } from './LoadingState'
 
@@ -27,6 +28,7 @@ type UndoAction =
   | { kind: 'removeEdge'; edge: BoardEdge }
 
 export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard: (id: string) => void }) {
+  const t = useT()
   const { cards, cardTypes, tags } = useWorkspace()
   const [boards, setBoards] = useState<Board[]>([])
   const [activeBoardId, setActiveBoardId] = useState<string | null>(null)
@@ -77,11 +79,11 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
   const loadBoards = useCallback(async () => {
     setLoading(true)
     try {
-      let list = await safeCall('Não foi possível carregar os quadros', () => window.atlas.boards.list(worldId))
+      let list = await safeCall(t('board.loadError'), () => window.atlas.boards.list(worldId))
       if (list.length === 0) {
         // Mundos antigos sem quadro ganham o "Quadro" padrão (0.3.0).
-        await safeCall('Não foi possível abrir o quadro', () => window.atlas.boards.ensure(worldId))
-        list = await safeCall('Não foi possível carregar os quadros', () => window.atlas.boards.list(worldId))
+        await safeCall(t('board.openError'), () => window.atlas.boards.ensure(worldId))
+        list = await safeCall(t('board.loadError'), () => window.atlas.boards.list(worldId))
       }
       setBoards(list)
       setActiveBoardId(list[0]?.id ?? null)
@@ -115,9 +117,9 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     void (async () => {
       try {
         const [n, e, m] = await Promise.all([
-          safeCall('Não foi possível carregar os nós', () => window.atlas.boards.nodes(activeBoardId)),
-          safeCall('Não foi possível carregar as ligações', () => window.atlas.boards.edges(activeBoardId)),
-          safeCall('Não foi possível carregar a mídia', () => window.atlas.media.list(worldId)),
+          safeCall(t('board.nodes.loadError'), () => window.atlas.boards.nodes(activeBoardId)),
+          safeCall(t('board.edges.loadError'), () => window.atlas.boards.edges(activeBoardId)),
+          safeCall(t('board.media.loadError'), () => window.atlas.media.list(worldId)),
         ])
         if (!cancelled) {
           setNodes(n)
@@ -144,20 +146,20 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     try {
       switch (action.kind) {
         case 'addNode': {
-          await safeCall('Não foi possível desfazer', () => window.atlas.boards.removeNode(action.nodeId))
+          await safeCall(t('board.undoError'), () => window.atlas.boards.removeNode(action.nodeId))
           setNodes((prev) => prev.filter((n) => n.id !== action.nodeId))
           setEdges((prev) => prev.filter((e) => e.sourceCardId !== action.cardId && e.targetCardId !== action.cardId))
           break
         }
         case 'removeNode': {
-          const node = await safeCall('Não foi possível desfazer', () =>
+          const node = await safeCall(t('board.undoError'), () =>
             window.atlas.boards.addNode({ boardId: board.id, cardId: action.node.cardId, x: action.node.x, y: action.node.y }),
           )
           setNodes((prev) => [...prev.filter((n) => n.cardId !== action.node.cardId), node])
           // Recria as arestas que o nó tinha, com os rótulos.
           const restored: BoardEdge[] = []
           for (const edge of action.edges) {
-            const again = await safeCall('Não foi possível desfazer', () =>
+            const again = await safeCall(t('board.undoError'), () =>
               window.atlas.boards.addEdge({
                 boardId: board.id,
                 sourceCardId: edge.sourceCardId,
@@ -171,19 +173,19 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
           break
         }
         case 'moveNode': {
-          const updated = await safeCall('Não foi possível desfazer', () =>
+          const updated = await safeCall(t('board.undoError'), () =>
             window.atlas.boards.moveNode(action.nodeId, action.from.x, action.from.y),
           )
           setNodes((prev) => prev.map((n) => (n.id === updated.id ? updated : n)))
           break
         }
         case 'addEdge': {
-          await safeCall('Não foi possível desfazer', () => window.atlas.boards.removeEdge(action.edgeId))
+          await safeCall(t('board.undoError'), () => window.atlas.boards.removeEdge(action.edgeId))
           setEdges((prev) => prev.filter((e) => e.id !== action.edgeId))
           break
         }
         case 'removeEdge': {
-          const edge = await safeCall('Não foi possível desfazer', () =>
+          const edge = await safeCall(t('board.undoError'), () =>
             window.atlas.boards.addEdge({
               boardId: board.id,
               sourceCardId: action.edge.sourceCardId,
@@ -241,7 +243,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     const name = newBoardName.trim()
     if (!name) return
     try {
-      const created = await safeCall('Não foi possível criar o quadro', () =>
+      const created = await safeCall(t('board.createError'), () =>
         window.atlas.boards.create({ worldId, name }),
       )
       setBoards((prev) => [...prev, created])
@@ -253,9 +255,9 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
   }
 
   const removeBoard = async (b: Board) => {
-    if (!window.confirm(`Excluir o quadro "${b.name}"? Os cards e as ligações dele serão removidos do quadro (os cards continuam existindo).`)) return
+    if (!window.confirm(t('board.removeConfirm', { name: b.name }))) return
     try {
-      await safeCall('Não foi possível excluir o quadro', () => window.atlas.boards.remove(b.id))
+      await safeCall(t('board.removeError'), () => window.atlas.boards.remove(b.id))
       setBoards((prev) => {
         const rest = prev.filter((x) => x.id !== b.id)
         if (b.id === activeBoardId) setActiveBoardId(rest[0]?.id ?? null)
@@ -276,7 +278,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     }
     const pos = at ?? viewCenter()
     try {
-      const node = await safeCall('Não foi possível adicionar o card ao quadro', () =>
+      const node = await safeCall(t('board.node.addError'), () =>
         window.atlas.boards.addNode({ boardId: board.id, cardId, x: Math.round(pos.x), y: Math.round(pos.y) }),
       )
       setNodes((prev) => [...prev, node])
@@ -291,7 +293,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     // Guarda as arestas do nó para o Ctrl+Z recriá-las com os rótulos.
     const nodeEdges = edges.filter((e) => e.sourceCardId === node.cardId || e.targetCardId === node.cardId)
     try {
-      await safeCall('Não foi possível remover o card do quadro', () => window.atlas.boards.removeNode(node.id))
+      await safeCall(t('board.node.removeError'), () => window.atlas.boards.removeNode(node.id))
       setNodes((prev) => prev.filter((n) => n.id !== node.id))
       setEdges((prev) => prev.filter((e) => e.sourceCardId !== node.cardId && e.targetCardId !== node.cardId))
       if (linkFrom === node.cardId) setLinkFrom(null)
@@ -308,9 +310,9 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
   }
 
   const removeEdge = async (edge: BoardEdge) => {
-    if (!window.confirm('Remover esta ligação?')) return
+    if (!window.confirm(t('board.edge.removeConfirm'))) return
     try {
-      await safeCall('Não foi possível remover a ligação', () => window.atlas.boards.removeEdge(edge.id))
+      await safeCall(t('board.edge.removeError'), () => window.atlas.boards.removeEdge(edge.id))
       setEdges((prev) => prev.filter((e) => e.id !== edge.id))
       setSelectedEdgeId(null)
       pushUndo({ kind: 'removeEdge', edge })
@@ -401,7 +403,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
         } else if (linkFrom !== node.cardId) {
           if (!board) return
           try {
-            const edge = await safeCall('Não foi possível criar a ligação', () =>
+            const edge = await safeCall(t('board.edge.createError'), () =>
               window.atlas.boards.addEdge({
                 boardId: board.id,
                 sourceCardId: linkFrom,
@@ -427,7 +429,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     if (!pos) return
     if (pos.x === drag.origX && pos.y === drag.origY) return
     try {
-      const updated = await safeCall('Não foi possível mover o nó', () => window.atlas.boards.moveNode(node.id, pos.x, pos.y))
+      const updated = await safeCall(t('board.node.moveError'), () => window.atlas.boards.moveNode(node.id, pos.x, pos.y))
       setNodes((prev) => prev.map((n) => (n.id === updated.id ? updated : n)))
       pushUndo({ kind: 'moveNode', nodeId: node.id, from: { x: drag.origX, y: drag.origY } })
     } catch {
@@ -484,7 +486,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
   if (loading) {
     return (
       <div className="py-8">
-        <LoadingState label="Carregando quadro…" lines={3} />
+        <LoadingState label={t('board.loading')} lines={3} />
       </div>
     )
   }
@@ -493,12 +495,12 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     <div className="flex min-h-0 flex-1 gap-4">
       {/* Barra lateral: quadros + cards do mundo */}
       <aside className="flex w-64 shrink-0 flex-col gap-3 overflow-y-auto rounded-xl border border-line bg-panel p-4">
-        <h2 className="font-serif text-2xl">Quadro</h2>
+        <h2 className="font-serif text-2xl">{t('board.title')}</h2>
 
         <div className="flex flex-col gap-2 border-b border-line pb-3">
-          <h3 className="text-sm font-medium">Quadros</h3>
+          <h3 className="text-sm font-medium">{t('board.boards')}</h3>
           {boards.length === 0 ? (
-            <p className="text-sm text-muted">Nenhum quadro ainda — crie um abaixo.</p>
+            <p className="text-sm text-muted">{t('board.empty')}</p>
           ) : (
             <ul className="flex flex-col gap-1">
               {boards.map((b) => (
@@ -513,8 +515,8 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                   </button>
                   <button
                     className="rounded px-2 py-1 text-muted opacity-0 hover:bg-raised hover:text-danger group-hover:opacity-100"
-                    title={`Excluir ${b.name}`}
-                    aria-label={`Excluir o quadro ${b.name}`}
+                    title={t('board.deleteBoard', { name: b.name })}
+                    aria-label={t('board.deleteBoardAria', { name: b.name })}
                     onClick={() => void removeBoard(b)}
                   >
                     ×
@@ -528,8 +530,8 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
               className="min-w-0 flex-1 rounded bg-raised px-3 py-2 text-sm outline-none"
               value={newBoardName}
               onChange={(e) => setNewBoardName(e.target.value)}
-              placeholder="Nome do novo quadro…"
-              aria-label="Nome do novo quadro"
+              placeholder={t('board.newNamePlaceholder')}
+              aria-label={t('board.newName')}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') void createBoard()
               }}
@@ -539,20 +541,14 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
               disabled={!newBoardName.trim()}
               onClick={() => void createBoard()}
             >
-              Novo quadro
+              {t('board.newBoard')}
             </button>
           </div>
         </div>
 
-        <p className="text-xs text-muted">
-          Arraste um card para o canvas ou clique nele para adicioná-lo no centro da vista. Clique num nó para abrir o
-          menu dele; duplo clique abre o card.
-        </p>
+        <p className="text-xs text-muted">{t('board.hint')}</p>
         {cards.length === 0 ? (
-          <p className="text-sm text-muted">
-            Nenhum card neste mundo ainda. Crie cards primeiro na seção Cards — depois volte aqui para organizá-los no
-            quadro.
-          </p>
+          <p className="text-sm text-muted">{t('board.noCards')}</p>
         ) : (
           <>
             <div className="flex flex-col gap-2">
@@ -560,17 +556,17 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                 className="rounded bg-raised px-3 py-2 text-sm outline-none"
                 value={boardSearch}
                 onChange={(e) => setBoardSearch(e.target.value)}
-                placeholder="Buscar card pelo nome…"
-                aria-label="Buscar card pelo nome"
+                placeholder={t('board.searchPlaceholder')}
+                aria-label={t('board.searchAria')}
               />
               <div className="flex gap-1">
                 <select
                   className="min-w-0 flex-1 rounded bg-raised px-2 py-1.5 text-sm outline-none"
                   value={boardTypeFilter}
                   onChange={(e) => setBoardTypeFilter(e.target.value)}
-                  aria-label="Filtrar cards por tipo"
+                  aria-label={t('board.typeFilter')}
                 >
-                  <option value="">Todos os tipos</option>
+                  <option value="">{t('board.allTypes')}</option>
                   {cardTypes.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.name}
@@ -581,9 +577,9 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                   className="min-w-0 flex-1 rounded bg-raised px-2 py-1.5 text-sm outline-none"
                   value={boardTagFilter}
                   onChange={(e) => setBoardTagFilter(e.target.value)}
-                  aria-label="Filtrar cards por tag"
+                  aria-label={t('board.tagFilter')}
                 >
-                  <option value="">Todas as tags</option>
+                  <option value="">{t('board.allTags')}</option>
                   {tags.map((t) => (
                     <option key={t.tag} value={t.tag}>
                       #{t.tag} ({t.count})
@@ -592,11 +588,11 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                 </select>
               </div>
               <p className="text-xs text-muted" aria-live="polite">
-                {filteredCards.length} de {cards.length} {cards.length === 1 ? 'card' : 'cards'}
+                {t(cards.length === 1 ? 'board.cardsCount.one' : 'board.cardsCount.other', { shown: filteredCards.length, total: cards.length })}
               </p>
             </div>
             {filteredCards.length === 0 ? (
-              <p className="text-sm text-muted">Nenhum card com esses filtros — limpe a busca ou os filtros.</p>
+              <p className="text-sm text-muted">{t('board.noMatch')}</p>
             ) : (
               <ul className="flex flex-col gap-1">
                 {filteredCards.map((card) => {
@@ -611,10 +607,10 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                           e.dataTransfer.effectAllowed = 'copy'
                         }}
                         onClick={() => void addNode(card.id)}
-                        title={inBoard ? 'Já está no quadro — clique para centralizar' : 'Clique para adicionar ao quadro'}
+                        title={inBoard ? t('board.inBoard') : t('board.addToBoard')}
                       >
                         <span className="block truncate">{card.title}</span>
-                        <span className="block text-xs text-muted">{typeOf(card)?.name ?? 'Sem tipo'}</span>
+                        <span className="block text-xs text-muted">{typeOf(card)?.name ?? t('common.noType')}</span>
                       </button>
                     </li>
                   )
@@ -626,36 +622,35 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
       </aside>
 
       {/* Canvas */}
-      <section className="flex min-w-0 flex-1 flex-col gap-3" aria-label="Quadro">
+      <section className="flex min-w-0 flex-1 flex-col gap-3" aria-label={t('board.title')}>
         {!board ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-line bg-panel p-6 text-center">
-            <h3 className="font-serif text-2xl">Nenhum quadro ainda</h3>
-            <p className="max-w-md text-sm text-muted">
-              Crie um quadro na barra ao lado — um para as relações, outro para um plano, outro para o que você quiser.
-            </p>
+            <h3 className="font-serif text-2xl">{t('board.emptyCanvas.title')}</h3>
+            <p className="max-w-md text-sm text-muted">{t('board.emptyCanvas.text')}</p>
           </div>
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="font-serif text-xl">{board.name}</h3>
               <span className="text-xs text-muted">
-                {nodes.length} {nodes.length === 1 ? 'nó' : 'nós'} · {edges.length} {edges.length === 1 ? 'ligação' : 'ligações'}
+                {t(nodes.length === 1 ? 'board.nodes.one' : 'board.nodes.other', { count: nodes.length })} ·{' '}
+                {t(edges.length === 1 ? 'board.links.one' : 'board.links.other', { count: edges.length })}
               </span>
               <span className="flex-1" />
               <button
                 className="rounded bg-raised px-3 py-1.5 text-sm disabled:opacity-50"
                 disabled={undoStack.length === 0}
                 onClick={() => void undo()}
-                title="Desfazer a última ação (Ctrl+Z)"
+                title={t('board.undoTitle')}
               >
-                Desfazer
+                {t('board.undo')}
               </button>
               <input
                 className="w-36 rounded bg-panel px-2 py-1.5 text-sm outline-none"
                 value={linkLabel}
                 onChange={(e) => setLinkLabel(e.target.value)}
-                placeholder="Rótulo da ligação…"
-                aria-label="Rótulo da ligação"
+                placeholder={t('board.linkLabelPlaceholder')}
+                aria-label={t('board.linkLabel')}
               />
               <button
                 className={`rounded px-3 py-1.5 text-sm ${linkMode ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
@@ -664,10 +659,10 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                   setLinkFrom(null)
                 }}
               >
-                {linkMode ? (linkFrom ? 'Ligando… clique no segundo card (cancelar)' : 'Ligar: clique no primeiro card (cancelar)') : 'Ligar'}
+                {linkMode ? (linkFrom ? t('board.linkingSecond') : t('board.linkingFirst')) : t('board.link')}
               </button>
               <span className="flex items-center gap-1">
-                <button className="rounded bg-raised px-2.5 py-1.5 text-sm" onClick={() => zoomAt(1 / 1.2)} aria-label="Diminuir zoom">
+                <button className="rounded bg-raised px-2.5 py-1.5 text-sm" onClick={() => zoomAt(1 / 1.2)} aria-label={t('board.zoomOut')}>
                   −
                 </button>
                 <button
@@ -676,11 +671,11 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                     setPan({ x: 0, y: 0 })
                     setZoom(1)
                   }}
-                  title="Centralizar e resetar o zoom"
+                  title={t('board.resetView')}
                 >
                   {Math.round(zoom * 100)}%
                 </button>
-                <button className="rounded bg-raised px-2.5 py-1.5 text-sm" onClick={() => zoomAt(1.2)} aria-label="Aumentar zoom">
+                <button className="rounded bg-raised px-2.5 py-1.5 text-sm" onClick={() => zoomAt(1.2)} aria-label={t('board.zoomIn')}>
                   +
                 </button>
               </span>
@@ -689,7 +684,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
             {selectedEdgeId && (
               <div className="flex items-center gap-3 rounded-lg border border-line bg-panel px-3 py-2 text-sm">
                 <span>
-                  Ligação selecionada
+                  {t('board.selectedLink')}
                   {(() => {
                     const edge = edges.find((e) => e.id === selectedEdgeId)
                     if (!edge) return null
@@ -705,10 +700,10 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                     if (edge) void removeEdge(edge)
                   }}
                 >
-                  Remover ligação
+                  {t('board.removeLink')}
                 </button>
                 <button className="text-sm text-muted hover:text-ink" onClick={() => setSelectedEdgeId(null)}>
-                  Fechar
+                  {t('common.close')}
                 </button>
               </div>
             )}
@@ -781,7 +776,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                             setSelectedEdgeId(edge.id)
                           }}
                         >
-                          <title>{edge.label ?? 'Ligação'}</title>
+                          <title>{edge.label ?? t('board.linkFallback')}</title>
                         </line>
                         <line
                           x1={pa.x}
@@ -837,7 +832,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                           )}
                         </div>
                         <div className="px-2.5 py-2">
-                          <span className="block text-[10px] uppercase tracking-wide text-muted">{typeOf(card)?.name ?? 'Sem tipo'}</span>
+                          <span className="block text-[10px] uppercase tracking-wide text-muted">{typeOf(card)?.name ?? t('common.noType')}</span>
                           <span className="block truncate font-serif text-base leading-tight">{card.title}</span>
                         </div>
                       </div>
@@ -851,7 +846,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                 <div
                   data-minimap="true"
                   className="absolute bottom-3 right-3 z-20 h-[120px] w-[180px] cursor-pointer overflow-hidden rounded-lg border border-line bg-panel/90 shadow"
-                  title="Clique para centralizar a vista"
+                  title={t('board.minimap')}
                   onClick={onMinimapClick}
                 >
                   {nodes.map((node) => {
@@ -870,9 +865,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                 </div>
               )}
 
-              <p className="pointer-events-none absolute bottom-2 left-3 z-10 text-xs text-muted">
-                Arraste o fundo para mover · roda do mouse dá zoom · arraste os cards para mover · clique num card para o menu · duplo clique abre o card
-              </p>
+              <p className="pointer-events-none absolute bottom-2 left-3 z-10 text-xs text-muted">{t('board.footer')}</p>
             </div>
           </>
         )}
@@ -889,7 +882,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
               top: Math.min(nodeMenu.y, window.innerHeight - 170),
             }}
             role="menu"
-            aria-label={`Ações de ${menuCard.title}`}
+            aria-label={t('board.nodeMenu', { title: menuCard.title })}
           >
             <p className="truncate border-b border-line px-3 py-2 font-serif text-base">{menuCard.title}</p>
             <button
@@ -899,7 +892,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                 onOpenCard(menuCard.id)
               }}
             >
-              Abrir card
+              {t('board.openCard')}
             </button>
             <button
               className="block w-full px-3 py-2 text-left text-sm hover:bg-raised"
@@ -909,7 +902,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                 setLinkFrom(menuCard.id)
               }}
             >
-              Ligar a outro card
+              {t('board.linkToOther')}
             </button>
             <button
               className="block w-full px-3 py-2 text-left text-sm text-danger hover:bg-raised"
@@ -918,7 +911,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                 void removeNode(menuNode)
               }}
             >
-              Apagar do quadro
+              {t('board.removeFromBoard')}
             </button>
           </div>
         </>

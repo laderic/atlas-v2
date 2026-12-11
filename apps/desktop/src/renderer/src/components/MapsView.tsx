@@ -20,6 +20,8 @@ import {
   resolveMapPointerDownAction,
   serializeGrid,
   stampBrushPlacement,
+  stampCategoryLabel,
+  terrainLabel,
   terrainCodeForKind,
 } from '@atlas/core/browser'
 import { MAP_STAMP_CATEGORIES, stampUrl } from '../lib/mapStamps'
@@ -27,6 +29,7 @@ import { drawMapPath, pathSvgD } from '../lib/mapPathsCanvas'
 import { mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { drawTerrainGrid } from '../lib/terrainGridCanvas'
+import { useLocale, useT } from '../store/locale'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { ImportByLink } from './ImportByLink'
@@ -110,6 +113,8 @@ function MapPathShape({
  * exportação para PNG.
  */
 export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string; onOpenCard: (id: string) => void; focusMapId?: string | null }) {
+  const t = useT()
+  const locale = useLocale((s) => s.locale)
   const { cards, cardTypes, media, addMediaItem, loadMedia, ensureMediaItems } = useWorkspace()
   const [maps, setMaps] = useState<WorldMap[]>([])
   const [activeMapId, setActiveMapId] = useState<string | null>(null)
@@ -135,11 +140,11 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   const [customHeight, setCustomHeight] = useState('1200')
 
   const DRAWN_SIZES = {
-    small: { label: 'Pequeno', width: 800, height: 600 },
-    medium: { label: 'Médio', width: 1600, height: 1200 },
-    large: { label: 'Grande', width: 2400, height: 1800 },
-    huge: { label: 'Enorme', width: 3200, height: 2400 },
-    custom: { label: 'Personalizado', width: 1600, height: 1200 },
+    small: { label: t('maps.size.small'), width: 800, height: 600 },
+    medium: { label: t('maps.size.medium'), width: 1600, height: 1200 },
+    large: { label: t('maps.size.large'), width: 2400, height: 1800 },
+    huge: { label: t('maps.size.huge'), width: 3200, height: 2400 },
+    custom: { label: t('maps.size.custom'), width: 1600, height: 1200 },
   } as const
 
   const resolveDrawnSize = (): { width: number; height: number } => {
@@ -239,7 +244,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   const loadMaps = useCallback(async () => {
     setLoading(true)
     try {
-      const list = await safeCall('Não foi possível carregar os mapas', () => window.atlas.maps.list(worldId))
+      const list = await safeCall(t('maps.loadError'), () => window.atlas.maps.list(worldId))
       setMaps(list)
       setActiveMapId((prev) => (prev && list.some((m) => m.id === prev) ? prev : (list[0]?.id ?? null)))
     } catch {
@@ -282,9 +287,9 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     void (async () => {
       try {
         const [p, s, pa] = await Promise.all([
-          safeCall('Não foi possível carregar os pins', () => window.atlas.maps.pins(activeMapId)),
-          safeCall('Não foi possível carregar os carimbos', () => window.atlas.maps.stamps(activeMapId)),
-          safeCall('Não foi possível carregar os caminhos', () => window.atlas.maps.paths(activeMapId)),
+          safeCall(t('maps.pins.loadError'), () => window.atlas.maps.pins(activeMapId)),
+          safeCall(t('maps.stamps.loadError'), () => window.atlas.maps.stamps(activeMapId)),
+          safeCall(t('maps.paths.loadError'), () => window.atlas.maps.paths(activeMapId)),
         ])
         // A grade só existe em mapa desenhado: em mapa de imagem o
         // `terrainGrid` falha — e o erro NÃO pode derrubar os pins e os
@@ -292,8 +297,8 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
         let grid: TerrainGrid | null = null
         if (mapKind === 'drawn') {
           try {
-            const t = await safeCall('Não foi possível carregar os terrenos', () => window.atlas.maps.terrainGrid(activeMapId))
-            grid = deserializeGrid(t.data, t.cols, t.rows)
+            const terrain = await safeCall(t('maps.terrain.loadError'), () => window.atlas.maps.terrainGrid(activeMapId))
+            grid = deserializeGrid(terrain.data, terrain.cols, terrain.rows)
           } catch {
             grid = null
           }
@@ -354,7 +359,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     if (!name) return
     const { width, height } = resolveDrawnSize()
     try {
-      const map = await safeCall('Não foi possível criar o mapa', () =>
+      const map = await safeCall(t('maps.createError'), () =>
         window.atlas.maps.create({ worldId, name, kind: 'drawn', width, height }),
       )
       setMaps((prev) => [...prev, map])
@@ -370,7 +375,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     const name = newMapName.trim()
     if (!name) return
     try {
-      const map = await safeCall('Não foi possível criar o mapa', () =>
+      const map = await safeCall(t('maps.createError'), () =>
         window.atlas.maps.create({ worldId, name, kind: 'image', backgroundMediaId }),
       )
       setMaps((prev) => [...prev, map])
@@ -387,7 +392,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     setUploading(true)
     try {
       const path = window.atlas.media.getPathForFile(file)
-      const item = await safeCall('Não foi possível importar a imagem', () =>
+      const item = await safeCall(t('maps.importImageError'), () =>
         window.atlas.media.store({ worldId, filePath: path }),
       )
       addMediaItem(item)
@@ -401,9 +406,9 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   }
 
   const removeMap = async (map: WorldMap) => {
-    if (!window.confirm(`Excluir o mapa "${map.name}"? Pins, carimbos e terrenos dele também serão excluídos.`)) return
+    if (!window.confirm(t('maps.removeConfirm', { name: map.name }))) return
     try {
-      await safeCall('Não foi possível excluir o mapa', () => window.atlas.maps.remove(map.id))
+      await safeCall(t('maps.removeError'), () => window.atlas.maps.remove(map.id))
       setMaps((prev) => prev.filter((m) => m.id !== map.id))
       if (activeMapId === map.id) setActiveMapId(null)
     } catch {
@@ -453,8 +458,8 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   /** Nome do terreno que a marcação/balde vai usar (0.3.6): o escolhido,
       o pergaminho com a borracha, ou Terra quando nenhum foi escolhido. */
   const areaTerrainLabel = terrainEraser
-    ? 'o pergaminho (borracha)'
-    : (TERRAIN_KINDS.find((t) => t.kind === terrainKind)?.label ?? 'Terra')
+    ? t('maps.areaTerrain.eraser')
+    : terrainLabel(locale, terrainKind ?? 'terra')
 
   /** Grava uma grade nova no banco e empilha o estado anterior no Ctrl+Z. */
   const commitGrid = async (next: TerrainGrid) => {
@@ -464,7 +469,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     }
     setTerrainGrid({ ...next })
     try {
-      await safeCall('Não foi possível pintar o terreno', () =>
+      await safeCall(t('maps.terrain.paintError'), () =>
         window.atlas.maps.saveTerrainGrid({ mapId: activeMap.id, cols: next.cols, rows: next.rows, data: serializeGrid(next) }),
       )
     } catch {
@@ -517,7 +522,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   /** Apaga um caminho (entra no Ctrl+Z: desfazer reinsere com o mesmo id). */
   const deletePath = async (path: MapPath) => {
     try {
-      await safeCall('Não foi possível apagar o caminho', () => window.atlas.maps.removePath(path.id))
+      await safeCall(t('maps.path.deleteError'), () => window.atlas.maps.removePath(path.id))
       setPaths((prev) => prev.filter((p) => p.id !== path.id))
       setSelectedPathId((prev) => (prev === path.id ? null : prev))
       setMapUndo((prev) => [...prev.slice(-19), { kind: 'path-remove', path }])
@@ -532,7 +537,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     if (!activeMap) return
     const placement = stampBrushPlacement(stampBrushScale, stampBrushRotation)
     try {
-      const stamp = await safeCall('Não foi possível colocar o carimbo', () =>
+      const stamp = await safeCall(t('maps.stamp.placeError'), () =>
         window.atlas.maps.addStamp({
           mapId: activeMap.id,
           asset,
@@ -701,7 +706,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
       if (draft.points.length >= 2 && activeMap) {
         void (async () => {
           try {
-            const path = await safeCall('Não foi possível desenhar o caminho', () =>
+            const path = await safeCall(t('maps.path.drawError'), () =>
               window.atlas.maps.addPath({ mapId: activeMap.id, style: draft.style, width: draft.width, points: draft.points }),
             )
             setPaths((prev) => [...prev, path])
@@ -750,7 +755,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
       if (action.kind === 'terrain') {
         if (!terrainGrid) return
         setTerrainGrid({ ...action.grid })
-        await safeCall('Não foi possível desfazer o terreno', () =>
+        await safeCall(t('maps.terrain.undoError'), () =>
           window.atlas.maps.saveTerrainGrid({
             mapId: activeMap.id,
             cols: action.grid.cols,
@@ -759,11 +764,11 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
           }),
         )
       } else if (action.kind === 'path-add') {
-        await safeCall('Não foi possível desfazer o caminho', () => window.atlas.maps.removePath(action.path.id))
+        await safeCall(t('maps.path.undoError'), () => window.atlas.maps.removePath(action.path.id))
         setPaths((prev) => prev.filter((p) => p.id !== action.path.id))
         setSelectedPathId((prev) => (prev === action.path.id ? null : prev))
       } else {
-        const restored = await safeCall('Não foi possível desfazer o caminho', () =>
+        const restored = await safeCall(t('maps.path.undoError'), () =>
           window.atlas.maps.restorePath(action.path),
         )
         setPaths((prev) => [...prev, restored])
@@ -806,7 +811,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   const addPin = async (cardId: string) => {
     if (!activeMap || !pendingPin) return
     try {
-      const pin = await safeCall('Não foi possível adicionar o pin', () =>
+      const pin = await safeCall(t('maps.pin.addError'), () =>
         window.atlas.maps.addPin({ mapId: activeMap.id, cardId, x: pendingPin.x, y: pendingPin.y }),
       )
       setPins((prev) => [...prev, pin])
@@ -819,9 +824,9 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
 
   const removePin = async (pin: MapPin) => {
     const card = cardById.get(pin.cardId)
-    if (!window.confirm(`Remover o pin de "${card?.title ?? 'card'}" do mapa?`)) return
+    if (!window.confirm(t('maps.pin.removeConfirm', { title: card?.title ?? 'card' }))) return
     try {
-      await safeCall('Não foi possível remover o pin', () => window.atlas.maps.removePin(pin.id))
+      await safeCall(t('maps.pin.removeError'), () => window.atlas.maps.removePin(pin.id))
       setPins((prev) => prev.filter((p) => p.id !== pin.id))
       setSelectedPinId(null)
     } catch {
@@ -836,7 +841,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
    */
   const deletePin = async (pin: MapPin) => {
     try {
-      await safeCall('Não foi possível remover o pin', () => window.atlas.maps.removePin(pin.id))
+      await safeCall(t('maps.pin.removeError'), () => window.atlas.maps.removePin(pin.id))
       setPins((prev) => prev.filter((p) => p.id !== pin.id))
       setSelectedPinId(null)
       setPinMenu(null)
@@ -913,7 +918,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     setDragPos(null)
     if (!pos) return
     try {
-      const updated = await safeCall('Não foi possível mover o pin', () => window.atlas.maps.movePin(pin.id, pos.x, pos.y))
+      const updated = await safeCall(t('maps.pin.moveError'), () => window.atlas.maps.movePin(pin.id, pos.x, pos.y))
       setPins((prev) => prev.map((p) => (p.id === updated.id ? updated : p)))
     } catch {
       // O safeCall já mostrou o toast de erro.
@@ -966,7 +971,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     setDragPos(null)
     if (!pos) return
     try {
-      const updated = await safeCall('Não foi possível mover o carimbo', () =>
+      const updated = await safeCall(t('maps.stamp.moveError'), () =>
         window.atlas.maps.updateStamp(stamp.id, { x: pos.x, y: pos.y }),
       )
       setStamps((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))
@@ -986,7 +991,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     if (!selectedStamp || !stampDraft) return
     if (stampDraft.scale === selectedStamp.scale && stampDraft.rotation === selectedStamp.rotation) return
     try {
-      const updated = await safeCall('Não foi possível ajustar o carimbo', () =>
+      const updated = await safeCall(t('maps.stamp.adjustError'), () =>
         window.atlas.maps.updateStamp(selectedStamp.id, { scale: stampDraft.scale, rotation: stampDraft.rotation }),
       )
       setStamps((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))
@@ -996,9 +1001,9 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   }
 
   const removeStamp = async (stamp: MapStamp) => {
-    if (!window.confirm('Excluir este carimbo do mapa?')) return
+    if (!window.confirm(t('maps.stamp.removeConfirm'))) return
     try {
-      await safeCall('Não foi possível excluir o carimbo', () => window.atlas.maps.removeStamp(stamp.id))
+      await safeCall(t('maps.stamp.removeError'), () => window.atlas.maps.removeStamp(stamp.id))
       setStamps((prev) => prev.filter((s) => s.id !== stamp.id))
       setSelectedStampId(null)
     } catch {
@@ -1128,17 +1133,17 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
 
     canvas.toBlob((blob) => {
       if (!blob) {
-        useUi.getState().showToast('Não foi possível gerar o PNG do mapa')
+        useUi.getState().showToast(t('maps.export.pngError'))
         return
       }
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = `${activeMap.name.replace(/[\\/:*?"<>|]/g, '_') || 'mapa'}.png`
+      a.download = `${activeMap.name.replace(/[\\/:*?"<>|]/g, '_') || t('maps.export.defaultName')}.png`
       a.click()
       URL.revokeObjectURL(url)
       useUi.getState().showToast(
-        backgroundFailed ? 'PNG exportado sem a imagem de fundo (não foi possível carregá-la)' : 'PNG do mapa exportado',
+        backgroundFailed ? t('maps.export.pngNoBackground') : t('maps.export.pngOk'),
       )
     }, 'image/png')
   }
@@ -1151,7 +1156,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   if (loading) {
     return (
       <div className="py-8">
-        <LoadingState label="Carregando mapas…" lines={3} />
+        <LoadingState label={t('maps.loading')} lines={3} />
       </div>
     )
   }
@@ -1160,9 +1165,9 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     <div className="flex min-h-0 flex-1 gap-4">
       {/* Coluna esquerda: lista de mapas + criar */}
       <aside className="flex w-64 shrink-0 flex-col gap-3 overflow-y-auto rounded-xl border border-line bg-panel p-4">
-        <h2 className="font-serif text-2xl">Mapas</h2>
+        <h2 className="font-serif text-2xl">{t('maps.title')}</h2>
         {maps.length === 0 ? (
-          <p className="text-sm text-muted">Nenhum mapa ainda. Crie um mapa desenhado ou de imagem para começar.</p>
+          <p className="text-sm text-muted">{t('maps.empty')}</p>
         ) : (
           <ul className="flex flex-col gap-1">
             {maps.map((map) => (
@@ -1174,12 +1179,12 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                   onClick={() => setActiveMapId(map.id)}
                 >
                   <span className="block truncate">{map.name}</span>
-                  <span className="block text-xs text-muted">{map.kind === 'drawn' ? 'Desenhado' : 'Imagem'}</span>
+                  <span className="block text-xs text-muted">{map.kind === 'drawn' ? t('maps.kind.drawn') : t('maps.kind.image')}</span>
                 </button>
                 <button
                   className="rounded px-2 py-1 text-muted opacity-0 hover:bg-raised hover:text-danger group-hover:opacity-100"
-                  title={`Excluir ${map.name}`}
-                  aria-label={`Excluir ${map.name}`}
+                  title={t('maps.deleteMap', { name: map.name })}
+                  aria-label={t('maps.deleteMap', { name: map.name })}
                   onClick={() => void removeMap(map)}
                 >
                   ×
@@ -1194,26 +1199,26 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
             className="rounded bg-raised px-3 py-2 text-sm outline-none"
             value={newMapName}
             onChange={(e) => setNewMapName(e.target.value)}
-            placeholder="Nome do novo mapa…"
-            aria-label="Nome do novo mapa"
+            placeholder={t('maps.newNamePlaceholder')}
+            aria-label={t('maps.newName')}
           />
           <button
             className="rounded bg-accent px-3 py-2 text-sm font-medium text-accent-ink disabled:opacity-50"
             disabled={!newMapName.trim()}
             onClick={() => setCreateMode(createMode === 'drawn' ? null : 'drawn')}
           >
-            Novo mapa desenhado
+            {t('maps.newDrawn')}
           </button>
           <button
             className="rounded border border-line px-3 py-2 text-sm disabled:opacity-50"
             disabled={!newMapName.trim()}
             onClick={() => setCreateMode(createMode === 'image' ? null : 'image')}
           >
-            Novo mapa de imagem
+            {t('maps.newImage')}
           </button>
           {createMode === 'drawn' && (
             <div className="flex flex-col gap-2 rounded-lg bg-raised p-3">
-              <p className="text-xs text-muted">Tamanho do mapa desenhado:</p>
+              <p className="text-xs text-muted">{t('maps.drawnSize')}</p>
               <div className="flex flex-wrap gap-1">
                 {(Object.keys(DRAWN_SIZES) as Array<keyof typeof DRAWN_SIZES>).map((key) => {
                   const preset = DRAWN_SIZES[key]
@@ -1233,7 +1238,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
               {drawnSize === 'custom' && (
                 <div className="flex items-center gap-2 text-sm">
                   <label className="flex items-center gap-1">
-                    Largura
+                    {t('maps.width')}
                     <input
                       type="number"
                       className="w-20 rounded bg-panel px-2 py-1 text-sm outline-none"
@@ -1241,12 +1246,12 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                       min={400}
                       max={4000}
                       onChange={(e) => setCustomWidth(e.target.value)}
-                      aria-label="Largura personalizada do mapa"
+                      aria-label={t('maps.customWidth')}
                     />
                   </label>
                   <span className="text-muted">×</span>
                   <label className="flex items-center gap-1">
-                    Altura
+                    {t('maps.height')}
                     <input
                       type="number"
                       className="w-20 rounded bg-panel px-2 py-1 text-sm outline-none"
@@ -1254,7 +1259,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                       min={400}
                       max={4000}
                       onChange={(e) => setCustomHeight(e.target.value)}
-                      aria-label="Altura personalizada do mapa"
+                      aria-label={t('maps.customHeight')}
                     />
                   </label>
                   <span className="text-xs text-muted">(400–4000)</span>
@@ -1265,15 +1270,15 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                 disabled={!newMapName.trim()}
                 onClick={() => void createDrawnMap()}
               >
-                Criar mapa desenhado
+                {t('maps.createDrawn')}
               </button>
             </div>
           )}
           {createMode === 'image' && (
             <div className="flex flex-col gap-2 rounded-lg bg-raised p-3">
-              <p className="text-xs text-muted">Imagem de fundo — escolha uma da biblioteca:</p>
+              <p className="text-xs text-muted">{t('maps.backgroundHint')}</p>
               {images.length === 0 ? (
-                <p className="text-xs text-muted">Nenhuma imagem na biblioteca ainda — faça upload abaixo ou importe por link.</p>
+                <p className="text-xs text-muted">{t('maps.noImages')}</p>
               ) : (
                 <>
                   <div className="grid max-h-56 grid-cols-3 content-start gap-1.5 overflow-y-auto pr-1">
@@ -1284,7 +1289,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                           selectedBgId === m.id ? 'border-accent ring-2 ring-accent' : 'border-line hover:border-accent'
                         }`}
                         title={m.name}
-                        aria-label={`Usar ${m.name} como fundo do mapa`}
+                        aria-label={t('maps.useAsBackground', { name: m.name })}
                         aria-pressed={selectedBgId === m.id}
                         onClick={() => setSelectedBgId(selectedBgId === m.id ? '' : m.id)}
                       >
@@ -1298,7 +1303,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                     disabled={!selectedBgId || !newMapName.trim()}
                     onClick={() => void createImageMap(selectedBgId)}
                   >
-                    Criar com esta imagem
+                    {t('maps.createWithImage')}
                   </button>
                 </>
               )}
@@ -1318,7 +1323,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                 disabled={uploading}
                 onClick={() => fileRef.current?.click()}
               >
-                {uploading ? 'Enviando…' : 'Ou fazer upload de uma imagem do PC…'}
+                {uploading ? t('maps.uploading') : t('maps.uploadFromPc')}
               </button>
               <ImportByLink
                 worldId={worldId}
@@ -1341,9 +1346,9 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
               className="flex items-center justify-between text-sm font-medium"
               onClick={() => setStampsOpen(!stampsOpen)}
               aria-expanded={stampsOpen}
-              aria-label={stampsOpen ? 'Recolher carimbos' : 'Mostrar carimbos'}
+              aria-label={stampsOpen ? t('maps.stamps.collapse') : t('maps.stamps.expand')}
             >
-              <span>Carimbos</span>
+              <span>{t('maps.stamps.title')}</span>
               <span aria-hidden>{stampsOpen ? '▾' : '▸'}</span>
             </button>
             {stampsOpen && (
@@ -1355,7 +1360,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                       className={`rounded-full px-2 py-1 text-xs ${stampCategory === cat.id ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
                       onClick={() => setStampCategory(cat.id)}
                     >
-                      {cat.label}
+                      {stampCategoryLabel(locale, cat.id)}
                     </button>
                   ))}
                 </div>
@@ -1384,12 +1389,9 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                 </div>
                 {selectedStampAsset && (
                   <div className="flex flex-col gap-2 rounded-lg border border-line bg-panel p-2">
-                    <p className="text-xs text-muted">
-                      Carimbo selecionado — ajuste o tamanho e a rotação, depois clique no mapa para colocar um só,
-                      ou arraste para pintar vários iguais.
-                    </p>
+                    <p className="text-xs text-muted">{t('maps.stamps.selectedHint')}</p>
                     <label className="flex items-center gap-2 text-xs">
-                      Tamanho
+                      {t('maps.stampBrush.size')}
                       <input
                         type="range"
                         min={0.5}
@@ -1397,12 +1399,12 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                         step={0.1}
                         value={stampBrushScale}
                         onChange={(e) => setStampBrushScale(Number(e.target.value))}
-                        aria-label="Tamanho do pincel de carimbo"
+                        aria-label={t('maps.stampBrush.sizeAria')}
                       />
                       <span className="w-8 text-xs text-muted">{stampBrushScale.toFixed(1)}×</span>
                     </label>
                     <label className="flex items-center gap-2 text-xs">
-                      Rotação
+                      {t('maps.stampBrush.rotation')}
                       <input
                         type="range"
                         min={-180}
@@ -1410,7 +1412,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                         step={1}
                         value={stampBrushRotation}
                         onChange={(e) => setStampBrushRotation(Number(e.target.value))}
-                        aria-label="Rotação do pincel de carimbo"
+                        aria-label={t('maps.stampBrush.rotationAria')}
                       />
                       <span className="w-10 text-xs text-muted">{stampBrushRotation}°</span>
                     </label>
@@ -1428,28 +1430,25 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
               className="flex items-center justify-between text-sm font-medium"
               onClick={() => setTerrainOpen(!terrainOpen)}
               aria-expanded={terrainOpen}
-              aria-label={terrainOpen ? 'Recolher terrenos' : 'Mostrar terrenos'}
+              aria-label={terrainOpen ? t('maps.terrain.collapse') : t('maps.terrain.expand')}
             >
-              <span>Terrenos</span>
+              <span>{t('maps.terrain.title')}</span>
               <span aria-hidden>{terrainOpen ? '▾' : '▸'}</span>
             </button>
             {terrainOpen && (
               <>
-                <p className="text-xs text-muted">
-                  Escolha o terreno e arraste no mapa para pintar. Pintar água por cima de terra faz a costa
-                  sozinha; a borracha volta as células para o pergaminho. Ctrl+Z desfaz a última pincelada.
-                </p>
+                <p className="text-xs text-muted">{t('maps.terrain.hint')}</p>
                 <div className="flex flex-wrap gap-1">
-                  {TERRAIN_KINDS.map((t) => (
+                  {TERRAIN_KINDS.map((tk) => (
                     <button
-                      key={t.kind}
+                      key={tk.kind}
                       className={`flex items-center gap-1.5 rounded-full px-2 py-1 text-xs ${
-                        terrainKind === t.kind ? 'bg-accent text-accent-ink' : 'bg-raised'
+                        terrainKind === tk.kind ? 'bg-accent text-accent-ink' : 'bg-raised'
                       }`}
-                      aria-pressed={terrainKind === t.kind}
-                      aria-label={`Pintar terreno ${t.label}`}
+                      aria-pressed={terrainKind === tk.kind}
+                      aria-label={t('maps.terrain.paintAria', { terrain: terrainLabel(locale, tk.kind) })}
                       onClick={() => {
-                        setTerrainKind(terrainKind === t.kind ? null : t.kind)
+                        setTerrainKind(terrainKind === tk.kind ? null : tk.kind)
                         setTerrainEraser(false)
                         setSelectedStampAsset(null)
                         setAddPinMode(false)
@@ -1458,16 +1457,16 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                     >
                       <span
                         className="inline-block h-3 w-3 rounded-full border border-line"
-                        style={{ backgroundColor: t.color }}
+                        style={{ backgroundColor: tk.color }}
                         aria-hidden
                       />
-                      {t.label}
+                      {terrainLabel(locale, tk.kind)}
                     </button>
                   ))}
                   <button
                     className={`rounded-full px-2 py-1 text-xs ${terrainEraser ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
                     aria-pressed={terrainEraser}
-                    aria-label="Borracha de terreno"
+                    aria-label={t('maps.terrain.eraserAria')}
                     onClick={() => {
                       setTerrainEraser(!terrainEraser)
                       setTerrainKind(null)
@@ -1476,11 +1475,11 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                       setPendingPin(null)
                     }}
                   >
-                    Borracha
+                    {t('maps.terrain.eraser')}
                   </button>
                 </div>
                 <label className="flex items-center gap-2 text-xs text-muted">
-                  Tamanho do pincel
+                  {t('maps.terrain.brushSize')}
                   <input
                     type="range"
                     min={20}
@@ -1488,24 +1487,24 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                     step={10}
                     value={brushPx}
                     onChange={(e) => setBrushPx(Number(e.target.value))}
-                    aria-label="Tamanho do pincel de terreno"
+                    aria-label={t('maps.terrain.brushSizeAria')}
                   />
                   <span className="w-10 text-xs">{brushPx}px</span>
                 </label>
                 {/* Ferramentas de terreno (0.3.4): pincel, balde e marcação. */}
-                <div className="flex flex-wrap gap-1" role="group" aria-label="Ferramenta de terreno">
+                <div className="flex flex-wrap gap-1" role="group" aria-label={t('maps.terrain.tool')}>
                   {(
                     [
-                      ['brush', 'Pincel'],
-                      ['bucket', 'Balde'],
-                      ['mark', 'Marcação'],
+                      ['brush', t('maps.terrain.tool.brush')],
+                      ['bucket', t('maps.terrain.tool.bucket')],
+                      ['mark', t('maps.terrain.tool.mark')],
                     ] as const
                   ).map(([tool, label]) => (
                     <button
                       key={tool}
                       className={`rounded-full px-2 py-1 text-xs ${terrainTool === tool ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
                       aria-pressed={terrainTool === tool}
-                      aria-label={`Ferramenta de terreno ${label}`}
+                      aria-label={t('maps.terrain.toolAria', { label })}
                       onClick={() => {
                         setTerrainTool(tool)
                         setMarkPoints([])
@@ -1527,19 +1526,19 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                   ))}
                 </div>
                 {terrainTool === 'mark' && (
-                  <div className="flex flex-wrap gap-1" role="group" aria-label="Forma da marcação">
+                  <div className="flex flex-wrap gap-1" role="group" aria-label={t('maps.mark.shape')}>
                     {(
                       [
-                        ['polygon', 'Polígono'],
-                        ['rect', 'Retângulo'],
-                        ['circle', 'Círculo'],
+                        ['polygon', t('maps.mark.polygon')],
+                        ['rect', t('maps.mark.rect')],
+                        ['circle', t('maps.mark.circle')],
                       ] as const
                     ).map(([shape, label]) => (
                       <button
                         key={shape}
                         className={`rounded-full px-2 py-1 text-xs ${markShape === shape ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
                         aria-pressed={markShape === shape}
-                        aria-label={`Marcação em forma de ${label}`}
+                        aria-label={t('maps.mark.shapeAria', { label })}
                         onClick={() => {
                           setMarkShape(shape)
                           setMarkPoints([])
@@ -1551,21 +1550,17 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                   </div>
                 )}
                 {terrainTool === 'bucket' && (
-                  <p className="text-xs text-muted">
-                    Balde — clique numa região para preencher ela toda com {areaTerrainLabel}. Só a região contígua
-                    muda.
-                  </p>
+                  <p className="text-xs text-muted">{t('maps.bucket.hint', { terrain: areaTerrainLabel })}</p>
                 )}
                 {terrainTool === 'mark' && markShape === 'polygon' && (
-                  <p className="text-xs text-muted">
-                    Polígono — clique para colocar os vértices; clique de volta perto do primeiro ponto (laranja)
-                    para fechar e preencher com {areaTerrainLabel}. Esc cancela.
-                  </p>
+                  <p className="text-xs text-muted">{t('maps.mark.polygonHint', { terrain: areaTerrainLabel })}</p>
                 )}
                 {terrainTool === 'mark' && markShape !== 'polygon' && (
                   <p className="text-xs text-muted">
-                    {markShape === 'rect' ? 'Retângulo' : 'Círculo'} — 1º clique fixa a origem, 2º clique fecha a
-                    forma e preenche com {areaTerrainLabel}. Esc cancela.
+                    {t('maps.mark.shapeHint', {
+                      shape: markShape === 'rect' ? t('maps.mark.rect') : t('maps.mark.circle'),
+                      terrain: areaTerrainLabel,
+                    })}
                   </p>
                 )}
                 <button
@@ -1573,15 +1568,15 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                   disabled={mapUndo.length === 0}
                   onClick={() => void undoMap()}
                 >
-                  Desfazer (Ctrl+Z)
+                  {t('maps.terrain.undo')}
                 </button>
                 {terrainKind && (
                   <p className="text-xs text-muted">
-                    Pintando {TERRAIN_KINDS.find((t) => t.kind === terrainKind)?.label} — arraste no mapa para pintar.
+                    {t('maps.terrain.painting', { terrain: terrainKind ? terrainLabel(locale, terrainKind) : '' })}
                   </p>
                 )}
                 {terrainEraser && (
-                  <p className="text-xs text-muted">Borracha ativa — arraste no mapa para voltar as células para o pergaminho.</p>
+                  <p className="text-xs text-muted">{t('maps.terrain.eraserActive')}</p>
                 )}
               </>
             )}
@@ -1591,19 +1586,16 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
         {/* Caminhos (0.3.4): traçados à mão livre, em mapas desenhados e de imagem. */}
         {activeMap && (
           <div className="flex flex-col gap-2 border-t border-line pt-3">
-            <p className="text-sm font-medium">Caminhos</p>
-            <p className="text-xs text-muted">
-              Escolha o estilo e arraste no mapa para desenhar o caminho. Clique num caminho para selecionar; apague
-              na lista abaixo. Ctrl+Z desfaz o último caminho.
-            </p>
-            <div className="flex flex-wrap gap-1" role="group" aria-label="Estilo do caminho">
+            <p className="text-sm font-medium">{t('maps.paths.title')}</p>
+            <p className="text-xs text-muted">{t('maps.paths.hint')}</p>
+            <div className="flex flex-wrap gap-1" role="group" aria-label={t('maps.paths.style')}>
               {PATH_STYLES.map((s) => (
                 <button
                   key={s.id}
                   className={`rounded-full px-2 py-1 text-xs ${pathStyle === s.id ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
                   aria-pressed={pathStyle === s.id}
-                  aria-label={`Desenhar caminho ${s.label}`}
-                  title={s.hint}
+                  aria-label={t('maps.pathStyle.draw', { label: t(`maps.pathStyle.${s.id}`) })}
+                  title={t(`maps.pathStyle.${s.id}.hint`)}
                   onClick={() => {
                     setPathStyle(pathStyle === s.id ? null : s.id)
                     setAddPinMode(false)
@@ -1613,13 +1605,13 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                     setTerrainEraser(false)
                   }}
                 >
-                  {s.label}
+                  {t(`maps.pathStyle.${s.id}`)}
                 </button>
               ))}
             </div>
             {pathStyle && (
               <label className="flex items-center gap-2 text-xs text-muted">
-                Largura
+                {t('maps.path.width')}
                 <input
                   type="range"
                   min={2}
@@ -1627,13 +1619,13 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                   step={1}
                   value={pathWidth}
                   onChange={(e) => setPathWidth(Number(e.target.value))}
-                  aria-label="Largura do caminho"
+                  aria-label={t('maps.path.widthAria')}
                 />
                 <span className="w-8 text-xs">{pathWidth}px</span>
               </label>
             )}
             {paths.length > 0 && (
-              <ul className="flex max-h-32 flex-col gap-1 overflow-y-auto" aria-label="Caminhos do mapa">
+              <ul className="flex max-h-32 flex-col gap-1 overflow-y-auto" aria-label={t('maps.paths.list')}>
                 {paths.map((p) => (
                   <li
                     key={p.id}
@@ -1644,16 +1636,16 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                     <button
                       className="min-w-0 flex-1 truncate text-left"
                       onClick={() => setSelectedPathId(selectedPathId === p.id ? null : p.id)}
-                      aria-label={`Selecionar caminho ${pathStyleMeta(p.style).label}`}
+                      aria-label={t('maps.path.select', { label: t(`maps.pathStyle.${p.style}`) })}
                     >
-                      {pathStyleMeta(p.style).label} · {p.points.length} pontos
+                      {t(p.points.length === 1 ? 'maps.path.points.one' : 'maps.path.points.other', { label: t(`maps.pathStyle.${p.style}`), count: p.points.length })}
                     </button>
                     <button
                       className="shrink-0 rounded px-1 text-danger hover:underline"
                       onClick={() => void deletePath(p)}
-                      aria-label={`Excluir caminho ${pathStyleMeta(p.style).label}`}
+                      aria-label={t('maps.path.delete', { label: t(`maps.pathStyle.${p.style}`) })}
                     >
-                      Excluir
+                      {t('common.delete')}
                     </button>
                   </li>
                 ))}
@@ -1664,37 +1656,34 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
       </aside>
 
       {/* Área do canvas */}
-      <section className="flex min-w-0 flex-1 flex-col gap-3" aria-label="Mapa">
+      <section className="flex min-w-0 flex-1 flex-col gap-3" aria-label={t('maps.title')}>
         {!activeMap ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-line bg-panel p-6 text-center">
-            <h3 className="font-serif text-2xl">Nenhum mapa ainda</h3>
-            <p className="max-w-md text-sm text-muted">
-              Crie um mapa desenhado para montar o mundo com carimbos de pergaminho, ou um mapa de imagem para marcar
-              lugares sobre uma imagem da sua biblioteca.
-            </p>
+            <h3 className="font-serif text-2xl">{t('maps.emptyCanvas.title')}</h3>
+            <p className="max-w-md text-sm text-muted">{t('maps.emptyCanvas.text')}</p>
             <div className="flex gap-2">
               <button
                 className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-ink disabled:opacity-50"
                 disabled={!newMapName.trim()}
                 onClick={() => setCreateMode('drawn')}
               >
-                Novo mapa desenhado
+                {t('maps.newDrawn')}
               </button>
               <button
                 className="rounded border border-line px-4 py-2 text-sm disabled:opacity-50"
                 disabled={!newMapName.trim()}
                 onClick={() => setCreateMode('image')}
               >
-                Novo mapa de imagem
+                {t('maps.newImage')}
               </button>
             </div>
-            <p className="text-xs text-muted">Dê um nome ao mapa no campo da coluna ao lado antes de criar.</p>
+            <p className="text-xs text-muted">{t('maps.emptyCanvas.nameHint')}</p>
           </div>
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="font-serif text-xl">{activeMap.name}</h3>
-              <span className="text-xs text-muted">{activeMap.kind === 'drawn' ? 'Mapa desenhado' : 'Mapa de imagem'}</span>
+              <span className="text-xs text-muted">{activeMap.kind === 'drawn' ? t('maps.kindLabel.drawn') : t('maps.kindLabel.image')}</span>
               <span className="flex-1" />
               <button
                 className={`rounded px-3 py-1.5 text-sm ${addPinMode ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
@@ -1706,19 +1695,19 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                   setTerrainEraser(false)
                 }}
               >
-                {addPinMode ? 'Clique no mapa para o pin… (cancelar)' : '+ Adicionar pin'}
+                {addPinMode ? t('maps.addPin.active') : t('maps.addPin')}
               </button>
               <button className="rounded bg-raised px-3 py-1.5 text-sm" onClick={() => void exportPng()}>
-                Exportar PNG
+                {t('maps.exportPng')}
               </button>
               <span className="flex items-center gap-1">
-                <button className="rounded bg-raised px-2.5 py-1.5 text-sm" onClick={() => zoomAt(1 / 1.2)} aria-label="Diminuir zoom">
+                <button className="rounded bg-raised px-2.5 py-1.5 text-sm" onClick={() => zoomAt(1 / 1.2)} aria-label={t('maps.zoomOut')}>
                   −
                 </button>
-                <button className="rounded bg-raised px-2 py-1.5 text-xs" onClick={resetView} title="Centralizar e resetar o zoom">
+                <button className="rounded bg-raised px-2 py-1.5 text-xs" onClick={resetView} title={t('maps.resetView')}>
                   {Math.round(zoom * 100)}%
                 </button>
-                <button className="rounded bg-raised px-2.5 py-1.5 text-sm" onClick={() => zoomAt(1.2)} aria-label="Aumentar zoom">
+                <button className="rounded bg-raised px-2.5 py-1.5 text-sm" onClick={() => zoomAt(1.2)} aria-label={t('maps.zoomIn')}>
                   +
                 </button>
               </span>
@@ -1726,9 +1715,9 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
 
             {selectedStamp && stampDraft && (
               <div className="flex flex-wrap items-center gap-4 rounded-lg border border-line bg-panel px-3 py-2 text-sm">
-                <span className="font-medium">Carimbo selecionado</span>
+                <span className="font-medium">{t('maps.stamp.selected')}</span>
                 <label className="flex items-center gap-2">
-                  Tamanho
+                  {t('maps.stampBrush.size')}
                   <input
                     type="range"
                     min={0.5}
@@ -1738,12 +1727,12 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                     onChange={(e) => setStampDraft({ ...stampDraft, scale: Number(e.target.value) })}
                     onPointerUp={() => void commitStampDraft()}
                     onKeyUp={() => void commitStampDraft()}
-                    aria-label="Escala do carimbo"
+                    aria-label={t('maps.stamp.scale')}
                   />
                   <span className="w-8 text-xs text-muted">{stampDraft.scale.toFixed(1)}×</span>
                 </label>
                 <label className="flex items-center gap-2">
-                  Rotação
+                  {t('maps.stampBrush.rotation')}
                   <input
                     type="range"
                     min={-180}
@@ -1753,7 +1742,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                     onChange={(e) => setStampDraft({ ...stampDraft, rotation: Number(e.target.value) })}
                     onPointerUp={() => void commitStampDraft()}
                     onKeyUp={() => void commitStampDraft()}
-                    aria-label="Rotação do carimbo"
+                    aria-label={t('maps.stamp.rotation')}
                   />
                   <span className="w-10 text-xs text-muted">{stampDraft.rotation}°</span>
                 </label>
@@ -1761,16 +1750,16 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                   className="rounded bg-raised px-3 py-1.5 text-sm text-danger"
                   onClick={() => void removeStamp(selectedStamp)}
                 >
-                  Excluir carimbo
+                  {t('maps.stamp.delete')}
                 </button>
               </div>
             )}
 
             {pendingPin && (
               <div className="rounded-lg border border-line bg-panel p-3">
-                <p className="mb-2 text-sm">Escolha o card para o pin:</p>
+                <p className="mb-2 text-sm">{t('maps.pin.choose')}</p>
                 {cards.length === 0 ? (
-                  <p className="text-sm text-muted">Nenhum card neste mundo ainda — crie cards primeiro.</p>
+                  <p className="text-sm text-muted">{t('maps.pin.noCards')}</p>
                 ) : (
                   <>
                     <div className="mb-2 flex gap-2">
@@ -1778,16 +1767,16 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                         className="min-w-0 flex-1 rounded bg-raised px-3 py-1.5 text-sm outline-none"
                         value={pinSearch}
                         onChange={(e) => setPinSearch(e.target.value)}
-                        placeholder="Buscar card pelo nome…"
-                        aria-label="Buscar card para o pin"
+                        placeholder={t('maps.pin.searchPlaceholder')}
+                        aria-label={t('maps.pin.searchAria')}
                       />
                       <select
                         className="rounded bg-raised px-2 py-1.5 text-sm outline-none"
                         value={pinTypeFilter}
                         onChange={(e) => setPinTypeFilter(e.target.value)}
-                        aria-label="Filtrar cards para o pin por tipo"
+                        aria-label={t('maps.pin.typeFilter')}
                       >
-                        <option value="">Todos os tipos</option>
+                        <option value="">{t('maps.allTypes')}</option>
                         {cardTypes.map((t) => (
                           <option key={t.id} value={t.id}>
                             {t.name}
@@ -1796,7 +1785,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                       </select>
                     </div>
                     {pinCards.length === 0 ? (
-                      <p className="text-sm text-muted">Nenhum card com esses filtros.</p>
+                      <p className="text-sm text-muted">{t('maps.pin.noMatch')}</p>
                     ) : (
                       <div className="flex max-h-40 flex-wrap gap-1 overflow-y-auto">
                         {pinCards.map((card) => (
@@ -1813,7 +1802,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                   </>
                 )}
                 <button className="mt-2 text-sm text-muted hover:text-ink" onClick={() => setPendingPin(null)}>
-                  Cancelar
+                  {t('common.cancel')}
                 </button>
               </div>
             )}
@@ -1865,7 +1854,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                 )}
                 {activeMap.kind === 'image' && !backgroundMedia && (
                   <p className="absolute inset-0 flex items-center justify-center text-sm text-muted">
-                    Imagem de fundo não encontrada na biblioteca.
+                    {t('maps.backgroundMissing')}
                   </p>
                 )}
 
@@ -2045,7 +2034,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                           selected ? 'border-white bg-accent text-accent-ink' : 'border-white bg-[#b3541e] text-white'
                         }`}
                         title={card.title}
-                        aria-label={`${card.title} — abrir menu do pin`}
+                        aria-label={t('maps.pin.menuAria', { title: card.title })}
                         onPointerDown={(e) => onPinPointerDown(e, pin)}
                         onPointerMove={(e) => onPinPointerMove(e, pin)}
                         onPointerUp={(e) => void onPinPointerUp(e, pin)}
@@ -2065,12 +2054,8 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                 })}
               </div>
               <p className="pointer-events-none absolute bottom-2 left-3 z-40 text-xs text-muted">
-                Arraste o fundo para mover a vista (ou segure o botão do meio do mouse) · roda do mouse dá zoom ·
-                arraste pins e carimbos para mover · 1 clique no pin abre o menu (abrir ou apagar) · 2 cliques abrem
-                o card direto
-                {activeMap.kind === 'drawn'
-                  ? ' · terreno: escolha o terreno na barra e arraste no mapa · balde: clique para preencher a região · marcação: clique os vértices e feche no primeiro ponto · Ctrl+Z desfaz a última ação'
-                  : ' · caminho: escolha o estilo na barra e arraste no mapa · Ctrl+Z desfaz o último caminho'}
+                {t('maps.footer')}
+                {activeMap.kind === 'drawn' ? t('maps.footer.drawn') : t('maps.footer.image')}
               </p>
             </div>
           </>
@@ -2101,19 +2086,19 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                     onOpenCard(card.id)
                   }}
                 >
-                  Abrir card
+                  {t('maps.pin.openCard')}
                 </button>
                 <button
                   className="rounded px-2 py-1.5 text-left text-sm text-danger hover:bg-raised"
                   onClick={() => void deletePin(pin)}
                 >
-                  Apagar pin
+                  {t('maps.pin.delete')}
                 </button>
                 <button
                   className="rounded px-2 py-1.5 text-left text-sm text-muted hover:bg-raised"
                   onClick={() => setPinMenu(null)}
                 >
-                  Manter
+                  {t('maps.pin.keep')}
                 </button>
               </div>
             </div>
