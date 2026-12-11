@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { runMigrations } from '@atlas/core/db/migrations'
+import { ensure068, runMigrations } from '@atlas/core/db/migrations'
 import { exportWorldZip, importSaveZip, verifyBackupZip } from '@atlas/core/services/backup'
 import { addBoardEdge, addBoardNode, createBoard, ensureBoard, listBoardEdges, listBoardNodes, moveBoardNode, removeBoardEdge, removeBoardNode } from '@atlas/core/services/boards'
 import { addMapPin, addMapStamp, createMap, listMapPins, listMapStamps, listMaps, moveMapPin, removeMap, updateMapStamp } from '@atlas/core/services/maps'
@@ -16,6 +16,9 @@ function openTestDb(): Database.Database {
   db.pragma('journal_mode = WAL')
   db.pragma('foreign_keys = ON')
   runMigrations(db)
+  // runMigrations cria board_nodes no esquema antigo (v4, sem kind);
+  // ensure068 reconstrói no esquema novo — igual ao openDatabase (0.6.8).
+  ensure068(db)
   return db
 }
 
