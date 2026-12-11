@@ -29,6 +29,9 @@ export const ptPomodoro = {
   'pomodoro.settings.resetDefault': 'Voltar ao padrão (25/5/15)',
   'pomodoro.mini.aria': 'Pomodoro: {time} restantes',
   'pomodoro.mini.open': 'Abrir pomodoro',
+  'pomodoro.settings.sound': 'Som de aviso ao trocar de fase',
+  'pomodoro.alert.break': 'Tempo de foco acabou — hora da pausa.',
+  'pomodoro.alert.focus': 'Pausa acabou — de volta ao foco.',
 } as const
 
 export const enPomodoro = {
@@ -60,4 +63,7 @@ export const enPomodoro = {
   'pomodoro.settings.resetDefault': 'Back to default (25/5/15)',
   'pomodoro.mini.aria': 'Pomodoro: {time} left',
   'pomodoro.mini.open': 'Open Pomodoro',
+  'pomodoro.settings.sound': 'Alert sound when the phase changes',
+  'pomodoro.alert.break': 'Focus time is over — time for a break.',
+  'pomodoro.alert.focus': 'Break is over — back to focus.',
 } as const

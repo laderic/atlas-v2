@@ -82,6 +82,7 @@ export const ptRadio = {
   'radio.player.queueCount': '{count} músicas',
   'radio.player.playTrack': 'Tocar {name}',
   'radio.player.titlesError': 'Não foi possível buscar os nomes das músicas',
+  'radio.player.titlesLoading': 'carregando nomes… {loaded}/{count}',
 } as const
 
 export const enRadio = {
@@ -166,4 +167,5 @@ export const enRadio = {
   'radio.player.queueCount': '{count} songs',
   'radio.player.playTrack': 'Play {name}',
   'radio.player.titlesError': 'Could not fetch the song names',
+  'radio.player.titlesLoading': 'loading names… {loaded}/{count}',
 } as const
