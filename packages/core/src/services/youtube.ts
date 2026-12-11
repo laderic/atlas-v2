@@ -162,3 +162,62 @@ export function extractYouTubeTitle(html: string): string | null {
   if (!title || /^(youtube|error|not found|página não encontrada)/i.test(title)) return null
   return title
 }
+
+/**
+ * O que o player embutido conta sobre a reprodução (0.6.12), a partir das
+ * mensagens `infoDelivery`: tempo atual, duração, a lista de ids da
+ * playlist (`getPlaylist`), o índice atual (`getPlaylistIndex`) e os
+ * dados do vídeo. Cada campo só entra quando vem num formato aproveitável
+ * — mensagem parcial ou estranha devolve objeto vazio, nunca quebra.
+ */
+export interface YouTubePlayerInfo {
+  currentTime?: number
+  duration?: number
+  playlist?: string[]
+  playlistIndex?: number
+  videoId?: string
+  title?: string
+}
+
+const VIDEO_ID_RE = /^[\w-]{11}$/
+
+export function extractYouTubePlayerInfo(info: unknown): YouTubePlayerInfo {
+  const out: YouTubePlayerInfo = {}
+  if (!info || typeof info !== 'object') return out
+  const rec = info as Record<string, unknown>
+  if (typeof rec.currentTime === 'number' && Number.isFinite(rec.currentTime) && rec.currentTime >= 0) out.currentTime = rec.currentTime
+  if (typeof rec.duration === 'number' && Number.isFinite(rec.duration) && rec.duration > 0) out.duration = rec.duration
+  if (Array.isArray(rec.playlist)) {
+    const ids = rec.playlist.filter((id): id is string => typeof id === 'string' && VIDEO_ID_RE.test(id))
+    if (ids.length > 0) out.playlist = ids
+  }
+  if (typeof rec.playlistIndex === 'number' && Number.isInteger(rec.playlistIndex) && rec.playlistIndex >= 0) out.playlistIndex = rec.playlistIndex
+  const videoData = rec.videoData
+  if (videoData && typeof videoData === 'object') {
+    const vd = videoData as Record<string, unknown>
+    if (typeof vd.video_id === 'string' && VIDEO_ID_RE.test(vd.video_id)) out.videoId = vd.video_id
+    const title = extractYouTubeVideoDataTitle(info)
+    if (title) out.title = title
+  }
+  return out
+}
+
+/**
+ * Título de um vídeo a partir da resposta do oEmbed do YouTube (0.6.12) —
+ * é assim que a lista de faixas da playlist ganha nome sem chave de API:
+ * o player informa os ids (`getPlaylist`) e o main busca o título de cada
+ * um no oEmbed, com cache. Devolve `null` para resposta sem título.
+ */
+export function parseYouTubeOEmbedTitle(json: unknown): string | null {
+  if (!json || typeof json !== 'object') return null
+  const title = (json as Record<string, unknown>).title
+  if (typeof title !== 'string') return null
+  const cleaned = title.replace(/\s+/g, ' ').trim()
+  return cleaned ? cleaned : null
+}
+
+/** URL do oEmbed de um vídeo (só id válido de 11 caracteres). */
+export function youtubeOEmbedUrl(videoId: string): string | null {
+  if (!VIDEO_ID_RE.test(videoId)) return null
+  return `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`
+}

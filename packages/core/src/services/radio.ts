@@ -1,8 +1,8 @@
 import type Database from 'better-sqlite3'
 import { existsSync } from 'node:fs'
-import type { RadioState, RadioTrack, YouTubeParsed, YouTubePlaylist } from '../types'
+import type { RadioRepeatMode, RadioState, RadioTrack, YouTubeParsed, YouTubePlaylist } from '../types'
 import { getAppSetting, setAppSetting } from './appSettings'
-import { extractYouTubeTitle, parseYouTubeUrl } from './youtube'
+import { extractYouTubeTitle, parseYouTubeOEmbedTitle, parseYouTubeUrl, youtubeOEmbedUrl } from './youtube'
 
 export { parseYouTubeUrl, youtubeEmbedUrl } from './youtube'
 
@@ -166,10 +166,13 @@ export async function fetchYouTubePlaylistTitle(url: string, fetchImpl: FetchImp
 /** Tudo que a tela do Rádio precisa numa só chamada. */
 export function getRadioState(db: Database.Database): RadioState {
   const last = getRadioLastPlayed(db)
+  const prefs = getRadioPlaybackPrefs(db)
   return {
     tracks: listRadioTracks(db),
     youtubePlaylists: listYoutubePlaylists(db),
     volume: getRadioVolume(db),
+    shuffle: prefs.shuffle,
+    repeat: prefs.repeat,
     lastSource: last.source,
     lastTrackId: last.trackId,
   }
@@ -197,4 +200,114 @@ export function getRadioLastPlayed(db: Database.Database): { source: 'local' | '
 export function setRadioLastPlayed(db: Database.Database, source: 'local' | 'youtube' | null, trackId: string | null = null): void {
   setAppSetting(db, 'radio.lastSource', source ?? '')
   setAppSetting(db, 'radio.lastTrackId', trackId ?? '')
+}
+
+/**
+ * Aleatório e repetir (0.6.12): guardados como o volume, para o player
+ * reabrir do jeito que o usuário deixou. Valor estranho no banco cai no
+ * padrão (aleatório desligado, repetir desligado) em vez de quebrar.
+ */
+export function getRadioPlaybackPrefs(db: Database.Database): { shuffle: boolean; repeat: RadioRepeatMode } {
+  const repeat = getAppSetting(db, 'radio.repeat')
+  return {
+    shuffle: getAppSetting(db, 'radio.shuffle') === '1',
+    repeat: repeat === 'all' || repeat === 'one' ? repeat : 'off',
+  }
+}
+
+export function setRadioPlaybackPrefs(db: Database.Database, prefs: { shuffle: boolean; repeat: RadioRepeatMode }): void {
+  setAppSetting(db, 'radio.shuffle', prefs.shuffle ? '1' : '0')
+  setAppSetting(db, 'radio.repeat', prefs.repeat === 'all' || prefs.repeat === 'one' ? prefs.repeat : 'off')
+}
+
+/**
+ * Títulos dos vídeos da playlist (0.6.12): o player informa os ids e o
+ * título de cada um vem do oEmbed do YouTube, buscado no main com
+ * `net.fetch` (o fetch global não usa o proxy do sistema). Os títulos
+ * ficam em cache no banco (`radio.ytTitles`, id → título) para a lista
+ * não buscar tudo de novo a cada abertura — playlist grande não trava a
+ * tela: no máximo `RADIO_YT_TITLES_PER_CALL` ids por chamada, poucos
+ * pedidos por vez, e o que não deu para buscar volta `null` (a tela
+ * mostra o id e tenta de novo na próxima abertura).
+ */
+export const RADIO_YT_TITLES_PER_CALL = 200
+export const RADIO_YT_TITLES_CACHE_MAX = 500
+const VIDEO_ID_RE = /^[\w-]{11}$/
+
+export function getCachedYouTubeTitles(db: Database.Database): Record<string, string> {
+  const raw = getAppSetting(db, 'radio.ytTitles')
+  if (!raw) return {}
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    const out: Record<string, string> = {}
+    for (const [id, title] of Object.entries(parsed as Record<string, unknown>)) {
+      if (VIDEO_ID_RE.test(id) && typeof title === 'string' && title.trim()) out[id] = title
+    }
+    return out
+  } catch {
+    return {}
+  }
+}
+
+export function cacheYouTubeTitles(db: Database.Database, titles: Record<string, string>): void {
+  const merged = { ...getCachedYouTubeTitles(db) }
+  for (const [id, title] of Object.entries(titles)) {
+    if (!VIDEO_ID_RE.test(id) || !title.trim()) continue
+    // Apaga e reinsere: o título recém-usado vai para o fim da fila e é
+    // o último a sair quando o cache passar do teto.
+    delete merged[id]
+    merged[id] = title.trim()
+  }
+  const keys = Object.keys(merged)
+  for (const key of keys.slice(0, Math.max(0, keys.length - RADIO_YT_TITLES_CACHE_MAX))) delete merged[key]
+  setAppSetting(db, 'radio.ytTitles', JSON.stringify(merged))
+}
+
+async function fetchOneYouTubeTitle(videoId: string, fetchImpl: FetchImpl): Promise<string | null> {
+  const url = youtubeOEmbedUrl(videoId)
+  if (!url) return null
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 6000)
+  try {
+    const res = await fetchImpl(url, { signal: controller.signal, headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36' } })
+    if (!res.ok) return null
+    return parseYouTubeOEmbedTitle(await res.json().catch(() => null))
+  } catch {
+    return null
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/**
+ * Títulos para os ids pedidos: primeiro o cache, depois o oEmbed só para
+ * os que faltam (4 pedidos por vez). Devolve id → título (ou `null`).
+ */
+export async function fetchYouTubeVideoTitles(
+  db: Database.Database,
+  videoIds: string[],
+  fetchImpl: FetchImpl = fetch,
+): Promise<Record<string, string | null>> {
+  const ids = [...new Set(videoIds.filter((id) => typeof id === 'string' && VIDEO_ID_RE.test(id)))].slice(0, RADIO_YT_TITLES_PER_CALL)
+  const cached = getCachedYouTubeTitles(db)
+  const out: Record<string, string | null> = {}
+  const missing: string[] = []
+  for (const id of ids) {
+    if (cached[id]) out[id] = cached[id]
+    else missing.push(id)
+  }
+  const found: Record<string, string> = {}
+  let cursor = 0
+  const worker = async () => {
+    while (cursor < missing.length) {
+      const id = missing[cursor++]
+      const title = await fetchOneYouTubeTitle(id, fetchImpl)
+      out[id] = title
+      if (title) found[id] = title
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, missing.length) }, worker))
+  if (Object.keys(found).length > 0) cacheYouTubeTitles(db, found)
+  return out
 }
