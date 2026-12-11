@@ -4,3 +4,7 @@ apps/desktop/dist
 dist
 *.log
 .DS_Store
+
+# Mobile (0.7.0): build web e projeto Android gerado pelo Capacitor/CI
+apps/mobile/dist
+apps/mobile/android

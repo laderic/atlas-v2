@@ -10,6 +10,29 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.7.0 — Atlas no celular: fundação do mobile (2026-12-11)
+
+### Novo
+
+- **O Atlas ganhou um app de celular (Android).** Depois do desktop aprovado e do Release v0.6.15, começou o mobile: um app prático e rápido para consultar e criar no celular, com os mundos guardados no próprio aparelho — offline, sem conta e sem servidor, como no PC. Nesta primeira entrega (fundação) ele tem a **lista de mundos** em cartões grandes com banner, nome, número de cards e data da última edição; **dentro do mundo**, banner no topo, busca em destaque, filtros por tipo de card em chips deslizantes e a lista de cards com miniatura, nome e tipo; **tela do card** com capa, título, propriedades em linhas simples, texto e ligações em chips tocáveis; criar e editar card (título, tipo, estado Canon/Rascunho, propriedades e texto); e o **menu de navegação embaixo**, no alcance do polegar (Mundos / Cards / Buscar / Mais), com menus subindo de baixo e o tema pergaminho com verde-sálvia do ícone. Interface em português e inglês, seguindo o mesmo dicionário do desktop.
+- **Passar mundos entre o celular e o PC por arquivo.** O mobile importa o `.zip` que o Atlas de PC gera em "Exportar mundo" e exporta o mundo de volta no mesmo formato, pela folha de compartilhar do Android — o mundo entra sem apagar nada e sem duplicar se já estiver lá, com as capas e imagens junto. É o mesmo formato e a mesma regra de mescla do desktop, agora compartilhados no núcleo.
+- **O mesmo núcleo nos dois lados.** Os serviços do Atlas (mundos, cards, busca, transferência) passaram a falar com o banco por uma interface única: no PC continua o better-sqlite3 de sempre, sem mudar comportamento; no celular, o SQLite oficial em WebAssembly roda os mesmos serviços, o mesmo esquema e as mesmas migrações. O desktop continua na 0.6.15 — esta versão é só a fundação do mobile, distribuída como APK de teste pelo GitHub (sem Play Store).
+
+### Limitações
+
+- **Fundação, não o app inteiro:** mapas, quadros, linha do tempo, escrita/livros, rádio, Pomodoro, wiki e fichas ainda não estão no celular — vêm nas próximas fases do mobile, com telas pensadas para toque (mapa em tela cheia, pinça para zoom).
+- **Propriedades de data de fantasia, card ligado e chips** aparecem no card, mas ainda não dá para editar esses tipos de campo no celular (o valor é preservado ao salvar). Título, tipo, estado, texto e propriedades de texto, número e escolha já editam.
+- **O banco do celular é gravado inteiro a cada mudança** (serializado na pasta do app). Para mundos de texto isso é rápido; se um dia o banco ficar muito grande, a gravação vai precisar ficar mais esperta.
+- **Se o Atlas mobile antigo ainda estiver instalado**, o Android pode pedir para desinstalar ele antes de instalar este (mesmo nome de pacote, assinatura diferente). Os mundos vêm do PC pelo arquivo `.zip`, então nada se perde.
+- O ícone do APK ainda é o padrão do Capacitor; o ícone pena e bússola entra numa próxima fase, junto com a pasta Android versionada.
+
+### Testes
+
+- 5 testes novos no núcleo (`v070.test.ts`: abertura compartilhada do banco idempotente sem apagar dados; manifesto de um mundo importando em outro banco com o card buscável e sem duplicar na reimportação; exportar mundo inexistente é erro claro; validação do manifesto por códigos; textos do mobile em pt/en) — 482 testes no total, todos verdes, e o `typecheck` do desktop limpo: a troca da interface do banco não mudou o comportamento do PC.
+- 7 testes novos do mobile (`apps/mobile`, rodando o mesmo SQLite WASM do celular): criar mundo e card pelos serviços do núcleo com busca FTS5, pragmas como os do better-sqlite3, transação com rollback e aninhamento, serializar e reabrir dos bytes com os dados intactos, bytes corrompidos recusados, e o `.zip` do mundo exportado e importado de volta sem duplicar. Build web do mobile gerado com o WASM embutido e projeto Android gerado pelo Capacitor para conferência.
+- O que só o celular do laderic prova: instalar o APK, o toque nas telas, o desempenho e a folha de compartilhar na hora de exportar um mundo. Não há Android SDK neste ambiente, então a compilação do APK em si acontece no workflow do GitHub (`build-mobile.yml`, disparo manual, APK debug como artifact) — o desktop e o Release v0.6.15 não são tocados por ele.
+- Bastidor: a dependência do núcleo nos `package.json` trocou de `workspace:*` (protocolo do pnpm, que o npm recusa) para `*`, para o npm conseguir instalar o workspace do mobile; o link para `packages/core` é o mesmo.
+
 ## 0.6.15 — Novidades só com as novidades (2026-12-11)
 
 ### Alterado
