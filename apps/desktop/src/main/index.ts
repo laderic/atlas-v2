@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
 import type { ContextMenuParams, MenuItemConstructorOptions, WebContents } from 'electron'
 import type { SpreadsheetSheetData } from '@atlas/core'
-import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, Notification, protocol, session, shell } from 'electron'
 import { join, sep, basename, extname } from 'node:path'
 import { mkdirSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import {
@@ -186,6 +186,7 @@ import {
   type Locale,
   type MediaItem,
 } from '@atlas/core'
+import { registerUpdaterIpc, scheduleStartupUpdateCheck } from './updater'
 
 // Reprodução automática (0.6.2): o player do YouTube e o `<audio>` das
 // músicas do PC só tocam quando o usuário aperta play — mas o Chromium
@@ -377,6 +378,25 @@ function registerIpc(): void {
       return ok(getWorldHome(db, id))
     } catch (err) {
       return fail(err)
+    }
+  })
+  // Notificação do sistema (0.6.13): o aviso do Pomodoro só vira
+  // notificação quando a janela está minimizada ou sem foco — com o app
+  // na frente, o aviso na tela já basta e não incomoda duas vezes.
+  ipcMain.handle(CHANNELS.appNotify, (_event, title: string, body: string) => {
+    try {
+      const win = mainWindow
+      if (!win || win.isDestroyed() || !Notification.isSupported()) return ok(false)
+      if (!win.isMinimized() && win.isFocused()) return ok(false)
+      const notification = new Notification({ title: String(title ?? 'Atlas'), body: String(body ?? '') })
+      notification.on('click', () => {
+        if (win.isMinimized()) win.restore()
+        win.focus()
+      })
+      notification.show()
+      return ok(true)
+    } catch {
+      return ok(false)
     }
   })
   ipcMain.handle(CHANNELS.appVersion, () => {
@@ -1909,9 +1929,14 @@ app.whenReady().then(async () => {
   // Backup automático ao abrir.
   await autoBackup(db, dataDir()).catch(() => undefined)
   registerIpc()
+  // Atualização do app (0.6.13): handlers da seção Atualização e a
+  // verificação discreta alguns segundos depois de abrir — só avisa,
+  // nada baixa nem instala sem clique.
+  registerUpdaterIpc()
   registerMediaProtocol()
   registerAudioProtocol()
   createWindow()
+  scheduleStartupUpdateCheck()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
