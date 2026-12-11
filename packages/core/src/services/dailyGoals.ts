@@ -139,7 +139,9 @@ export function computeCounts(db: Database.Database): DailyGoalCounts {
   counts.books = safeCount(db, `SELECT COUNT(*) AS n FROM books`)
   counts.chapters = safeCount(db, `SELECT COUNT(*) AS n FROM chapters`)
   counts.boards = safeCount(db, `SELECT COUNT(*) AS n FROM boards`)
-  counts.boardNodes = safeCount(db, `SELECT COUNT(*) AS n FROM board_nodes`)
+  // A meta "Coloque 2 cards no quadro" conta só nós de card — texto,
+  // imagem e card em branco são anotações, não cards (0.6.8).
+  counts.boardNodes = safeCount(db, `SELECT COUNT(*) AS n FROM board_nodes WHERE kind = 'card'`)
   counts.boardEdges = safeCount(db, `SELECT COUNT(*) AS n FROM board_edges`)
   counts.media = safeCount(db, `SELECT COUNT(*) AS n FROM media`)
   counts.covers = safeCount(db, `SELECT COUNT(*) AS n FROM cards WHERE cover_media_id IS NOT NULL`)

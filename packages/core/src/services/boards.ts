@@ -10,6 +10,11 @@ import { newId } from './store'
  * (cada aresta do quadro é também uma linha em `card_links`, relation
  * 'board' — apagar a aresta apaga o link, e vice-versa não: links de
  * menção não aparecem no quadro).
+ *
+ * 0.6.8: além dos cards, o quadro aceita o card em branco — um nó vazio
+ * que vira texto (dois cliques) ou foto (recebe uma imagem da biblioteca).
+ * Texto e imagem são anotações livres: não entram nas ligações, que
+ * continuam só entre cards.
  */
 
 function now(): number {
@@ -28,8 +33,20 @@ export function rowToBoard(row: Record<string, unknown>): Board {
   }
 }
 
+const NODE_KINDS = new Set(['card', 'blank', 'text', 'image'])
+
 export function rowToBoardNode(row: Record<string, unknown>): BoardNode {
-  return { id: String(row.id), boardId: String(row.board_id), cardId: String(row.card_id), x: Number(row.x), y: Number(row.y) }
+  const kind = String(row.kind ?? 'card')
+  return {
+    id: String(row.id),
+    boardId: String(row.board_id),
+    cardId: (row.card_id as string | null) ?? null,
+    kind: (NODE_KINDS.has(kind) ? kind : 'card') as BoardNode['kind'],
+    text: (row.text as string | null) ?? null,
+    mediaId: (row.media_id as string | null) ?? null,
+    x: Number(row.x),
+    y: Number(row.y),
+  }
 }
 
 export function rowToBoardEdge(row: Record<string, unknown>): BoardEdge {
@@ -96,11 +113,20 @@ export function removeBoard(db: Database.Database, id: string): void {
   })()
 }
 
-/* ---------------- nós (cards no canvas) ---------------- */
+/* ---------------- nós (cards, texto e imagem no canvas) ---------------- */
 
 export function listBoardNodes(db: Database.Database, boardId: string): BoardNode[] {
   const rows = db.prepare(`SELECT * FROM board_nodes WHERE board_id = ? ORDER BY rowid`).all(boardId) as Record<string, unknown>[]
   return rows.map(rowToBoardNode)
+}
+
+export function getBoardNode(db: Database.Database, id: string): BoardNode | null {
+  const row = db.prepare(`SELECT * FROM board_nodes WHERE id = ?`).get(id) as Record<string, unknown> | undefined
+  return row ? rowToBoardNode(row) : null
+}
+
+function checkPosition(x: number, y: number): void {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('node-posicao-invalida')
 }
 
 export function addBoardNode(db: Database.Database, input: { boardId: string; cardId: string; x: number; y: number }): BoardNode {
@@ -109,20 +135,102 @@ export function addBoardNode(db: Database.Database, input: { boardId: string; ca
   const card = db.prepare(`SELECT id, world_id FROM cards WHERE id = ?`).get(input.cardId) as { id: string; world_id: string } | undefined
   if (!card) throw new Error('card-not-found')
   if (card.world_id !== board.worldId) throw new Error('node-card-outro-mundo: só cards do mesmo mundo vão para o quadro')
-  if (!Number.isFinite(input.x) || !Number.isFinite(input.y)) throw new Error('node-posicao-invalida')
+  checkPosition(input.x, input.y)
   const existing = db.prepare(`SELECT * FROM board_nodes WHERE board_id = ? AND card_id = ?`).get(input.boardId, input.cardId) as Record<string, unknown> | undefined
   if (existing) {
     // O card já está no quadro: puxar de novo move o nó, não duplica.
     db.prepare(`UPDATE board_nodes SET x = ?, y = ? WHERE id = ?`).run(input.x, input.y, String(existing.id))
     return { ...rowToBoardNode(existing), x: input.x, y: input.y }
   }
-  const node: BoardNode = { id: newId(), boardId: input.boardId, cardId: input.cardId, x: input.x, y: input.y }
-  db.prepare(`INSERT INTO board_nodes (id, board_id, card_id, x, y) VALUES (?, ?, ?, ?, ?)`).run(node.id, node.boardId, node.cardId, node.x, node.y)
+  const node: BoardNode = { id: newId(), boardId: input.boardId, cardId: input.cardId, kind: 'card', text: null, mediaId: null, x: input.x, y: input.y }
+  db.prepare(`INSERT INTO board_nodes (id, board_id, card_id, kind, x, y) VALUES (?, ?, ?, 'card', ?, ?)`).run(node.id, node.boardId, node.cardId, node.x, node.y)
+  return node
+}
+
+/**
+ * Card em branco (0.6.8): um nó vazio no quadro. Dois cliques nele
+ * abrem a edição de texto (vira nó de texto); arrastar uma foto da
+ * biblioteca para cima dele (ou "Colocar foto") vira nó de imagem.
+ */
+export function addBlankNode(db: Database.Database, input: { boardId: string; x: number; y: number }): BoardNode {
+  const board = getBoard(db, input.boardId)
+  if (!board) throw new Error('board-not-found')
+  checkPosition(input.x, input.y)
+  const node: BoardNode = { id: newId(), boardId: input.boardId, cardId: null, kind: 'blank', text: null, mediaId: null, x: input.x, y: input.y }
+  db.prepare(`INSERT INTO board_nodes (id, board_id, kind, x, y) VALUES (?, ?, 'blank', ?, ?)`).run(node.id, node.boardId, node.x, node.y)
+  return node
+}
+
+function checkImageForBoard(db: Database.Database, board: Board, mediaId: string): void {
+  const media = db.prepare(`SELECT id, world_id FROM media WHERE id = ?`).get(mediaId) as { id: string; world_id: string | null } | undefined
+  if (!media) throw new Error('media-not-found')
+  if (media.world_id !== null && media.world_id !== board.worldId) {
+    throw new Error('node-media-outro-mundo: só imagens do mesmo mundo vão para o quadro')
+  }
+}
+
+/** Nó de imagem direto (soltar uma foto no canvas vazio). */
+export function addImageNode(db: Database.Database, input: { boardId: string; x: number; y: number; mediaId: string }): BoardNode {
+  const board = getBoard(db, input.boardId)
+  if (!board) throw new Error('board-not-found')
+  checkPosition(input.x, input.y)
+  checkImageForBoard(db, board, input.mediaId)
+  const node: BoardNode = { id: newId(), boardId: input.boardId, cardId: null, kind: 'image', text: null, mediaId: input.mediaId, x: input.x, y: input.y }
+  db.prepare(`INSERT INTO board_nodes (id, board_id, kind, media_id, x, y) VALUES (?, ?, 'image', ?, ?, ?)`).run(
+    node.id, node.boardId, node.mediaId, node.x, node.y,
+  )
+  return node
+}
+
+/**
+ * Escreve no card em branco (vira nó de texto) ou edita o texto de um
+ * nó de texto. Salvar o texto vazio volta o nó a card em branco, para
+ * não deixar uma caixinha de texto vazia no quadro.
+ */
+export function setTextNode(db: Database.Database, id: string, text: string): BoardNode {
+  const node = getBoardNode(db, id)
+  if (!node) throw new Error('node-not-found')
+  if (node.kind !== 'blank' && node.kind !== 'text') throw new Error('node-nao-e-texto: esse nó não aceita texto')
+  const clean = text.trim()
+  if (!clean) {
+    db.prepare(`UPDATE board_nodes SET kind = 'blank', text = NULL WHERE id = ?`).run(id)
+    return { ...node, kind: 'blank', text: null }
+  }
+  db.prepare(`UPDATE board_nodes SET kind = 'text', text = ? WHERE id = ?`).run(clean, id)
+  return { ...node, kind: 'text', text: clean }
+}
+
+/**
+ * Coloca (ou troca) a foto de um card em branco ou de um nó de imagem.
+ * Um nó de card ou de texto não vira imagem — só o em branco vira.
+ */
+export function setImageNode(db: Database.Database, id: string, mediaId: string): BoardNode {
+  const node = getBoardNode(db, id)
+  if (!node) throw new Error('node-not-found')
+  if (node.kind !== 'blank' && node.kind !== 'image') throw new Error('node-nao-e-imagem: esse nó não aceita imagem')
+  const board = getBoard(db, node.boardId)
+  if (!board) throw new Error('board-not-found')
+  checkImageForBoard(db, board, mediaId)
+  db.prepare(`UPDATE board_nodes SET kind = 'image', media_id = ? WHERE id = ?`).run(mediaId, id)
+  return { ...node, kind: 'image', mediaId }
+}
+
+/**
+ * Reinsere um nó com o mesmo id e os mesmos dados (Ctrl+Z de uma
+ * exclusão de nó). Vale para qualquer tipo — o nó foi apagado antes,
+ * então não há conflito com o UNIQUE de (board, card).
+ */
+export function restoreBoardNode(db: Database.Database, node: BoardNode): BoardNode {
+  const board = getBoard(db, node.boardId)
+  if (!board) throw new Error('board-not-found')
+  db.prepare(`INSERT INTO board_nodes (id, board_id, card_id, kind, text, media_id, x, y) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    node.id, node.boardId, node.cardId, node.kind, node.text, node.mediaId, node.x, node.y,
+  )
   return node
 }
 
 export function moveBoardNode(db: Database.Database, id: string, x: number, y: number): BoardNode {
-  if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('node-posicao-invalida')
+  checkPosition(x, y)
   const row = db.prepare(`SELECT * FROM board_nodes WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   if (!row) throw new Error('node-not-found')
   db.prepare(`UPDATE board_nodes SET x = ?, y = ? WHERE id = ?`).run(x, y, id)
@@ -133,13 +241,16 @@ export function removeBoardNode(db: Database.Database, id: string): void {
   db.transaction(() => {
     const row = db.prepare(`SELECT * FROM board_nodes WHERE id = ?`).get(id) as Record<string, unknown> | undefined
     if (!row) return
-    const cardId = String(row.card_id)
-    const boardId = String(row.board_id)
-    // Tirar o card do quadro apaga as arestas dele (e os links 'board').
-    const edges = db.prepare(`SELECT id, source_card_id, target_card_id FROM board_edges WHERE board_id = ? AND (source_card_id = ? OR target_card_id = ?)`).all(boardId, cardId, cardId) as { id: string; source_card_id: string; target_card_id: string }[]
-    for (const e of edges) {
-      db.prepare(`DELETE FROM board_edges WHERE id = ?`).run(e.id)
-      db.prepare(`DELETE FROM card_links WHERE source_card_id = ? AND target_card_id = ? AND relation = ?`).run(e.source_card_id, e.target_card_id, BOARD_LINK_RELATION)
+    const node = rowToBoardNode(row)
+    if (node.kind === 'card' && node.cardId) {
+      const cardId = node.cardId
+      const boardId = node.boardId
+      // Tirar o card do quadro apaga as arestas dele (e os links 'board').
+      const edges = db.prepare(`SELECT id, source_card_id, target_card_id FROM board_edges WHERE board_id = ? AND (source_card_id = ? OR target_card_id = ?)`).all(boardId, cardId, cardId) as { id: string; source_card_id: string; target_card_id: string }[]
+      for (const e of edges) {
+        db.prepare(`DELETE FROM board_edges WHERE id = ?`).run(e.id)
+        db.prepare(`DELETE FROM card_links WHERE source_card_id = ? AND target_card_id = ? AND relation = ?`).run(e.source_card_id, e.target_card_id, BOARD_LINK_RELATION)
+      }
     }
     db.prepare(`DELETE FROM board_nodes WHERE id = ?`).run(id)
   })()
