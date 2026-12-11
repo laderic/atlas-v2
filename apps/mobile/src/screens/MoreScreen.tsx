@@ -5,7 +5,7 @@ import { getWorldById } from '../lib/queries'
 import { exportWorld } from '../lib/transfer'
 import { Sheet } from '../components/ui'
 
-export const MOBILE_VERSION = '0.7.1'
+export const MOBILE_VERSION = '0.7.2'
 
 export function MoreScreen({ worldId }: { worldId?: string }) {
   const { db, t, locale, setLocale, navigate, rev, changed, showToast, triggerImport } = useApp()
@@ -94,6 +94,7 @@ export function MoreScreen({ worldId }: { worldId?: string }) {
       <div className="more-row">
         <h3>{t('mobile.more.about')}</h3>
         <p>{t('mobile.more.aboutText', { version: MOBILE_VERSION })}</p>
+        <p className="sheet-text">{t('mobile.more.backupWarning')}</p>
       </div>
 
       {confirmDelete && world ? (

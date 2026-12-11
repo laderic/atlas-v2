@@ -6,8 +6,15 @@ import { errorMessage, useApp } from '../lib/appContext'
  * Capítulo no celular (0.7.1): ler e escrever na mesma tela, com
  * autosave pelo núcleo (`updateChapter` guarda as revisões do mesmo
  * jeito que o PC — no máximo 5 por capítulo). O texto mora em estado
- * local enquanto digita; grava depois de uma pausa curta e também ao
- * sair da tela, para nada se perder.
+ * local enquanto digita; grava depois de uma pausa e também ao sair
+ * da tela, para nada se perder.
+ *
+ * 0.7.2 — o app fechou sozinho escrevendo: cada autosave serializava
+ * o banco inteiro e re-renderizava o app todo, a cada pausa de
+ * digitação. Agora o autosave espera mais (2,5s), usa `persist` (sem
+ * re-renderizar as telas; a gravação do banco é agrupada e limitada
+ * pela agenda em atlasDb) e a contagem de palavras não recalcula a
+ * cada tecla. Sair da tela continua gravando na hora.
  */
 export function ChapterScreen({
   worldId,
@@ -18,12 +25,17 @@ export function ChapterScreen({
   bookId: string
   chapterId: string
 }) {
-  const { db, t, locale, navigate, changed, showToast } = useApp()
+  const { db, t, locale, navigate, persist, showToast } = useApp()
   const chapter = useMemo(() => getChapter(db, chapterId), [db, chapterId])
   const book = useMemo(() => getBook(db, bookId), [db, bookId])
 
   const [text, setText] = useState(chapter?.content ?? '')
   const [saveState, setSaveState] = useState<'saved' | 'pending' | 'saving'>('saved')
+  const [savedAt, setSavedAt] = useState(() => new Date())
+  // Contagem fora do caminho da tecla: contar palavras divide o texto
+  // inteiro num array — fazer isso a cada tecla, num capítulo grande,
+  // é trabalho e memória à toa. Atualiza numa pausa curta.
+  const [words, setWords] = useState(() => countWords(chapter?.content ?? ''))
   const textRef = useRef(text)
   textRef.current = text
   const savedTextRef = useRef(chapter?.content ?? '')
@@ -39,7 +51,9 @@ export function ChapterScreen({
       updateChapter(db, chapterId, { content: textRef.current })
       savedTextRef.current = textRef.current
       setSaveState('saved')
-      changed()
+      setSavedAt(new Date())
+      setWords(countWords(textRef.current))
+      persist()
     } catch (err) {
       showToast(errorMessage(locale, err))
     }
@@ -55,7 +69,7 @@ export function ChapterScreen({
         try {
           updateChapter(db, chapterId, { content: textRef.current })
           savedTextRef.current = textRef.current
-          changed()
+          persist()
         } catch {
           // Sem tela para avisar; o texto continua no banco como estava.
         }
@@ -83,10 +97,14 @@ export function ChapterScreen({
     setText(next)
     setSaveState('pending')
     if (timerRef.current) clearTimeout(timerRef.current)
+    // Pausa maior antes do autosave: escrever com pausas curtas não
+    // pode virar uma gravação atrás da outra. Sair da tela, trocar de
+    // aba ou pausar o app grava na hora, então nada se perde.
     timerRef.current = setTimeout(() => {
       setSaveState('saving')
+      setWords(countWords(textRef.current))
       flushRef.current()
-    }, 900)
+    }, 2500)
   }
 
   return (
@@ -96,14 +114,14 @@ export function ChapterScreen({
           <h1 className="app-title app-title--small">{chapter.title}</h1>
           <p className="app-subtitle">
             {book ? `${book.title} · ` : ''}
-            {t('mobile.writing.wordsCount', { count: countWords(text) })}
+            {t('mobile.writing.wordsCount', { count: words })}
             {' · '}
             {saveState === 'saved'
               ? t('common.save.savedAt', {
                   time: new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'pt-BR', {
                     hour: '2-digit',
                     minute: '2-digit',
-                  }).format(new Date()),
+                  }).format(savedAt),
                 })
               : t('common.save.saving')}
           </p>
