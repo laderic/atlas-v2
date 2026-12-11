@@ -18,6 +18,9 @@ import { WorldScreen } from './screens/WorldScreen'
 import { CardScreen } from './screens/CardScreen'
 import { SearchScreen } from './screens/SearchScreen'
 import { MoreScreen } from './screens/MoreScreen'
+import { TimelineScreen } from './screens/TimelineScreen'
+import { BooksScreen, BookScreen } from './screens/BooksScreen'
+import { ChapterScreen } from './screens/ChapterScreen'
 
 type BootState =
   | { status: 'loading' }
@@ -66,6 +69,11 @@ export function App() {
     const listener = CapacitorApp.addListener('backButton', () => {
       const current = routeRef.current
       if (current.name === 'card') setRoute({ name: 'world', worldId: current.worldId })
+      else if (current.name === 'chapter')
+        setRoute({ name: 'book', worldId: current.worldId, bookId: current.bookId })
+      else if (current.name === 'book') setRoute({ name: 'books', worldId: current.worldId })
+      else if (current.name === 'timeline' || current.name === 'books')
+        setRoute({ name: 'world', worldId: current.worldId })
       else if (current.name === 'world') setRoute({ name: 'worlds' })
       else if (current.name === 'search' || current.name === 'more') {
         setRoute(current.worldId ? { name: 'world', worldId: current.worldId } : { name: 'worlds' })
@@ -131,7 +139,12 @@ export function App() {
 
   const { t, locale } = state
   const currentWorldId =
-    route.name === 'world' || route.name === 'card'
+    route.name === 'world' ||
+    route.name === 'card' ||
+    route.name === 'timeline' ||
+    route.name === 'books' ||
+    route.name === 'book' ||
+    route.name === 'chapter'
       ? route.worldId
       : route.name === 'search' || route.name === 'more'
         ? route.worldId
@@ -201,7 +214,12 @@ export function App() {
           key: 'more',
           icon: '☰',
           label: t('mobile.nav.more'),
-          active: route.name === 'more',
+          active:
+            route.name === 'more' ||
+            route.name === 'timeline' ||
+            route.name === 'books' ||
+            route.name === 'book' ||
+            route.name === 'chapter',
           go: () => setRoute({ name: 'more', worldId: currentWorldId }),
         },
       ]
@@ -240,7 +258,13 @@ export function App() {
     <AppContext.Provider value={state}>
       <div className="app">
         {route.name === 'worlds' ? <WorldsScreen /> : null}
-        {route.name === 'world' ? <WorldScreen key={route.worldId} worldId={route.worldId} /> : null}
+        {route.name === 'world' ? (
+          <WorldScreen
+            key={`${route.worldId}-${route.tag ?? ''}`}
+            worldId={route.worldId}
+            initialTag={route.tag}
+          />
+        ) : null}
         {route.name === 'card' ? (
           <CardScreen
             key={`${route.cardId}-${route.edit ? 'edit' : 'view'}`}
@@ -251,6 +275,21 @@ export function App() {
         ) : null}
         {route.name === 'search' ? <SearchScreen worldId={route.worldId} /> : null}
         {route.name === 'more' ? <MoreScreen worldId={route.worldId} /> : null}
+        {route.name === 'timeline' ? (
+          <TimelineScreen key={route.worldId} worldId={route.worldId} />
+        ) : null}
+        {route.name === 'books' ? <BooksScreen key={route.worldId} worldId={route.worldId} /> : null}
+        {route.name === 'book' ? (
+          <BookScreen key={route.bookId} worldId={route.worldId} bookId={route.bookId} />
+        ) : null}
+        {route.name === 'chapter' ? (
+          <ChapterScreen
+            key={route.chapterId}
+            worldId={route.worldId}
+            bookId={route.bookId}
+            chapterId={route.chapterId}
+          />
+        ) : null}
 
         <nav className="bottom-nav" aria-label="Atlas">
           {navItems.map((item) => (

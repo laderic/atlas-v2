@@ -793,3 +793,161 @@ select {
   color: var(--muted);
   margin: 20px 0 10px;
 }
+
+/* ---------- 0.7.1: menções/tags no texto, sugestões, eventos, escrita ---------- */
+.rich-text {
+  margin-top: 16px;
+}
+
+.rich-text .card-text {
+  margin: 0 0 12px;
+}
+
+.mention-inline {
+  color: var(--sage-dark);
+  font-weight: 700;
+  background: var(--sage-soft);
+  border-radius: 6px;
+  padding: 1px 5px;
+  margin: 0 1px;
+}
+
+.tag-inline {
+  color: var(--muted);
+  font-weight: 650;
+  background: var(--raised);
+  border-radius: 6px;
+  padding: 1px 5px;
+  margin: 0 1px;
+}
+
+.link-chip--tag {
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+.suggest-box {
+  background: var(--panel);
+  border: 1.5px solid var(--sage);
+  border-radius: 14px;
+  padding: 10px;
+  margin: -6px 0 16px;
+  max-height: 260px;
+  overflow-y: auto;
+  box-shadow: 0 6px 18px rgba(46, 36, 21, 0.18);
+}
+
+.suggest-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 2px 6px 8px;
+}
+
+.suggest-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  min-height: 48px;
+  padding: 12px 10px;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--sage-dark);
+}
+
+.suggest-item:active {
+  background: var(--sage-soft);
+}
+
+.date-fields {
+  display: grid;
+  grid-template-columns: 72px 1fr 110px;
+  gap: 10px;
+}
+
+.text-area--small {
+  min-height: 84px;
+}
+
+.event-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  text-align: left;
+  width: 100%;
+  min-height: 64px;
+}
+
+.event-row:active {
+  background: var(--raised);
+}
+
+.event-dot {
+  width: 14px;
+  height: 14px;
+  min-width: 14px;
+  border-radius: 50%;
+  border: 3px solid var(--sage);
+  background: var(--panel);
+  margin-left: 6px;
+}
+
+.event-dot--birthday {
+  width: auto;
+  height: auto;
+  min-width: 26px;
+  border: none;
+  background: transparent;
+  font-size: 20px;
+  margin-left: 0;
+  text-align: center;
+}
+
+.header-actions {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+
+.app-title--small {
+  font-size: 24px;
+}
+
+.card-row--with-menu {
+  padding-right: 6px;
+}
+
+.card-row-open {
+  text-align: left;
+  min-height: 48px;
+}
+
+.screen--chapter {
+  display: flex;
+  flex-direction: column;
+}
+
+.chapter-area {
+  flex: 1;
+  width: 100%;
+  background: var(--panel);
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px;
+  font-size: 17px;
+  line-height: 1.7;
+  outline: none;
+  resize: none;
+  min-height: 320px;
+}
+
+.chapter-area:focus {
+  border-color: var(--sage);
+}
