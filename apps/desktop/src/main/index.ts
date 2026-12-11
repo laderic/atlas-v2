@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import Database from 'better-sqlite3'
 import type { ContextMenuParams, MenuItemConstructorOptions, WebContents } from 'electron'
 import type { SpreadsheetSheetData } from '@atlas/core'
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, shell } from 'electron'
@@ -50,6 +50,7 @@ import {
   getRadioState,
   getRadioTrack,
   getTodayGoal,
+  isLocale,
   deleteMedia,
   dataDirHasDatabase,
   dataDirSize,
@@ -143,7 +144,7 @@ import {
   setRadioVolume,
   setTagDescription,
   snapshotCardDelete,
-  SPELLCHECK_LANGUAGE,
+  spellcheckLanguage,
   storeMedia,
   updateBoard,
   updateBook,
@@ -164,10 +165,12 @@ import {
   writeDataDirConfig,
   readDataDirConfig,
   PDF_MAX_BYTES,
+  translate,
   type BookCoverImage,
   type CardDeleteSnapshot,
   type CardPatch,
   type IpcResult,
+  type Locale,
   type MediaItem,
 } from '@atlas/core'
 
@@ -218,7 +221,9 @@ export function dataDir(): string {
     resolvedDataDir = custom
   } else {
     if (custom) {
-      dataDirNotice = `A pasta de dados escolhida (${custom}) não foi encontrada — o Atlas voltou a usar a pasta padrão. Os seus dados continuam na pasta escolhida, se ela ainda existir.`
+      // Código + caminho (0.6.7): as Configurações traduzem o código e
+      // mostram o caminho que faltou — nunca texto em português cru.
+      dataDirNotice = `pasta-dados-nao-encontrada:${custom}`
     }
     resolvedDataDir = defaultDataDir()
   }
@@ -251,14 +256,14 @@ async function switchDataDir(
     const problem = validateDataDirTarget(target, current)
     if (problem) return { cancelled: false, error: problem }
     if (dataDirHasDatabase(target)) {
-      return { cancelled: false, error: 'Essa pasta já tem um atlas.db — escolha uma pasta vazia, que o Atlas copia os dados atuais para ela.' }
+      return { cancelled: false, error: 'pasta-ja-tem-banco' }
     }
   }
   if (dest === current) return { cancelled: false, dataDir: current, filesCopied: 0 }
   try {
     await autoBackup(db, current)
   } catch {
-    return { cancelled: false, error: 'Não consegui fazer o backup de segurança antes de mover os dados. Tente de novo.' }
+    return { cancelled: false, error: 'pasta-backup-falhou' }
   }
   try {
     db.close()
@@ -288,6 +293,30 @@ export function mediaDir(): string {
 
 let db: Database.Database
 let mainWindow: BrowserWindow | null = null
+
+// Idioma da interface (0.6.7): lido de `meta` (chave `locale`) quando o
+// banco abre; o renderer avisa quando o usuário troca (appSettings.set)
+// e o main aplica na hora nos diálogos nativos e no dicionário do
+// corretor. Antes do banco abrir, vale português.
+let currentLocale: Locale = 'pt-BR'
+
+function mainT(key: string, vars?: Record<string, string | number>): string {
+  return translate(currentLocale, key, vars)
+}
+
+function applyLocale(locale: Locale): void {
+  currentLocale = locale
+  try {
+    session.defaultSession.setSpellCheckerLanguages([spellcheckLanguage(locale)])
+  } catch {
+    // Sem dicionário: o app segue sem sublinhar.
+  }
+}
+
+function readLocaleFromDb(dbHandle: Database.Database): Locale {
+  const value = getAppSetting(dbHandle, 'locale')
+  return isLocale(value) ? value : 'pt-BR'
+}
 /** Snapshot da última exclusão de card — o Ctrl+Z da interface (Fase 1). */
 let lastDeletedCard: CardDeleteSnapshot | null = null
 
@@ -310,7 +339,8 @@ function registerIpc(): void {
   })
   ipcMain.handle(CHANNELS.worldsCreate, (_e, input: { name: string; description?: string }) => {
     try {
-      return ok(createWorld(db, input))
+      // Mundos novos nascem com os tipos no idioma atual (0.6.7).
+      return ok(createWorld(db, { ...input, locale: currentLocale }))
     } catch (err) {
       return fail(err)
     }
@@ -669,9 +699,9 @@ function registerIpc(): void {
     try {
       const stamp = new Date().toISOString().slice(0, 10)
       const choice = await dialog.showSaveDialog({
-        title: 'Exportar save — todos os mundos',
+        title: mainT('main.dialog.exportSaveAll'),
         defaultPath: `atlas-save-${stamp}.zip`,
-        filters: [{ name: 'Save do Atlas', extensions: ['zip'] }],
+        filters: [{ name: mainT('main.dialog.filter.save'), extensions: ['zip'] }],
       })
       if (choice.canceled || !choice.filePath) return ok({ cancelled: true })
       const path = exportBackupZip(db, mediaDir(), choice.filePath)
@@ -687,9 +717,9 @@ function registerIpc(): void {
       const stamp = new Date().toISOString().slice(0, 10)
       const safeName = world.name.replace(/[\\/:*?"<>|]/g, '-').trim() || 'mundo'
       const choice = await dialog.showSaveDialog({
-        title: `Exportar save — ${world.name}`,
+        title: mainT('main.dialog.exportSaveWorld', { name: world.name }),
         defaultPath: `atlas-${safeName}-${stamp}.zip`,
-        filters: [{ name: 'Save do Atlas', extensions: ['zip'] }],
+        filters: [{ name: mainT('main.dialog.filter.save'), extensions: ['zip'] }],
       })
       if (choice.canceled || !choice.filePath) return ok({ cancelled: true })
       const path = exportWorldZip(db, mediaDir(), worldId, choice.filePath)
@@ -862,7 +892,7 @@ function registerIpc(): void {
   })
   ipcMain.handle(CHANNELS.boardsEnsure, (_e, worldId: string) => {
     try {
-      return ok(ensureBoard(db, worldId))
+      return ok(ensureBoard(db, worldId, currentLocale))
     } catch (err) {
       return fail(err)
     }
@@ -1186,7 +1216,7 @@ function registerIpc(): void {
   })
   ipcMain.handle(CHANNELS.fichasCreate, (_e, worldId: string, input: Parameters<typeof createCharacterSheet>[2]) => {
     try {
-      return ok(createCharacterSheet(db, worldId, input))
+      return ok(createCharacterSheet(db, worldId, { ...input, locale: currentLocale }))
     } catch (err) {
       return fail(err)
     }
@@ -1223,12 +1253,12 @@ function registerIpc(): void {
       const sheet = getCharacterSheet(db, id)
       if (!sheet) throw new Error('ficha-not-found')
       if (sheet.kind !== 'planilha') throw new Error('ficha-nao-planilha: só a ficha em planilha exporta para .xlsx')
-      const { buffer, warnings } = await exportXlsxBuffer(sheet.data as SpreadsheetSheetData)
+      const { buffer, warnings } = await exportXlsxBuffer(sheet.data as SpreadsheetSheetData, currentLocale)
       const safeName = sheet.name.replace(/[\\/:*?"<>|]/g, '').trim() || 'ficha'
       const choice = await dialog.showSaveDialog({
-        title: 'Exportar ficha para Excel',
+        title: mainT('main.dialog.exportSheetXlsx'),
         defaultPath: `${safeName}.xlsx`,
-        filters: [{ name: 'Planilha do Excel', extensions: ['xlsx'] }],
+        filters: [{ name: mainT('main.dialog.filter.spreadsheet'), extensions: ['xlsx'] }],
       })
       if (choice.canceled || !choice.filePath) return ok({ cancelled: true, warnings })
       writeFileSync(choice.filePath, buffer)
@@ -1326,12 +1356,12 @@ function registerIpc(): void {
           }
         }
       }
-      const bytes = await buildBookPdf(book, chapters, { worldName: world.name, coverImage })
+      const bytes = await buildBookPdf(book, chapters, { worldName: world.name, coverImage, locale: currentLocale })
       const safeName = book.title.replace(/[\\/:*?"<>|]/g, '').trim() || 'livro'
       const choice = await dialog.showSaveDialog({
-        title: `Exportar livro — ${book.title}`,
+        title: mainT('main.dialog.exportBookPdf', { name: book.title }),
         defaultPath: `${safeName}.pdf`,
-        filters: [{ name: 'PDF', extensions: ['pdf'] }],
+        filters: [{ name: mainT('main.dialog.filter.pdf'), extensions: ['pdf'] }],
       })
       if (choice.canceled || !choice.filePath) return ok({ cancelled: true })
       writeFileSync(choice.filePath, bytes)
@@ -1347,12 +1377,12 @@ function registerIpc(): void {
       const world = getWorld(db, book.worldId)
       if (!world) throw new Error('world-not-found')
       const chapters = listChapters(db, bookId)
-      const buffer = buildBookEpub(book, chapters, { worldName: world.name })
+      const buffer = buildBookEpub(book, chapters, { worldName: world.name, locale: currentLocale })
       const safeName = book.title.replace(/[\\/:*?"<>|]/g, '').trim() || 'livro'
       const choice = await dialog.showSaveDialog({
-        title: `Exportar livro — ${book.title}`,
+        title: mainT('main.dialog.exportBookEpub', { name: book.title }),
         defaultPath: `${safeName}.epub`,
-        filters: [{ name: 'EPUB', extensions: ['epub'] }],
+        filters: [{ name: mainT('main.dialog.filter.epub'), extensions: ['epub'] }],
       })
       if (choice.canceled || !choice.filePath) return ok({ cancelled: true })
       writeFileSync(choice.filePath, buffer)
@@ -1370,15 +1400,15 @@ function registerIpc(): void {
       const typeById = new Map(types.map((t) => [t.id, t]))
       const articles = cards.map((card) => {
         const type = card.typeId ? typeById.get(card.typeId) : undefined
-        return wikiArticleInput(card, type?.name ?? 'Sem tipo', type?.schema ?? [])
+        return wikiArticleInput(card, type?.name ?? mainT('pdf.wiki.noType'), type?.schema ?? [], currentLocale)
       })
-      const bytes = await buildWikiPdf(world, articles)
+      const bytes = await buildWikiPdf(world, articles, { locale: currentLocale })
       const safeName = world.name.replace(/[\\/:*?"<>|]/g, '-').trim() || 'mundo'
       const stamp = new Date().toISOString().slice(0, 10)
       const choice = await dialog.showSaveDialog({
-        title: `Exportar wiki — ${world.name}`,
+        title: mainT('main.dialog.exportWikiPdf', { name: world.name }),
         defaultPath: `biblia-${safeName}-${stamp}.pdf`,
-        filters: [{ name: 'PDF', extensions: ['pdf'] }],
+        filters: [{ name: mainT('main.dialog.filter.pdf'), extensions: ['pdf'] }],
       })
       if (choice.canceled || !choice.filePath) return ok({ cancelled: true })
       writeFileSync(choice.filePath, bytes)
@@ -1399,7 +1429,7 @@ function registerIpc(): void {
   ipcMain.handle(CHANNELS.dataDirChoose, async () => {
     try {
       const choice = await dialog.showOpenDialog({
-        title: 'Escolher pasta de dados',
+        title: mainT('main.dialog.chooseDataDir'),
         properties: ['openDirectory', 'createDirectory'],
       })
       if (choice.canceled || choice.filePaths.length === 0) return ok({ cancelled: true })
@@ -1434,9 +1464,9 @@ function registerIpc(): void {
   ipcMain.handle(CHANNELS.radioPickFiles, async () => {
     try {
       const choice = await dialog.showOpenDialog({
-        title: 'Adicionar músicas ao Rádio',
+        title: mainT('main.dialog.addRadioMusic'),
         properties: ['openFile', 'multiSelections'],
-        filters: [{ name: 'Áudio', extensions: [...RADIO_AUDIO_EXTENSIONS] }],
+        filters: [{ name: mainT('main.dialog.filter.audio'), extensions: [...RADIO_AUDIO_EXTENSIONS] }],
       })
       if (choice.canceled) return ok({ cancelled: true, added: [] })
       const added = choice.filePaths.map((filePath) => addRadioTrack(db, { name: basename(filePath), path: filePath }))
@@ -1526,6 +1556,9 @@ function registerIpc(): void {
   ipcMain.handle(CHANNELS.appSettingsSet, (_e, key: string, value: string) => {
     try {
       setAppSetting(db, key, value)
+      // Troca de idioma (0.6.7): o renderer avisa e o main aplica na hora
+      // nos diálogos nativos e no dicionário do corretor.
+      if (key === 'locale' && isLocale(value)) applyLocale(value)
       return ok(undefined)
     } catch (err) {
       return fail(err)
@@ -1540,12 +1573,28 @@ async function openDatabaseOrRecover(): Promise<Database.Database> {
   } catch (err) {
     // Banco corrompido: nunca escrever em silêncio sobre ele (revisão, gap 5).
     const latest = latestAutoBackup(dataDir())
+    // O idioma guardado (0.6.7): tenta ler a chave `locale` do banco
+    // corrompido sem escrever nele; se não der, o diálogo sai em português.
+    let corruptLocale: Locale = 'pt-BR'
+    try {
+      const probe = new Database(dbPath(), { readonly: true })
+      try {
+        const value = getAppSetting(probe, 'locale')
+        if (isLocale(value)) corruptLocale = value
+      } finally {
+        probe.close()
+      }
+    } catch {
+      // Banco ilegível: diálogo em português.
+    }
     const choice = await dialog.showMessageBox({
       type: 'warning',
-      buttons: latest ? ['Restaurar o backup mais recente', 'Sair sem abrir'] : ['Sair sem abrir'],
+      buttons: latest
+        ? [translate(corruptLocale, 'main.dialog.corruptDb.restore'), translate(corruptLocale, 'main.dialog.corruptDb.quit')]
+        : [translate(corruptLocale, 'main.dialog.corruptDb.quit')],
       defaultId: 0,
-      title: 'Atlas — banco de dados corrompido',
-      message: 'O banco de dados não passou na verificação de integridade.',
+      title: translate(corruptLocale, 'main.dialog.corruptDb.title'),
+      message: translate(corruptLocale, 'main.dialog.corruptDb.message'),
       detail:
         err instanceof Error ? err.message : 'integrity-check-failed',
     })
@@ -1745,6 +1794,8 @@ function createWindow(): void {
 
 app.whenReady().then(async () => {
   db = await openDatabaseOrRecover()
+  // Idioma guardado (0.6.7): vale para os diálogos nativos e o corretor.
+  applyLocale(readLocaleFromDb(db))
   // Backup automático ao abrir.
   await autoBackup(db, dataDir()).catch(() => undefined)
   registerIpc()
@@ -1779,18 +1830,15 @@ app.on('window-all-closed', () => {
 // "coloquei para tocar e não foi". As respostas https (YouTube) e os
 // protocolos de mídia passam sem o CSP do app.
 app.on('ready', () => {
-  // Corretor ortográfico pt-BR (0.6.6): o Chromium baixa o dicionário
-  // pt-BR na primeira vez que há internet e guarda em
+  // Corretor ortográfico (0.6.6, idioma em 0.6.7): o Chromium baixa o
+  // dicionário na primeira vez que há internet e guarda em
   // `<userData>/Dictionaries` — depois disso o corretor funciona
   // offline. Sem internet o download só falha em silêncio (nada é
   // sublinhado até o dicionário chegar) e o app abre normal: nunca
   // trava a abertura por isso. Os campos de texto pedem o corretor com
-  // `spellCheck` + `lang="pt-BR"` no renderer.
-  try {
-    session.defaultSession.setSpellCheckerLanguages([SPELLCHECK_LANGUAGE])
-  } catch {
-    // Sem dicionário: o app segue sem sublinhar.
-  }
+  // `spellCheck` + `lang` no renderer. O idioma certo é aplicado de novo
+  // quando o banco abre (`applyLocale`); aqui vale o padrão.
+  applyLocale(currentLocale)
   // Identidade do app para o YouTube (0.6.3): o player embutido exige que
   // quem o incorpora se identifique pelo cabeçalho HTTP `Referer` — sem
   // ele, o YouTube devolve o erro 153 ("Video player configuration
