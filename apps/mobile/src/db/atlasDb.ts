@@ -16,8 +16,12 @@ import { Directory, Filesystem } from '@capacitor/filesystem'
 import { App } from '@capacitor/app'
 import { initializeDatabase, type SqliteDatabase } from '@atlas/core'
 import { WasmSqliteDatabase } from './adapter'
+import { createSaveScheduler } from './saveScheduler'
+import { LruCache } from '../lib/lruCache'
 
 const DB_PATH = 'atlas.db'
+const DB_TMP_PATH = 'atlas.db.tmp'
+const DB_BAK_PATH = 'atlas.db.bak'
 const WEB_DB_KEY = 'atlas-mobile-db-v1'
 const WEB_MEDIA_PREFIX = 'atlas-mobile-media:'
 
@@ -47,17 +51,32 @@ function base64ToBytes(base64: string): Uint8Array {
 
 const isNative = (): boolean => Capacitor.isNativePlatform()
 
-async function readDbBytes(): Promise<Uint8Array | null> {
-  if (!isNative()) {
-    const saved = localStorage.getItem(WEB_DB_KEY)
-    return saved ? base64ToBytes(saved) : null
-  }
+async function readDbFile(path: string): Promise<Uint8Array | null> {
   try {
-    const file = await Filesystem.readFile({ path: DB_PATH, directory: Directory.Data })
+    const file = await Filesystem.readFile({ path, directory: Directory.Data })
     return typeof file.data === 'string' ? base64ToBytes(file.data) : null
   } catch {
-    return null // primeira abertura: ainda não há arquivo
+    return null
   }
+}
+
+/**
+ * Candidatos a banco guardado, do mais novo para o reserva: o arquivo
+ * principal e a cópia da gravação anterior (`.bak`). Se o app for
+ * encerrado no meio de uma gravação, o principal pode ficar truncado —
+ * aí a cópia salva os mundos em vez de o app nem abrir.
+ */
+async function readDbCandidates(): Promise<Uint8Array[]> {
+  if (!isNative()) {
+    const saved = localStorage.getItem(WEB_DB_KEY)
+    return saved ? [base64ToBytes(saved)] : []
+  }
+  const candidates: Uint8Array[] = []
+  for (const path of [DB_PATH, DB_BAK_PATH]) {
+    const bytes = await readDbFile(path)
+    if (bytes && bytes.length > 0) candidates.push(bytes)
+  }
+  return candidates
 }
 
 async function writeDbBytes(bytes: Uint8Array): Promise<void> {
@@ -66,7 +85,30 @@ async function writeDbBytes(bytes: Uint8Array): Promise<void> {
     localStorage.setItem(WEB_DB_KEY, data)
     return
   }
-  await Filesystem.writeFile({ path: DB_PATH, data, directory: Directory.Data })
+  // Gravação atômica: escreve num temporário e só então troca pelo
+  // principal (guardando o anterior como .bak). Nunca existe um
+  // atlas.db escrito pela metade.
+  await Filesystem.writeFile({ path: DB_TMP_PATH, data, directory: Directory.Data })
+  try {
+    await Filesystem.rename({
+      from: DB_PATH,
+      to: DB_BAK_PATH,
+      directory: Directory.Data,
+    })
+  } catch {
+    // Primeira gravação: ainda não há principal para guardar.
+  }
+  try {
+    await Filesystem.rename({
+      from: DB_TMP_PATH,
+      to: DB_PATH,
+      directory: Directory.Data,
+    })
+  } catch {
+    // Se a troca falhar neste aparelho, grava direto (como antes) em
+    // vez de perder a mudança.
+    await Filesystem.writeFile({ path: DB_PATH, data, directory: Directory.Data })
+  }
 }
 
 /**
@@ -75,40 +117,45 @@ async function writeDbBytes(bytes: Uint8Array): Promise<void> {
  * integridade) e devolve o banco pronto com a gravação automática.
  */
 export async function openAtlasDb(): Promise<AtlasDb> {
-  const bytes = await readDbBytes()
-  const wasm = await WasmSqliteDatabase.open(bytes)
-  wasm.pragma('foreign_keys = ON')
-  try {
-    initializeDatabase(wasm)
-  } catch (err) {
-    wasm.close()
-    throw err
-  }
-
-  let saveTimer: ReturnType<typeof setTimeout> | null = null
-  let saving: Promise<void> = Promise.resolve()
-  let dirty = bytes === null // banco novo já nasce gravado
-
-  const flush = (): Promise<void> => {
-    if (saveTimer) {
-      clearTimeout(saveTimer)
-      saveTimer = null
+  const candidates = await readDbCandidates()
+  let wasm: WasmSqliteDatabase | null = null
+  let recoveredFromBackup = false
+  let lastError: unknown = null
+  for (const [index, bytes] of candidates.entries()) {
+    try {
+      const opened = await WasmSqliteDatabase.open(bytes)
+      opened.pragma('foreign_keys = ON')
+      initializeDatabase(opened)
+      wasm = opened
+      recoveredFromBackup = index > 0
+      break
+    } catch (err) {
+      lastError = err
+      console.error('Atlas: banco guardado não abriu, tentando a cópia', err)
     }
-    if (!dirty) return saving
-    dirty = false
-    const snapshot = wasm.exportBytes()
-    saving = saving.then(() => writeDbBytes(snapshot)).catch((err) => {
-      dirty = true // tenta de novo na próxima mudança/pausa
-      console.error('Atlas: falha ao gravar o banco', err)
-    })
-    return saving
   }
+  if (!wasm) {
+    if (candidates.length > 0) throw lastError ?? new Error('banco ilegível')
+    wasm = await WasmSqliteDatabase.open(null)
+    wasm.pragma('foreign_keys = ON')
+    try {
+      initializeDatabase(wasm)
+    } catch (err) {
+      wasm.close()
+      throw err
+    }
+  }
+  const db = wasm
 
-  const scheduleSave = (): void => {
-    dirty = true
-    if (saveTimer) clearTimeout(saveTimer)
-    saveTimer = setTimeout(() => void flush(), 400)
-  }
+  // Serializar o banco inteiro é a operação mais pesada do app: a
+  // agenda junta mudanças seguidas e limita a frequência durante o
+  // uso (escrever capítulo), mas flush (pausar/sair) grava na hora.
+  const scheduler = createSaveScheduler({
+    write: () => writeDbBytes(db.exportBytes()),
+    onError: (err) => console.error('Atlas: falha ao gravar o banco', err),
+  })
+  const flush = scheduler.flush
+  const scheduleSave = scheduler.schedule
 
   // O Android pode encerrar o app em segundo plano sem avisar de novo:
   // gravar ao pausar/esconder é o que garante que nada se perde.
@@ -123,13 +170,19 @@ export async function openAtlasDb(): Promise<AtlasDb> {
   })
   window.addEventListener('pagehide', () => void flush())
 
-  if (dirty) await flush()
-  return { db: wasm, scheduleSave, flush }
+  // Banco novo já nasce gravado; banco recuperado da cópia regrava o
+  // principal na hora, para a próxima abertura ser a normal.
+  if (candidates.length === 0 || recoveredFromBackup) {
+    scheduleSave()
+    await flush()
+  }
+  return { db, scheduleSave, flush }
 }
 
 /* ---------------- mídia (capas e imagens) ---------------- */
 
-const mediaDataUrlCache = new Map<string, string>()
+// Teto de imagens em memória: sessão longa não pode crescer sem fim.
+const mediaDataUrlCache = new LruCache<string, string>(48)
 
 function mimeFromPath(path: string): string {
   const ext = path.split('.').pop()?.toLowerCase() ?? ''
