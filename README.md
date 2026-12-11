@@ -11,7 +11,7 @@ fichas, tudo ligado e guardado num só lugar.
 - **Gratuito:** o Atlas é grátis, e continua grátis — ver
   [Licença](#licença).
 
-Versão atual: **0.6.10** — interface em português e inglês.
+Versão atual: **0.6.15** — interface em português e inglês.
 
 _English? See [Atlas in English](#atlas-in-english) below._
 
@@ -26,6 +26,13 @@ Baixe o instalador na página de Releases:
   porque o instalador não é assinado — clique em **"Mais informações"** e
   depois em **"Executar mesmo assim"**.
 - **Linux:** baixe o arquivo `.AppImage`, marque como executável e execute.
+
+A primeira instalação é manual, como acima. **A partir desta versão, as
+próximas atualizações chegam dentro do app**: em **Configurações →
+Atualização** você verifica se há versão nova, baixa e reinicia para
+atualizar, sem precisar voltar ao GitHub. Ao abrir, o Atlas também avisa
+discretamente se houver versão nova — mas **nada baixa nem instala sem o
+seu clique**.
 
 Seus mundos ficam na pasta de dados do app (`%APPDATA%\atlas-v2\dados\` no
 Windows). Você pode trocar a pasta de dados em Configurações — ver
@@ -137,7 +144,13 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   texto e foto ligam em qualquer combinação, com rótulo na linha. A
   ligação de card com card continua sendo relação de verdade; as outras
   vivem só no quadro. Dá para apagar uma ligação pelo botão ou pela tecla
-  Delete.
+  Delete — e **editar o rótulo de uma ligação que já existe**: clique na
+  linha e mude o texto no campo que aparece.
+- **Redimensionar texto e foto:** arraste a borda direita (largura) ou o
+  canto inferior direito (largura e altura) de um item de texto, foto ou
+  card em branco. O texto quebra as linhas na nova largura e a foto
+  mantém a proporção, aparecendo inteira, sem distorcer nem cortar. O
+  tamanho fica salvo no item.
 - Dá para ter **vários quadros** por mundo (um para relações, outro para um
   plano, outro para o que quiser), com busca de cards por nome, tipo e tag.
 - Ctrl+Z desfaz (criar, mover e apagar itens e ligações), e clicar num
@@ -244,6 +257,14 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   playlist avança. Se um vídeo não puder tocar dentro do app (privado,
   apagado ou com incorporação desativada), o Rádio pula sozinho para o
   próximo e avisa — e o botão "Assistir no YouTube" abre no navegador.
+- **Player de verdade na aba Rádio:** o painel **"Tocando agora"** mostra
+  a **lista de músicas** da playlist ativa (clicar numa faixa toca ela) e
+  os controles de player: **aleatório, repetir** (tudo ou só esta faixa),
+  **próxima/anterior, barra de progresso arrastável e volume** — vale
+  para as músicas do PC e para o YouTube, e as escolhas ficam salvas. Numa
+  playlist grande do YouTube, os nomes das músicas vão aparecendo aos
+  poucos, do começo da lista, com um indicador de quantos já carregaram.
+  O player do topo continua simples.
 
 ### Pomodoro
 
@@ -254,6 +275,12 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   restante e pausar/continuar ali mesmo. Ele não reinicia ao trocar de
   seção — e, se você fechar o app no meio de um ciclo, continua de onde
   parou ao reabrir.
+- **Aviso ao trocar de fase:** quando o foco acaba e vai para a pausa (e
+  na volta), o Atlas toca um sino curto e mostra um aviso na tela — se a
+  janela estiver minimizada, aparece também a notificação do sistema. Se
+  tiver música tocando no Rádio, **a música pausa para o sino ser ouvido
+  e retoma sozinha depois**. O som pode ser desligado nas configurações
+  do Pomodoro; o aviso visual continua.
 
 ### Tutorial guiado
 
@@ -279,6 +306,19 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   tipos em inglês; mundos antigos mantêm os nomes em português. O
   corretor acompanha o idioma: em português corrige em pt-BR, em inglês
   corrige em en-US.
+
+### Atualização e Novidades
+
+- **Atualização dentro do app:** em **Configurações → Atualização**, o
+  Atlas verifica se há uma versão nova publicada, baixa com o progresso
+  na tela e reinicia para atualizar — sem precisar ir ao GitHub baixar o
+  instalador na mão. Ao abrir, ele verifica sozinho e avisa discretamente
+  se houver versão nova, mas **nada baixa nem instala sem o seu clique**.
+  A primeira instalação continua manual, pelo Release.
+- **Novidades:** em **Configurações → Novidades**, o histórico do que cada
+  versão foi colocando, da mais nova para a mais antiga, com a versão
+  instalada destacada — só as novidades, sem os bastidores. (O histórico
+  está em português mesmo com o app em inglês.)
 
 ### Importar e Exportar
 
@@ -337,7 +377,7 @@ apps/desktop/           Casca Electron + React 18 + TypeScript + Tailwind
 ```bash
 npm install
 npm run dev        # roda o app em desenvolvimento
-npm test           # Vitest (411 testes na 0.6.10)
+npm test           # Vitest (477 testes na 0.6.15)
 npm run typecheck  # tsc --noEmit
 npm run build      # gera o instalador Windows (precisa ser no Windows)
 ```
@@ -370,7 +410,7 @@ books and character sheets, all linked and stored in one place.
 - **Your data stays on your computer:** nothing is sent to any server.
 - **Free:** Atlas is free, and it stays free — see [License](#license).
 
-Current version: **0.6.10** — the interface is available in Portuguese and
+Current version: **0.6.15** — the interface is available in Portuguese and
 English.
 
 ### Download and install
@@ -385,6 +425,12 @@ Download the installer from the Releases page:
   **"Run anyway"**.
 - **Linux:** download the `.AppImage` file, mark it as executable and run
   it.
+
+The first install is manual, as above. **From this version on, updates
+arrive inside the app**: in **Settings → Update** you can check for a new
+version, download it and restart to update, without going back to GitHub.
+Atlas also lets you know discreetly on startup when a new version is
+available — but **nothing downloads or installs without your click**.
 
 Your worlds are stored in the app's data folder. You can change the data
 folder in Settings — this also lets you sync through Dropbox or Google
@@ -409,7 +455,10 @@ Drive, with no account and no server.
   text, or drag a photo from the library onto it to turn it into an image
   (dropping a photo on the empty canvas works too). Any item — card,
   blank card, text or image — can be linked to any other, with a label on
-  the line.
+  the line, and the label of an existing link can be edited by clicking
+  the line. Text, photo and blank-card items can be **resized by dragging
+  the edge or corner**; photos keep their proportions and are shown
+  whole, without distortion or cropping.
 - **Timeline:** a configurable fantasy calendar (months, weekdays, moons),
   events, character birthdays, quests and campaign sessions.
 - **Writing:** books with chapters, word count, safe autosave, chapter
@@ -426,9 +475,17 @@ Drive, with no account and no server.
   progress and a 7-day history.
 - **Radio:** listen to music inside Atlas — audio files from your PC, or
   YouTube playlists and videos (internet required), with the current song
-  title in the bar.
+  title in the bar. The Radio tab has a real player panel, **"Now
+  playing"**: the track list of the active playlist (click a track to
+  play it), shuffle, repeat (all or one), previous/next, a draggable
+  progress bar and volume — for both PC music and YouTube. In a large
+  YouTube playlist, track names load progressively from the start of the
+  list.
 - **Pomodoro:** a focus timer with a mini timer pinned to the top of the
-  app.
+  app. When a phase ends, a short chime and an on-screen notice tell you
+  it is break time (or back to focus); if music is playing in the Radio,
+  it pauses for the chime and resumes on its own. The sound can be turned
+  off in the Pomodoro settings.
 - **Guided tutorial:** a 16-step tour of the app, with a spotlight on each
   step.
 - **Themes:** Dark, Light and Parchment.
@@ -437,6 +494,12 @@ Drive, with no account and no server.
   PNG export.
 - **Data and backup:** automatic backups (7 most recent), atomic restore,
   a custom data folder, and a search-index rebuild.
+- **Updates and what's new:** **Settings → Update** checks for a new
+  published version, downloads it with progress on screen and restarts to
+  update — nothing downloads or installs without your click, and the
+  first install stays manual, from the Release. **Settings → What's
+  new** shows what each version added, newest first, with the installed
+  version highlighted (the history itself is written in Portuguese).
 
 ### Language
 

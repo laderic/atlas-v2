@@ -4,6 +4,27 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+Convenção (desde a 0.6.15): este arquivo continua completo aqui no GitHub,
+com Limitações, Testes e Pendências de cada versão. Dentro do app, a seção
+Configurações → Novidades mostra só as novidades — subseções `### Novo`,
+`### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
+(variantes com parêntese valem). O resto é bastidor e o app esconde.
+
+## 0.6.15 — Novidades só com as novidades (2026-12-11)
+
+### Alterado
+
+- **A seção Novidades das Configurações agora mostra só as novidades.** Reporte do laderic testando a 0.6.14: junto com o que cada versão colocou, a tela mostrava também as partes de **Limitações** e **Testes** de cada versão — bastidor que não interessa a quem usa o Atlas. Agora, de cada versão aparecem só as subseções de novidade (**Novo, Adicionado, Corrigido, Alterado e Confirmado**, incluindo variantes como "Corrigido (empacotamento)") e o resumo de abertura das versões antigas. Limitações, Testes, Pendências e "Não mudou" somem da tela — mas continuam registrados aqui no `CHANGELOG.md` do GitHub, que segue completo como histórico do projeto. O filtro é só na exibição dentro do app.
+
+### Limitações
+
+- **O histórico continua em português** mesmo com o app em inglês, como na 0.6.14 — só as partes de bastidor é que saíram da tela.
+
+### Testes
+
+- 6 testes novos em `v0615.test.ts` (títulos de novidade aparecem, inclusive as variantes com parêntese que existem no histórico; Testes, Limitações, Pendências/Pendente, "Não mudou" e título desconhecido somem; o filtro mantém o resumo de abertura das versões antigas; versão só com subseções escondidas fica na lista só com o título; as entradas originais não são mexidas; e no `CHANGELOG.md` de verdade nenhuma versão mostra subtítulo de bastidor, com o "Novo" da 0.6.14 intacto) — 477 testes no total. `npm run typecheck` passa. O README foi atualizado para a 0.6.15 (português e inglês), com o que entrou desde a 0.6.10 e a explicação de que as próximas atualizações chegam dentro do app.
+- Verificação com o app empacotado no Linux: 11/11 checks passaram (`~/workspace/atlas-probe-0615/probe0615.mjs`, cliques reais via CDP, banco estilo v1). Configurações → Novidades mostra a 0.6.15 no topo, aberta e destacada, só com o subtítulo "Alterado"; a 0.6.14 abre no clique mostrando o "Novo" (sino pausa a música + Novidades) sem Limitações nem Testes; a 0.2.0 antiga mantém o resumo de abertura e as novidades, sem Pendências; e varrendo as 37 versões, os 55 subtítulos da tela são todos de novidade. Sem erro de console/SQL.
+
 ## 0.6.14 — O sino do Pomodoro pausa a música, e as Novidades moram nas Configurações (2026-12-11)
 
 ### Novo
