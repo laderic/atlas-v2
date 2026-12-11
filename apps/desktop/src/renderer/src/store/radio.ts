@@ -107,6 +107,14 @@ interface RadioPlayerState {
   /** Toca o vídeo de índice `index` da playlist ativa (0.6.12). */
   playYoutubeAt: (index: number) => void
   toggle: () => void
+  /**
+   * Pausar/tocar explícitos (0.6.14, sino do Pomodoro): diferente do
+   * `toggle`, não dependem da flag `playing` — no YouTube ela pode
+   * atrasar (o `onStateChange` nem sempre volta), e retomar a música
+   * depois do sino precisa mandar o play de verdade.
+   */
+  pause: () => void
+  play: () => void
   /** `auto` = a faixa terminou sozinha (respeita repetir uma/desligado). */
   next: (auto?: boolean) => void
   prev: () => void
@@ -281,6 +289,24 @@ export const useRadioPlayer = create<RadioPlayerState>()((set, get) => ({
       return
     }
     set({ playing: !s.playing })
+  },
+  pause: () => {
+    const s = get()
+    if (!s.active) return
+    if (s.source === 'youtube') {
+      get().sendYouTubeCommand('pause')
+      return
+    }
+    set({ playing: false })
+  },
+  play: () => {
+    const s = get()
+    if (!s.active) return
+    if (s.source === 'youtube') {
+      get().sendYouTubeCommand('play')
+      return
+    }
+    set({ playing: true })
   },
   next: (auto = false) => {
     const s = get()
