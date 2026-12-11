@@ -92,8 +92,8 @@ const NEW_ERROR_CODES = [
 ] as const
 
 describe('0.6.8 — migração dos nós antigos do quadro', () => {
-  it('a versão mais recente é 15', () => {
-    expect(LATEST_VERSION).toBe(15)
+  it('a versão mais recente é 16', () => {
+    expect(LATEST_VERSION).toBe(16)
   })
 
   it('nós antigos (sem kind) viram kind card e não perdem nada', () => {
