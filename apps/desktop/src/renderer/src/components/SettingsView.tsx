@@ -6,6 +6,7 @@ import { safeCall } from '../lib/safeApi'
 import { useLocale, useT } from '../store/locale'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
+import { ChangelogSection } from './ChangelogSection'
 import { LoadingState } from './LoadingState'
 
 /**
@@ -29,6 +30,9 @@ import { LoadingState } from './LoadingState'
  * do usuário; ao abrir, o app só verifica e avisa se houver versão
  * nova. O estado vive no processo principal (`main/updater.ts`) e
  * chega aqui por IPC, inclusive o progresso do download.
+ *
+ * Novidades (0.6.14): o histórico de versões dentro do app, lido do
+ * `CHANGELOG.md` embutido na build (`ChangelogSection`).
  */
 
 const THEMES: { id: WorldTheme; labelKey: 'settings.theme.dark' | 'settings.theme.light' | 'settings.theme.parchment' }[] = [
@@ -284,6 +288,8 @@ export function SettingsView() {
       </section>
 
       <UpdateSection />
+
+      <ChangelogSection />
 
       {info.notice && (
         <div className="rounded-lg border border-line bg-raised p-4" role="alert">
