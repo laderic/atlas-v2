@@ -10,6 +10,20 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.7.4 — Mobile: o texto solto do quadro sem brigar com o dedo (2026-12-11)
+
+### Corrigido
+
+- **Texto solto do quadro bugado no celular.** Reporte do laderic testando a 0.7.3: o texto solto parecia tentar entrar numa interface e escrever ao mesmo tempo. Eram três brigas no mesmo gesto: ao soltar o dedo, o navegador ainda dispara um clique sintético no mesmo lugar — e ele caía na folha do editor que o toque tinha acabado de abrir (fechando no fundo, focando o campo ou apertando um botão); a vista e o nó já se mexiam desde o primeiro pixel, antes de saber se era toque ou arrasto, e o nó ainda pulava o limiar inteiro de uma vez ao começar a arrastar; e segurar um tempo intermediário (mais que toque curto, menos que segurar) abria o editor sem querer. Para completar, ao soltar um item arrastado, o deslocamento era apagado antes de ser salvo — **o item voltava para o lugar** em vez de ficar onde foi largado. Agora um gesto tem um desfecho só: **arrastar move** (o nó ou a vista) e nunca abre nada ao soltar; **toque parado e curto** abre o editor do texto, o card ou o pin, uma vez só, com o teclado subindo sem a vista pular; **segurar** abre o menu do item, sem o balão de seleção do Android por cima. O clique fantasma pós-toque é engolido, e a folha de edição ganhou botão **Cancelar** (fechar sem salvar não muda nada; salvar vazio volta a card em branco, como no PC). O mesmo cuidado vale para o card em branco, para o nó de card e para o pin do mapa.
+
+### Limitações
+
+- O toque de verdade — arrastar o texto solto devagar, tocar para editar com o teclado subindo, segurar para o menu — só o dedo no celular do laderic prova; a lógica de gesto é testada e a sonda visual exercitou cliques e arrastos reais, mas o clique sintético do Android e o teclado do aparelho dele são o teste final.
+
+### Testes
+
+- 10 testes novos do mobile (`gesture.test.ts`: limiar de arrasto, toque curto abre, arrastou nunca abre, segurar é menu, faixa morta não faz nada, cancelado não faz nada, deslocamento sem pulo inicial e clique fantasma engolido só no mesmo lugar e na janela certa) — 44 testes do mobile no total. Núcleo sem mudança de comportamento; desktop intocado na 0.6.15.
+
 ## 0.7.3 — Mobile: quadros, mapas e o ícone pena-e-bússola (2026-12-11)
 
 ### Novo
@@ -46,7 +60,7 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 
 ### Testes
 
-- 9 testes novos do mobile (24 no total): código de versão derivado e crescente (0.7.2 → 702, maior que o padrão dos APKs anteriores), ajuste do projeto Android gerado, agenda de gravação (10 autosaves em sequência viram no máximo 4 gravações; flush grava na hora; sem mudança não serializa; falha tenta de novo) e cache de imagens com teto.
+- 10 testes novos do mobile (24 no total): código de versão derivado e crescente (0.7.2 → 702, maior que o padrão dos APKs anteriores), ajuste do projeto Android gerado, agenda de gravação (10 autosaves em sequência viram no máximo 4 gravações; flush grava na hora; sem mudança não serializa; falha tenta de novo) e cache de imagens com teto.
 - 2 testes novos no núcleo (`v072.test.ts`: textos do aviso/erro em pt/en; 30 autosaves num capítulo de ~20 mil palavras mantêm no máximo 5 revisões) — 492 testes no total. Typechecks limpos e build web do mobile gerado; desktop intocado na 0.6.15.
 - O que só o celular do laderic prova: instalar a 0.7.2 por cima da 0.7.1 sem conflito e sem perder os mundos, e escrever um capítulo por um tempo sem o app fechar.
 
