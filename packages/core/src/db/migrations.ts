@@ -1,4 +1,4 @@
-import type Database from 'better-sqlite3'
+import type { SqliteDatabase } from './database'
 import { SCHEMA_V1 } from './schema'
 import { deleteAppSetting, getAppSetting, setAppSetting } from '../services/appSettings'
 import { parseYouTubeUrl } from '../services/youtube'
@@ -331,12 +331,12 @@ CREATE INDEX IF NOT EXISTS idx_card_versions_card ON card_versions (card_id, cre
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
 
-export function currentVersion(db: Database.Database): number {
+export function currentVersion(db: SqliteDatabase): number {
   return db.pragma('user_version', { simple: true }) as number
 }
 
 /** Roda as migrações pendentes, cada uma na sua transação. */
-export function runMigrations(db: Database.Database): void {
+export function runMigrations(db: SqliteDatabase): void {
   const current = currentVersion(db)
   for (const m of MIGRATIONS.filter((x) => x.version > current)) {
     db.transaction(() => {
@@ -364,7 +364,7 @@ export function runMigrations(db: Database.Database): void {
  * criados por builds quebradas, sem alguma tabela, ganham a tabela do
  * mesmo jeito.
  */
-export function ensureBaseSchema(db: Database.Database): void {
+export function ensureBaseSchema(db: SqliteDatabase): void {
   const sql = SCHEMA_V1.replace(/CREATE TABLE /g, 'CREATE TABLE IF NOT EXISTS ')
     .replace(/CREATE VIRTUAL TABLE /g, 'CREATE VIRTUAL TABLE IF NOT EXISTS ')
     .replace(/CREATE INDEX /g, 'CREATE INDEX IF NOT EXISTS ')
@@ -381,7 +381,7 @@ export function ensureBaseSchema(db: Database.Database): void {
  * pulava as anteriores. Idempotente: só altera quando a coluna não existe.
  * Cards antigos nascem Canon (já eram o mundo).
  */
-export function ensureCardStatusColumn(db: Database.Database): void {
+export function ensureCardStatusColumn(db: SqliteDatabase): void {
   const cols = db.pragma('table_info(cards)') as { name: string }[]
   if (!cols.some((c) => c.name === 'status')) {
     db.exec(`ALTER TABLE cards ADD COLUMN status TEXT NOT NULL DEFAULT 'canon'`)
@@ -394,7 +394,7 @@ export function ensureCardStatusColumn(db: Database.Database): void {
  * antigo (`user_version = 10`), em que o `runMigrations` pula a v10 como
  * pulava as anteriores. Idempotente: só altera quando a coluna não existe.
  */
-export function ensureCardPinnedColumn(db: Database.Database): void {
+export function ensureCardPinnedColumn(db: SqliteDatabase): void {
   const cols = db.pragma('table_info(cards)') as { name: string }[]
   if (!cols.some((c) => c.name === 'pinned')) {
     db.exec(`ALTER TABLE cards ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0`)
@@ -407,7 +407,7 @@ export function ensureCardPinnedColumn(db: Database.Database): void {
  * antigo (`user_version = 10`), em que o `runMigrations` pula a v2 como
  * pulava a v1. Idempotente: só altera quando a coluna não existe.
  */
-export function ensureCardCoverColumn(db: Database.Database): void {
+export function ensureCardCoverColumn(db: SqliteDatabase): void {
   const cols = db.pragma('table_info(cards)') as { name: string }[]
   if (!cols.some((c) => c.name === 'cover_media_id')) {
     db.exec(`ALTER TABLE cards ADD COLUMN cover_media_id TEXT REFERENCES media(id) ON DELETE SET NULL`)
@@ -420,7 +420,7 @@ export function ensureCardCoverColumn(db: Database.Database): void {
  * (`user_version = 10`), em que o `runMigrations` pula a v3 como pulava
  * as anteriores. Idempotente.
  */
-export function ensureTagsTable(db: Database.Database): void {
+export function ensureTagsTable(db: SqliteDatabase): void {
   db.exec(`CREATE TABLE IF NOT EXISTS tags (
     id TEXT PRIMARY KEY,
     world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
@@ -436,7 +436,7 @@ export function ensureTagsTable(db: Database.Database): void {
  * O schema v1 já a prevê, mas bancos criados por builds antigas podem não
  * tê-la. Idempotente.
  */
-export function ensureMediaFolderColumn(db: Database.Database): void {
+export function ensureMediaFolderColumn(db: SqliteDatabase): void {
   const cols = db.pragma('table_info(media)') as { name: string }[]
   if (!cols.some((c) => c.name === 'folder_id')) {
     db.exec(`ALTER TABLE media ADD COLUMN folder_id TEXT`)
@@ -449,7 +449,7 @@ export function ensureMediaFolderColumn(db: Database.Database): void {
  * antigo (`user_version = 10`), em que o `runMigrations` pula a v4 como
  * pulava as anteriores. Idempotente.
  */
-export function ensureMapsTables(db: Database.Database): void {
+export function ensureMapsTables(db: SqliteDatabase): void {
   const v4 = MIGRATIONS.find((m) => m.version === 4)
   if (v4) db.exec(v4.sql)
   // Bancos do Atlas antigo (user_version = 10) já têm uma tabela `maps`
@@ -484,7 +484,7 @@ export function ensureMapsTables(db: Database.Database): void {
  * antigo (`user_version = 10`), em que o `runMigrations` pula a v5 como
  * pulava as anteriores. Idempotente.
  */
-export function ensureTerrainTable(db: Database.Database): void {
+export function ensureTerrainTable(db: SqliteDatabase): void {
   const v5 = MIGRATIONS.find((m) => m.version === 5)
   if (v5) db.exec(v5.sql)
 }
@@ -495,7 +495,7 @@ export function ensureTerrainTable(db: Database.Database): void {
  * antigo (`user_version = 10`), em que o `runMigrations` pula a v6 como
  * pulava as anteriores. Idempotente.
  */
-export function ensureTerrainGridTable(db: Database.Database): void {
+export function ensureTerrainGridTable(db: SqliteDatabase): void {
   // Só a tabela: o ALTER da coluna `flip` vive na migração v6 e no
   // ensureMapStampFlipColumn — rodar o SQL da v6 aqui de novo quebraria
   // com "duplicate column" em bancos onde a v6 já rodou.
@@ -513,7 +513,7 @@ export function ensureTerrainGridTable(db: Database.Database): void {
  * pincel de carimbo estilo Inkarnate). Idempotente: só altera quando a
  * coluna não existe.
  */
-export function ensureMapStampFlipColumn(db: Database.Database): void {
+export function ensureMapStampFlipColumn(db: SqliteDatabase): void {
   const cols = db.pragma('table_info(map_stamps)') as { name: string }[]
   if (!cols.some((c) => c.name === 'flip')) {
     db.exec(`ALTER TABLE map_stamps ADD COLUMN flip INTEGER NOT NULL DEFAULT 0`)
@@ -526,7 +526,7 @@ export function ensureMapStampFlipColumn(db: Database.Database): void {
  * (`user_version = 10`), em que o `runMigrations` pula a v7 como pulava
  * as anteriores. Idempotente.
  */
-export function ensureMapPathsTable(db: Database.Database): void {
+export function ensureMapPathsTable(db: SqliteDatabase): void {
   const v7 = MIGRATIONS.find((m) => m.version === 7)
   if (v7) db.exec(v7.sql)
 }
@@ -538,7 +538,7 @@ export function ensureMapPathsTable(db: Database.Database): void {
  * do Atlas antigo (`user_version = 10`), em que o `runMigrations` pula a
  * v8 como pulava as anteriores. Idempotente.
  */
-export function ensurePhase3Tables(db: Database.Database): void {
+export function ensurePhase3Tables(db: SqliteDatabase): void {
   // O Atlas antigo JÁ TEM uma tabela `timeline_events` — com outro formato
   // (timeline_id, era_id, version, sort_value, date_label — sem world_id,
   // sem dia/mês/ano). O `CREATE TABLE IF NOT EXISTS` da v8 não toca nela,
@@ -571,7 +571,7 @@ export function ensurePhase3Tables(db: Database.Database): void {
  * existe no formato da v1 (tem `timeline_id` e NÃO tem `world_id`) — a
  * tabela da v2 (com `world_id`) nunca é tocada.
  */
-export function migrateLegacyTimelineEventsTable(db: Database.Database): void {
+export function migrateLegacyTimelineEventsTable(db: SqliteDatabase): void {
   const exists = (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'timeline_events'`).get() as { n: number }).n > 0
   if (!exists) return
   const cols = db.pragma('table_info(timeline_events)') as { name: string }[]
@@ -588,7 +588,7 @@ export function migrateLegacyTimelineEventsTable(db: Database.Database): void {
  * antigo (`user_version = 10`), em que o `runMigrations` pula a v9 como
  * pulava as anteriores. Idempotente.
  */
-export function ensureCharacterSheetsTable(db: Database.Database): void {
+export function ensureCharacterSheetsTable(db: SqliteDatabase): void {
   const v9 = MIGRATIONS.find((m) => m.version === 9)
   if (v9) db.exec(v9.sql)
   // Bancos que já têm a tabela sem a coluna do PDF (criada por uma
@@ -606,7 +606,7 @@ export function ensureCharacterSheetsTable(db: Database.Database): void {
  * de 13 — é o caso do banco do Atlas antigo (`user_version = 10`), em que
  * o `runMigrations` pula as novas como pulava as anteriores. Idempotente.
  */
-export function ensure061Tables(db: Database.Database): void {
+export function ensure061Tables(db: SqliteDatabase): void {
   const v11 = MIGRATIONS.find((m) => m.version === 11)
   if (v11) db.exec(v11.sql)
   const v12 = MIGRATIONS.find((m) => m.version === 12)
@@ -626,7 +626,7 @@ export function ensure061Tables(db: Database.Database): void {
  * - Versões de cards e revisões de capítulos além de 5 por card/capítulo
  *   são aparadas (o prune em SQL no fim desta função).
  */
-export function ensure062(db: Database.Database): void {
+export function ensure062(db: SqliteDatabase): void {
   const legacy = getAppSetting(db, 'radio.youtubeUrl')
   if (legacy) {
     const parsed = parseYouTubeUrl(legacy)
@@ -674,7 +674,7 @@ export function ensure062(db: Database.Database): void {
  *   continuam exatamente onde estavam, sem perder nada.
  * - Se a tabela não existe, ela é criada já no formato novo.
  */
-export function ensure068(db: Database.Database): void {
+export function ensure068(db: SqliteDatabase): void {
   const tableExists =
     (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'board_nodes'`).get() as { n: number }).n > 0
   if (!tableExists) {
@@ -727,7 +727,7 @@ export function ensure068(db: Database.Database): void {
  * nada: a tabela nasce vazia e as ligações card-card continuam em
  * `board_edges`.
  */
-export function ensure0610(db: Database.Database): void {
+export function ensure0610(db: SqliteDatabase): void {
   const v16 = MIGRATIONS.find((m) => m.version === 16)
   if (v16) db.exec(v16.sql)
 }
@@ -744,7 +744,7 @@ export function ensure0610(db: Database.Database): void {
  * aparência ao atualizar. Valores ausentes ou fora dos limites (backup
  * antigo, save importado) também são normalizados aqui.
  */
-export function ensure0611(db: Database.Database): void {
+export function ensure0611(db: SqliteDatabase): void {
   const tableExists =
     (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'board_nodes'`).get() as { n: number }).n > 0
   if (!tableExists) return
