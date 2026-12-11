@@ -70,6 +70,12 @@ export const ptSettings = {
   'settings.update.unsupported': 'A atualização dentro do app só funciona na versão instalada do Atlas.',
   'settings.update.toastAvailable': 'Atlas {version} disponível — baixe em Configurações → Atualização.',
   'settings.update.toastAction': 'Ver',
+  'settings.changelog.title': 'Novidades',
+  'settings.changelog.description':
+    'O que cada versão do Atlas foi colocando, da mais nova para a mais antiga — direto do histórico do projeto, sem precisar ir ao GitHub.',
+  'settings.changelog.current': 'Você está nesta versão',
+  'settings.changelog.portugueseOnly': 'O histórico de versões está em português.',
+  'settings.changelog.empty': 'Nenhuma versão registrada ainda.',
 } as const
 
 export const enSettings = {
@@ -142,4 +148,10 @@ export const enSettings = {
   'settings.update.unsupported': 'In-app updates only work in the installed version of Atlas.',
   'settings.update.toastAvailable': 'Atlas {version} is available — download it in Settings → Update.',
   'settings.update.toastAction': 'View',
+  'settings.changelog.title': "What's new",
+  'settings.changelog.description':
+    'What each Atlas version added, newest first — straight from the project history, no need to go to GitHub.',
+  'settings.changelog.current': 'You are on this version',
+  'settings.changelog.portugueseOnly': 'The version history is written in Portuguese.',
+  'settings.changelog.empty': 'No versions recorded yet.',
 } as const
