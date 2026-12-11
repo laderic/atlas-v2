@@ -4,6 +4,17 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.6.9 — Correção do botão "Colocar foto" do card em branco (2026-12-11)
+
+### Corrigido
+
+- **O botão "Colocar foto" do card em branco voltou a funcionar.** Na 0.6.8, apertar "Colocar foto" (e "Escrever") no card em branco não fazia nada — só dava para colocar a foto pelos dois cliques/menu do nó. A causa: o clique no botão dentro do nó subia até o fundo do quadro, que capturava o ponteiro para arrastar a vista (pan) e roubava o clique do botão. Agora clique em botão, caixa de texto ou linha de ligação dentro do quadro tem clique próprio e não é roubado pelo pan — "Colocar foto" abre o seletor da biblioteca, "Escrever" abre a edição, selecionar texto dentro da caixa não arrasta o quadro, e clicar numa ligação seleciona ela. Arrastar nós e arrastar o fundo continuam iguais.
+
+### Testes
+
+- 4 testes novos em `v069.test.ts` travando a correção na fonte (os dois lados do guarda de clique e a linha clicável da aresta) — 398 testes no total. `npm run typecheck` passa.
+- Verificação com o app empacotado no Linux: 19/19 checks passaram (`~/workspace/atlas-probe-069/probe069.mjs`, contra o AppImage `Atlas-0.6.9.AppImage`, banco estilo v1). Desta vez a sonda clica com a sequência real de mouse (pressionar/soltar nas coordenadas do botão, via CDP) — a sonda da 0.6.8 clicava com clique sintético e por isso não pegou o bug. Clique real em "Colocar foto" abre o seletor e escolher a foto vira nó de imagem; clique real em "Escrever" abre a edição; selecionar o texto com o mouse dentro da caixa funciona sem arrastar o quadro; dois cliques reais continuam editando; arrastar nó e arrastar o fundo continuam funcionando; clique real na linha da ligação seleciona ela; fechar e reabrir mantém todos os nós e a aresta.
+
 ## 0.6.8 — Card em branco no quadro (2026-12-11)
 
 ### Novo
