@@ -10,6 +10,16 @@
  * continuação indentada) e parágrafos. Entrada fora do padrão não
  * quebra a tela: cabeçalho sem número de versão vira uma entrada com o
  * próprio texto como título, e qualquer linha estranha vira parágrafo.
+ *
+ * Convenção desde a 0.6.15 (pedido do laderic testando a 0.6.14): na
+ * tela Novidades vão **só as novidades**. O `CHANGELOG.md` continua
+ * completo no GitHub como registro do projeto — as entradas novas
+ * podem (e devem) continuar tendo `### Limitações`, `### Testes`,
+ * `### Pendências…` e `### Não mudou`; o app esconde essas subseções
+ * na exibição, via `filterChangelogHighlights`. Para uma subseção
+ * aparecer na tela, o título precisa começar com Novo, Adicionado,
+ * Corrigido, Alterado ou Confirmado (variantes com parêntese valem,
+ * ex.: "Corrigido (empacotamento)").
  */
 
 export interface ChangelogBlock {
@@ -89,4 +99,45 @@ export function parseChangelog(markdown: string): ChangelogEntry[] {
   }
   closeBlock()
   return entries
+}
+
+/**
+ * Subseções que são novidade para quem usa o app (0.6.15): só estas
+ * aparecem na tela Novidades. Todo o resto — Testes, Limitações,
+ * Pendências/Pendente, Não mudou e qualquer título fora desta lista —
+ * é bastidor e fica só no `CHANGELOG.md` do GitHub.
+ */
+const HIGHLIGHT_HEADING = /^(novo|adicionado|corrigido|alterado|confirmado)s?\b/
+
+/** O título de subseção (`### ...`) é uma novidade que vai para a tela? */
+export function isChangelogHighlightHeading(text: string): boolean {
+  const normalized = text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+  return HIGHLIGHT_HEADING.test(normalized)
+}
+
+/**
+ * Filtro de exibição da tela Novidades (0.6.15): de cada versão ficam
+ * só as subseções de novidade (Novo, Adicionado, Corrigido, Alterado,
+ * Confirmado — variantes com parêntese incluídas) e o texto de
+ * abertura antes da primeira subseção, que nas versões antigas é o
+ * resumo da entrega. Versão cuja entrada só tenha subseções
+ * escondidas continua na lista, só com o título, sem quebrar a tela.
+ * Não mexe nas entradas originais.
+ */
+export function filterChangelogHighlights(entries: ChangelogEntry[]): ChangelogEntry[] {
+  return entries.map((entry) => {
+    const blocks: ChangelogBlock[] = []
+    // Antes da primeira subseção é o resumo da versão: fica. A partir
+    // de um `###`, só fica o que estiver sob título de novidade.
+    let showing = true
+    for (const block of entry.blocks) {
+      if (block.kind === 'heading') showing = isChangelogHighlightHeading(block.text)
+      if (showing) blocks.push(block)
+    }
+    return { ...entry, blocks }
+  })
 }
