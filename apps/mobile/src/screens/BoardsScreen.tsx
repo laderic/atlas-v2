@@ -34,6 +34,12 @@ import { Cover, Sheet, SheetAction } from '../components/ui'
  * um item abre o menu dele (tirar do quadro). Criação leve: puxar um
  * card existente, card em branco e texto solto. Ligar nós e
  * redimensionar continuam no PC nesta fase.
+ *
+ * Gestos desambiguados na 0.7.4 (reporte do laderic: o texto solto
+ * parecia tentar abrir a interface e escrever ao mesmo tempo):
+ * arrastar move e nunca abre nada ao soltar; só toque parado e curto
+ * abre o editor/card; segurar abre o menu. A máquina mora em
+ * `usePanZoom.ts` + `gesture.ts`.
  */
 
 export function BoardsScreen({ worldId }: { worldId: string }) {
@@ -326,6 +332,11 @@ export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: st
     },
     onDragEnd: (moved) => {
       const node = dragNodeRef.current
+      // O deslocamento final vem do último preview (ref, sem depender
+      // de renderização entre o último movimento e soltar o dedo).
+      // Ler ANTES de limpar: limpar primeiro apagava o deslocamento e
+      // o nó voltava para o lugar ao soltar (bug da 0.7.3).
+      const current = dragRef.current
       dragNodeRef.current = null
       setDrag(null)
       if (!node) return
@@ -333,9 +344,6 @@ export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: st
         openNode(node)
         return
       }
-      // O deslocamento final vem do último preview (ref, sem depender
-      // de renderização entre o último movimento e soltar o dedo).
-      const current = dragRef.current
       if (current && current.nodeId === node.id) {
         try {
           moveBoardNode(db, node.id, Math.round(node.x + current.dx), Math.round(node.y + current.dy))
@@ -707,6 +715,13 @@ export function BoardScreen({ worldId, boardId }: { worldId: string; boardId: st
           <div className="btn-stack">
             <button type="button" className="btn" onClick={saveEditText}>
               {t('common.save')}
+            </button>
+            <button
+              type="button"
+              className="btn btn--soft"
+              onClick={() => setEditNode(null)}
+            >
+              {t('common.cancel')}
             </button>
             <button
               type="button"

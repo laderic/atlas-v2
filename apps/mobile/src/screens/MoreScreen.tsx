@@ -5,7 +5,7 @@ import { getWorldById } from '../lib/queries'
 import { exportWorld } from '../lib/transfer'
 import { Sheet } from '../components/ui'
 
-export const MOBILE_VERSION = '0.7.3'
+export const MOBILE_VERSION = '0.7.4'
 
 export function MoreScreen({ worldId }: { worldId?: string }) {
   const { db, t, locale, setLocale, navigate, rev, changed, showToast, triggerImport } = useApp()
