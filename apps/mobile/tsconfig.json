@@ -1,0 +1,1 @@
+{"compilerOptions":{"baseUrl":".","paths":{"@atlas/core":["../../packages/core/src/portable.ts"]},"types":["vite/client"]},"extends":"../../tsconfig.json","include":["src/**/*.ts","src/**/*.tsx","capacitor.config.ts","vite.config.ts","vitest.config.ts"]}
