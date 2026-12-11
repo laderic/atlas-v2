@@ -315,6 +315,18 @@ CREATE INDEX IF NOT EXISTS idx_card_versions_card ON card_versions (card_id, cre
   CHECK (from_node_id <> to_node_id)
 );`,
   },
+  // v17 (0.6.11): tamanho dos nós do quadro (`width`/`height` em
+  // `board_nodes`) para redimensionar texto, imagem e card em branco
+  // arrastando a borda/canto. Não dá para pôr os ALTERs aqui: o
+  // `runMigrations` roda antes dos ensures — num banco estilo v1 a
+  // tabela ainda não existe, e num banco novo o `ensure068` reconstruiria
+  // `board_nodes` sem as colunas novas, apagando-as. Tudo pelo
+  // `ensure0611`, em JS, chamado na abertura depois do `ensure068` e do
+  // `ensure0610`.
+  {
+    version: 17,
+    sql: `-- v17 (0.6.11): ver ensure0611 em migrations.ts.`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -675,6 +687,8 @@ export function ensure068(db: Database.Database): void {
       media_id TEXT REFERENCES media(id) ON DELETE SET NULL,
       x REAL NOT NULL,
       y REAL NOT NULL,
+      width REAL,
+      height REAL,
       UNIQUE (board_id, card_id)
     )`)
     return
@@ -691,10 +705,12 @@ export function ensure068(db: Database.Database): void {
       media_id TEXT REFERENCES media(id) ON DELETE SET NULL,
       x REAL NOT NULL,
       y REAL NOT NULL,
+      width REAL,
+      height REAL,
       UNIQUE (board_id, card_id)
     )`)
-    db.exec(`INSERT INTO board_nodes_new (id, board_id, card_id, kind, text, media_id, x, y)
-      SELECT id, board_id, card_id, 'card', NULL, NULL, x, y FROM board_nodes`)
+    db.exec(`INSERT INTO board_nodes_new (id, board_id, card_id, kind, text, media_id, x, y, width, height)
+      SELECT id, board_id, card_id, 'card', NULL, NULL, x, y, 160, 116 FROM board_nodes`)
     db.exec(`DROP TABLE board_nodes`)
     db.exec(`ALTER TABLE board_nodes_new RENAME TO board_nodes`)
   })()
@@ -714,4 +730,43 @@ export function ensure068(db: Database.Database): void {
 export function ensure0610(db: Database.Database): void {
   const v16 = MIGRATIONS.find((m) => m.version === 16)
   if (v16) db.exec(v16.sql)
+}
+
+/**
+ * Garante a 0.6.11 (migração v17) em qualquer banco, mesmo nos que o
+ * `runMigrations` pula. Idempotente: roda em toda abertura, depois do
+ * `ensure068` (que garante `board_nodes`) e do `ensure0610`.
+ *
+ * `board_nodes` ganha `width`/`height` (px do canvas) para o
+ * redimensionar de texto, imagem e card em branco. Nós antigos recebem
+ * o tamanho que já tinham na tela, por tipo — card 160×116, em branco
+ * 200×100, texto 200×80 e imagem 220×160 — então nenhum quadro muda de
+ * aparência ao atualizar. Valores ausentes ou fora dos limites (backup
+ * antigo, save importado) também são normalizados aqui.
+ */
+export function ensure0611(db: Database.Database): void {
+  const tableExists =
+    (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'board_nodes'`).get() as { n: number }).n > 0
+  if (!tableExists) return
+  const cols = db.pragma('table_info(board_nodes)') as { name: string }[]
+  const has = (name: string) => cols.some((c) => c.name === name)
+  if (!has('width')) db.exec(`ALTER TABLE board_nodes ADD COLUMN width REAL`)
+  if (!has('height')) db.exec(`ALTER TABLE board_nodes ADD COLUMN height REAL`)
+  // Sem `kind` (banco muito antigo que o ensure068 ainda não
+  // reconstruiu) todos os nós são cards.
+  const kindExpr = has('kind') ? 'kind' : `'card'`
+  db.exec(`UPDATE board_nodes SET
+    width = CASE
+      WHEN ${kindExpr} = 'card' OR width IS NULL OR width < 140 OR width > 640 THEN
+        CASE ${kindExpr} WHEN 'card' THEN 160 WHEN 'image' THEN 220 ELSE 200 END
+      ELSE width
+    END,
+    height = CASE
+      WHEN ${kindExpr} = 'card' OR height IS NULL OR height < 64 OR height > 720 THEN
+        CASE ${kindExpr} WHEN 'card' THEN 116 WHEN 'image' THEN 160 WHEN 'blank' THEN 100 ELSE 80 END
+      ELSE height
+    END
+    WHERE width IS NULL OR width < 140 OR width > 640
+       OR height IS NULL OR height < 64 OR height > 720
+       OR (${kindExpr} = 'card' AND (width <> 160 OR height <> 116))`)
 }

@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { ensureBaseSchema, ensureCharacterSheetsTable, ensure061Tables, ensure062, ensure068, ensure0610, ensureMapPathsTable, ensureMapsTables, ensureMapStampFlipColumn, ensureMediaFolderColumn, ensurePhase3Tables, ensureTagsTable, ensureTerrainGridTable, ensureTerrainTable, runMigrations } from './migrations'
+import { ensureBaseSchema, ensureCharacterSheetsTable, ensure061Tables, ensure062, ensure068, ensure0610, ensure0611, ensureMapPathsTable, ensureMapsTables, ensureMapStampFlipColumn, ensureMediaFolderColumn, ensurePhase3Tables, ensureTagsTable, ensureTerrainGridTable, ensureTerrainTable, runMigrations } from './migrations'
 import { ensureDefaultCardTypes, normalizeLegacyTypes, normalizeMentionContent, normalizeQuantityField } from '../services/store'
 
 export class IntegrityError extends Error {
@@ -62,6 +62,8 @@ export function openDatabase(dbPath: string): Database.Database {
   ensure068(db)
   // Ligações dos nós de texto/imagem/em branco no quadro (0.6.10).
   ensure0610(db)
+  // Tamanho dos nós do quadro para redimensionar texto/imagem (0.6.11).
+  ensure0611(db)
   if (!checkIntegrity(db)) {
     db.close()
     throw new IntegrityError()
