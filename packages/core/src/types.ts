@@ -559,11 +559,23 @@ export interface Board {
   updatedAt: number
 }
 
-/** Um card solto no quadro, numa posição livre. */
+/**
+ * Um nó solto no quadro, numa posição livre (0.6.8): um card do mundo, um
+ * card em branco (vira texto com dois cliques ou foto ao receber uma
+ * imagem), um texto livre ou uma imagem da biblioteca. Só o nó de card
+ * tem `cardId` — e só ele entra nas ligações (arestas = relações reais).
+ */
+export type BoardNodeKind = 'card' | 'blank' | 'text' | 'image'
+
 export interface BoardNode {
   id: string
   boardId: string
-  cardId: string
+  cardId: string | null
+  kind: BoardNodeKind
+  /** Texto do nó (só `kind: 'text'`). */
+  text: string | null
+  /** Imagem da biblioteca (só `kind: 'image'`). */
+  mediaId: string | null
   /** Posição em px no canvas (infinito, pode ser negativa). */
   x: number
   y: number

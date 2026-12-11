@@ -66,6 +66,11 @@ export const CHANNELS = {
   boardsRemove: 'atlas:boards:remove',
   boardNodesList: 'atlas:boards:nodes-list',
   boardNodesAdd: 'atlas:boards:nodes-add',
+  boardNodesAddBlank: 'atlas:boards:nodes-add-blank',
+  boardNodesAddImage: 'atlas:boards:nodes-add-image',
+  boardNodesSetText: 'atlas:boards:nodes-set-text',
+  boardNodesSetImage: 'atlas:boards:nodes-set-image',
+  boardNodesRestore: 'atlas:boards:nodes-restore',
   boardNodesMove: 'atlas:boards:nodes-move',
   boardNodesRemove: 'atlas:boards:nodes-remove',
   boardEdgesList: 'atlas:boards:edges-list',
@@ -300,6 +305,16 @@ export interface AtlasApi {
     remove: (id: string) => Promise<IpcResult<void>>
     nodes: (boardId: string) => Promise<IpcResult<BoardNode[]>>
     addNode: (input: { boardId: string; cardId: string; x: number; y: number }) => Promise<IpcResult<BoardNode>>
+    /** Card em branco (0.6.8): um nó vazio que vira texto ou foto. */
+    addBlankNode: (input: { boardId: string; x: number; y: number }) => Promise<IpcResult<BoardNode>>
+    /** Nó de imagem direto (soltar uma foto no canvas vazio). */
+    addImageNode: (input: { boardId: string; x: number; y: number; mediaId: string }) => Promise<IpcResult<BoardNode>>
+    /** Escreve no card em branco (vira texto) ou edita um nó de texto. */
+    setTextNode: (id: string, text: string) => Promise<IpcResult<BoardNode>>
+    /** Coloca (ou troca) a foto de um card em branco ou nó de imagem. */
+    setImageNode: (id: string, mediaId: string) => Promise<IpcResult<BoardNode>>
+    /** Reinsere um nó com o mesmo id (Ctrl+Z de uma exclusão). */
+    restoreNode: (node: BoardNode) => Promise<IpcResult<BoardNode>>
     moveNode: (id: string, x: number, y: number) => Promise<IpcResult<BoardNode>>
     removeNode: (id: string) => Promise<IpcResult<void>>
     edges: (boardId: string) => Promise<IpcResult<BoardEdge[]>>
