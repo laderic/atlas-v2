@@ -15,6 +15,8 @@ export type Route =
   | { name: 'books'; worldId: string }
   | { name: 'book'; worldId: string; bookId: string }
   | { name: 'chapter'; worldId: string; bookId: string; chapterId: string }
+  | { name: 'media'; worldId: string }
+  | { name: 'calendar'; worldId: string }
 
 export type Translate = (key: string, vars?: Record<string, string | number>) => string
 
