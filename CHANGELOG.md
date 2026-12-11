@@ -4,6 +4,23 @@ Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`
 quando uma fase é entregue, o que mudou entra aqui — e no espaço
 "Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
 
+## 0.6.14 — O sino do Pomodoro pausa a música, e as Novidades moram nas Configurações (2026-12-11)
+
+### Novo
+
+- **Novidades nas Configurações: o histórico de versões dentro do app.** Pedido do laderic: ver o que cada versão foi colocando sem precisar ir ao GitHub. Agora, logo abaixo da seção Atualização, a seção **"Novidades"** lista as versões da mais nova para a mais antiga, cada uma recolhível (clicar no título abre e fecha), com a **versão instalada aberta e destacada** — "Você está nesta versão". A fonte é este mesmo histórico (`CHANGELOG.md`), embutido no app: cada versão nova escrita aqui aparece sozinha na tela, sem lista duplicada para manter. A interface da seção segue o idioma escolhido (em inglês, "What's new"); o conteúdo do histórico continua em português, com um aviso curto disso quando o app está em inglês.
+- **O sino do Pomodoro pausa a música que está tocando.** Reporte do laderic testando a 0.6.13: o Pomodoro pausou certo e o sino tocou, mas ele estava ouvindo música no Rádio e o sino ficou por baixo. Agora, quando o aviso dispara — fim do foco e fim da pausa —, se o Rádio estiver tocando (YouTube ou música do PC), **a música pausa antes do sino e retoma sozinha depois dele**, uns 2–3 segundos. Só retoma se ela estava tocando: música já pausada não volta sozinha, e se você trocar de música, parar o Rádio ou der play na mão durante o sino, o app não mexe em nada. Com o interruptor **"Som de aviso ao trocar de fase"** desligado, a música não pausa (não há sino para ouvir) e o aviso visual continua como estava. O sino também ficou um pouco mais presente — volume maior, corpo e cauda mais longa — sem virar alarme.
+
+### Limitações
+
+- **A pausa da música no sino foi provada com música do PC e com YouTube** na verificação empacotada; o teste final continua sendo no Windows do laderic, ouvindo o sino de verdade por cima do silêncio da pausa.
+- **O histórico de versões está em português** mesmo com o app em inglês — traduzir o histórico inteiro não vale o custo; a seção avisa isso em inglês.
+
+### Testes
+
+- 11 testes novos em `v0614.test.ts` (pausar o Rádio: som ligado e música tocando pausa e retoma depois do sino; som desligado não pausa; música já pausada não retoma sozinha; retoma só a mesma faixa ainda pausada; trocar de música, parar o Rádio ou dar play na mão durante o sino impede a retomada; Novidades: o histórico quebra por versão da mais nova para a mais antiga ignorando o preâmbulo, data sai do título, parêntese que não é data fica no título, itens com continuação juntada, entrada fora do padrão vira título sem versão sem quebrar, textos da seção em pt e en) — 471 testes no total. `npm run typecheck` passa.
+- Verificação com o app empacotado no Linux: 30/30 checks passaram (`~/workspace/atlas-probe-0614/probe0614.mjs`, cliques reais via CDP, banco estilo v1). **Sino × música local:** faixa tocando, fim do foco mostra o aviso, a música pausa para o sino e retoma sozinha depois (o tempo da faixa continua de onde parou); com o som desligado, o aviso aparece e a música nunca pausa; com a música já pausada na mão, o sino toca e ela continua pausada. **Sino × YouTube:** playlist tocando de verdade na VM, o aviso pausa o vídeo (relógio da faixa congelado durante o sino) e ele retoma sozinho depois, com o relógio voltando a andar. **Novidades:** Configurações → Novidades mostra o histórico com a 0.6.14 no topo, aberta e destacada como "Você está nesta versão", as mudanças dela visíveis, 36 versões listadas, a 0.6.10 antiga abre no clique mostrando as mudanças dela, e trocando o idioma a seção vira "What's new" com o aviso do histórico em português. Sem erro de console/SQL.
+
 ## 0.6.13 — Atualização dentro do app, nomes da playlist grande e aviso do Pomodoro (2026-12-11)
 
 ### Novo
