@@ -1,12 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import {
+  createBook,
   createCard,
+  createChapter,
+  createTimelineEvent,
   createWorld,
+  defaultCalendar,
   docFromText,
   initializeDatabase,
+  listBirthdays,
   listCards,
+  listChapters,
+  listTimelineEvents,
   listWorlds,
+  saveCalendar,
   searchCards,
+  updateChapter,
 } from '@atlas/core'
 import { WasmSqliteDatabase } from './adapter'
 import { buildWorldZip, importWorldZip } from '../lib/transfer'
@@ -133,6 +142,34 @@ describe('transferência de mundo no mobile (.zip)', () => {
     await expect(importWorldZip(db, new TextEncoder().encode('oi'))).rejects.toThrow(
       'backup-zip-invalido',
     )
+    db.close()
+  })
+})
+
+describe('0.7.1 — linha do tempo, aniversários e escrita no WASM', () => {
+  it('eventos, nascimento e capítulo rodam pelos serviços do núcleo no celular', async () => {
+    const db = await freshDb()
+    const world = createWorld(db, { name: 'Asthalia' })
+    const cal = defaultCalendar()
+    cal.currentDate = { day: 20, month: 11, year: 340 }
+    saveCalendar(db, world.id, cal)
+
+    createCard(db, {
+      worldId: world.id,
+      title: 'Kael',
+      properties: { nascimento: { day: 5, month: 0, year: 306 } },
+    })
+    const [birthday] = listBirthdays(db, world.id)
+    expect(birthday.daysUntil).toBe(15)
+    expect(birthday.nextAge).toBe(35)
+
+    createTimelineEvent(db, world.id, { title: 'Fundação', day: 1, month: 0, year: 300 })
+    expect(listTimelineEvents(db, world.id).map((e) => e.title)).toEqual(['Fundação'])
+
+    const book = createBook(db, world.id, { title: 'Crônicas' })
+    const chapter = createChapter(db, book.id, { title: 'A chegada' })
+    updateChapter(db, chapter.id, { content: 'Era uma vez em Gali.' })
+    expect(listChapters(db, book.id)[0].content).toBe('Era uma vez em Gali.')
     db.close()
   })
 })
