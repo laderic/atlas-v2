@@ -11,7 +11,7 @@ fichas, tudo ligado e guardado num só lugar.
 - **Gratuito:** o Atlas é grátis, e continua grátis — ver
   [Licença](#licença).
 
-Versão atual: **0.6.7** — interface em português e inglês.
+Versão atual: **0.6.10** — interface em português e inglês.
 
 _English? See [Atlas in English](#atlas-in-english) below._
 
@@ -128,10 +128,20 @@ ano opcional), que alimenta os aniversários da linha do tempo.
 - Puxe cards já feitos da lista para o quadro, arraste livremente e **ligue
   um card ao outro** — a ligação vira uma relação de verdade no banco, não
   só um desenho.
+- **Card em branco:** o botão "+ Card em branco" cria um item vazio no
+  quadro. **Dois cliques nele e ele vira texto** editável; **arrastar uma
+  foto** da biblioteca para cima dele (ou o botão "Colocar foto") e ele
+  **vira foto**. Soltar uma foto no canvas vazio cria o item de imagem
+  direto, sem passar pelo card em branco.
+- **Ligações entre qualquer item:** no modo Ligar, card, card em branco,
+  texto e foto ligam em qualquer combinação, com rótulo na linha. A
+  ligação de card com card continua sendo relação de verdade; as outras
+  vivem só no quadro. Dá para apagar uma ligação pelo botão ou pela tecla
+  Delete.
 - Dá para ter **vários quadros** por mundo (um para relações, outro para um
   plano, outro para o que quiser), com busca de cards por nome, tipo e tag.
-- Ctrl+Z desfaz, e clicar num card abre o menu (abrir, ligar, apagar do
-  quadro).
+- Ctrl+Z desfaz (criar, mover e apagar itens e ligações), e clicar num
+  item abre o menu dele (abrir, ligar, apagar do quadro).
 
 ### Linha do tempo
 
@@ -153,6 +163,12 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   perde ao fechar o app).
 - O editor sugere @menções e #tags ao digitar, e o painel **"Coisas do
   mundo"** deixa inserir um card ou um evento no texto com um clique.
+- **Corretor ortográfico:** sublinha a palavra errada nos textos (cards,
+  capítulos e outros campos de escrita); o botão direito mostra as
+  sugestões e a opção "Adicionar ao dicionário". O corretor segue o
+  idioma da interface — pt-BR em português, en-US em inglês. O dicionário
+  baixa na primeira vez que você usa com internet e depois funciona
+  offline.
 - **Revisões de capítulo:** cada mudança relevante guarda um snapshot com
   data e contagem de palavras. Dá para restaurar e apagar revisões. São
   guardadas **até 5 revisões por capítulo** — na 6ª, a mais antiga sai.
@@ -321,7 +337,7 @@ apps/desktop/           Casca Electron + React 18 + TypeScript + Tailwind
 ```bash
 npm install
 npm run dev        # roda o app em desenvolvimento
-npm test           # Vitest (382 testes na 0.6.7)
+npm test           # Vitest (411 testes na 0.6.10)
 npm run typecheck  # tsc --noEmit
 npm run build      # gera o instalador Windows (precisa ser no Windows)
 ```
@@ -354,7 +370,7 @@ books and character sheets, all linked and stored in one place.
 - **Your data stays on your computer:** nothing is sent to any server.
 - **Free:** Atlas is free, and it stays free — see [License](#license).
 
-Current version: **0.6.7** — the interface is available in Portuguese and
+Current version: **0.6.10** — the interface is available in Portuguese and
 English.
 
 ### Download and install
@@ -388,11 +404,18 @@ Drive, with no account and no server.
   cover), and drawn parchment maps with a terrain brush, 100 hand-drawn
   stamps in 10 categories, freehand paths, and PNG export.
 - **Boards:** a free canvas where you can pull in existing cards and link
-  them — a link becomes a real relationship in the database.
+  them — a card-to-card link becomes a real relationship in the database.
+  A **blank card** can be dropped on the board: double-click it to write
+  text, or drag a photo from the library onto it to turn it into an image
+  (dropping a photo on the empty canvas works too). Any item — card,
+  blank card, text or image — can be linked to any other, with a label on
+  the line.
 - **Timeline:** a configurable fantasy calendar (months, weekdays, moons),
   events, character birthdays, quests and campaign sessions.
 - **Writing:** books with chapters, word count, safe autosave, chapter
-  revisions (up to 5 per chapter), and PDF and EPUB export.
+  revisions (up to 5 per chapter), and PDF and EPUB export. A
+  spellchecker underlines misspelled words, with suggestions on
+  right-click.
 - **Wiki:** a read-only view of your cards, organized by type, with PDF
   export — the "world bible".
 - **Character sheets:** ready-made templates, many field types,
