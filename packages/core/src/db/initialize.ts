@@ -42,14 +42,20 @@ export class IntegrityError extends Error {
 }
 
 /**
- * Prepara um banco já aberto para uso: migrações rodadas, tabelas que
- * faltam criadas, dados antigos normalizados e `integrity_check` no fim
- * (revisão, gap 5): se o resultado não for 'ok', lança `IntegrityError`
- * e nada mais deve ser escrito — o chamador oferece restaurar um backup.
+ * Prepara um banco já aberto para uso: `integrity_check` ANTES de
+ * qualquer escrita (0.6.16 — banco corrompido não recebe migração nem
+ * normalização antes de o usuário decidir restaurar), migrações,
+ * tabelas que faltam criadas, dados antigos normalizados e
+ * `integrity_check` de novo no fim (revisão, gap 5): se o resultado
+ * não for 'ok', lança `IntegrityError` — o chamador oferece restaurar
+ * um backup.
  *
  * Idempotente: pode rodar em toda abertura, num banco novo ou antigo.
  */
 export function initializeDatabase(db: SqliteDatabase): void {
+  if (!checkIntegrity(db)) {
+    throw new IntegrityError()
+  }
   runMigrations(db)
   // Cria as tabelas da v1 que estiverem faltando (ex.: banco do Atlas
   // antigo, sem `meta` — ver ensureBaseSchema). Antes de qualquer uso.
@@ -100,8 +106,14 @@ export function initializeDatabase(db: SqliteDatabase): void {
 
 /** `true` quando o banco está íntegro. */
 export function checkIntegrity(db: SqliteDatabase): boolean {
-  const result = db.pragma('integrity_check', { simple: true }) as unknown
-  return result === 'ok'
+  try {
+    const result = db.pragma('integrity_check', { simple: true }) as unknown
+    return result === 'ok'
+  } catch {
+    // Arquivo muito danificado: o próprio integrity_check lança
+    // (SQLITE_CORRUPT / "file is not a database") — é corrupção igual.
+    return false
+  }
 }
 
 export function getMeta(db: SqliteDatabase, key: string): string | null {

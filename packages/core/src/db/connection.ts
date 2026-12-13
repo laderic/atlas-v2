@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { IntegrityError, initializeDatabase } from './initialize'
+import { IntegrityError, checkIntegrity, initializeDatabase } from './initialize'
 
 export { IntegrityError, checkIntegrity, getMeta, setMeta } from './initialize'
 
@@ -19,12 +19,15 @@ export { IntegrityError, checkIntegrity, getMeta, setMeta } from './initialize'
 export function openDatabase(dbPath: string): Database.Database {
   mkdirSync(dirname(dbPath), { recursive: true })
   const db = new Database(dbPath)
-  db.pragma('journal_mode = WAL')
-  db.pragma('foreign_keys = ON')
   try {
+    // Integridade antes de qualquer escrita (0.6.16): nem o WAL é
+    // ligado num banco corrompido antes de o usuário decidir.
+    if (!checkIntegrity(db)) throw new IntegrityError()
+    db.pragma('journal_mode = WAL')
+    db.pragma('foreign_keys = ON')
     initializeDatabase(db)
   } catch (err) {
-    if (err instanceof IntegrityError) db.close()
+    db.close()
     throw err
   }
   return db
