@@ -91,6 +91,35 @@ export default function App() {
     }).catch(() => undefined)
   }, [loaded])
 
+  // Lembrete de backup antigo (0.6.16): uma vez por abertura, se o
+  // último backup automático tinha mais de 7 dias (ou nunca houve) e
+  // já existem mundos. A ação abre o exportar save de sempre.
+  const backupReminderChecked = useRef(false)
+  useEffect(() => {
+    if (!loaded || backupReminderChecked.current) return
+    backupReminderChecked.current = true
+    void window.atlas.backup
+      .reminder()
+      .then((result) => {
+        if (!result.ok || !result.data.stale) return
+        const message =
+          result.data.daysSince === null
+            ? tNow('settings.backupReminder.never')
+            : tNow('settings.backupReminder.message', { days: result.data.daysSince })
+        useUi.getState().showToast(message, {
+          label: tNow('settings.backupReminder.action'),
+          onAction: () => {
+            void window.atlas.backup.exportDialog().then((exported) => {
+              if (exported.ok && !exported.data.cancelled) {
+                useUi.getState().showToast(tNow('import.exportedToast', { path: exported.data.path ?? '' }))
+              }
+            }).catch(() => undefined)
+          },
+        })
+      })
+      .catch(() => undefined)
+  }, [loaded])
+
   // Atualização disponível (0.6.13): a verificação discreta da abertura
   // roda no processo principal; se houver versão nova, um aviso curto
   // leva para Configurações → Atualização. Nada baixa sem clique, e o
