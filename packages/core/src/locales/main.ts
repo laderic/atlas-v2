@@ -16,6 +16,8 @@ export const ptMain = {
   'main.dialog.filter.audio': 'Áudio',
   'main.dialog.corruptDb.title': 'Atlas — banco de dados corrompido',
   'main.dialog.corruptDb.message': 'O banco de dados não passou na verificação de integridade.',
+  'main.dialog.corruptDb.detail': 'Você pode restaurar o backup automático mais recente. O arquivo corrompido não é apagado: ele fica guardado ao lado, renomeado, para o caso de precisar dele.',
+  'main.dialog.corruptDb.noBackup': 'Não há backup automático para restaurar. Nada foi apagado — o arquivo corrompido continua onde estava. Se você tiver um save exportado (.zip), restaure ele depois de mover o arquivo corrompido para outro lugar.',
   'main.dialog.corruptDb.restore': 'Restaurar o backup mais recente',
   'main.dialog.corruptDb.quit': 'Sair sem abrir',
 } as const
@@ -36,6 +38,8 @@ export const enMain = {
   'main.dialog.filter.audio': 'Audio',
   'main.dialog.corruptDb.title': 'Atlas — corrupt database',
   'main.dialog.corruptDb.message': 'The database did not pass the integrity check.',
+  'main.dialog.corruptDb.detail': 'You can restore the most recent automatic backup. The corrupt file is not deleted: it is kept beside the database, renamed, in case you need it.',
+  'main.dialog.corruptDb.noBackup': 'There is no automatic backup to restore. Nothing was deleted — the corrupt file is still where it was. If you have an exported save (.zip), restore it after moving the corrupt file somewhere else.',
   'main.dialog.corruptDb.restore': 'Restore the most recent backup',
   'main.dialog.corruptDb.quit': 'Quit without opening',
 } as const
