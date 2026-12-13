@@ -1,19 +1,21 @@
 import AdmZip from 'adm-zip'
 import type Database from 'better-sqlite3'
 import {
+  copyFileSync,
   cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { checkIntegrity, setMeta } from '../db/connection'
+import { checkIntegrity, getMeta, setMeta } from '../db/connection'
 import { ensureBaseSchema, ensure061Tables, ensure0610, ensure0611, ensure068, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
 import { copyMediaDir } from './media'
 import {
@@ -101,6 +103,80 @@ export async function autoBackup(
 export function latestAutoBackup(dataDir: string): string | null {
   const all = listAutoBackups(join(dataDir, 'backups'))
   return all.length > 0 ? all[all.length - 1] : null
+}
+
+/* -------- fechamento da confiabilidade (0.6.16) -------- */
+
+/** Dias sem backup automático antes de o app lembrar de exportar um. */
+export const BACKUP_REMINDER_DAYS = 7
+
+export interface BackupReminderState {
+  /** `true` quando vale mostrar o lembrete nesta abertura. */
+  stale: boolean
+  /** Epoch ms do último backup automático, ou `null` se nunca houve. */
+  lastBackupAt: number | null
+  /** Dias inteiros desde o último backup (null se nunca houve). */
+  daysSince: number | null
+  worldCount: number
+}
+
+/**
+ * Estado do lembrete de backup antigo (0.6.16), lido ANTES do backup
+ * automático da abertura — depois dele o `lastBackupAt` é sempre agora.
+ * Lembra quando já há mundos e o último backup automático tem mais de
+ * 7 dias, ou nunca houve um: o backup automático mora no mesmo disco,
+ * então o lembrete é para exportar uma cópia para fora dele.
+ */
+export function backupReminderState(db: Database.Database, now = Date.now()): BackupReminderState {
+  ensureBaseSchema(db)
+  const raw = getMeta(db, 'lastBackupAt')
+  const parsed = raw === null ? NaN : Number(raw)
+  const lastBackupAt = Number.isFinite(parsed) && parsed > 0 ? parsed : null
+  const row = db.prepare(`SELECT COUNT(*) AS n FROM worlds`).get() as { n: number }
+  const worldCount = row.n
+  const daysSince = lastBackupAt === null ? null : Math.floor((now - lastBackupAt) / 86_400_000)
+  const stale = worldCount > 0 && (lastBackupAt === null || now - lastBackupAt > BACKUP_REMINDER_DAYS * 86_400_000)
+  return { stale, lastBackupAt, daysSince, worldCount }
+}
+
+export interface CorruptRestoreResult {
+  /** Pasta do backup automático usado. */
+  backupDir: string
+  /** Para onde o arquivo corrompido foi guardado (nunca apagado). */
+  preservedPath: string
+}
+
+/**
+ * Restaura o `atlas.db` do backup automático mais recente por cima de um
+ * banco corrompido (0.6.16). O arquivo corrompido NÃO é apagado: é
+ * renomeado para `atlas-corrompido-<data>.db` (com os `-wal`/`-shm`
+ * junto, para um WAL velho não contaminar o banco restaurado) e só
+ * então o backup entra no lugar, via arquivo temporário + rename.
+ * Lança `sem-backup-automatico` se não houver backup utilizável — nesse
+ * caso nada é tocado.
+ */
+export function restoreLatestAutoBackupFile(
+  dataDir: string,
+  dbPath: string,
+  now = new Date(),
+): CorruptRestoreResult {
+  const latest = latestAutoBackup(dataDir)
+  const backupDb = latest ? join(latest, 'atlas.db') : null
+  if (!latest || !backupDb || !existsSync(backupDb)) {
+    throw new Error('sem-backup-automatico')
+  }
+  let preservedPath = join(dirname(dbPath), `atlas-corrompido-${stamp(now)}.db`)
+  for (let n = 2; existsSync(preservedPath); n++) {
+    preservedPath = join(dirname(dbPath), `atlas-corrompido-${stamp(now)}-${n}.db`)
+  }
+  if (existsSync(dbPath)) renameSync(dbPath, preservedPath)
+  for (const suffix of ['-wal', '-shm']) {
+    if (existsSync(dbPath + suffix)) renameSync(dbPath + suffix, preservedPath + suffix)
+  }
+  const tmpPath = `${dbPath}.restaurando`
+  copyFileSync(backupDb, tmpPath)
+  renameSync(tmpPath, dbPath)
+  return { backupDir: latest, preservedPath }
 }
 
 /* ---------------- export em ZIP (formato v2) ---------------- */
