@@ -73,6 +73,10 @@ import {
   inspectPdfBytes,
   isMediaInUse,
   latestAutoBackup,
+  backupReminderState,
+  restoreLatestAutoBackupFile,
+  IntegrityError,
+  type BackupReminderState,
   listBacklinks,
   listBoardEdges,
   listBoardNodeEdges,
@@ -306,6 +310,10 @@ export function mediaDir(): string {
 }
 
 let db: Database.Database
+// Lembrete de backup antigo (0.6.16): capturado na abertura, ANTES do
+// backup automático atualizar o lastBackupAt; o renderer pergunta uma
+// vez e mostra o toast discreto com ação de exportar.
+let startupBackupReminder: BackupReminderState | null = null
 let mainWindow: BrowserWindow | null = null
 
 // Idioma da interface (0.6.7): lido de `meta` (chave `locale`) quando o
@@ -764,6 +772,13 @@ function registerIpc(): void {
   ipcMain.handle(CHANNELS.backupVerify, (_e, zipPath: string) => {
     try {
       return ok(verifyBackupZip(zipPath))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.backupReminder, () => {
+    try {
+      return ok(startupBackupReminder ?? backupReminderState(db))
     } catch (err) {
       return fail(err)
     }
@@ -1701,8 +1716,12 @@ async function openDatabaseOrRecover(): Promise<Database.Database> {
   try {
     return openDatabase(dbPath())
   } catch (err) {
-    // Banco corrompido: nunca escrever em silêncio sobre ele (revisão, gap 5).
+    // Só corrupção ganha diálogo de restauração (0.6.16); outro erro de
+    // abertura continua subindo como antes. Nada foi escrito no banco
+    // corrompido: a integridade é checada antes de qualquer escrita.
+    if (!(err instanceof IntegrityError)) throw err
     const latest = latestAutoBackup(dataDir())
+    const hasBackup = latest !== null && existsSync(join(latest, 'atlas.db'))
     // O idioma guardado (0.6.7): tenta ler a chave `locale` do banco
     // corrompido sem escrever nele; se não der, o diálogo sai em português.
     let corruptLocale: Locale = 'pt-BR'
@@ -1719,21 +1738,22 @@ async function openDatabaseOrRecover(): Promise<Database.Database> {
     }
     const choice = await dialog.showMessageBox({
       type: 'warning',
-      buttons: latest
+      buttons: hasBackup
         ? [translate(corruptLocale, 'main.dialog.corruptDb.restore'), translate(corruptLocale, 'main.dialog.corruptDb.quit')]
         : [translate(corruptLocale, 'main.dialog.corruptDb.quit')],
       defaultId: 0,
+      cancelId: hasBackup ? 1 : 0,
       title: translate(corruptLocale, 'main.dialog.corruptDb.title'),
       message: translate(corruptLocale, 'main.dialog.corruptDb.message'),
-      detail:
-        err instanceof Error ? err.message : 'integrity-check-failed',
+      detail: translate(
+        corruptLocale,
+        hasBackup ? 'main.dialog.corruptDb.detail' : 'main.dialog.corruptDb.noBackup',
+      ),
     })
-    if (latest && choice.response === 0) {
-      // O backup automático é um .db válido: ele substitui o arquivo
-      // corrompido (o arquivo corrompido não é apagado em silêncio — o
-      // usuário já foi avisado e escolheu restaurar).
-      const { copyFileSync } = await import('node:fs')
-      copyFileSync(join(latest, 'atlas.db'), dbPath())
+    if (hasBackup && choice.response === 0) {
+      // O corrompido é guardado renomeado (atlas-corrompido-<data>.db,
+      // com -wal/-shm junto) e o backup mais recente entra no lugar.
+      restoreLatestAutoBackupFile(dataDir(), dbPath())
       return openDatabase(dbPath())
     }
     app.quit()
@@ -1926,6 +1946,13 @@ app.whenReady().then(async () => {
   db = await openDatabaseOrRecover()
   // Idioma guardado (0.6.7): vale para os diálogos nativos e o corretor.
   applyLocale(readLocaleFromDb(db))
+  // Lembrete de backup antigo (0.6.16): o estado vale o de ANTES do
+  // backup automático da abertura, senão nunca passaria de 7 dias.
+  try {
+    startupBackupReminder = backupReminderState(db)
+  } catch {
+    startupBackupReminder = null
+  }
   // Backup automático ao abrir.
   await autoBackup(db, dataDir()).catch(() => undefined)
   registerIpc()
