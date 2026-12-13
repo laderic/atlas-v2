@@ -6,7 +6,7 @@
  */
 import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, Card, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioRepeatMode, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, World, WorldCalendar, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
 import type { ImportV1Summary } from './services/importV1'
-import type { SaveImportSummary } from './services/backup'
+import type { BackupReminderState, SaveImportSummary } from './services/backup'
 import type { UpdateState } from './services/updater'
 import type { XlsxImportWarning } from './services/excelSheet'
 
@@ -138,6 +138,8 @@ export const CHANNELS = {
   backupExport: 'atlas:backup:export',
   backupImport: 'atlas:backup:import',
   backupVerify: 'atlas:backup:verify',
+  /** Lembrete de backup antigo da abertura (0.6.16), lido antes do backup automático. */
+  backupReminder: 'atlas:backup:reminder',
   /** Abre o diálogo "Salvar como" e exporta o save completo (todos os mundos). */
   backupExportDialog: 'atlas:backup:export-dialog',
   /** Abre o diálogo "Salvar como" e exporta o save de UM mundo. */
@@ -284,6 +286,8 @@ export interface AtlasApi {
     exportZip: (destPath: string) => Promise<IpcResult<string>>
     importZip: (zipPath: string) => Promise<IpcResult<SaveImportSummary>>
     verify: (zipPath: string) => Promise<IpcResult<{ ok: boolean; problems: string[] }>>
+    /** Estado do lembrete de backup antigo capturado na abertura (0.6.16). */
+    reminder: () => Promise<IpcResult<BackupReminderState>>
     exportDialog: () => Promise<IpcResult<{ cancelled: boolean; path?: string }>>
     exportWorldDialog: (worldId: string) => Promise<IpcResult<{ cancelled: boolean; path?: string }>>
     /** Importa um backup JSON da v1 (Atlas antigo), sem apagar nada. */
