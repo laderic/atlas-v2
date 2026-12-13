@@ -10,6 +10,17 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.16 — Confiabilidade dos dados: restauração guiada e lembrete de backup (2026-12-13)
+
+### Novo
+
+- **Se o banco de dados corromper, o Atlas oferece restaurar o backup automático mais recente** já na abertura, com diálogo claro em português ou inglês. O arquivo corrompido **não é apagado**: fica guardado ao lado, renomeado (`atlas-corrompido-<data>.db`), para o caso de precisar dele. Se não houver backup automático, o aviso explica e nada é tocado.
+- **Lembrete de backup antigo**: se o último backup automático tiver mais de 7 dias (ou nunca tiver havido um) e já existirem mundos, um aviso discreto na abertura sugere exportar um save (.zip) para fora do computador, com botão direto para exportar. Aparece uma vez por abertura.
+
+### Corrigido
+
+- A verificação de integridade do banco agora roda **antes de qualquer escrita** na abertura — um banco corrompido não recebe migração nem alteração antes de você decidir restaurar.
+
 ## 0.7.6 — Mobile: quadro completo, imagens de uma vez e instalação por cima (2026-12-11)
 
 ### Novo
