@@ -10,6 +10,25 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.18 — Modo foco para escrever o livro (2026-12-14)
+
+### Novo
+
+- **Modo foco na escrita.** Pedido do laderic: "colocar uma versão de foco para a parte de escrever livro, tipo esconder tudo para ficar só para escrever e ao apertar esc volta". Na tela de escrita, o botão **Foco** (ou **Ctrl+Shift+F**) esconde tudo — barra de ícones, lista de livros e capítulos, painel do mundo, banner, Rádio, leitura e revisões — e deixa **só o texto do capítulo**, numa página limpa e centralizada no tema do mundo, com o título do capítulo no topo. **Esc volta** exatamente como estava; ao entrar, uma dica discreta ("Modo foco — aperte Esc para voltar") aparece e some sozinha, e há um ✕ discreto no canto para quem prefere o mouse.
+- **O mini Pomodoro fica visível** no cantinho dele, discreto, funcionando normal — contagem, sino e aviso ao trocar de fase. Nas palavras do laderic: "também é bom tá com ele ali".
+- Escrever no foco é escrever de verdade: mesmo capítulo e mesmo autosave, corretor pt-BR e sugestões @/# funcionando (o Esc fecha primeiro a sugestão, se ela estiver aberta; outro Esc sai do foco). A contagem de palavras e o estado de salvamento ficam discretos no rodapé da página. Cursor, seleção e rolagem são preservados ao entrar e sair — nada se perde nem duplica.
+- O atalho é Ctrl+Shift+F e não F11 de propósito: o F11 é a tela cheia do Electron e o Esc brigaria com ela.
+
+### Limitações
+
+- O modo foco é da escrita de capítulos no PC; o mobile 0.7.6 não muda.
+- A sensação de escrever no foco, com o teclado e o mouse dele, só o teste do laderic no Windows prova; aqui foi verificado com cliques e teclas reais no app empacotado.
+
+### Testes
+
+- 2 testes novos no núcleo (`v0618.test.ts`: textos do modo foco em pt/en, com atalho e Esc na explicação do botão). Suíte completa do núcleo e do mobile verdes, typechecks limpos.
+- Sonda no app empacotado com cliques/teclas reais: entrar pelo botão e pelo Ctrl+Shift+F, entorno escondido com o mini Pomodoro visível, escrever no foco com autosave gravando, sugestão @ abrindo e o Esc fechando só ela, Esc voltando ao normal com texto, cursor e rolagem preservados.
+
 ## 0.6.17 — Livro diagramado: capa, contracapa e imagens na página (2026-12-14)
 
 ### Novo
