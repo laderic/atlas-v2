@@ -56,6 +56,13 @@ export default function App() {
   // Mapa a abrir na seção Mapas, vindo do "Abrir mapa" da home (0.6.0).
   const [focusMapId, setFocusMapId] = useState<string | null>(null)
   const saveStatus = useUi((s) => s.saveStatus)
+  // Modo foco da escrita (0.6.18): esconde o entorno todo — barra de
+  // ícones, Rádio, banner, tutorial — menos o mini Pomodoro, que fica
+  // discreto no cantinho dele (pedido do laderic). Nada é desmontado:
+  // só some da vista, então Pomodoro/Rádio seguem tocando/contando e o
+  // editor mantém cursor, rolagem e texto.
+  const writingFocus = useUi((s) => s.writingFocus)
+  const focusMode = writingFocus && section === 'escrita'
 
   // Idioma da interface (0.6.7): carrega a escolha guardada antes de
   // mostrar o app — sem ela, tudo nasce em português.
@@ -204,7 +211,9 @@ export default function App() {
 
   return (
     <div className="flex h-full bg-bg text-ink">
-      <IconNav section={section} onSelect={setSection} />
+      <div className={focusMode ? 'hidden' : 'contents'}>
+        <IconNav section={section} onSelect={setSection} />
+      </div>
       {section === 'mundos' && (
       <aside className="flex w-64 shrink-0 flex-col gap-3 border-r border-line bg-panel p-4">
         <div className="flex items-center gap-3">
@@ -279,12 +288,20 @@ export default function App() {
           de um lado e o mini player do Rádio do outro, no espaço que
           ficava vazio no meio — embaixo não ocupa mais nada. Os dois
           ficam visíveis em todas as telas e não se sobrepõem. */}
-      <div className="flex shrink-0 items-center gap-3 border-b border-line bg-panel px-4 py-1.5">
+      <div
+        className={
+          focusMode
+            ? 'flex shrink-0 items-center gap-3 px-4 py-2 opacity-70 transition-opacity hover:opacity-100'
+            : 'flex shrink-0 items-center gap-3 border-b border-line bg-panel px-4 py-1.5'
+        }
+      >
         <MiniPomodoro onOpenSection={setSection} />
         <span className="min-w-0 flex-1" />
-        <RadioBar onOpenSection={setSection} />
+        <div className={focusMode ? 'hidden' : 'contents'}>
+          <RadioBar onOpenSection={setSection} />
+        </div>
       </div>
-      <main className="flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-6">
+      <main className={focusMode ? 'flex min-w-0 flex-1 flex-col overflow-hidden' : 'flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-6'}>
         {section === 'cards' && activeWorld && (
           <div className="flex items-center gap-2">
             <label className="text-sm text-muted" htmlFor="world-select">
@@ -311,7 +328,11 @@ export default function App() {
                 modo que a prévia da mídia selecionada não cabia na altura
                 da janela e ficava cortada. Sem ele, a grade e a prévia
                 ganham esse espaço. */}
-            {section !== 'biblioteca' && <WorldBanner world={activeWorld} />}
+            {section !== 'biblioteca' && (
+              <div className={focusMode ? 'hidden' : 'contents'}>
+                <WorldBanner world={activeWorld} />
+              </div>
+            )}
             {worldDataError && (
               <div className="rounded-lg bg-raised p-4">
                 <p className="text-danger">{t('home.worldDataError', { error: worldDataError })}</p>
@@ -467,13 +488,15 @@ export default function App() {
       </main>
       </div>
 
-      <Tutorial onOpenSection={setSection} />
+      <div className={focusMode ? 'hidden' : 'contents'}>
+        <Tutorial onOpenSection={setSection} />
+      </div>
 
       <CommandPalette />
 
       {/* Status de salvamento sempre visível (0.6.0): o autosave do card
           e do capítulo espelha o estado aqui. */}
-      {saveStatus.state !== 'idle' && (
+      {saveStatus.state !== 'idle' && (!focusMode || saveStatus.state === 'error') && (
         <div
           className={`fixed bottom-4 left-4 z-50 rounded-lg px-3 py-2 text-sm shadow-md ${
             saveStatus.state === 'error' ? 'bg-danger text-on-danger' : 'bg-raised text-ink'
