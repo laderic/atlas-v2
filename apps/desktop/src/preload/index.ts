@@ -169,6 +169,10 @@ const api: AtlasApi = {
     revisions: (chapterId) => ipcRenderer.invoke(CHANNELS.revisionsList, chapterId),
     restoreRevision: (revisionId) => ipcRenderer.invoke(CHANNELS.revisionsRestore, revisionId),
     removeRevision: (revisionId) => ipcRenderer.invoke(CHANNELS.revisionsRemove, revisionId),
+    chapterImages: (bookId) => ipcRenderer.invoke(CHANNELS.chapterImagesList, bookId),
+    addChapterImage: (chapterId, input) => ipcRenderer.invoke(CHANNELS.chapterImagesAdd, chapterId, input),
+    updateChapterImage: (id, patch) => ipcRenderer.invoke(CHANNELS.chapterImagesUpdate, id, patch),
+    removeChapterImage: (id) => ipcRenderer.invoke(CHANNELS.chapterImagesRemove, id),
   },
   sheets: {
     get: (cardId) => ipcRenderer.invoke(CHANNELS.sheetsGet, cardId),
@@ -191,6 +195,8 @@ const api: AtlasApi = {
   exports: {
     bookPdf: (bookId) => ipcRenderer.invoke(CHANNELS.booksExportPdf, bookId),
     bookEpub: (bookId) => ipcRenderer.invoke(CHANNELS.booksExportEpub, bookId),
+    bookCoverPdf: (bookId) => ipcRenderer.invoke(CHANNELS.booksExportCoverPdf, bookId),
+    bookCoverPng: (bookId, png) => ipcRenderer.invoke(CHANNELS.booksExportCoverPng, bookId, png),
     wikiPdf: (worldId) => ipcRenderer.invoke(CHANNELS.wikiExportPdf, worldId),
   },
   /** Pasta de dados (Fase 4, 0.5.0). */
