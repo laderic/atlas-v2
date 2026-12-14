@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
 import type { ContextMenuParams, MenuItemConstructorOptions, WebContents } from 'electron'
 import type { SpreadsheetSheetData } from '@atlas/core'
-import { app, BrowserWindow, dialog, ipcMain, Menu, net, Notification, protocol, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, protocol, session, shell } from 'electron'
 import { join, sep, basename, extname } from 'node:path'
 import { mkdirSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import {
@@ -22,8 +22,14 @@ import {
   fetchYouTubePlaylistTitle,
   fetchYouTubeVideoTitles,
   autoBackup,
+  BOOK_PAGE_SIZES,
+  addChapterImage,
   buildBookEpub,
-  buildBookPdf,
+  buildCoverPdf,
+  buildDesignedBookPdf,
+  listBookChapterImages,
+  removeChapterImage,
+  updateChapterImage,
   buildWikiPdf,
   checkIntegrity,
   createBoard,
@@ -1310,6 +1316,36 @@ function registerIpc(): void {
       return fail(err)
     }
   })
+  // Imagens livres nos capítulos do livro diagramado (0.6.17).
+  ipcMain.handle(CHANNELS.chapterImagesList, (_e, bookId: string) => {
+    try {
+      return ok(listBookChapterImages(db, bookId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.chapterImagesAdd, (_e, chapterId: string, input: Parameters<typeof addChapterImage>[2]) => {
+    try {
+      return ok(addChapterImage(db, chapterId, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.chapterImagesUpdate, (_e, id: string, patch: Parameters<typeof updateChapterImage>[2]) => {
+    try {
+      return ok(updateChapterImage(db, id, patch))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.chapterImagesRemove, (_e, id: string) => {
+    try {
+      removeChapterImage(db, id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
   // Planilha da ficha do card (Fase 3, 0.4.0).
   ipcMain.handle(CHANNELS.sheetsGet, (_e, cardId: string) => {
     try {
@@ -1461,57 +1497,153 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  // Exportações de leitura (Fase 4, 0.5.0): livro em PDF/EPUB e wiki em PDF.
-  ipcMain.handle(CHANNELS.booksExportPdf, async (_e, bookId: string) => {
+  // Exportações do livro (0.5.0; diagramado na 0.6.17): miolo em PDF,
+  // EPUB com capa/imagens e capa aberta para a gráfica (PDF/PNG).
+  const readMediaImage = (mediaId: string | null): { bytes: Uint8Array; mime: 'image/jpeg' | 'image/png' } | undefined => {
+    if (!mediaId) return undefined
+    const media = getMedia(db, mediaId)
+    if (!media) return undefined
     try {
-      const book = getBook(db, bookId)
-      if (!book) throw new Error('livro-not-found')
-      const world = getWorld(db, book.worldId)
-      if (!world) throw new Error('world-not-found')
-      const chapters = listChapters(db, bookId)
-      let coverImage: BookCoverImage | undefined
-      if (world.coverMediaId) {
-        const media = getMedia(db, world.coverMediaId)
-        if (media) {
-          const ext = extname(media.filePath).toLowerCase()
-          if (ext === '.jpg' || ext === '.jpeg' || ext === '.png') {
-            coverImage = {
-              bytes: readFileSync(join(mediaDir(), media.filePath)),
-              mime: ext === '.png' ? 'image/png' : 'image/jpeg',
-            }
-          }
+      const raw = readFileSync(join(mediaDir(), media.filePath))
+      const ext = extname(media.filePath).toLowerCase()
+      if (ext === '.jpg' || ext === '.jpeg') return { bytes: raw, mime: 'image/jpeg' }
+      if (ext === '.png') return { bytes: raw, mime: 'image/png' }
+      // webp/gif e afins: o pdf-lib só embute jpg/png — converte aqui.
+      const converted = nativeImage.createFromBuffer(raw)
+      if (!converted.isEmpty()) return { bytes: converted.toPNG(), mime: 'image/png' }
+    } catch {
+      // Arquivo sumido não derruba a exportação.
+    }
+    return undefined
+  }
+  const bookExportContext = (bookId: string) => {
+    const book = getBook(db, bookId)
+    if (!book) throw new Error('livro-not-found')
+    const world = getWorld(db, book.worldId)
+    if (!world) throw new Error('world-not-found')
+    const chapters = listChapters(db, bookId)
+    const imagesByChapter = listBookChapterImages(db, bookId)
+    const mediaBytes: Record<string, { bytes: Uint8Array; mime: 'image/jpeg' | 'image/png' }> = {}
+    for (const images of Object.values(imagesByChapter)) {
+      for (const image of images) {
+        if (!mediaBytes[image.mediaId]) {
+          const bytes = readMediaImage(image.mediaId)
+          if (bytes) mediaBytes[image.mediaId] = bytes
         }
       }
-      const bytes = await buildBookPdf(book, chapters, { worldName: world.name, coverImage, locale: currentLocale })
-      const safeName = book.title.replace(/[\\/:*?"<>|]/g, '').trim() || 'livro'
-      const choice = await dialog.showSaveDialog({
-        title: mainT('main.dialog.exportBookPdf', { name: book.title }),
-        defaultPath: `${safeName}.pdf`,
-        filters: [{ name: mainT('main.dialog.filter.pdf'), extensions: ['pdf'] }],
+    }
+    return { book, world, chapters, imagesByChapter, mediaBytes }
+  }
+  const saveDialogFor = async (title: string, defaultName: string, ext: string) => {
+    const choice = await dialog.showSaveDialog({
+      title,
+      defaultPath: defaultName,
+      filters: [{ name: mainT(ext === 'pdf' ? 'main.dialog.filter.pdf' : 'main.dialog.filter.epub'), extensions: [ext] }],
+    })
+    return choice.canceled || !choice.filePath ? null : choice.filePath
+  }
+  const safeBookName = (title: string) => title.replace(/[\\/:*?"<>|]/g, '').trim() || 'livro'
+  ipcMain.handle(CHANNELS.booksExportPdf, async (_e, bookId: string) => {
+    try {
+      const { book, world, chapters, imagesByChapter, mediaBytes } = bookExportContext(bookId)
+      const { bytes } = await buildDesignedBookPdf(book, chapters, {
+        worldName: world.name,
+        imagesByChapter,
+        mediaBytes,
+        locale: currentLocale,
       })
-      if (choice.canceled || !choice.filePath) return ok({ cancelled: true })
-      writeFileSync(choice.filePath, bytes)
-      return ok({ cancelled: false, path: choice.filePath })
+      const filePath = await saveDialogFor(
+        mainT('main.dialog.exportBookPdf', { name: book.title }),
+        `${safeBookName(book.title)}.pdf`,
+        'pdf',
+      )
+      if (!filePath) return ok({ cancelled: true })
+      writeFileSync(filePath, bytes)
+      return ok({ cancelled: false, path: filePath })
     } catch (err) {
       return fail(err)
     }
   })
   ipcMain.handle(CHANNELS.booksExportEpub, async (_e, bookId: string) => {
     try {
+      const { book, world, chapters, imagesByChapter, mediaBytes } = bookExportContext(bookId)
+      const pageWidthMm = BOOK_PAGE_SIZES[book.design.pageSize].widthMm
+      const chapterImages: Record<string, { bytes: Uint8Array; mime: 'image/jpeg' | 'image/png'; caption: string; float: 'left' | 'right' | 'none'; widthPercent: number }[]> = {}
+      for (const [chapterId, images] of Object.entries(imagesByChapter)) {
+        chapterImages[chapterId] = images
+          .filter((image) => mediaBytes[image.mediaId])
+          .sort((a, b) => a.pageIndex - b.pageIndex || a.yMm - b.yMm)
+          .map((image) => ({
+            bytes: mediaBytes[image.mediaId].bytes,
+            mime: mediaBytes[image.mediaId].mime,
+            caption: image.caption,
+            float:
+              image.widthMm > pageWidthMm * 0.72
+                ? 'none'
+                : image.xMm + image.widthMm / 2 < pageWidthMm / 2
+                  ? 'left'
+                  : 'right',
+            widthPercent: (image.widthMm / pageWidthMm) * 100,
+          }))
+      }
+      const cover = readMediaImage(book.coverMediaId)
+      const buffer = buildBookEpub(book, chapters, {
+        worldName: world.name,
+        locale: currentLocale,
+        coverImage: cover ? { ...cover, caption: '', float: 'none', widthPercent: 100 } : undefined,
+        chapterImages,
+      })
+      const filePath = await saveDialogFor(
+        mainT('main.dialog.exportBookEpub', { name: book.title }),
+        `${safeBookName(book.title)}.epub`,
+        'epub',
+      )
+      if (!filePath) return ok({ cancelled: true })
+      writeFileSync(filePath, buffer)
+      return ok({ cancelled: false, path: filePath })
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.booksExportCoverPdf, async (_e, bookId: string) => {
+    try {
+      const { book, world, chapters, imagesByChapter, mediaBytes } = bookExportContext(bookId)
+      // A lombada sai do miolo diagramado de verdade.
+      const { pageCount } = await buildDesignedBookPdf(book, chapters, {
+        worldName: world.name,
+        imagesByChapter,
+        mediaBytes,
+        locale: currentLocale,
+      })
+      const { bytes } = await buildCoverPdf(book, {
+        pageCount,
+        coverImage: readMediaImage(book.coverMediaId),
+        backImage: readMediaImage(book.backMediaId),
+        locale: currentLocale,
+      })
+      const filePath = await saveDialogFor(
+        mainT('main.dialog.exportBookCover', { name: book.title }),
+        `${safeBookName(book.title)}-capa.pdf`,
+        'pdf',
+      )
+      if (!filePath) return ok({ cancelled: true })
+      writeFileSync(filePath, bytes)
+      return ok({ cancelled: false, path: filePath })
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.booksExportCoverPng, async (_e, bookId: string, png: Uint8Array) => {
+    try {
       const book = getBook(db, bookId)
       if (!book) throw new Error('livro-not-found')
-      const world = getWorld(db, book.worldId)
-      if (!world) throw new Error('world-not-found')
-      const chapters = listChapters(db, bookId)
-      const buffer = buildBookEpub(book, chapters, { worldName: world.name, locale: currentLocale })
-      const safeName = book.title.replace(/[\\/:*?"<>|]/g, '').trim() || 'livro'
       const choice = await dialog.showSaveDialog({
-        title: mainT('main.dialog.exportBookEpub', { name: book.title }),
-        defaultPath: `${safeName}.epub`,
-        filters: [{ name: mainT('main.dialog.filter.epub'), extensions: ['epub'] }],
+        title: mainT('main.dialog.exportBookCover', { name: book.title }),
+        defaultPath: `${safeBookName(book.title)}-capa.png`,
+        filters: [{ name: 'PNG', extensions: ['png'] }],
       })
       if (choice.canceled || !choice.filePath) return ok({ cancelled: true })
-      writeFileSync(choice.filePath, buffer)
+      writeFileSync(choice.filePath, Buffer.from(png))
       return ok({ cancelled: false, path: choice.filePath })
     } catch (err) {
       return fail(err)
