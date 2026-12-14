@@ -92,10 +92,20 @@ export function isMediaInUse(db: SqliteDatabase, id: string): boolean {
   if (card) return true
   // PDF de ficha importada (0.4.1): a tabela pode não existir em bancos
   // abertos por fora do `openDatabase`.
-  const tableExists = (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'character_sheets'`).get() as { n: number }).n > 0
-  if (tableExists) {
+  const tableExists = (name: string) =>
+    (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ?`).get(name) as { n: number }).n > 0
+  if (tableExists('character_sheets')) {
     const sheet = db.prepare(`SELECT id FROM character_sheets WHERE file_media_id = ?`).get(id)
     if (sheet) return true
+  }
+  // Livro diagramado (0.6.17): capa/contracapa e imagem no capítulo.
+  if (tableExists('books')) {
+    const cols = (db.pragma('table_info(books)') as { name: string }[]).map((c) => c.name)
+    if (cols.includes('cover_media_id') && db.prepare(`SELECT id FROM books WHERE cover_media_id = ?`).get(id)) return true
+    if (cols.includes('back_media_id') && db.prepare(`SELECT id FROM books WHERE back_media_id = ?`).get(id)) return true
+  }
+  if (tableExists('chapter_images')) {
+    if (db.prepare(`SELECT id FROM chapter_images WHERE media_id = ?`).get(id)) return true
   }
   return false
 }

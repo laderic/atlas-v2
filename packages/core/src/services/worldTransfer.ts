@@ -16,14 +16,14 @@
  * religadas, reindexação — é uma só, nos dois lados.
  */
 import type { SqliteDatabase } from '../db/database'
-import { ensure0610, ensure0611, ensure061Tables, ensure068, ensureBaseSchema, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
+import { ensure0610, ensure0611, ensure0617, ensure061Tables, ensure068, ensureBaseSchema, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
 import { indexCard, rowToCard, syncCardLinks } from './store'
 
 export const BACKUP_FORMAT = 'atlas-backup'
 export const BACKUP_VERSION = 2
 
 /** Tabelas incluídas no backup. O restore só aceita colunas que existem (PRAGMA). */
-export const BACKUP_TABLES = ['meta', 'worlds', 'media', 'folders', 'card_types', 'cards', 'card_links', 'tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'card_versions', 'card_sheets', 'character_sheets', 'daily_goals', 'radio_tracks'] as const
+export const BACKUP_TABLES = ['meta', 'worlds', 'media', 'folders', 'card_types', 'cards', 'card_links', 'tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'chapter_images', 'card_versions', 'card_sheets', 'character_sheets', 'daily_goals', 'radio_tracks'] as const
 
 export interface BackupManifest {
   format: typeof BACKUP_FORMAT
@@ -84,6 +84,12 @@ export function readWorldTables(db: SqliteDatabase, worldId: string): Record<str
   tables.chapters = (db.prepare(`SELECT * FROM chapters`).all() as Record<string, unknown>[]).filter((r) => bookIds.has(String(r.book_id)))
   const chapterIds = new Set((tables.chapters as { id: string }[]).map((c) => String(c.id)))
   tables.chapter_revisions = (db.prepare(`SELECT * FROM chapter_revisions`).all() as Record<string, unknown>[]).filter((r) => chapterIds.has(String(r.chapter_id)))
+  // Imagens livres nos capítulos (0.6.17) — tabela pode não existir num
+  // banco aberto por fora do openDatabase; aí vai vazia.
+  const chapterImagesExists = (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'chapter_images'`).get() as { n: number }).n > 0
+  tables.chapter_images = chapterImagesExists
+    ? (db.prepare(`SELECT * FROM chapter_images`).all() as Record<string, unknown>[]).filter((r) => chapterIds.has(String(r.chapter_id)))
+    : []
   tables.quest_cards = (db.prepare(`SELECT * FROM quest_cards`).all() as Record<string, unknown>[]).filter((r) => questIds.has(String(r.quest_id)))
   // Pins, carimbos e terrenos só dos mapas deste mundo; nós e arestas só
   // dos quadros deste mundo (as tabelas não têm world_id).
@@ -173,7 +179,7 @@ export function verifyManifest(manifest: BackupManifest): string[] {
     // (v8, 0.4.0): calendários, eventos, quests, sessões, livros,
     // capítulos e revisões — e para as metas diárias e o Rádio
     // (v11, 0.6.1): backups anteriores não as tinham.
-    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'card_versions', 'card_sheets', 'character_sheets', 'daily_goals', 'radio_tracks'])
+    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'chapter_images', 'card_versions', 'card_sheets', 'character_sheets', 'daily_goals', 'radio_tracks'])
     for (const table of BACKUP_TABLES.filter((t) => !optional.has(t))) {
       if (!Array.isArray(manifest.tables[table])) problems.push('backup-tabela-ausente')
     }
@@ -236,6 +242,7 @@ export function importWorldManifest(
   ensure068(db)
   ensure0610(db)
   ensure0611(db)
+  ensure0617(db)
   const tables = manifest.tables
   const rowsOf = (t: string): Record<string, unknown>[] => (Array.isArray(tables[t]) ? tables[t] : [])
   const worldId = String(manifest.worldId ?? '')
@@ -305,9 +312,27 @@ export function importWorldManifest(
     importSaveRows(db, 'quests', rowsOf('quests'))
     importSaveRows(db, 'quest_cards', rowsOf('quest_cards'))
     importSaveRows(db, 'sessions', rowsOf('sessions'))
-    importSaveRows(db, 'books', rowsOf('books'))
+    // Livros (0.6.17): capa/contracapa só entram se a mídia existir —
+    // save incompleto não derruba a importação por FK.
+    const bookMediaExists = (id: unknown) =>
+      typeof id === 'string' && id !== '' &&
+      (db.prepare(`SELECT COUNT(*) AS n FROM media WHERE id = ?`).get(id) as { n: number }).n > 0
+    importSaveRows(
+      db,
+      'books',
+      rowsOf('books').map((row) => ({
+        ...row,
+        cover_media_id: bookMediaExists(row.cover_media_id) ? row.cover_media_id : null,
+        back_media_id: bookMediaExists(row.back_media_id) ? row.back_media_id : null,
+      })),
+    )
     importSaveRows(db, 'chapters', rowsOf('chapters'))
     importSaveRows(db, 'chapter_revisions', rowsOf('chapter_revisions'))
+    importSaveRows(
+      db,
+      'chapter_images',
+      rowsOf('chapter_images').filter((row) => bookMediaExists(row.media_id)),
+    )
     importSaveRows(db, 'card_versions', rowsOf('card_versions'))
     // Planilha da ficha: a PK é o card (não há coluna `id`); o
     // importSaveRows insere pelas colunas que existem.

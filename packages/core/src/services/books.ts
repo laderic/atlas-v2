@@ -1,5 +1,6 @@
 import type { SqliteDatabase } from '../db/database'
-import type { Book, Chapter, ChapterRevision } from '../types'
+import type { Book, BookDesign, Chapter, ChapterImage, ChapterRevision } from '../types'
+import { normalizeBookDesign } from './bookDesign'
 import { countWords } from './calendar'
 import { newId } from './store'
 
@@ -23,10 +24,23 @@ export const REVISION_MIN_INTERVAL_MS = 10 * 60 * 1000
 export const REVISION_KEEP = 5
 
 function rowToBook(row: Record<string, unknown>): Book {
+  let designRaw: unknown = null
+  if (typeof row.design === 'string' && row.design) {
+    try {
+      designRaw = JSON.parse(row.design)
+    } catch {
+      designRaw = null
+    }
+  }
   return {
     id: String(row.id),
     worldId: String(row.world_id),
     title: String(row.title),
+    author: String(row.author ?? ''),
+    synopsis: String(row.synopsis ?? ''),
+    coverMediaId: row.cover_media_id ? String(row.cover_media_id) : null,
+    backMediaId: row.back_media_id ? String(row.back_media_id) : null,
+    design: normalizeBookDesign(designRaw),
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
   }
@@ -77,19 +91,59 @@ export function createBook(db: SqliteDatabase, worldId: string, input: { title: 
     throw new Error('livro-sem-titulo: o livro precisa de um título')
   }
   const now = Date.now()
-  const book: Book = { id: newId(), worldId, title: input.title.trim(), createdAt: now, updatedAt: now }
+  const book: Book = {
+    id: newId(),
+    worldId,
+    title: input.title.trim(),
+    author: '',
+    synopsis: '',
+    coverMediaId: null,
+    backMediaId: null,
+    design: normalizeBookDesign(null),
+    createdAt: now,
+    updatedAt: now,
+  }
   db.prepare(`INSERT INTO books (id, world_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`).run(
     book.id, book.worldId, book.title, book.createdAt, book.updatedAt,
   )
   return book
 }
 
-export function updateBook(db: SqliteDatabase, id: string, patch: Partial<{ title: string }>): Book {
+export interface BookPatch {
+  title?: string
+  author?: string
+  synopsis?: string
+  coverMediaId?: string | null
+  backMediaId?: string | null
+  design?: BookDesign
+}
+
+export function updateBook(db: SqliteDatabase, id: string, patch: BookPatch): Book {
   const existing = getBook(db, id)
   if (!existing) throw new Error('livro-not-found')
-  const next: Book = { ...existing, title: patch.title !== undefined ? patch.title.trim() : existing.title, updatedAt: Date.now() }
+  const next: Book = {
+    ...existing,
+    title: patch.title !== undefined ? patch.title.trim() : existing.title,
+    author: patch.author !== undefined ? patch.author : existing.author,
+    synopsis: patch.synopsis !== undefined ? patch.synopsis : existing.synopsis,
+    coverMediaId: patch.coverMediaId !== undefined ? patch.coverMediaId : existing.coverMediaId,
+    backMediaId: patch.backMediaId !== undefined ? patch.backMediaId : existing.backMediaId,
+    design: patch.design !== undefined ? normalizeBookDesign(patch.design) : existing.design,
+    updatedAt: Date.now(),
+  }
   if (next.title === '') throw new Error('livro-sem-titulo: o livro precisa de um título')
-  db.prepare(`UPDATE books SET title = ?, updated_at = ? WHERE id = ?`).run(next.title, next.updatedAt, next.id)
+  db.prepare(
+    `UPDATE books SET title = ?, author = ?, synopsis = ?, cover_media_id = ?, back_media_id = ?, design = ?, updated_at = ? WHERE id = ?`,
+  ).run(
+    next.title,
+    next.author,
+    next.synopsis,
+    next.coverMediaId,
+    next.backMediaId,
+    JSON.stringify(next.design),
+    next.updatedAt,
+    next.id,
+  )
   return next
 }
 
@@ -241,4 +295,106 @@ export function restoreRevision(db: SqliteDatabase, revisionId: string): Chapter
     )
   })()
   return updated
+}
+
+/* ---------------- imagens no capítulo (0.6.17) ---------------- */
+
+function rowToChapterImage(row: Record<string, unknown>): ChapterImage {
+  return {
+    id: String(row.id),
+    chapterId: String(row.chapter_id),
+    mediaId: String(row.media_id),
+    pageIndex: Number(row.page_index),
+    xMm: Number(row.x_mm),
+    yMm: Number(row.y_mm),
+    widthMm: Number(row.width_mm),
+    heightMm: Number(row.height_mm),
+    caption: String(row.caption ?? ''),
+    createdAt: Number(row.created_at),
+    updatedAt: Number(row.updated_at),
+  }
+}
+
+function clampImage(image: ChapterImage): ChapterImage {
+  const clamp = (v: number, min: number, max: number) =>
+    Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : min
+  return {
+    ...image,
+    pageIndex: Math.max(0, Math.floor(image.pageIndex) || 0),
+    xMm: clamp(image.xMm, 0, 400),
+    yMm: clamp(image.yMm, 0, 500),
+    widthMm: clamp(image.widthMm, 12, 400),
+    heightMm: clamp(image.heightMm, 9, 500),
+  }
+}
+
+/** Todas as imagens dos capítulos de um livro, agrupadas por capítulo. */
+export function listBookChapterImages(
+  db: SqliteDatabase,
+  bookId: string,
+): Record<string, ChapterImage[]> {
+  const rows = db
+    .prepare(
+      `SELECT ci.* FROM chapter_images ci
+       JOIN chapters c ON c.id = ci.chapter_id
+       WHERE c.book_id = ? ORDER BY ci.created_at`,
+    )
+    .all(bookId) as Record<string, unknown>[]
+  const out: Record<string, ChapterImage[]> = {}
+  for (const row of rows) {
+    const image = rowToChapterImage(row)
+    ;(out[image.chapterId] ??= []).push(image)
+  }
+  return out
+}
+
+export function addChapterImage(
+  db: SqliteDatabase,
+  chapterId: string,
+  input: { mediaId: string; pageIndex?: number; xMm?: number; yMm?: number; widthMm?: number; heightMm?: number; caption?: string },
+): ChapterImage {
+  const chapter = getChapter(db, chapterId)
+  if (!chapter) throw new Error('capitulo-not-found')
+  const media = db.prepare(`SELECT id FROM media WHERE id = ?`).get(input.mediaId)
+  if (!media) throw new Error('media-not-found')
+  const now = Date.now()
+  const image = clampImage({
+    id: newId(),
+    chapterId,
+    mediaId: input.mediaId,
+    pageIndex: input.pageIndex ?? 0,
+    xMm: input.xMm ?? 20,
+    yMm: input.yMm ?? 30,
+    widthMm: input.widthMm ?? 60,
+    heightMm: input.heightMm ?? 45,
+    caption: input.caption ?? '',
+    createdAt: now,
+    updatedAt: now,
+  })
+  db.prepare(
+    `INSERT INTO chapter_images (id, chapter_id, media_id, page_index, x_mm, y_mm, width_mm, height_mm, caption, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    image.id, image.chapterId, image.mediaId, image.pageIndex, image.xMm, image.yMm,
+    image.widthMm, image.heightMm, image.caption, image.createdAt, image.updatedAt,
+  )
+  return image
+}
+
+export function updateChapterImage(
+  db: SqliteDatabase,
+  id: string,
+  patch: Partial<Pick<ChapterImage, 'pageIndex' | 'xMm' | 'yMm' | 'widthMm' | 'heightMm' | 'caption'>>,
+): ChapterImage {
+  const row = db.prepare(`SELECT * FROM chapter_images WHERE id = ?`).get(id) as Record<string, unknown> | undefined
+  if (!row) throw new Error('imagem-capitulo-not-found')
+  const next = clampImage({ ...rowToChapterImage(row), ...patch, updatedAt: Date.now() })
+  db.prepare(
+    `UPDATE chapter_images SET page_index = ?, x_mm = ?, y_mm = ?, width_mm = ?, height_mm = ?, caption = ?, updated_at = ? WHERE id = ?`,
+  ).run(next.pageIndex, next.xMm, next.yMm, next.widthMm, next.heightMm, next.caption, next.updatedAt, next.id)
+  return next
+}
+
+export function removeChapterImage(db: SqliteDatabase, id: string): void {
+  db.prepare(`DELETE FROM chapter_images WHERE id = ?`).run(id)
 }

@@ -16,7 +16,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { checkIntegrity, getMeta, setMeta } from '../db/connection'
-import { ensureBaseSchema, ensure061Tables, ensure0610, ensure0611, ensure068, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
+import { ensureBaseSchema, ensure061Tables, ensure0610, ensure0611, ensure0617, ensure068, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
 import { copyMediaDir } from './media'
 import {
   BACKUP_FORMAT,
@@ -282,6 +282,7 @@ export async function restoreBackupZip(
   ensure068(db)
   ensure0610(db)
   ensure0611(db)
+  ensure0617(db)
   const checkpoint = await autoBackup(db, dataDir)
   const mediaDir = join(dataDir, 'media')
   const tmpDir = mkdtempSync(join(tmpdir(), 'atlas-restore-'))
@@ -302,7 +303,7 @@ export async function restoreBackupZip(
     // Transação: só colunas que existem (PRAGMA table_info). Mundos e
     // cards entram com a capa zerada (a mídia ainda não foi inserida — a
     // FK de cover_media_id quebraria) e as capas são religadas depois.
-    const covers: { table: 'worlds' | 'cards'; id: string; cover: string }[] = []
+    const covers: { table: 'worlds' | 'cards' | 'books'; column: 'cover_media_id' | 'back_media_id'; id: string; cover: string }[] = []
     db.transaction(() => {
       for (const table of BACKUP_TABLES) {
         const cols = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name)
@@ -311,10 +312,13 @@ export async function restoreBackupZip(
         if (cols.length === 0) continue
         db.prepare(`DELETE FROM ${table}`).run()
         for (const row of (manifest.tables[table] ?? []) as Record<string, unknown>[]) {
-          if ((table === 'worlds' || table === 'cards') && typeof row.cover_media_id === 'string' && row.cover_media_id) {
-            covers.push({ table, id: String(row.id), cover: row.cover_media_id })
+          if ((table === 'worlds' || table === 'cards' || table === 'books') && typeof row.cover_media_id === 'string' && row.cover_media_id) {
+            covers.push({ table, column: 'cover_media_id', id: String(row.id), cover: row.cover_media_id })
           }
-          const keys = Object.keys(row).filter((k) => cols.includes(k) && k !== 'cover_media_id')
+          if (table === 'books' && typeof row.back_media_id === 'string' && row.back_media_id) {
+            covers.push({ table, column: 'back_media_id', id: String(row.id), cover: row.back_media_id })
+          }
+          const keys = Object.keys(row).filter((k) => cols.includes(k) && k !== 'cover_media_id' && k !== 'back_media_id')
           if (keys.length === 0) continue
           const placeholders = keys.map(() => '?').join(', ')
           db.prepare(`INSERT INTO ${table} (${keys.join(', ')}) VALUES (${placeholders})`).run(
@@ -326,7 +330,7 @@ export async function restoreBackupZip(
         // Só religa quando a mídia referenciada existe no backup — um
         // backup incompleto não pode derrubar o restore inteiro por FK.
         const mediaExists = (db.prepare(`SELECT COUNT(*) AS n FROM media WHERE id = ?`).get(c.cover) as { n: number }).n > 0
-        if (mediaExists) db.prepare(`UPDATE ${c.table} SET cover_media_id = ? WHERE id = ?`).run(c.cover, c.id)
+        if (mediaExists) db.prepare(`UPDATE ${c.table} SET ${c.column} = ? WHERE id = ?`).run(c.cover, c.id)
       }
     })()
     // Backup antigo não tem width/height nos nós do quadro: preenche o
@@ -449,7 +453,7 @@ export function verifyLegacyJson(raw: string): BackupVerification {
     // (0.3.2), a grade `map_terrain_grid` (0.3.3) e os caminhos
     // `map_paths` (0.3.4), e para as tabelas da Fase 3 (0.4.0) — e para
     // as metas diárias e o Rádio (0.6.1).
-    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'card_versions', 'card_sheets', 'character_sheets', 'daily_goals', 'radio_tracks'])
+    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'chapter_images', 'card_versions', 'card_sheets', 'character_sheets', 'daily_goals', 'radio_tracks'])
     for (const table of BACKUP_TABLES.filter((t) => !optional.has(t))) {
       if (!Array.isArray(data.tables[table])) problems.push('backup-tabela-ausente')
     }
@@ -480,7 +484,7 @@ export async function restoreLegacyJson(
     // Mundos e cards entram com a capa zerada (a mídia ainda não foi
     // inserida — a FK de cover_media_id quebraria) e as capas são
     // religadas depois, como no restore do ZIP.
-    const covers: { table: 'worlds' | 'cards'; id: string; cover: string }[] = []
+    const covers: { table: 'worlds' | 'cards' | 'books'; column: 'cover_media_id' | 'back_media_id'; id: string; cover: string }[] = []
     db.transaction(() => {
       for (const table of BACKUP_TABLES) {
         const cols = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name)
@@ -489,10 +493,13 @@ export async function restoreLegacyJson(
         if (cols.length === 0) continue
         db.prepare(`DELETE FROM ${table}`).run()
         for (const row of (tables[table] ?? []) as Record<string, unknown>[]) {
-          if ((table === 'worlds' || table === 'cards') && typeof row.cover_media_id === 'string' && row.cover_media_id) {
-            covers.push({ table, id: String(row.id), cover: row.cover_media_id })
+          if ((table === 'worlds' || table === 'cards' || table === 'books') && typeof row.cover_media_id === 'string' && row.cover_media_id) {
+            covers.push({ table, column: 'cover_media_id', id: String(row.id), cover: row.cover_media_id })
           }
-          const keys = Object.keys(row).filter((k) => cols.includes(k) && k !== 'cover_media_id')
+          if (table === 'books' && typeof row.back_media_id === 'string' && row.back_media_id) {
+            covers.push({ table, column: 'back_media_id', id: String(row.id), cover: row.back_media_id })
+          }
+          const keys = Object.keys(row).filter((k) => cols.includes(k) && k !== 'cover_media_id' && k !== 'back_media_id')
           if (keys.length === 0) continue
           const placeholders = keys.map(() => '?').join(', ')
           db.prepare(`INSERT INTO ${table} (${keys.join(', ')}) VALUES (${placeholders})`).run(
@@ -502,7 +509,7 @@ export async function restoreLegacyJson(
       }
       for (const c of covers) {
         const mediaExists = (db.prepare(`SELECT COUNT(*) AS n FROM media WHERE id = ?`).get(c.cover) as { n: number }).n > 0
-        if (mediaExists) db.prepare(`UPDATE ${c.table} SET cover_media_id = ? WHERE id = ?`).run(c.cover, c.id)
+        if (mediaExists) db.prepare(`UPDATE ${c.table} SET ${c.column} = ? WHERE id = ?`).run(c.cover, c.id)
       }
     })()
     for (const file of data.mediaFiles ?? []) {

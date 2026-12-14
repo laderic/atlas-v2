@@ -96,7 +96,7 @@ export function renameWorldMedia(db: SqliteDatabase, id: string, name: string): 
   return { ...item, name: clean }
 }
 
-export type MediaUsage = 'world-cover' | 'card-cover' | 'map-background' | 'board-image' | 'sheet-file'
+export type MediaUsage = 'world-cover' | 'card-cover' | 'map-background' | 'board-image' | 'sheet-file' | 'book-cover' | 'book-back' | 'chapter-image'
 
 /**
  * Onde a imagem está em uso. A biblioteca do celular usa isto para
@@ -118,6 +118,19 @@ export function mediaUsage(db: SqliteDatabase, id: string): MediaUsage[] {
   }
   if (tableExists('character_sheets') && has(`SELECT id FROM character_sheets WHERE file_media_id = ?`)) {
     usage.push('sheet-file')
+  }
+  // Livro diagramado (0.6.17): arte da capa/contracapa e imagem no capítulo.
+  const bookCols = tableExists('books')
+    ? (db.pragma('table_info(books)') as { name: string }[]).map((c) => c.name)
+    : []
+  if (bookCols.includes('cover_media_id') && has(`SELECT id FROM books WHERE cover_media_id = ?`)) {
+    usage.push('book-cover')
+  }
+  if (bookCols.includes('back_media_id') && has(`SELECT id FROM books WHERE back_media_id = ?`)) {
+    usage.push('book-back')
+  }
+  if (tableExists('chapter_images') && has(`SELECT id FROM chapter_images WHERE media_id = ?`)) {
+    usage.push('chapter-image')
   }
   return usage
 }
