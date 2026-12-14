@@ -30,6 +30,15 @@ interface UiState {
   tutorialOpen: boolean
   startTutorial: () => void
   closeTutorial: () => void
+  /**
+   * Modo foco da escrita (0.6.18): esconde tudo — barra de ícones, barra
+   * do topo (Pomodoro/Rádio), banner, listas e painéis — e deixa só o
+   * texto do capítulo. Quem liga/desliga é a tela de escrita (botão,
+   * Ctrl+Shift+F e Esc); o App só lê para esconder o entorno, sem
+   * desmontar nada, para o cursor e o texto ficarem onde estavam.
+   */
+  writingFocus: boolean
+  setWritingFocus: (focus: boolean) => void
 }
 
 let toastTimer: number | undefined
@@ -49,4 +58,6 @@ export const useUi = create<UiState>()((set, get) => ({
   tutorialOpen: false,
   startTutorial: () => set({ tutorialOpen: true }),
   closeTutorial: () => set({ tutorialOpen: false }),
+  writingFocus: false,
+  setWritingFocus: (focus) => set({ writingFocus: focus }),
 }))
