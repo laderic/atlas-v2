@@ -36,10 +36,10 @@ const textA = 'O texto original do card, antes de qualquer edição.'
 const textB = 'palavra '.repeat(30).trim()
 
 describe('migração v12/v13 — versões dos cards e status Canon/Rascunho (0.6.1)', () => {
-  it('a versão mais recente é 13 e as tabelas/colunas novas existem', () => {
+  it('a versão mais recente é 18 e as tabelas/colunas novas existem', () => {
     const db = openTestDb()
-    expect(LATEST_VERSION).toBe(17)
-    expect(currentVersion(db)).toBe(17)
+    expect(LATEST_VERSION).toBe(18)
+    expect(currentVersion(db)).toBe(18)
     const tables = (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as { name: string }[]).map((t) => t.name)
     expect(tables).toContain('card_versions')
     const cols = (db.pragma('table_info(cards)') as { name: string }[]).map((c) => c.name)
@@ -68,7 +68,7 @@ describe('migração v12/v13 — versões dos cards e status Canon/Rascunho (0.6
     ensure061Tables(db)
     ensureCardStatusColumn(db)
     ensureCardStatusColumn(db)
-    expect(currentVersion(db)).toBe(17)
+    expect(currentVersion(db)).toBe(18)
     db.close()
   })
 })
