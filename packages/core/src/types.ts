@@ -377,11 +377,91 @@ export interface Session {
   updatedAt: number
 }
 
+/** Formatos de página do livro diagramado (0.6.17). */
+export type BookPageSize = '14x21' | '16x23' | 'a5' | 'a4' | '6x9'
+
+/** Família de fonte do livro (fontes padrão do PDF, sem embutir arquivo). */
+export type BookFontFamily = 'serif' | 'sans' | 'mono'
+
+/**
+ * Diagramação e capa de um livro (0.6.17) — guardado como JSON na
+ * coluna `books.design`. Tudo em milímetros/pontos, do jeito que a
+ * gráfica mede. `normalizeBookDesign` (services/bookDesign.ts) completa
+ * o que faltar com os padrões, então livros antigos abrem diagramados
+ * sem migração de dados.
+ */
+export interface BookDesign {
+  pageSize: BookPageSize
+  marginsMm: { top: number; bottom: number; inner: number; outer: number }
+  fontFamily: BookFontFamily
+  fontSizePt: number
+  /** Altura da linha como múltiplo do tamanho da fonte (1,4 = 140%). */
+  lineHeight: number
+  paragraphSpacingMm: number
+  firstLineIndentMm: number
+  align: 'justify' | 'left'
+  chapterStart: 'page' | 'continuous'
+  chapterTitleSizePt: number
+  /** Mostra "Capítulo N" acima do título do capítulo. */
+  chapterNumber: boolean
+  /** Ornamento (· · ·) sob o título do capítulo. */
+  ornament: boolean
+  pageNumbers: boolean
+  /** Cabeçalho corrido: título do livro / do capítulo, alternando. */
+  header: boolean
+  titlePage: boolean
+  toc: boolean
+  cover: {
+    bgColor: string
+    textColor: string
+    showTitle: boolean
+    showAuthor: boolean
+    /** Largura de cada orelha em mm (0 = sem orelhas). */
+    flapMm: number
+    /** Lombada em mm; null = calcular pelo nº de páginas do miolo. */
+    spineMm: number | null
+    /** Sangria em mm para a gráfica (padrão 3). */
+    bleedMm: number
+    /** Caixinha branca de ISBN/código de barras na contracapa. */
+    barcodeBox: boolean
+  }
+}
+
 /** Um livro do mundo (escrita). */
 export interface Book {
   id: string
   worldId: string
   title: string
+  /** Autor (capa, página de título, EPUB) — 0.6.17. */
+  author: string
+  /** Sinopse — vai para a contracapa (0.6.17). */
+  synopsis: string
+  /** Arte da capa (id de mídia) — 0.6.17. */
+  coverMediaId: string | null
+  /** Arte da contracapa (id de mídia) — 0.6.17. */
+  backMediaId: string | null
+  /** Diagramação e capa (0.6.17). */
+  design: BookDesign
+  createdAt: number
+  updatedAt: number
+}
+
+/**
+ * Imagem dentro de um capítulo (0.6.17): livre na página — posição e
+ * tamanho em mm a partir do canto superior esquerdo da página, na
+ * página `pageIndex` do capítulo (0 = primeira). O texto contorna a
+ * imagem na prévia diagramada e no PDF.
+ */
+export interface ChapterImage {
+  id: string
+  chapterId: string
+  mediaId: string
+  pageIndex: number
+  xMm: number
+  yMm: number
+  widthMm: number
+  heightMm: number
+  caption: string
   createdAt: number
   updatedAt: number
 }

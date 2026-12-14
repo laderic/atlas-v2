@@ -4,7 +4,7 @@
  * usa `safeApi` (toast + estado de erro) e nunca deixa uma falha silenciosa
  * virar tela vazia (revisão, item 5).
  */
-import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, Card, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioRepeatMode, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, World, WorldCalendar, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
+import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, BookDesign, Card, ChapterImage, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioRepeatMode, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, World, WorldCalendar, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
 import type { ImportV1Summary } from './services/importV1'
 import type { BackupReminderState, SaveImportSummary } from './services/backup'
 import type { UpdateState } from './services/updater'
@@ -114,6 +114,11 @@ export const CHANNELS = {
   revisionsRestore: 'atlas:books:revisions-restore',
   /** Apaga UMA revisão (0.4.1). */
   revisionsRemove: 'atlas:books:revisions-remove',
+  /** Imagens livres nos capítulos do livro diagramado (0.6.17). */
+  chapterImagesList: 'atlas:books:chapter-images-list',
+  chapterImagesAdd: 'atlas:books:chapter-images-add',
+  chapterImagesUpdate: 'atlas:books:chapter-images-update',
+  chapterImagesRemove: 'atlas:books:chapter-images-remove',
   /** Histórico de versões dos cards (0.6.1). */
   cardVersionsList: 'atlas:cards:versions-list',
   cardVersionsRestore: 'atlas:cards:versions-restore',
@@ -159,6 +164,9 @@ export const CHANNELS = {
   /** Exportações de leitura (Fase 4, 0.5.0): livro em PDF/EPUB e wiki em PDF. */
   booksExportPdf: 'atlas:books:export-pdf',
   booksExportEpub: 'atlas:books:export-epub',
+  /** Capa aberta para a gráfica (0.6.17): PDF com sangria/marcas e PNG. */
+  booksExportCoverPdf: 'atlas:books:export-cover-pdf',
+  booksExportCoverPng: 'atlas:books:export-cover-png',
   wikiExportPdf: 'atlas:wiki:export-pdf',
   /** Pasta de dados (Fase 4, 0.5.0). */
   dataDirGet: 'atlas:data-dir:get',
@@ -395,7 +403,28 @@ export interface AtlasApi {
   books: {
     list: (worldId: string) => Promise<IpcResult<Book[]>>
     create: (worldId: string, input: { title: string }) => Promise<IpcResult<Book>>
-    update: (id: string, patch: Partial<{ title: string }>) => Promise<IpcResult<Book>>
+    update: (
+      id: string,
+      patch: Partial<{
+        title: string
+        author: string
+        synopsis: string
+        coverMediaId: string | null
+        backMediaId: string | null
+        design: BookDesign
+      }>,
+    ) => Promise<IpcResult<Book>>
+    /** Imagens de todos os capítulos do livro, por capítulo (0.6.17). */
+    chapterImages: (bookId: string) => Promise<IpcResult<Record<string, ChapterImage[]>>>
+    addChapterImage: (
+      chapterId: string,
+      input: { mediaId: string; pageIndex?: number; xMm?: number; yMm?: number; widthMm?: number; heightMm?: number; caption?: string },
+    ) => Promise<IpcResult<ChapterImage>>
+    updateChapterImage: (
+      id: string,
+      patch: Partial<Pick<ChapterImage, 'pageIndex' | 'xMm' | 'yMm' | 'widthMm' | 'heightMm' | 'caption'>>,
+    ) => Promise<IpcResult<ChapterImage>>
+    removeChapterImage: (id: string) => Promise<IpcResult<void>>
     remove: (id: string) => Promise<IpcResult<void>>
     chapters: (bookId: string) => Promise<IpcResult<Chapter[]>>
     addChapter: (bookId: string, input: { title: string }) => Promise<IpcResult<Chapter>>
@@ -449,6 +478,10 @@ export interface AtlasApi {
     bookPdf: (bookId: string) => Promise<IpcResult<{ cancelled: boolean; path?: string }>>
     /** Livro em EPUB 3 (diálogo "Salvar como"). */
     bookEpub: (bookId: string) => Promise<IpcResult<{ cancelled: boolean; path?: string }>>
+    /** Capa aberta em PDF para a gráfica (0.6.17). */
+    bookCoverPdf: (bookId: string) => Promise<IpcResult<{ cancelled: boolean; path?: string }>>
+    /** Capa aberta em PNG (renderizada no renderer, salva pelo main). */
+    bookCoverPng: (bookId: string, png: Uint8Array) => Promise<IpcResult<{ cancelled: boolean; path?: string }>>
     /** Wiki do mundo em PDF — a "bíblia do mundo" (diálogo "Salvar como"). */
     wikiPdf: (worldId: string) => Promise<IpcResult<{ cancelled: boolean; path?: string }>>
   }
