@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Book, Card, Chapter, ChapterRevision, TimelineEvent, WorldCalendar } from '@atlas/core'
 import { countWords, findTrigger, formatFantasyDate, normalizeTag, replaceRange, type TextTrigger } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
@@ -7,6 +7,10 @@ import { useLocale, useT } from '../store/locale'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { ConfirmDialog } from './ConfirmDialog'
+
+// Diagramação e capa (0.6.17): carregada sob demanda — traz o pdf-lib
+// (medidor de fontes) e não pesa a abertura do editor.
+const BookDesignView = lazy(() => import('./BookDesignView').then((m) => ({ default: m.BookDesignView })))
 
 /**
  * Escrever livros (Fase 3, 0.4.0; 0.4.1: painel do mundo, @/# no
@@ -493,6 +497,8 @@ export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: strin
   const [exporting, setExporting] = useState(false)
   const [newBookTitle, setNewBookTitle] = useState('')
   const [newChapterTitle, setNewChapterTitle] = useState('')
+  // Tela de diagramação e capa do livro selecionado (0.6.17).
+  const [designOpen, setDesignOpen] = useState(false)
   // Onde o painel do mundo insere o texto (o cursor do capítulo).
   const insertRef = useRef<((text: string) => void) | null>(null)
 
@@ -581,8 +587,47 @@ export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: strin
     setChapters((prev) => prev.map((c) => (c.id === updated.id ? updated : c)))
   }
 
+  // Abrir/voltar da diagramação recarrega os capítulos do banco: o texto
+  // salvo pelo autosave do editor não volta para esta lista, e sem reler
+  // a prévia (e o editor ao voltar) mostraria o texto velho.
+  const openDesign = async () => {
+    if (!selectedBook) return
+    try {
+      await loadChapters(selectedBook.id)
+    } catch {
+      // safeCall já mostrou o toast; abre mesmo assim com o que tem.
+    }
+    setDesignOpen(true)
+  }
+
+  const closeDesign = async () => {
+    if (selectedBook) {
+      try {
+        await loadChapters(selectedBook.id)
+      } catch {
+        // safeCall já mostrou o toast.
+      }
+    }
+    setDesignOpen(false)
+  }
+
   if (loading) {
     return <p className="text-muted">{t('writing.books.loading')}</p>
+  }
+
+  if (designOpen && selectedBook) {
+    return (
+      <Suspense fallback={<p className="text-muted">{t('common.loading')}</p>}>
+        <BookDesignView
+          key={selectedBook.id}
+          worldId={worldId}
+          book={selectedBook}
+          chapters={chapters}
+          onBack={() => void closeDesign()}
+          onBookChange={(updated) => setBooks((prev) => prev.map((b) => (b.id === updated.id ? updated : b)))}
+        />
+      </Suspense>
+    )
   }
 
   return (
@@ -628,6 +673,9 @@ export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: strin
           {selectedBook && (
             <div className="mt-3 flex flex-col gap-2 rounded-lg border border-line bg-raised p-3">
               <span className="text-xs font-medium text-muted">{t('writing.books.exportTitle', { title: selectedBook.title })}</span>
+              <button className="w-full rounded bg-accent px-3 py-2 text-sm font-medium text-accent-ink" onClick={() => void openDesign()}>
+                {t('writing.design.open')}
+              </button>
               <div className="flex gap-2">
                 <button className="flex-1 rounded bg-accent px-3 py-2 text-sm font-medium text-accent-ink disabled:opacity-50" onClick={() => void exportBook('pdf')} disabled={exporting}>
                   {t('writing.books.exportPdf')}
