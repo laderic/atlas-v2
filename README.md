@@ -11,7 +11,7 @@ fichas, tudo ligado e guardado num só lugar.
 - **Gratuito:** o Atlas é grátis, e continua grátis — ver
   [Licença](#licença).
 
-Versão atual: **0.6.16** — interface em português e inglês.
+Versão atual: **0.6.17** — interface em português e inglês.
 
 _English? See [Atlas in English](#atlas-in-english) below._
 
@@ -185,8 +185,20 @@ ano opcional), que alimenta os aniversários da linha do tempo.
 - **Revisões de capítulo:** cada mudança relevante guarda um snapshot com
   data e contagem de palavras. Dá para restaurar e apagar revisões. São
   guardadas **até 5 revisões por capítulo** — na 6ª, a mais antiga sai.
-- **Exportar livro em PDF** (capa, capítulos cada um numa página, "Página
-  N de M") e em **EPUB**.
+- **Diagramação e capa (0.6.17):** o livro sai com cara de livro publicado.
+  Tamanho da página (14×21, 16×23, A5, A4, 6×9 pol), margens com lombada,
+  fonte, tamanho, alinhamento justificado, abertura de capítulo com
+  ornamento, página de título, sumário com nº de página, cabeçalho e
+  número de página — com **prévia paginada fiel** ao PDF.
+- **Imagens dentro do livro:** adicione imagem a um capítulo, **arraste
+  para qualquer lugar da página** e **redimensione puxando o canto** — o
+  texto se acomoda ao redor dela, inclusive dos dois lados.
+- **Capa e contracapa:** arte, título, autor e sinopse, com prévia da
+  **capa aberta** (contracapa + lombada calculada pelo nº de páginas +
+  capa, orelhas opcionais) e exportação em **PDF para a gráfica** (com
+  sangria e marcas de corte) e **PNG**.
+- **Exportar livro** em **PDF diagramado** (o miolo) e em **EPUB** com a
+  capa embutida e as imagens flutuando no texto.
 
 ### Wiki
 
@@ -377,7 +389,7 @@ apps/desktop/           Casca Electron + React 18 + TypeScript + Tailwind
 ```bash
 npm install
 npm run dev        # roda o app em desenvolvimento
-npm test           # Vitest (512 testes na 0.6.16)
+npm test           # Vitest (525 testes na 0.6.17)
 npm run typecheck  # tsc --noEmit
 npm run build      # gera o instalador Windows (precisa ser no Windows)
 ```
@@ -410,7 +422,7 @@ books and character sheets, all linked and stored in one place.
 - **Your data stays on your computer:** nothing is sent to any server.
 - **Free:** Atlas is free, and it stays free — see [License](#license).
 
-Current version: **0.6.16** — the interface is available in Portuguese and
+Current version: **0.6.17** — the interface is available in Portuguese and
 English.
 
 ### Download and install
@@ -462,9 +474,18 @@ Drive, with no account and no server.
 - **Timeline:** a configurable fantasy calendar (months, weekdays, moons),
   events, character birthdays, quests and campaign sessions.
 - **Writing:** books with chapters, word count, safe autosave, chapter
-  revisions (up to 5 per chapter), and PDF and EPUB export. A
-  spellchecker underlines misspelled words, with suggestions on
-  right-click.
+  revisions (up to 5 per chapter). A spellchecker underlines misspelled
+  words, with suggestions on right-click.
+- **Book layout and cover (0.6.17):** page size (14×21, 16×23, A5, A4,
+  6×9 in), spine-aware margins, font, justified text, chapter openings
+  with ornaments, title page, contents with page numbers, running header
+  and page numbers — with a **paginated preview faithful to the PDF**.
+  Images go inside chapters: **drag them anywhere on the page, resize by
+  the corner**, and the text flows around them. Front/back cover with art,
+  author and synopsis, a **full-cover preview** (back + spine computed
+  from the page count + front, optional flaps), print-ready **cover PDF**
+  (bleed and crop marks), cover PNG, typeset interior PDF and EPUB with
+  embedded cover and floating images.
 - **Wiki:** a read-only view of your cards, organized by type, with PDF
   export — the "world bible".
 - **Character sheets:** ready-made templates, many field types,

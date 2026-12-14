@@ -10,6 +10,29 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.17 — Livro diagramado: capa, contracapa e imagens na página (2026-12-14)
+
+### Novo
+
+- **Diagramação de verdade no livro.** Pedido do laderic, vendo uma ferramenta de diagramação: o livro do Atlas era bem simplificado ao fazer. Agora, em **Escrever → Diagramação e capa**, o livro ganha tamanho de página (14×21, 16×23, A5, A4, 6×9 pol), margens com lado da lombada, fonte (serifada, sem serifa ou monoespaçada), tamanho da letra, altura da linha, espaçamento e recuo de parágrafo, alinhamento justificado, abertura de capítulo (página nova ou contínua, "Capítulo N", ornamento), página de título, **sumário com o nº da página de cada capítulo**, cabeçalho corrido e número de página. A **prévia é paginada e fiel**: o mesmo motor que pagina a tela gera o PDF, linha a linha.
+- **Imagens dentro do livro, livres na página.** Nas palavras do laderic: "quero que possa adicionar imagem ao livro e a imagem tem que poder mudar o tamanho, ela tem que ser livre para ficar em qualquer lugar da página e no lugar que ela fica o texto dá espaço para ela indo para os lados". Adicione uma imagem a um capítulo (da biblioteca ou importada), **arraste para qualquer lugar da página** — inclusive para outra página do capítulo — e **redimensione puxando o canto**; o texto se acomoda ao redor, inclusive dos dois lados quando a imagem está no meio, na prévia e no PDF. Legenda opcional sob a imagem.
+- **Capa e contracapa.** Arte da capa e da contracapa (biblioteca ou importar), título, autor e sinopse atrás, cores de fundo e texto, orelhas opcionais e caixinha de ISBN. A prévia mostra a **capa aberta** (contracapa + lombada + capa), com a **lombada calculada pelo nº de páginas do miolo diagramado** (ajustável à mão) e título/autor girados nela. Exporta em **PDF para a gráfica**, nas medidas reais com sangria e marcas de corte, e em **PNG** em alta resolução.
+- **Exportações do livro refeitas**: o **PDF do miolo** sai diagramado (título, sumário, capítulos, imagens contornadas, folio e cabeçalho) e o **EPUB** leva a capa embutida, autor, sinopse e as imagens flutuando no texto com legenda. Imagem em webp/gif é convertida na exportação.
+- O save de um mundo (.zip) leva junto autor, sinopse, artes, diagramação e as imagens dos capítulos — e volta igual. Imagem usada na capa/contracapa ou num capítulo não apaga da biblioteca por acidente. O mobile 0.7.6 continua lendo e escrevendo livros normalmente (a diagramação em si é do PC, por enquanto).
+
+### Limitações
+
+- As fontes são as três famílias padrão do PDF (Times, Helvetica, Courier) — sem embutir fonte própria ainda; caracteres fora do Latin-1 (emoji, outros alfabetos) saem do PDF, como antes, mas continuam no EPUB e no texto do capítulo.
+- Sem hifenização automática: palavra muito longa pode deixar a linha justificada com espaços maiores (o motor limita o espaçamento para não abrir "rios" no texto).
+- A imagem mora numa página do capítulo: se o texto crescer muito e a paginação mudar, ela continua na mesma página do capítulo (e é presa à última se o capítulo encurtar) — arraste de novo se quiser outro lugar. No EPUB, a posição vira flutuação à esquerda/direita conforme o lado da página, como os leitores suportam.
+- A lombada automática usa a estimativa comum de papel offset 75 g/m² (~0,055 mm por página); gráfica com papel diferente pode pedir outro valor — dá para fixar à mão na tela da capa.
+- Arrastar/redimensionar com o mouse e o PNG da capa só o teste no Windows do laderic prova de verdade; o motor, as medidas e os arquivos gerados são testados e conferidos aqui.
+
+### Testes
+
+- 13 testes novos no núcleo (`v0617.test.ts`: migração v18 e padrões para livro antigo, normalização do design, autor/sinopse/artes/design salvos, CRUD de imagem no capítulo com limites e proteção de mídia, imagem indo e voltando no save de um mundo, paginação com título/sumário/aberturas/folio/cabeçalho, **texto contornando a imagem dos dois lados sem atravessar**, imagem além da última página presa e repaginada, geometria da capa aberta com lombada/orelhas/sangria nas medidas, PDF da capa na medida exata em pt, PDF do miolo no formato escolhido, EPUB com capa/autor/sinopse/imagem flutuando, textos pt/en e motor no entry portátil) — **525 testes no total**, todos verdes. Mobile: typecheck limpo e **60 testes** verdes, sem mudança de comportamento.
+- Livro de exemplo gerado e conferido visualmente página a página (PDF renderizado): página de título, sumário com pontilhado e nºs certos, abertura de capítulo com ornamento, imagem no meio da página com o texto dos dois lados e legenda, cabeçalho e folio; capa aberta com arte, sinopse, lombada girada, ISBN e marcas de corte — medidas conferidas no arquivo (capa de 295,9 × 216 mm para miolo 14×21 com lombada de 9,9 mm e sangria de 3 mm). A conferência achou e corrigiu um defeito real: imagem JPEG vinda de arquivo podia falhar ao embutir no PDF ("SOI not found") pelo Buffer com offset — agora os bytes são copiados antes de embutir, no miolo, na capa e no PDF antigo.
+
 ## 0.6.16 — Confiabilidade dos dados: restauração guiada e lembrete de backup (2026-12-13)
 
 ### Novo
