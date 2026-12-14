@@ -12,6 +12,7 @@ import type { SqliteDatabase } from './database'
 import {
   ensure0610,
   ensure0611,
+  ensure0617,
   ensure061Tables,
   ensure062,
   ensure068,
@@ -99,6 +100,8 @@ export function initializeDatabase(db: SqliteDatabase): void {
   ensure0610(db)
   // Tamanho dos nós do quadro para redimensionar texto/imagem (0.6.11).
   ensure0611(db)
+  // Livro diagramado: capa/contracapa, design e imagens no capítulo (0.6.17).
+  ensure0617(db)
   if (!checkIntegrity(db)) {
     throw new IntegrityError()
   }

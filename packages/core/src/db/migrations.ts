@@ -327,6 +327,16 @@ CREATE INDEX IF NOT EXISTS idx_card_versions_card ON card_versions (card_id, cre
     version: 17,
     sql: `-- v17 (0.6.11): ver ensure0611 em migrations.ts.`,
   },
+  // v18 (0.6.17): livro diagramado — autor, sinopse, arte da capa e da
+  // contracapa e o JSON da diagramação em `books`, mais a tabela
+  // `chapter_images` (imagem livre na página do capítulo, com posição
+  // e tamanho em mm; o texto contorna). Os ALTERs não vão aqui pelo
+  // mesmo motivo da v17 (banco estilo v1 pode não ter `books` quando o
+  // runMigrations roda) — tudo pelo `ensure0617`, em JS, idempotente.
+  {
+    version: 18,
+    sql: `-- v18 (0.6.17): ver ensure0617 em migrations.ts.`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -769,4 +779,42 @@ export function ensure0611(db: SqliteDatabase): void {
     WHERE width IS NULL OR width < 140 OR width > 640
        OR height IS NULL OR height < 64 OR height > 720
        OR (${kindExpr} = 'card' AND (width <> 160 OR height <> 116))`)
+}
+
+/**
+ * Garante a 0.6.17 (migração v18) em qualquer banco: colunas de capa/
+ * diagramação em `books` e a tabela `chapter_images`. Idempotente:
+ * roda em toda abertura, depois do `ensurePhase3Tables` (que cria
+ * `books`/`chapters` nos bancos antigos). Livros antigos ganham autor
+ * e sinopse vazios e design nulo (o serviço completa com os padrões).
+ */
+export function ensure0617(db: SqliteDatabase): void {
+  const booksExists =
+    (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'books'`).get() as { n: number }).n > 0
+  if (booksExists) {
+    const cols = db.pragma('table_info(books)') as { name: string }[]
+    const has = (name: string) => cols.some((c) => c.name === name)
+    if (!has('author')) db.exec(`ALTER TABLE books ADD COLUMN author TEXT NOT NULL DEFAULT ''`)
+    if (!has('synopsis')) db.exec(`ALTER TABLE books ADD COLUMN synopsis TEXT NOT NULL DEFAULT ''`)
+    if (!has('cover_media_id')) {
+      db.exec(`ALTER TABLE books ADD COLUMN cover_media_id TEXT REFERENCES media(id) ON DELETE SET NULL`)
+    }
+    if (!has('back_media_id')) {
+      db.exec(`ALTER TABLE books ADD COLUMN back_media_id TEXT REFERENCES media(id) ON DELETE SET NULL`)
+    }
+    if (!has('design')) db.exec(`ALTER TABLE books ADD COLUMN design TEXT`)
+  }
+  db.exec(`CREATE TABLE IF NOT EXISTS chapter_images (
+  id TEXT PRIMARY KEY,
+  chapter_id TEXT NOT NULL REFERENCES chapters(id) ON DELETE CASCADE,
+  media_id TEXT NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+  page_index INTEGER NOT NULL DEFAULT 0,
+  x_mm REAL NOT NULL DEFAULT 20,
+  y_mm REAL NOT NULL DEFAULT 30,
+  width_mm REAL NOT NULL DEFAULT 60,
+  height_mm REAL NOT NULL DEFAULT 45,
+  caption TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+)`)
 }
