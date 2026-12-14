@@ -162,6 +162,8 @@ export function useCommandPaletteShortcut() {
   const setOpen = useUi((s) => s.setPaletteOpen)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // No modo foco da escrita (0.6.18) a paleta não abre por cima.
+      if (useUi.getState().writingFocus) return
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setOpen(!useUi.getState().paletteOpen)

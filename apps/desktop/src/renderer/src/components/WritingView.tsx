@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Book, Card, Chapter, ChapterRevision, TimelineEvent, WorldCalendar } from '@atlas/core'
 import { countWords, findTrigger, formatFantasyDate, normalizeTag, replaceRange, type TextTrigger } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
@@ -79,6 +79,8 @@ function ChapterEditor({
   insertRef,
   onOpenCard,
   onOpenTag,
+  focus,
+  onToggleFocus,
 }: {
   chapter: Chapter
   worldId: string
@@ -87,6 +89,9 @@ function ChapterEditor({
   insertRef: React.MutableRefObject<((text: string) => void) | null>
   onOpenCard: (id: string) => void
   onOpenTag: (tag: string) => void
+  /** Modo foco (0.6.18): só o texto, numa página limpa. Esc volta. */
+  focus: boolean
+  onToggleFocus: () => void
 }) {
   const t = useT()
   const locale = useLocale((s) => s.locale)
@@ -102,6 +107,33 @@ function ChapterEditor({
   // Sugestão ao digitar @ ou # dentro do texto (0.4.1, mesmo padrão do CardEditor).
   const [trigger, setTrigger] = useState<TextTrigger | null>(null)
   const [triggerIndex, setTriggerIndex] = useState(0)
+  // Modo foco (0.6.18): dica discreta ao entrar, que some sozinha; e a
+  // posição do cursor/rolagem guardada para entrar e sair sem perder o
+  // lugar — o textarea é o mesmo, só muda o entorno e o tamanho dele.
+  const [showFocusHint, setShowFocusHint] = useState(false)
+  const cursorRef = useRef<{ start: number; end: number; scrollTop: number; hadFocus: boolean } | null>(null)
+  const prevFocusRef = useRef(focus)
+
+  useEffect(() => {
+    if (!focus) return
+    setShowFocusHint(true)
+    const timer = window.setTimeout(() => setShowFocusHint(false), 2600)
+    return () => window.clearTimeout(timer)
+  }, [focus])
+
+  useLayoutEffect(() => {
+    if (prevFocusRef.current === focus) return
+    prevFocusRef.current = focus
+    const el = textRef.current
+    const saved = cursorRef.current
+    if (!el || !saved) return
+    el.scrollTop = saved.scrollTop
+    if (saved.hadFocus && document.activeElement !== el) {
+      el.focus({ preventScroll: true })
+      el.setSelectionRange(saved.start, saved.end)
+      el.scrollTop = saved.scrollTop
+    }
+  }, [focus])
 
   const SAVE_LABEL: Record<string, string> = {
     idle: '',
@@ -239,10 +271,30 @@ function ChapterEditor({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
+    <div className={focus ? 'relative mx-auto flex min-h-0 w-full max-w-[720px] flex-1 flex-col px-6 pb-4 pt-10' : 'flex min-h-0 flex-1 flex-col gap-3'}>
+      {focus && showFocusHint && (
+        <p className="pointer-events-none fixed left-1/2 top-5 z-40 -translate-x-1/2 rounded-full bg-raised px-4 py-1.5 text-sm text-muted shadow-md" role="status">
+          {t('writing.focus.hint')}
+        </p>
+      )}
+      {focus && (
+        <button
+          className="absolute right-2 top-2 z-10 rounded px-2 py-1 text-sm text-muted opacity-0 transition-opacity hover:opacity-100 focus:opacity-100"
+          title={t('writing.focus.hint')}
+          aria-label={t('writing.focus.exit')}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={onToggleFocus}
+        >
+          ✕
+        </button>
+      )}
       <div className="flex items-center justify-between gap-2">
         <input
-          className="min-w-0 flex-1 rounded-lg bg-panel px-4 py-2 font-serif text-xl outline-none"
+          className={
+            focus
+              ? 'min-w-0 flex-1 bg-transparent px-2 py-2 text-center font-serif text-2xl outline-none focus-visible:outline-none'
+              : 'min-w-0 flex-1 rounded-lg bg-panel px-4 py-2 font-serif text-xl outline-none'
+          }
           value={title}
           onChange={(e) => {
             setTitle(e.target.value)
@@ -250,30 +302,63 @@ function ChapterEditor({
           }}
           aria-label={t('writing.editor.titleAria')}
         />
-        <span className="shrink-0 text-sm text-muted" aria-live="polite">
-          {SAVE_LABEL[status] ?? ''}
-        </span>
+        {!focus && (
+          <>
+            <span className="shrink-0 text-sm text-muted" aria-live="polite">
+              {SAVE_LABEL[status] ?? ''}
+            </span>
+            <button
+              className="shrink-0 rounded border border-line px-3 py-1.5 text-sm hover:bg-raised"
+              title={t('writing.focus.enterTitle')}
+              aria-label={t('writing.focus.enterTitle')}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={onToggleFocus}
+            >
+              ⛶ {t('writing.focus.enter')}
+            </button>
+          </>
+        )}
       </div>
-      <p className="text-sm text-muted">
-        {words} {words === 1 ? t('common.words.one') : t('common.words.other')}
-        {revisions.length > 0 && ` · ${revisions.length} ${revisions.length === 1 ? t('writing.revisions.count.one') : t('writing.revisions.count.other')}`}
-      </p>
+      {!focus && (
+        <p className="text-sm text-muted">
+          {words} {words === 1 ? t('common.words.one') : t('common.words.other')}
+          {revisions.length > 0 && ` · ${revisions.length} ${revisions.length === 1 ? t('writing.revisions.count.one') : t('writing.revisions.count.other')}`}
+        </p>
+      )}
       <label className="relative flex min-h-0 flex-1 flex-col">
         <textarea
           ref={textRef}
           spellCheck
           lang={locale}
-          className="min-h-64 flex-1 resize-y rounded-lg bg-panel px-4 py-3 font-serif text-base leading-relaxed outline-none"
+          className={
+            focus
+              ? 'min-h-0 flex-1 resize-none bg-transparent px-2 py-4 font-serif text-lg leading-loose outline-none focus-visible:outline-none'
+              : 'min-h-64 flex-1 resize-y rounded-lg bg-panel px-4 py-3 font-serif text-base leading-relaxed outline-none'
+          }
           value={text}
           onChange={(e) => {
             onTextChange(e.target.value)
             const cursor = e.target.selectionStart ?? e.target.value.length
+            cursorRef.current = { start: cursor, end: e.target.selectionEnd ?? cursor, scrollTop: e.target.scrollTop, hadFocus: true }
             const found = findTrigger(e.target.value, cursor)
             setTrigger(found)
             setTriggerIndex(0)
           }}
           onKeyDown={onTextKeyDown}
+          onSelect={(e) => {
+            const el = e.currentTarget
+            cursorRef.current = { start: el.selectionStart ?? 0, end: el.selectionEnd ?? 0, scrollTop: el.scrollTop, hadFocus: document.activeElement === el }
+          }}
+          onScroll={(e) => {
+            const el = e.currentTarget
+            if (cursorRef.current) cursorRef.current.scrollTop = el.scrollTop
+          }}
+          onFocus={(e) => {
+            const el = e.currentTarget
+            cursorRef.current = { start: el.selectionStart ?? 0, end: el.selectionEnd ?? 0, scrollTop: el.scrollTop, hadFocus: true }
+          }}
           onBlur={() => {
+            if (cursorRef.current) cursorRef.current.hadFocus = false
             void flush()
             // Deixa o clique na sugestão acontecer antes de fechar.
             window.setTimeout(() => setTrigger(null), 150)
@@ -282,7 +367,7 @@ function ChapterEditor({
           aria-label={t('writing.editor.textAria')}
         />
         {trigger && triggerCount > 0 && (
-          <div className="absolute left-0 top-full z-20 mt-1 max-h-48 w-full overflow-auto rounded-lg border border-line bg-raised shadow-lg">
+          <div className={`absolute left-0 z-20 max-h-48 w-full overflow-auto rounded-lg border border-line bg-raised shadow-lg ${focus ? 'bottom-2' : 'top-full mt-1'}`}>
             {trigger.kind === 'mention' ? (
               <ul>
                 {triggerCards.map((c, i) => (
@@ -332,20 +417,28 @@ function ChapterEditor({
           </div>
         )}
       </label>
+      {focus && (
+        <p className="flex items-center justify-between px-2 pt-2 text-xs text-muted opacity-50 transition-opacity hover:opacity-100">
+          <span>
+            {words} {words === 1 ? t('common.words.one') : t('common.words.other')}
+          </span>
+          <span aria-live="polite">{SAVE_LABEL[status] ?? ''}</span>
+        </p>
+      )}
       {/* Leitura: o texto com @ em azul e # em laranja, clicáveis. */}
-      <div>
+      <div className={focus ? 'hidden' : undefined}>
         <span className="text-sm text-muted">{t('writing.reading.title')}</span>
         <div className="mt-1 whitespace-pre-wrap rounded-lg bg-panel px-4 py-3 font-serif text-base leading-relaxed">
           <ChapterReading text={text} onOpenCard={onOpenCard} onOpenTag={onOpenTag} />
         </div>
         <p className="mt-1 text-xs text-muted">{t('writing.reading.hint')}</p>
       </div>
-      <div>
+      <div className={focus ? 'hidden' : undefined}>
         <button className="rounded border border-line px-3 py-1.5 text-sm" onClick={() => void (async () => { await reloadRevisions(); setShowRevisions((v) => !v) })()}>
           {showRevisions ? t('writing.revisions.hide') : t('writing.revisions.show', { count: revisions.length })}
         </button>
       </div>
-      {showRevisions && (
+      {showRevisions && !focus && (
         <div className="flex flex-col gap-2 rounded-xl border border-line bg-panel p-3">
           {revisions.length === 0 ? (
             <p className="text-sm text-muted">{t('writing.revisions.empty')}</p>
@@ -499,6 +592,11 @@ export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: strin
   const [newChapterTitle, setNewChapterTitle] = useState('')
   // Tela de diagramação e capa do livro selecionado (0.6.17).
   const [designOpen, setDesignOpen] = useState(false)
+  // Modo foco (0.6.18): estado no store de UI porque o App também
+  // esconde o entorno dele (barra de ícones, Rádio, banner) — menos o
+  // mini Pomodoro, que o laderic pediu visível no cantinho.
+  const focus = useUi((s) => s.writingFocus)
+  const setFocus = useUi((s) => s.setWritingFocus)
   // Onde o painel do mundo insere o texto (o cursor do capítulo).
   const insertRef = useRef<((text: string) => void) | null>(null)
 
@@ -530,6 +628,33 @@ export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: strin
 
   const selectedBook = books.find((b) => b.id === selectedBookId) ?? null
   const selectedChapter = chapters.find((c) => c.id === selectedChapterId) ?? null
+
+  // Sair da tela de escrita (ou ficar sem capítulo) desliga o foco: o
+  // entorno do app nunca fica escondido fora daqui.
+  useEffect(() => () => setFocus(false), [setFocus])
+  useEffect(() => {
+    if (focus && (!selectedChapter || designOpen)) setFocus(false)
+  }, [focus, selectedChapter, designOpen, setFocus])
+
+  // Atalhos do modo foco: Ctrl+Shift+F entra/sai, Esc volta ao normal.
+  // F11 ficou de fora de propósito: é o atalho de tela cheia do
+  // Electron e o Esc brigaria com ela. O Esc da sugestão @/# fecha só a
+  // sugestão (o editor marca o evento como tratado antes de chegar aqui).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (designOpen) return
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
+        if (!selectedChapter) return
+        e.preventDefault()
+        setFocus(!useUi.getState().writingFocus)
+      } else if (e.key === 'Escape' && useUi.getState().writingFocus && !e.defaultPrevented) {
+        e.preventDefault()
+        setFocus(false)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [designOpen, selectedChapter, setFocus])
 
   const createBook = async () => {
     if (!newBookTitle.trim()) return
@@ -631,8 +756,8 @@ export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: strin
   }
 
   return (
-    <div className="flex min-h-0 flex-1 gap-4">
-      <aside className="flex w-60 shrink-0 flex-col gap-4 overflow-auto" aria-label={t('writing.books.asideAria')}>
+    <div className={focus ? 'flex min-h-0 flex-1' : 'flex min-h-0 flex-1 gap-4'}>
+      <aside className={focus ? 'hidden' : 'flex w-60 shrink-0 flex-col gap-4 overflow-auto'} aria-label={t('writing.books.asideAria')}>
         <section>
           <h2 className="font-serif text-2xl">{t('writing.books.title')}</h2>
           <div className="mt-2 flex gap-2">
@@ -740,6 +865,8 @@ export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: strin
             insertRef={insertRef}
             onOpenCard={onOpenCard}
             onOpenTag={onOpenTag}
+            focus={focus}
+            onToggleFocus={() => setFocus(!focus)}
           />
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
@@ -751,12 +878,14 @@ export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: strin
         )}
       </section>
 
-      <WorldPanel
-        worldId={worldId}
-        onInsert={(insert) => {
-          insertRef.current?.(insert)
-        }}
-      />
+      <div className={focus ? 'hidden' : 'contents'}>
+        <WorldPanel
+          worldId={worldId}
+          onInsert={(insert) => {
+            insertRef.current?.(insert)
+          }}
+        />
+      </div>
 
       {bookToDelete !== null && (
         <ConfirmDialog
