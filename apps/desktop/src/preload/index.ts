@@ -84,6 +84,12 @@ const api: AtlasApi = {
     text: (id) => ipcRenderer.invoke(CHANNELS.documentsText, id),
     openExternal: (id) => ipcRenderer.invoke(CHANNELS.documentsOpenExternal, id),
   },
+  /** Sistema de dados (0.6.24). */
+  dice: {
+    roll: (input) => ipcRenderer.invoke(CHANNELS.diceRoll, input),
+    history: (worldId) => ipcRenderer.invoke(CHANNELS.diceHistory, worldId),
+    clearHistory: (worldId) => ipcRenderer.invoke(CHANNELS.diceClearHistory, worldId),
+  },
   backup: {
     now: () => ipcRenderer.invoke(CHANNELS.backupNow),
     exportZip: (destPath) => ipcRenderer.invoke(CHANNELS.backupExport, destPath),
