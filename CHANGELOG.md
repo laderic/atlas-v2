@@ -10,6 +10,26 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.19 — Terreno que se monta enquanto desenha: costa automática (2026-12-15)
+
+### Novo
+
+- **Pintar terra forma a ilha sozinha.** Pedido do laderic vendo um vídeo do One Tools Pro ("principalmente como ele faz os terrenos"; só o terreno primeiro, sem 3D). No editor de mapa desenhado, arrastar o pincel de **Terra** monta a ilha enquanto desenha e a **costa nasce automática** na borda entre terra e água: linha de tinta orgânica (sem degrau de grade), faixa de praia por dentro, águas rasas e uma segunda linha fina de eco no mar, com ondinhas discretas perto da costa — tudo no estilo pergaminho do Atlas. **Mar ou borracha** apaga de volta para a água, abrindo baías e estreitos com a costa acompanhando o corte. Lago dentro da terra ganha costa própria.
+- **Anel de prévia do pincel** seguindo o mouse, do tamanho exato da pincelada, e pincel mais fino no mínimo (10 px) para baía e península estreitas. Pintar continua contínuo e o redesenho acompanha o quadro da tela, sem travar em mapa grande.
+- **Grade de terreno mais fina** (célula de 4 px, era 8): dá para desenhar detalhe de costa que antes a grade engolia. Mapas desenhados antigos abrem reamostrados para a grade nova **sem perder o desenho** — e ganham a costa automática na hora.
+- Carimbos, caminhos, pins, balde, marcação, desfazer (Ctrl+Z) e exportar PNG continuam como estavam, agora sobre o terreno novo. No celular, o mapa desenhado aparece com a mesma costa (só ver e tocar nos pins, como decidido).
+
+### Limitações
+
+- Pincéis de espalhar floresta/montanha e visualização 3D ficaram de fora, por decisão do laderic ("só o terreno primeiro", "o 3d n precisa").
+- A costa é gerada do desenho pintado: ilhazinha menor que o pincel mais fino pode sair arredondada demais; pintar um pouco maior resolve.
+- A sensação de pintar com o mouse dele só o teste do laderic no Windows prova; aqui foi verificado com mouse de verdade no app empacotado.
+
+### Testes
+
+- 12 testes novos no núcleo (`v0619.test.ts`: ilha pintada vira anel de costa fechado com área fiel ao pincel, águas rasas/eco maiores que a costa nessa ordem, sem terra não há costa, apagar com água separa a ilha, lago ganha anel próprio, terra na borda fecha sem sair do mapa, ilhazinha de pincel fino e península fina não somem, campo de terra dentro/fora/borda, reamostragem preserva o desenho e a proporção, mapa antigo de grade 8 px abre reamostrado e gravado no tamanho novo, textos pt/en) — **539 testes no total**, todos verdes. Mobile: **60 testes** verdes e build gerado, com o mesmo desenho de costa.
+- Sonda no app empacotado com mouse de verdade: criar mundo e mapa desenhado, pintar ilha com península (costa automática conferida em captura), apagar um corte com a borracha e a costa acompanhar, Ctrl+Z trazendo a terra de volta, carimbo de montanha e pin sobre a ilha, canvas exportando PNG com conteúdo, sem erros de console.
+
 ## 0.6.18 — Modo foco para escrever o livro (2026-12-14)
 
 ### Novo

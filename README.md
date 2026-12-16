@@ -119,9 +119,11 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   terreno, marcadores, estradas e ornamentos. Escolhe o carimbo, ajusta
   tamanho e rotação, e coloca no mapa — dá até para pintar vários de uma
   vez, arrastando como um pincel.
-- **Pincel de terreno:** pinte Terra, Mar, Floresta, Deserto e Neve (com
-  borracha), com as bordas entre terrenos desenhadas sozinhas, no estilo
-  de mapa de fantasia.
+- **Pincel de terreno com costa automática:** pinte Terra arrastando o
+  mouse e a ilha se monta enquanto você desenha — a costa nasce sozinha
+  na borda, com praia, águas rasas e ondinhas no mar, no estilo de mapa
+  de fantasia em pergaminho. Mar ou borracha apaga de volta para a água.
+  Também pinte Floresta, Deserto e Neve sobre a terra.
 - **Caminhos:** desenhe trilhas, estradas e rios à mão livre, com largura
   ajustável. **Balde** preenche uma região com um terreno. **Marcação**
   desenha polígonos, retângulos e círculos para marcar áreas.
@@ -459,7 +461,7 @@ Drive, with no account and no server.
   (Ctrl+K), Canon/Draft status, version history (up to 5 versions per
   card), covers, inventory and printable card sheets.
 - **Maps:** image maps with pins linked to cards (the pin shows the card's
-  cover), and drawn parchment maps with a terrain brush, 100 hand-drawn
+  cover), and drawn parchment maps with a terrain brush whose coastline forms itself as you paint land, 100 hand-drawn
   stamps in 10 categories, freehand paths, and PNG export.
 - **Boards:** a free canvas where you can pull in existing cards and link
   them — a card-to-card link becomes a real relationship in the database.
