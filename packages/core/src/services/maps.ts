@@ -252,3 +252,24 @@ export function updateMapStamp(
 export function removeMapStamp(db: SqliteDatabase, id: string): void {
   db.prepare(`DELETE FROM map_stamps WHERE id = ?`).run(id)
 }
+
+/**
+ * Reinsere um carimbo com o MESMO id (0.6.20, para o Ctrl+Z desfazer
+ * uma exclusão — de um carimbo ou de vários de uma vez): o carimbo
+ * volta exatamente como era, na posição, escala e rotação de antes.
+ */
+export function restoreMapStamp(db: SqliteDatabase, stamp: MapStamp): MapStamp {
+  const map = getMap(db, stamp.mapId)
+  if (!map) throw new Error('map-not-found')
+  if (map.kind !== 'drawn') throw new Error('stamp-somente-desenhado: carimbos só vão em mapas desenhados em pergaminho')
+  if (!isValidStampAsset(stamp.asset)) throw new Error('stamp-asset-invalido')
+  assertRel(stamp.x, 'stamp-x')
+  assertRel(stamp.y, 'stamp-y')
+  if (typeof stamp.scale !== 'number' || !Number.isFinite(stamp.scale) || stamp.scale <= 0 || stamp.scale > 5) throw new Error('stamp-scale-invalida: a escala tem que estar entre 0 e 5')
+  if (typeof stamp.rotation !== 'number' || !Number.isFinite(stamp.rotation) || stamp.rotation < -360 || stamp.rotation > 360) throw new Error('stamp-rotation-invalida')
+  const restored: MapStamp = { ...stamp, flip: stamp.flip === true }
+  db.prepare(
+    `INSERT OR REPLACE INTO map_stamps (id, map_id, asset, x, y, scale, rotation, flip) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(restored.id, restored.mapId, restored.asset, restored.x, restored.y, restored.scale, restored.rotation, restored.flip ? 1 : 0)
+  return restored
+}

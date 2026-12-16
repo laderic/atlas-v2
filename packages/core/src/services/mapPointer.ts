@@ -51,3 +51,31 @@ export function resolveMapPointerDownAction(state: MapPointerDownState): MapPoin
   }
   return 'left-pan'
 }
+
+/**
+ * Seleção de vários carimbos (0.6.20): ids dos carimbos cujo centro
+ * cai dentro do retângulo arrastado com Shift no mapa (coordenadas
+ * relativas 0..1, cantos em qualquer ordem). É o centro que conta —
+ * carimbo meio dentro/meio fora só entra se o centro estiver dentro.
+ */
+export function stampsInSelectionRect(
+  stamps: readonly { id: string; x: number; y: number }[],
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+): string[] {
+  const minX = Math.min(a.x, b.x)
+  const maxX = Math.max(a.x, b.x)
+  const minY = Math.min(a.y, b.y)
+  const maxY = Math.max(a.y, b.y)
+  return stamps.filter((s) => s.x >= minX && s.x <= maxX && s.y >= minY && s.y <= maxY).map((s) => s.id)
+}
+
+/**
+ * Shift+clique num carimbo (0.6.20): soma à seleção se não estava,
+ * tira da seleção se já estava — sem mexer nos outros selecionados.
+ */
+export function toggleStampSelection(selectedIds: readonly string[], stampId: string): string[] {
+  return selectedIds.includes(stampId)
+    ? selectedIds.filter((id) => id !== stampId)
+    : [...selectedIds, stampId]
+}
