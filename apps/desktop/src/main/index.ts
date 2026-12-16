@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3'
 import type { ContextMenuParams, MenuItemConstructorOptions, WebContents } from 'electron'
-import type { SpreadsheetSheetData } from '@atlas/core'
+import type { DiceSelectionEntry, SpreadsheetSheetData } from '@atlas/core'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, protocol, session, shell } from 'electron'
 import { join, sep, basename, extname } from 'node:path'
 import { mkdirSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -25,6 +25,9 @@ import {
   BOOK_PAGE_SIZES,
   addChapterImage,
   addDocument,
+  clearDiceRolls,
+  listDiceRolls,
+  recordDiceRoll,
   DOCUMENT_EXTENSIONS,
   documentFilePath,
   listDocuments,
@@ -744,6 +747,29 @@ function registerIpc(): void {
       const error = await shell.openPath(abs)
       if (error) throw new Error(`documento-abrir-falhou: ${error}`)
       return ok(true)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Sistema de dados (0.6.24): sortear grava no histórico do mundo na
+  // mesma tacada — o resultado da animação é o que fica registrado.
+  ipcMain.handle(CHANNELS.diceRoll, (_e, input: { worldId: string; selection: DiceSelectionEntry[]; modifier?: number }) => {
+    try {
+      return ok(recordDiceRoll(db, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.diceHistory, (_e, worldId: string) => {
+    try {
+      return ok(listDiceRolls(db, worldId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.diceClearHistory, (_e, worldId: string) => {
+    try {
+      return ok(clearDiceRolls(db, worldId))
     } catch (err) {
       return fail(err)
     }
