@@ -49,11 +49,11 @@ const LINE_MAR = [
 ]
 
 describe('grade de terreno (0.3.3)', () => {
-  it('dimensões da grade: célula de ~8 px para cada tamanho de mapa', () => {
-    expect(gridDimensionsForMap(800, 600)).toEqual({ cols: 100, rows: 75 })
-    expect(gridDimensionsForMap(1600, 1200)).toEqual({ cols: 200, rows: 150 })
-    expect(gridDimensionsForMap(2400, 1800)).toEqual({ cols: 300, rows: 225 })
-    expect(gridDimensionsForMap(3200, 2400)).toEqual({ cols: 400, rows: 300 })
+  it('dimensões da grade: célula de ~4 px para cada tamanho de mapa (0.6.19)', () => {
+    expect(gridDimensionsForMap(800, 600)).toEqual({ cols: 200, rows: 150 })
+    expect(gridDimensionsForMap(1600, 1200)).toEqual({ cols: 400, rows: 300 })
+    expect(gridDimensionsForMap(2400, 1800)).toEqual({ cols: 600, rows: 450 })
+    expect(gridDimensionsForMap(3200, 2400)).toEqual({ cols: 800, rows: 600 })
   })
 
   it('pintar disco e linha define as células; fora da grade não quebra', () => {
@@ -118,11 +118,11 @@ describe('grade no banco (0.3.3)', () => {
     const db = openTestDb()
     const { map } = seedDrawnMap(db)
     const grid = getOrCreateTerrainGrid(db, map.id)
-    expect(grid.cols).toBe(200)
-    expect(grid.rows).toBe(150)
-    expect(countGridCells(grid)[0]).toBe(200 * 150)
+    expect(grid.cols).toBe(400)
+    expect(grid.rows).toBe(300)
+    expect(countGridCells(grid)[0]).toBe(400 * 300)
     // Pintar e salvar: a próxima abertura lê a grade salva, não uma vazia.
-    paintDisc(grid, 100, 75, 4, terrainCodeForKind('deserto'))
+    paintDisc(grid, 200, 150, 8, terrainCodeForKind('deserto'))
     saveTerrainGrid(db, map.id, grid)
     const again = getOrCreateTerrainGrid(db, map.id)
     expect(gridCodeAt(again, 0.5, 0.5)).toBe(4)
@@ -150,7 +150,7 @@ describe('grade no banco (0.3.3)', () => {
     const db = openTestDb()
     const dataDir = mkdtempSync(join(tmpdir(), 'atlas-data-'))
     const { map } = seedDrawnMap(db)
-    const grid = createEmptyGrid(200, 150)
+    const grid = createEmptyGrid(400, 300)
     expect(() => saveTerrainGrid(db, 'mapa-que-nao-existe', grid)).toThrow(/map-not-found/)
     expect(() => saveTerrainGrid(db, map.id, createEmptyGrid(100, 75))).toThrow(/terrain-grid-tamanho-invalido/)
     const world = createWorld(db, { name: 'Outro Mundo' })
@@ -175,7 +175,7 @@ describe('grade no banco (0.3.3)', () => {
     ensureTerrainGridTable(db)
     ensureMapStampFlipColumn(db)
     const grid = getOrCreateTerrainGrid(db, map.id)
-    expect(grid.cols).toBe(200)
+    expect(grid.cols).toBe(400)
     const stamp = addMapStamp(db, { mapId: map.id, asset: 'montanhas/montanha-media', x: 0.5, y: 0.5, flip: true })
     expect(stamp.flip).toBe(true)
     expect(listMapStamps(db, map.id)[0].flip).toBe(true)
@@ -199,7 +199,7 @@ describe('grade no banco (0.3.3)', () => {
     const otherWorld = createWorld(db, { name: 'Outro Mundo' })
     const otherMap = createMap(db, { worldId: otherWorld.id, name: 'Outro mapa', kind: 'drawn' })
     const grid = getOrCreateTerrainGrid(db, map.id)
-    paintDisc(grid, 100, 75, 4, terrainCodeForKind('deserto'))
+    paintDisc(grid, 200, 150, 8, terrainCodeForKind('deserto'))
     saveTerrainGrid(db, map.id, grid)
     const otherGrid = getOrCreateTerrainGrid(db, otherMap.id)
     paintDisc(otherGrid, 100, 75, 4, terrainCodeForKind('neve'))
