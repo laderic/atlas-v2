@@ -10,6 +10,27 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.21 — Documentos do mundo para consultar (2026-12-16)
+
+### Novo
+
+- **Ferramenta nova de Documentos nos ícones da barra lateral do mundo** (pedido do laderic: "adiciona tambem outra ferramenta, agora ela vai para os icones da barra lateral, é uma ferramenta de documentos, quero que nela a pessoa pode colocar documentos para consultar, como pdf, word entre outros de texto e imagem, acho daora ter"). Dá para **colocar documentos do computador** — **PDF, Word (.docx), texto (.txt/.md) e imagens** (PNG, JPG, GIF, WebP, AVIF) — pelo botão **Adicionar documento** (vários de uma vez) ou **arrastando os arquivos para a tela**. O mesmo arquivo duas vezes não duplica (dedup por conteúdo).
+- **Lista para consultar**: nome, tipo, tamanho e data de cada documento, com **busca pelo nome**, **renomear** e **apagar com confirmação** (o arquivo guardado sai junto, sem deixar lixo na pasta do mundo).
+- **Consultar dentro do Atlas, sem abrir outro programa**: PDF página a página, rolável e com zoom (o mesmo visualizador das fichas, agora também em modo só leitura); imagem com zoom; texto legível (inclusive .txt antigo do Windows, com acentos); e **Word com o texto extraído e limpo**, com os títulos do documento marcados. O botão **Abrir no programa do sistema** abre o arquivo original no Word, no leitor de PDF etc., para quem quiser.
+- **Guardado no aparelho, como tudo no Atlas**: os documentos ficam na pasta de dados do mundo e vão junto no **save do mundo (.zip)** e no **backup** — importar o save em outro computador traz os documentos de volta. Documento não vaza para a Biblioteca de mídia nem para os seletores de capa, e a mídia de um documento não pode ser apagada pela biblioteca sem aviso. Migração versionada nova no núcleo (v19, tabela `documents`); o celular continua abrindo o mesmo banco e o mesmo save (a tela de Documentos no celular fica para depois).
+
+### Limitações
+
+- No Word, o Atlas mostra o **texto** do documento, limpo e legível — não a formatação fiel (fontes, cores, imagens e o desenho das tabelas ficam no arquivo original, que abre no Word pelo botão). Word antigo (`.doc`) não entra; só `.docx`.
+- Documento de até **50 MB**; arquivo vazio, extensão não suportada ou PDF/Word falso são recusados com aviso, sem guardar nada.
+- A tela de Documentos é do PC por enquanto; no celular os documentos viajam no save, mas ainda não há tela para consultá-los.
+- Os arquivos reais do laderic (PDFs e Words dele, com tabelas e imagens de verdade) só o teste dele no Windows prova; aqui foi verificado com arquivos de exemplo no app empacotado.
+
+### Testes
+
+- 10 testes novos no núcleo (`v0621.test.ts`: migração v19 e ensure idempotente, adicionar PDF/Word/texto/imagem com lista/tipo/tamanho, documento fora da Biblioteca e protegido de exclusão por ela, dedup do mesmo arquivo, recusas de extensão/PDF falso/Word falso/vazio, renomear e apagar tirando o arquivo junto, texto do Word com título e tabulação, .txt Latin-1 e UTF-8, save do mundo levando os documentos e a importação trazendo de volta, textos pt/en) — **555 testes no total**, todos verdes. Mobile: **60 testes** verdes, typecheck limpo e build gerado, sem mudança de tela no celular.
+- Sonda no app empacotado (mouse e teclas reais via CDP): ícone Documentos na barra lateral, lista com os 4 documentos de exemplo (PDF, .docx, .txt e imagem) com tipo e tamanho, busca filtrando pelo nome, PDF aberto dentro do app página a página (3 páginas), Word com o texto extraído, .txt legível, imagem aberta, renomear mudando o nome exibido, apagar pedindo confirmação e tirando da lista — **16/16 checks**, sem erro de console. A sonda pegou dois travamentos de tela (lista presa em "Carregando…" e visualizador de PDF reiniciando sem parar), corrigidos antes da entrega.
+
 ## 0.6.20 — Ctrl+Z nos carimbos e selecionar vários para apagar juntos (2026-12-16)
 
 ### Novo

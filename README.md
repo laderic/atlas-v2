@@ -230,6 +230,23 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   exporta de volta para `.xlsx`.
 - **Imprimir ficha** com prévia limpa.
 
+### Documentos
+
+- Ferramenta nova na barra lateral do mundo para **colocar documentos e
+  consultar sem sair do Atlas**: **PDF, Word (.docx), texto (.txt/.md)
+  e imagens** (PNG, JPG, GIF, WebP, AVIF), pelo botão **Adicionar
+  documento** (vários de uma vez) ou **arrastando os arquivos** para a
+  tela. O mesmo arquivo duas vezes não duplica.
+- A lista mostra nome, tipo, tamanho e data, com **busca pelo nome**,
+  **renomear** e **apagar com confirmação**.
+- **Consultar dentro do app:** PDF página a página com zoom, imagem com
+  zoom, texto legível e o **texto do Word extraído e limpo** (com os
+  títulos marcados). Para ver o arquivo original com a formatação
+  completa, o botão **Abrir no programa do sistema** abre no Word, no
+  leitor de PDF etc.
+- Os documentos ficam guardados no seu computador, junto do mundo, e
+  vão junto no **save do mundo (.zip)** e no **backup**.
+
 ### Tags
 
 - Tela de Tags com os modos lista e grade: cada tag mostra quantos cards
@@ -492,6 +509,12 @@ Drive, with no account and no server.
   export — the "world bible".
 - **Character sheets:** ready-made templates, many field types,
   fillable-PDF and Excel import, spreadsheet formulas and `.xlsx` export.
+- **Documents:** a sidebar tool to keep reference files inside the
+  world — **PDF, Word (.docx), text (.txt/.md) and images** — added by
+  picker or drag-and-drop, with search, rename and delete. Read them
+  inside Atlas (PDF page by page with zoom, image zoom, clean text,
+  extracted Word text) or open the original in your system program.
+  Documents travel with the world save (`.zip`) and the backup.
 - **Media library:** images, GIFs, videos and PDFs in one place, with
   import by link (up to 20 MB) and content-based deduplication.
 - **Daily goals:** a different random goal every day (30 goals), with real
