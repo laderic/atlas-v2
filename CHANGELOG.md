@@ -10,6 +10,25 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.20 — Ctrl+Z nos carimbos e selecionar vários para apagar juntos (2026-12-16)
+
+### Novo
+
+- **Ctrl+Z agora funciona nos marcadores/carimbos do mapa desenhado** (pedido do laderic depois de aprovar a 0.6.19: "foi suave, porem queria que colocasse para o ctrl z funcionasse nos marcadores e ter como selicionar varios deles para apagar juntos"). Colocar carimbo com o pincel (a pincelada inteira conta como uma ação só), mover, ajustar tamanho/rotação e apagar — tudo entra na mesma pilha do Ctrl+Z do terreno e dos caminhos, na ordem em que aconteceu. Desfazer uma exclusão traz o carimbo de volta exatamente como era.
+- **Selecionar vários carimbos**: **Shift+clique** soma (ou tira) um carimbo da seleção e **Shift+arrastar** no fundo desenha um retângulo que seleciona todos os carimbos dentro dele — sem brigar com pintar terreno, mover a vista nem colocar pin (sem Shift, tudo continua como antes). A seleção aparece contornada nos carimbos e um painel mostra quantos estão selecionados.
+- **Apagar juntos**: **Delete** (ou Backspace, ou o botão "Apagar selecionados") apaga todos os selecionados de uma vez, sem confirmação — e **um Ctrl+Z traz todos de volta**. **Esc** ou clicar fora limpa a seleção sem apagar nada.
+
+### Limitações
+
+- Não há refazer (Ctrl+Y) no editor de mapa — não existia antes e não foi inventado agora; o Ctrl+Z continua sendo só desfazer, como no resto do mapa.
+- Arrastar um carimbo de uma seleção múltipla move só ele; mover o grupo inteiro de uma vez não entrou nesta versão.
+- A sensação de selecionar com o mouse dele só o teste do laderic no Windows prova; aqui foi verificado com mouse e teclas de verdade no app empacotado.
+
+### Testes
+
+- 6 testes novos no núcleo (`v0620.test.ts`: restaurar carimbo apagado com o mesmo id e os mesmos valores, apagar vários e restaurar todos, recusas de mapa inexistente/de imagem/asset inválido, retângulo de seleção pegando só o centro dentro com cantos em qualquer ordem, Shift+clique somando/tirando, textos pt/en) — **545 testes no total**, todos verdes. Mobile: **60 testes** verdes e typecheck limpo, sem mudança no celular.
+- Sonda no app empacotado (mouse e teclas reais via CDP): colocar 3 carimbos com o pincel, Ctrl+Z desfazendo a colocação, Shift+arrastar selecionando os 2 restantes com contorno visível, Esc limpando sem apagar, Shift+clique somando os dois, Delete apagando juntos, um Ctrl+Z trazendo todos de volta, arrastar movendo e Ctrl+Z voltando a posição — **18/18 checks**, sem erro de console.
+
 ## 0.6.19 — Terreno que se monta enquanto desenha: costa automática (2026-12-15)
 
 ### Novo
