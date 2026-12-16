@@ -74,6 +74,16 @@ const api: AtlasApi = {
     move: (id, folderId) => ipcRenderer.invoke(CHANNELS.mediaMove, id, folderId),
     rename: (id, name) => ipcRenderer.invoke(CHANNELS.mediaRename, id, name),
   },
+  /** Documentos do mundo para consultar (0.6.21). */
+  documents: {
+    list: (worldId) => ipcRenderer.invoke(CHANNELS.documentsList, worldId),
+    add: (input) => ipcRenderer.invoke(CHANNELS.documentsAdd, input),
+    pick: (worldId) => ipcRenderer.invoke(CHANNELS.documentsPick, worldId),
+    rename: (id, name) => ipcRenderer.invoke(CHANNELS.documentsRename, id, name),
+    remove: (id) => ipcRenderer.invoke(CHANNELS.documentsRemove, id),
+    text: (id) => ipcRenderer.invoke(CHANNELS.documentsText, id),
+    openExternal: (id) => ipcRenderer.invoke(CHANNELS.documentsOpenExternal, id),
+  },
   backup: {
     now: () => ipcRenderer.invoke(CHANNELS.backupNow),
     exportZip: (destPath) => ipcRenderer.invoke(CHANNELS.backupExport, destPath),
