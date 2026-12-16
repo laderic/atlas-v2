@@ -138,6 +138,33 @@ export interface MediaItem {
   folderId: string | null
 }
 
+/**
+ * Documentos do mundo (0.6.21): arquivos para consultar dentro do Atlas
+ * — PDF, Word (.docx), texto (.txt/.md) e imagens. O arquivo físico
+ * mora na mesma pasta de mídia, endereçado por conteúdo (dedup por
+ * hash, como o resto), numa linha de `media` com `type = 'document'`
+ * que não aparece na Biblioteca de mídia; esta tabela guarda o que é
+ * do documento (nome exibido, tipo, datas).
+ */
+export type DocumentKind = 'pdf' | 'word' | 'text' | 'image'
+
+export interface WorldDocument {
+  id: string
+  worldId: string
+  /** Linha de `media` onde o arquivo mora (type 'document'). */
+  mediaId: string
+  /** Nome exibido (renomeável; o arquivo por hash não muda). */
+  name: string
+  kind: DocumentKind
+  /** Extensão do arquivo original, com ponto (ex.: '.pdf'). */
+  ext: string
+  size: number
+  /** Caminho por conteúdo na pasta de mídia (para exibir via atlas-media://). */
+  filePath: string
+  createdAt: number
+  updatedAt: number
+}
+
 /** Descrição de uma tag do mundo (tabela `tags`, v3) — o que a tag significa. */
 export interface TagMeta {
   tag: string

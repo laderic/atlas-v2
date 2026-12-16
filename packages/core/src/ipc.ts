@@ -4,7 +4,7 @@
  * usa `safeApi` (toast + estado de erro) e nunca deixa uma falha silenciosa
  * virar tela vazia (revisão, item 5).
  */
-import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, BookDesign, Card, ChapterImage, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioRepeatMode, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, World, WorldCalendar, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
+import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, BookDesign, Card, ChapterImage, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioRepeatMode, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, World, WorldCalendar, WorldDocument, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
 import type { ImportV1Summary } from './services/importV1'
 import type { BackupReminderState, SaveImportSummary } from './services/backup'
 import type { UpdateState } from './services/updater'
@@ -161,6 +161,17 @@ export const CHANNELS = {
   mediaMove: 'atlas:media:move',
   /** Renomeia uma mídia da biblioteca (0.4.2): só o nome exibido. */
   mediaRename: 'atlas:media:rename',
+  /** Documentos do mundo para consultar (0.6.21): PDF, Word, texto e imagens. */
+  documentsList: 'atlas:documents:list',
+  documentsAdd: 'atlas:documents:add',
+  /** Seletor nativo de arquivos (vários de uma vez) para adicionar documentos. */
+  documentsPick: 'atlas:documents:pick',
+  documentsRename: 'atlas:documents:rename',
+  documentsRemove: 'atlas:documents:remove',
+  /** Texto extraído de um documento de texto/Word, para consultar na tela. */
+  documentsText: 'atlas:documents:text',
+  /** Abre o arquivo original no programa do sistema. */
+  documentsOpenExternal: 'atlas:documents:open-external',
   /** Canal síncrono (sendSync) para o flush do autosave no beforeunload. */
   cardsUpdateSync: 'atlas:cards:update-sync',
   /** Exportações de leitura (Fase 4, 0.5.0): livro em PDF/EPUB e wiki em PDF. */
@@ -290,6 +301,23 @@ export interface AtlasApi {
     move: (id: string, folderId: string | null) => Promise<IpcResult<MediaItem>>
     /** Renomeia uma mídia da biblioteca — só o nome exibido (0.4.2). */
     rename: (id: string, name: string) => Promise<IpcResult<MediaItem>>
+  }
+  /** Documentos do mundo para consultar (0.6.21). */
+  documents: {
+    /** Documentos do mundo, os mais recentes primeiro. */
+    list: (worldId: string) => Promise<IpcResult<WorldDocument[]>>
+    /** Adiciona um documento a partir do caminho no computador (dedup por conteúdo). */
+    add: (input: { worldId: string; filePath: string }) => Promise<IpcResult<WorldDocument>>
+    /** Abre o seletor de arquivos e adiciona os escolhidos de uma vez. */
+    pick: (worldId: string) => Promise<IpcResult<{ cancelled: boolean; added: WorldDocument[]; skipped: string[] }>>
+    /** Renomeia o nome exibido do documento. */
+    rename: (id: string, name: string) => Promise<IpcResult<WorldDocument>>
+    /** Apaga o documento e o arquivo dele na pasta de dados. */
+    remove: (id: string) => Promise<IpcResult<void>>
+    /** Texto de um documento .txt/.md/.docx, para consultar dentro do Atlas. */
+    text: (id: string) => Promise<IpcResult<string>>
+    /** Abre o arquivo original no programa do sistema (Word, leitor de PDF…). */
+    openExternal: (id: string) => Promise<IpcResult<boolean>>
   }
   backup: {
     now: () => Promise<IpcResult<{ path: string; createdAt: number }>>
