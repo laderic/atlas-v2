@@ -11,6 +11,7 @@ import { CardList } from './components/CardList'
 import { CharacterSheetsView } from './components/CharacterSheetsView'
 import { CommandPalette, useCommandPaletteShortcut } from './components/CommandPalette'
 import { DailyGoalsView } from './components/DailyGoalsView'
+import { DocumentsView } from './components/DocumentsView'
 import { Gallery } from './components/Gallery'
 import { IconNav, type NavSection } from './components/IconNav'
 import { Import } from './components/Import'
@@ -328,7 +329,7 @@ export default function App() {
                 modo que a prévia da mídia selecionada não cabia na altura
                 da janela e ficava cortada. Sem ele, a grade e a prévia
                 ganham esse espaço. */}
-            {section !== 'biblioteca' && (
+            {section !== 'biblioteca' && section !== 'documentos' && (
               <div className={focusMode ? 'hidden' : 'contents'}>
                 <WorldBanner world={activeWorld} />
               </div>
@@ -405,6 +406,8 @@ export default function App() {
                   setSection('cards')
                 }}
               />
+            ) : section === 'documentos' ? (
+              <DocumentsView worldId={activeWorld.id} />
             ) : section === 'biblioteca' ? (
               <MediaLibrary />
             ) : section === 'pomodoro' ? (
