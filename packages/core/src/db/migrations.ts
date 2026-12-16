@@ -337,6 +337,25 @@ CREATE INDEX IF NOT EXISTS idx_card_versions_card ON card_versions (card_id, cre
     version: 18,
     sql: `-- v18 (0.6.17): ver ensure0617 em migrations.ts.`,
   },
+  // v19 (0.6.21): documentos do mundo para consultar (PDF, Word, texto
+  // e imagens) — tabela `documents` apontando para a linha de `media`
+  // onde o arquivo mora. O CREATE TABLE IF NOT EXISTS pode rodar mesmo
+  // num banco estilo v1 (FK para tabela que ainda não existe é aceita,
+  // como na v16); o `ensure0621` repete o CREATE em toda abertura.
+  {
+    version: 19,
+    sql: `CREATE TABLE IF NOT EXISTS documents (
+  id TEXT PRIMARY KEY,
+  world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  media_id TEXT NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  ext TEXT NOT NULL,
+  size INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -814,6 +833,28 @@ export function ensure0617(db: SqliteDatabase): void {
   width_mm REAL NOT NULL DEFAULT 60,
   height_mm REAL NOT NULL DEFAULT 45,
   caption TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+)`)
+}
+
+/**
+ * Garante a 0.6.21 (migração v19) em qualquer banco: a tabela
+ * `documents` (documentos do mundo para consultar). Idempotente: roda
+ * em toda abertura. O arquivo de cada documento mora numa linha de
+ * `media` com `type = 'document'`, na mesma pasta por conteúdo do
+ * resto — então backup, save de mundo e a pasta de dados já levam os
+ * documentos junto sem caminho novo.
+ */
+export function ensure0621(db: SqliteDatabase): void {
+  db.exec(`CREATE TABLE IF NOT EXISTS documents (
+  id TEXT PRIMARY KEY,
+  world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  media_id TEXT NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  ext TEXT NOT NULL,
+  size INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 )`)
