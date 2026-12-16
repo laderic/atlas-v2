@@ -24,6 +24,13 @@ import {
   autoBackup,
   BOOK_PAGE_SIZES,
   addChapterImage,
+  addDocument,
+  DOCUMENT_EXTENSIONS,
+  documentFilePath,
+  listDocuments,
+  readDocumentText,
+  removeDocument,
+  renameDocument,
   buildBookEpub,
   buildCoverPdf,
   buildDesignedBookPdf,
@@ -665,6 +672,78 @@ function registerIpc(): void {
   ipcMain.handle(CHANNELS.mediaRename, (_e, id: string, name: string) => {
     try {
       return ok(renameMedia(db, id, name))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Documentos do mundo para consultar (0.6.21): PDF, Word, texto e
+  // imagens guardados na pasta de dados, como o resto do mundo.
+  ipcMain.handle(CHANNELS.documentsList, (_e, worldId: string) => {
+    try {
+      return ok(listDocuments(db, worldId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.documentsAdd, (_e, input: { worldId: string; filePath: string }) => {
+    try {
+      const buffer = readFileSync(input.filePath)
+      return ok(addDocument(db, mediaDir(), { worldId: input.worldId, buffer, name: basename(input.filePath) }))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.documentsPick, async (_e, worldId: string) => {
+    try {
+      const choice = await dialog.showOpenDialog({
+        title: mainT('main.dialog.addDocuments'),
+        properties: ['openFile', 'multiSelections'],
+        filters: [{ name: mainT('main.dialog.filter.documents'), extensions: [...DOCUMENT_EXTENSIONS] }],
+      })
+      if (choice.canceled) return ok({ cancelled: true, added: [], skipped: [] })
+      const added = []
+      const skipped: string[] = []
+      for (const filePath of choice.filePaths) {
+        try {
+          added.push(addDocument(db, mediaDir(), { worldId, buffer: readFileSync(filePath), name: basename(filePath) }))
+        } catch {
+          skipped.push(basename(filePath))
+        }
+      }
+      return ok({ cancelled: false, added, skipped })
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.documentsRename, (_e, id: string, name: string) => {
+    try {
+      return ok(renameDocument(db, id, name))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.documentsRemove, (_e, id: string) => {
+    try {
+      removeDocument(db, mediaDir(), id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.documentsText, (_e, id: string) => {
+    try {
+      return ok(readDocumentText(db, mediaDir(), id))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.documentsOpenExternal, async (_e, id: string) => {
+    try {
+      const abs = documentFilePath(db, mediaDir(), id)
+      if (!existsSync(abs)) throw new Error('documento-arquivo-sumiu: o arquivo do documento não está na pasta de dados')
+      const error = await shell.openPath(abs)
+      if (error) throw new Error(`documento-abrir-falhou: ${error}`)
+      return ok(true)
     } catch (err) {
       return fail(err)
     }
@@ -1919,6 +1998,9 @@ function registerMediaProtocol(): void {
     '.mov': 'video/quicktime',
     '.m4v': 'video/x-m4v',
     '.pdf': 'application/pdf',
+    '.txt': 'text/plain; charset=utf-8',
+    '.md': 'text/markdown; charset=utf-8',
+    '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   }
   protocol.handle('atlas-media', (req) => {
     try {
