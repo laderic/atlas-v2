@@ -14,7 +14,7 @@ import { useT } from '../store/locale'
  * Escrever livros, Eventos (quests/sessões) e Wiki. Na 0.6.1 entram Metas
  * diárias e Rádio (antes desabilitados).
  */
-export type NavSection = 'mundos' | 'cards' | 'mapas' | 'timeline' | 'quadros' | 'escrita' | 'fichas' | 'documentos' | 'pomodoro' | 'metas' | 'radio' | 'galeria' | 'biblioteca' | 'tags' | 'eventos' | 'wiki' | 'importar' | 'configuracoes' | 'sobre'
+export type NavSection = 'mundos' | 'cards' | 'mapas' | 'timeline' | 'quadros' | 'escrita' | 'fichas' | 'documentos' | 'dados' | 'pomodoro' | 'metas' | 'radio' | 'galeria' | 'biblioteca' | 'tags' | 'eventos' | 'wiki' | 'importar' | 'configuracoes' | 'sobre'
 
 interface NavItem {
   id: NavSection | string
@@ -84,6 +84,13 @@ const WORLD_ITEMS: NavItem[] = [
     labelKey: 'nav.documentos',
     available: true,
     icon: icon('M8 3h8l4 4v14H8V3Z|M15 3v5h5|M4 7v14h12|M11 12h6|M11 16h6'),
+  },
+  {
+    // Dados (0.6.24): bolinha flutuante com menu radial e histórico.
+    id: 'dados',
+    labelKey: 'nav.dados',
+    available: true,
+    icon: icon('M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9L12 3Z|M12 8.2 15.8 14H8.2L12 8.2Z'),
   },
   {
     id: 'tags',

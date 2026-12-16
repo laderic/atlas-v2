@@ -3,6 +3,7 @@ import type { WorldTheme } from '@atlas/core'
 import { classifyUpdateError, type UpdateState } from '@atlas/core/browser'
 import { LOCALES, translateError, type Locale } from '@atlas/core/locales'
 import { safeCall } from '../lib/safeApi'
+import { useDice } from '../store/dice'
 import { useLocale, useT } from '../store/locale'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
@@ -160,6 +161,35 @@ function UpdateSection() {
   )
 }
 
+/** Sistema de dados (0.6.24): o mesmo interruptor da aba Dados. */
+function DiceSettingsSection() {
+  const t = useT()
+  const enabled = useDice((s) => s.enabled)
+  const toggle = async () => {
+    const next = !enabled
+    await useDice.getState().setEnabled(next)
+    useUi.getState().showToast(next ? t('dice.enabledToast') : t('dice.disabledToast'))
+  }
+  return (
+    <section className="card-surface flex flex-wrap items-center gap-4 p-5" aria-label={t('dice.settingsTitle')}>
+      <div className="min-w-0 flex-1">
+        <h3 className="font-serif text-lg">{t('dice.settingsTitle')}</h3>
+        <p className="mt-1 text-sm text-muted">{t('dice.settingsDescription')}</p>
+      </div>
+      <button
+        data-dice-toggle-settings
+        className={`relative h-8 w-14 shrink-0 rounded-full transition-colors ${enabled ? 'bg-accent' : 'bg-raised'}`}
+        role="switch"
+        aria-checked={enabled}
+        aria-label={t('dice.enable')}
+        onClick={() => void toggle()}
+      >
+        <span className="absolute top-1 h-6 w-6 rounded-full bg-panel shadow transition-all" style={{ left: enabled ? 26 : 4 }} />
+      </button>
+    </section>
+  )
+}
+
 export function SettingsView() {
   const t = useT()
   const locale = useLocale((s) => s.locale)
@@ -286,6 +316,8 @@ export function SettingsView() {
           <p className="text-sm text-muted">{t('settings.theme.noWorld')}</p>
         )}
       </section>
+
+      <DiceSettingsSection />
 
       <UpdateSection />
 
