@@ -356,6 +356,21 @@ CREATE INDEX IF NOT EXISTS idx_card_versions_card ON card_versions (card_id, cre
   updated_at INTEGER NOT NULL
 );`,
   },
+  // v20 (0.6.24): sistema de dados — histórico das jogadas do mundo
+  // (data/horário, dados jogados e resultado em JSON, modificador e
+  // total). Mesmo cuidado da v19: CREATE IF NOT EXISTS aqui e o
+  // `ensure0624` repetindo em toda abertura.
+  {
+    version: 20,
+    sql: `CREATE TABLE IF NOT EXISTS dice_rolls (
+  id TEXT PRIMARY KEY,
+  world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  modifier INTEGER NOT NULL DEFAULT 0,
+  total INTEGER,
+  items TEXT NOT NULL DEFAULT '[]',
+  created_at INTEGER NOT NULL
+);`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -857,5 +872,23 @@ export function ensure0621(db: SqliteDatabase): void {
   size INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
+)`)
+}
+
+/**
+ * Garante a 0.6.24 (migração v20) em qualquer banco: a tabela
+ * `dice_rolls` (histórico do sistema de dados). Idempotente: roda em
+ * toda abertura. Cada linha é uma jogada do mundo — quando foi, quais
+ * dados entraram e o que caiu em cada um (JSON em `items`), o
+ * modificador e o total. Viaja no save do mundo e no backup.
+ */
+export function ensure0624(db: SqliteDatabase): void {
+  db.exec(`CREATE TABLE IF NOT EXISTS dice_rolls (
+  id TEXT PRIMARY KEY,
+  world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  modifier INTEGER NOT NULL DEFAULT 0,
+  total INTEGER,
+  items TEXT NOT NULL DEFAULT '[]',
+  created_at INTEGER NOT NULL
 )`)
 }

@@ -14,6 +14,7 @@ import {
   ensure0611,
   ensure0617,
   ensure0621,
+  ensure0624,
   ensure061Tables,
   ensure062,
   ensure068,
@@ -105,6 +106,8 @@ export function initializeDatabase(db: SqliteDatabase): void {
   ensure0617(db)
   // Documentos do mundo para consultar (0.6.21).
   ensure0621(db)
+  // Histórico do sistema de dados (0.6.24).
+  ensure0624(db)
   if (!checkIntegrity(db)) {
     throw new IntegrityError()
   }
