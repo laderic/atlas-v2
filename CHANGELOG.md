@@ -10,6 +10,23 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.22 — Livro grande em PDF abre nos Documentos (2026-12-16)
+
+### Corrigido
+
+- **PDF grande não fica mais preso em "Abrindo o PDF…"** (bug que o laderic achou testando a 0.6.21 com um livro de RPG de 26,2 MB: dentro do Atlas nunca abria; pelo botão de abrir no programa do sistema, abria normal). A causa: o visualizador desenhava **todas as páginas do livro** (e guardava cada uma como imagem na memória) antes de mostrar a primeira — num livro de centenas de páginas, isso levava minutos e podia estourar a memória. Agora o documento abre na hora, os espaços das páginas aparecem com o tamanho certo e **só as páginas perto da tela são desenhadas**; rolando, as próximas nascem e as que ficaram longe são liberadas da memória. Vale também para a ficha em PDF, que usa o mesmo visualizador (campos editáveis continuam sobrepostos, com a contagem exata).
+- **Nunca mais preso sem saída**: se um PDF não abrir dentro do Atlas (arquivo quebrado ou abertura demorando demais), a tela mostra o erro com **Tentar de novo** e, nos Documentos, o botão **Abrir no programa do sistema** como saída — em vez do "Abrindo…" eterno.
+
+### Limitações
+
+- O arquivo exato do laderic (o livro dele, no Windows dele) só o reteste dele prova; aqui foi verificado com um livro gerado do mesmo tamanho (26,8 MB, 240 páginas com imagem de página inteira) no app empacotado.
+- Página longe da tela é liberada da memória e redesenhada ao voltar — rolar muito rápido pode mostrar por um instante o espaço da página com o número dela, até o desenho nascer.
+
+### Testes
+
+- Sonda no app empacotado com o livro gerado (26,8 MB, 240 páginas): na 0.6.21 ele levava **59,8 s** preso em "Abrindo o PDF…" antes da primeira página; na 0.6.22 a primeira página aparece em **1,0 s** desde o clique, a contagem de páginas e a rolagem funcionam desde a abertura, rolar até o meio desenha a página de lá, o zoom amplia (100% → 125%), o PDF pequeno de 3 páginas continua abrindo e um PDF quebrado mostra erro claro com **Tentar de novo** e o botão de abrir no programa do sistema — **15/15 checks**, sem erro de console, capturas conferidas.
+- 1 teste novo no núcleo (`v0622.test.ts`: textos pt/en da tela de erro com saída) — **556 testes** no total, todos verdes. Mobile: **60 testes** verdes e typecheck limpo, sem mudança no celular.
+
 ## 0.6.21 — Documentos do mundo para consultar (2026-12-16)
 
 ### Novo
