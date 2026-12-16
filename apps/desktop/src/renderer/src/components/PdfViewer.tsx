@@ -28,6 +28,17 @@ import { useT } from '../store/locale'
  * abre, os espaços das páginas aparecem com o tamanho certo e só as
  * páginas perto da tela são desenhadas — rolando, as próximas nascem
  * e as que ficaram longe são liberadas da memória.
+ *
+ * 0.6.23 — copiar texto do PDF (pedido do laderic: pegar um documento
+ * com história de personagem e copiar): cada página desenhada ganha a
+ * camada de texto do pdf.js por cima do canvas (texto invisível, na
+ * posição exata), então dá para selecionar com o mouse e copiar com
+ * Ctrl+C como num leitor de PDF comum. A camada nasce e morre junto
+ * com o desenho da página (perto/longe da tela); o zoom só muda a
+ * variável `--scale-factor` e a camada acompanha. Na ficha, os campos
+ * editáveis ficam POR CIMA da camada de texto — clicar e digitar no
+ * campo continua ganhando da seleção. PDF escaneado (só imagem) não
+ * tem texto para selecionar, sem erro nem aviso.
  */
 
 ;(globalThis as unknown as { pdfjsWorker?: unknown }).pdfjsWorker = pdfjsWorker
@@ -215,6 +226,7 @@ export function PdfViewer({
               ? ` · ${t(fieldCount === 1 ? 'sheets.pdf.editableField.one' : 'sheets.pdf.editableField.other', { count: fieldCount })}`
               : ` · ${t('sheets.pdf.noEditableFields')}`
             : ''}
+          {` · ${t('sheets.pdf.selectHint')}`}
         </span>
         <span className="flex-1" />
         <button className="rounded border border-line px-2 py-1 text-xs" onClick={() => setScale((v) => Math.max(0.5, v - 0.25))} aria-label={t('sheets.pdf.zoomOut')}>
@@ -282,6 +294,11 @@ function PdfPage({
   const t = useT()
   const wrapRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const textLayerRef = useRef<HTMLDivElement | null>(null)
+  // Zoom atual sem re-disparar o desenho: a camada de texto nasce na
+  // escala da tela e depois acompanha o zoom pela variável CSS.
+  const scaleRef = useRef(scale)
+  scaleRef.current = scale
   const [near, setNear] = useState(false)
   const [rendered, setRendered] = useState(false)
 
@@ -303,16 +320,19 @@ function PdfPage({
     const canvas = canvasRef.current
     if (!canvas) return
     if (!near) {
-      // Longe da tela: libera o desenho (o espaço continua lá).
+      // Longe da tela: libera o desenho e a camada de texto (o
+      // espaço continua lá).
       if (canvas.width > 0) {
         canvas.width = 0
         canvas.height = 0
       }
+      if (textLayerRef.current) textLayerRef.current.replaceChildren()
       setRendered(false)
       return
     }
     let alive = true
     let renderTask: { promise: Promise<void>; cancel: () => void } | null = null
+    let textLayer: InstanceType<typeof pdfjsLib.TextLayer> | null = null
     void (async () => {
       try {
         const page = await doc.getPage(index + 1)
@@ -325,15 +345,33 @@ function PdfPage({
         renderTask = page.render({ canvasContext: ctx, viewport })
         await renderTask.promise
         if (alive) setRendered(true)
+        // Camada de texto selecionável (0.6.23) por cima do desenho.
+        // A viewport dela é a da tela (desenho × zoom); depois o zoom
+        // só muda `--scale-factor` no estilo e a camada acompanha.
+        const container = textLayerRef.current
+        if (!alive || !container) return
+        container.replaceChildren()
+        textLayer = new pdfjsLib.TextLayer({
+          textContentSource: page.streamTextContent(),
+          container,
+          viewport: page.getViewport({ scale: RENDER_SCALE * scaleRef.current }),
+        })
+        await textLayer.render()
       } catch {
         // Renderização cancelada (rolou para longe / fechou): o
-        // espaço da página continua e ela redesenha ao voltar.
+        // espaço da página continua e ela redesenha ao voltar. PDF
+        // sem texto (escaneado) só não ganha camada selecionável.
       }
     })()
     return () => {
       alive = false
       try {
         renderTask?.cancel()
+      } catch {
+        // Já terminou.
+      }
+      try {
+        textLayer?.cancel()
       } catch {
         // Já terminou.
       }
@@ -353,6 +391,15 @@ function PdfPage({
         </span>
       )}
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-label={t('sheets.pdf.pageAlt', { n: index + 1 })} />
+      {/* Texto invisível selecionável (0.6.23): selecionar com o mouse
+          e Ctrl+C copia. Fica abaixo dos campos da ficha, que ganham
+          o clique. `--scale-factor` é a escala da tela (desenho ×
+          zoom) que o pdf.js usa para posicionar cada trecho. */}
+      <div
+        ref={textLayerRef}
+        className="textLayer"
+        style={{ '--scale-factor': RENDER_SCALE * scale } as React.CSSProperties}
+      />
       {overlayFields.map((field) => {
         const [x, y, w, h] = field.rect
         const style: React.CSSProperties = {
