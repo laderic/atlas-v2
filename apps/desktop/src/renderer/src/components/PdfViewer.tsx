@@ -43,25 +43,29 @@ interface PageRender {
   fields: OverlayField[]
 }
 
+// Sem campos (documentos, 0.6.21): constante, porque um `[]` novo a
+// cada render reiniciaria o efeito de renderização sem parar.
+const NO_FIELDS: PdfFormField[] = []
+
 export function PdfViewer({
   filePath,
-  fields,
-  values,
-  onChange,
+  fields = NO_FIELDS,
+  values = {},
+  onChange = () => undefined,
   onSave,
-  saving,
-  savedAt,
+  saving = false,
+  savedAt = null,
 }: {
   /** Caminho do PDF na mídia (para buscar os bytes). */
   filePath: string
-  /** Campos do formulário (do `fichas.pdfFields`). */
-  fields: PdfFormField[]
+  /** Campos do formulário (do `fichas.pdfFields`); sem campos, é só leitura (documentos, 0.6.21). */
+  fields?: PdfFormField[]
   /** Valores atuais (nome do campo -> valor). */
-  values: Record<string, string | boolean>
-  onChange: (name: string, value: string | boolean) => void
-  onSave: () => void
-  saving: boolean
-  savedAt: number | null
+  values?: Record<string, string | boolean>
+  onChange?: (name: string, value: string | boolean) => void
+  onSave?: () => void
+  saving?: boolean
+  savedAt?: number | null
 }) {
   const t = useT()
   const [pages, setPages] = useState<PageRender[]>([])
@@ -147,7 +151,11 @@ export function PdfViewer({
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm text-muted">
           {t(pages.length === 1 ? 'sheets.pdf.page.one' : 'sheets.pdf.page.other', { count: pages.length })}
-          {fieldCount > 0 ? ` · ${t(fieldCount === 1 ? 'sheets.pdf.editableField.one' : 'sheets.pdf.editableField.other', { count: fieldCount })}` : ` · ${t('sheets.pdf.noEditableFields')}`}
+          {fields.length > 0
+            ? fieldCount > 0
+              ? ` · ${t(fieldCount === 1 ? 'sheets.pdf.editableField.one' : 'sheets.pdf.editableField.other', { count: fieldCount })}`
+              : ` · ${t('sheets.pdf.noEditableFields')}`
+            : ''}
         </span>
         <span className="flex-1" />
         <button className="rounded border border-line px-2 py-1 text-xs" onClick={() => setScale((v) => Math.max(0.5, v - 0.25))} aria-label={t('sheets.pdf.zoomOut')}>
@@ -157,7 +165,7 @@ export function PdfViewer({
         <button className="rounded border border-line px-2 py-1 text-xs" onClick={() => setScale((v) => Math.min(2, v + 0.25))} aria-label={t('sheets.pdf.zoomIn')}>
           +
         </button>
-        {fieldCount > 0 && (
+        {fieldCount > 0 && onSave && (
           <button className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-ink disabled:opacity-40" disabled={saving} onClick={onSave}>
             {saving ? t('common.save.saving') : t('sheets.pdf.saveFill')}
           </button>

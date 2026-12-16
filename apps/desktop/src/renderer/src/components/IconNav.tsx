@@ -14,7 +14,7 @@ import { useT } from '../store/locale'
  * Escrever livros, Eventos (quests/sessões) e Wiki. Na 0.6.1 entram Metas
  * diárias e Rádio (antes desabilitados).
  */
-export type NavSection = 'mundos' | 'cards' | 'mapas' | 'timeline' | 'quadros' | 'escrita' | 'fichas' | 'pomodoro' | 'metas' | 'radio' | 'galeria' | 'biblioteca' | 'tags' | 'eventos' | 'wiki' | 'importar' | 'configuracoes' | 'sobre'
+export type NavSection = 'mundos' | 'cards' | 'mapas' | 'timeline' | 'quadros' | 'escrita' | 'fichas' | 'documentos' | 'pomodoro' | 'metas' | 'radio' | 'galeria' | 'biblioteca' | 'tags' | 'eventos' | 'wiki' | 'importar' | 'configuracoes' | 'sobre'
 
 interface NavItem {
   id: NavSection | string
@@ -77,6 +77,13 @@ const WORLD_ITEMS: NavItem[] = [
     labelKey: 'nav.fichas',
     available: true,
     icon: icon('M5 3h14a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z|M10 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z|M3.5 17c.5-2.5 2-4 4-4s3.5 1.5 4 4|M14 8h4|M14 12h4|M14 16h4'),
+  },
+  {
+    // Documentos do mundo para consultar (0.6.21): PDF, Word, texto e imagens.
+    id: 'documentos',
+    labelKey: 'nav.documentos',
+    available: true,
+    icon: icon('M8 3h8l4 4v14H8V3Z|M15 3v5h5|M4 7v14h12|M11 12h6|M11 16h6'),
   },
   {
     id: 'tags',
