@@ -19,6 +19,7 @@ import { enAutosave, ptAutosave } from './autosave'
 import { enCards, ptCards } from './cards'
 import { enCardTypes, ptCardTypes } from './cardTypes'
 import { enCommon, ptCommon } from './common'
+import { enDice, ptDice } from './dice'
 import { enDocuments, ptDocuments } from './documents'
 import { enErrors, ptErrors } from './errors'
 import { enExports, ptExports } from './exports'
@@ -73,6 +74,7 @@ export const pt = {
   ...ptCards,
   ...ptCardTypes,
   ...ptCommon,
+  ...ptDice,
   ...ptDocuments,
   ...ptErrors,
   ...ptExports,
@@ -109,6 +111,7 @@ export const en: Record<TKey, string> = {
   ...enCards,
   ...enCardTypes,
   ...enCommon,
+  ...enDice,
   ...enDocuments,
   ...enErrors,
   ...enExports,
