@@ -4,7 +4,7 @@
  * usa `safeApi` (toast + estado de erro) e nunca deixa uma falha silenciosa
  * virar tela vazia (revisão, item 5).
  */
-import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, BookDesign, Card, ChapterImage, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioRepeatMode, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, World, WorldCalendar, WorldDocument, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
+import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, BookDesign, Card, ChapterImage, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, DiceRoll, DiceSelectionEntry, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioRepeatMode, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, World, WorldCalendar, WorldDocument, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
 import type { ImportV1Summary } from './services/importV1'
 import type { BackupReminderState, SaveImportSummary } from './services/backup'
 import type { UpdateState } from './services/updater'
@@ -172,6 +172,10 @@ export const CHANNELS = {
   documentsText: 'atlas:documents:text',
   /** Abre o arquivo original no programa do sistema. */
   documentsOpenExternal: 'atlas:documents:open-external',
+  /** Sistema de dados (0.6.24): jogar (sorteia e grava no histórico), histórico e limpar. */
+  diceRoll: 'atlas:dice:roll',
+  diceHistory: 'atlas:dice:history',
+  diceClearHistory: 'atlas:dice:clear-history',
   /** Canal síncrono (sendSync) para o flush do autosave no beforeunload. */
   cardsUpdateSync: 'atlas:cards:update-sync',
   /** Exportações de leitura (Fase 4, 0.5.0): livro em PDF/EPUB e wiki em PDF. */
@@ -318,6 +322,15 @@ export interface AtlasApi {
     text: (id: string) => Promise<IpcResult<string>>
     /** Abre o arquivo original no programa do sistema (Word, leitor de PDF…). */
     openExternal: (id: string) => Promise<IpcResult<boolean>>
+  }
+  /** Sistema de dados (0.6.24): bola flutuante, menu radial e histórico do mundo. */
+  dice: {
+    /** Sorteia a jogada montada e grava no histórico; devolve o resultado para a animação. */
+    roll: (input: { worldId: string; selection: DiceSelectionEntry[]; modifier?: number }) => Promise<IpcResult<DiceRoll>>
+    /** Histórico do mundo, a jogada mais recente primeiro. */
+    history: (worldId: string) => Promise<IpcResult<DiceRoll[]>>
+    /** Apaga o histórico do mundo; devolve quantas jogadas saíram. */
+    clearHistory: (worldId: string) => Promise<IpcResult<number>>
   }
   backup: {
     now: () => Promise<IpcResult<{ path: string; createdAt: number }>>

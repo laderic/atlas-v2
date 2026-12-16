@@ -165,6 +165,49 @@ export interface WorldDocument {
   updatedAt: number
 }
 
+/**
+ * Sistema de dados (0.6.24): os dados convencionais de RPG mais o dado
+ * especial do laderic, que cai em sucesso, fracasso ou mudança. Cada
+ * jogada fica no histórico do mundo (tabela `dice_rolls`), com data e
+ * horário, os dados jogados e o resultado de cada um.
+ */
+export type DiceKind = 'd4' | 'd6' | 'd8' | 'd10' | 'd12' | 'd20' | 'd100' | 'especial'
+
+/** Resultado possível do dado especial. */
+export type SpecialDiceFace = 'sucesso' | 'fracasso' | 'mudanca'
+
+/** Um dado jogado: número (convencional) ou face especial. */
+export interface DiceRollItem {
+  kind: DiceKind
+  /** Lados do dado; `null` no dado especial. */
+  sides: number | null
+  /** Valor sorteado (1..lados); `null` no dado especial. */
+  value: number | null
+  /** Face sorteada do dado especial; `null` nos convencionais. */
+  special: SpecialDiceFace | null
+}
+
+/** Quantos dados de um tipo entram na jogada. */
+export interface DiceSelectionEntry {
+  kind: DiceKind
+  count: number
+}
+
+/** Uma jogada registrada no histórico do mundo. */
+export interface DiceRoll {
+  id: string
+  worldId: string
+  /** Modificador somado ao total (pode ser negativo). */
+  modifier: number
+  /**
+   * Soma dos dados convencionais + modificador. `null` quando a jogada
+   * foi só de dado especial (não há número para somar).
+   */
+  total: number | null
+  items: DiceRollItem[]
+  createdAt: number
+}
+
 /** Descrição de uma tag do mundo (tabela `tags`, v3) — o que a tag significa. */
 export interface TagMeta {
   tag: string
