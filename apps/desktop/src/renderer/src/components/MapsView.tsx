@@ -21,6 +21,8 @@ import {
   serializeGrid,
   stampBrushPlacement,
   stampCategoryLabel,
+  stampsInSelectionRect,
+  toggleStampSelection,
   terrainLabel,
   terrainCodeForKind,
 } from '@atlas/core/browser'
@@ -35,11 +37,16 @@ import { useWorkspace } from '../store/workspace'
 import { ImportByLink } from './ImportByLink'
 import { LoadingState } from './LoadingState'
 
-/** Uma ação desfeita pelo Ctrl+Z do mapa (0.3.4): terreno, caminho criado ou caminho apagado. */
+/** Uma ação desfeita pelo Ctrl+Z do mapa (0.3.4/0.6.20): terreno, caminho
+ * criado/apagado e carimbos colocados, movidos/ajustados ou apagados —
+ * tudo na MESMA pilha, na ordem em que aconteceu. */
 type MapUndoAction =
   | { kind: 'terrain'; grid: TerrainGrid }
   | { kind: 'path-add'; path: MapPath }
   | { kind: 'path-remove'; path: MapPath }
+  | { kind: 'stamp-add'; stamps: MapStamp[] }
+  | { kind: 'stamp-remove'; stamps: MapStamp[] }
+  | { kind: 'stamp-update'; stamp: MapStamp }
 
 /** Forma da marcação de terreno (0.3.4). */
 type MarkShape = 'polygon' | 'rect' | 'circle'
@@ -174,7 +181,13 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   const [selectedStampAsset, setSelectedStampAsset] = useState<string | null>(null)
   const [stampCategory, setStampCategory] = useState(MAP_STAMP_CATEGORIES[0]?.id ?? '')
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null)
-  const [selectedStampId, setSelectedStampId] = useState<string | null>(null)
+  // Carimbos selecionados (0.6.20): um clique seleciona um; Shift+clique
+  // soma/tira da seleção e Shift+arrastar no fundo seleciona vários de
+  // uma vez, para apagar juntos (Delete) com um Ctrl+Z trazendo todos.
+  const [selectedStampIds, setSelectedStampIds] = useState<string[]>([])
+  // Retângulo de seleção em andamento (Shift+arrastar), em coords do mapa.
+  const [selectRect, setSelectRect] = useState<{ a: TerrainPoint; b: TerrainPoint } | null>(null)
+  const selectDragRef = useRef<{ a: TerrainPoint } | null>(null)
   // Menu do pin (0.3.3): 1 clique mostra "Abrir card" / "Apagar pin";
   // 2 cliques abrem o card direto, sem passar pelo menu.
   const [pinMenu, setPinMenu] = useState<{ pinId: string; x: number; y: number } | null>(null)
@@ -192,7 +205,9 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   // Pincel de carimbo (0.3.3): arrastar com um carimbo selecionado pinta
   // várias cópias ao longo do caminho — guarda o último ponto onde uma
   // cópia foi colocada.
-  const stampBrushRef = useRef<{ lastX: number; lastY: number } | null>(null)
+  // A sessão do pincel guarda as cópias colocadas (0.6.20): a pincelada
+  // inteira vira UMA ação no Ctrl+Z, não uma por cópia.
+  const stampBrushRef = useRef<{ lastX: number; lastY: number; placed: MapStamp[]; pending: Promise<void>[] } | null>(null)
   // Tamanho e rotação do pincel de carimbo (0.3.4): o usuário configura
   // NA PALETA, antes de colocar — o pincel usa exatamente esses valores
   // em todas as cópias, sem sortear nada.
@@ -319,7 +334,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
       }
     })()
     setSelectedPinId(null)
-    setSelectedStampId(null)
+    setSelectedStampIds([])
     setSelectedPathId(null)
     setPendingPin(null)
     setAddPinMode(false)
@@ -539,8 +554,8 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
 
   /** Coloca uma cópia do carimbo com o tamanho e a rotação configurados
       na paleta (pincel de carimbo, 0.3.4): determinístico — nada de sorteio. */
-  const placeStampCopy = async (asset: string, point: { x: number; y: number }) => {
-    if (!activeMap) return
+  const placeStampCopy = async (asset: string, point: { x: number; y: number }): Promise<MapStamp | null> => {
+    if (!activeMap) return null
     const placement = stampBrushPlacement(stampBrushScale, stampBrushRotation)
     try {
       const stamp = await safeCall(t('maps.stamp.placeError'), () =>
@@ -555,9 +570,23 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
         }),
       )
       setStamps((prev) => [...prev, stamp])
+      return stamp
     } catch {
       // O safeCall já mostrou o toast de erro.
+      return null
     }
+  }
+
+  /** Coloca uma cópia contando para a pincelada atual (0.6.20): ao soltar
+   * o mouse, tudo que a pincelada colocou entra como uma ação só no Ctrl+Z. */
+  const placeStampInBrush = (asset: string, point: { x: number; y: number }) => {
+    const brush = stampBrushRef.current
+    if (!brush) return
+    brush.pending.push(
+      placeStampCopy(asset, point).then((stamp) => {
+        if (stamp) brush.placed.push(stamp)
+      }),
+    )
   }
 
   const onMapPointerDown = (e: React.PointerEvent) => {
@@ -626,11 +655,22 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
         // vai pintando mais cópias ao longo do caminho.
         const point = pointFromEvent(e)
         if (!point) return
-        stampBrushRef.current = { lastX: point.x, lastY: point.y }
-        void placeStampCopy(selectedStampAsset, point)
+        stampBrushRef.current = { lastX: point.x, lastY: point.y, placed: [], pending: [] }
+        placeStampInBrush(selectedStampAsset, point)
         ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
         return
       }
+    }
+    // Shift+arrastar no fundo, sem ferramenta na mão (0.6.20): retângulo
+    // de seleção de carimbos, em vez de mover a vista. Sem Shift, o
+    // arrasto continua sendo o pan de sempre.
+    if (e.shiftKey && activeMap?.kind === 'drawn') {
+      const point = pointFromEvent(e)
+      if (!point) return
+      selectDragRef.current = { a: point }
+      setSelectRect({ a: point, b: point })
+      ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+      return
     }
     panDrag.current = { startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y, moved: false, button: 0 }
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
@@ -680,8 +720,13 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
       if (Math.hypot(dx, dy) >= brushPx) {
         brush.lastX = point.x
         brush.lastY = point.y
-        void placeStampCopy(selectedStampAsset, point)
+        placeStampInBrush(selectedStampAsset, point)
       }
+      return
+    }
+    if (selectDragRef.current) {
+      const point = pointFromEvent(e)
+      if (point) setSelectRect({ a: selectDragRef.current.a, b: point })
       return
     }
     const drag = panDrag.current
@@ -726,7 +771,27 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     }
     if (stampBrushRef.current) {
       // Fim do pincel de carimbo (o clique único já colocou uma cópia).
+      // A pincelada inteira entra como UMA ação no Ctrl+Z (0.6.20).
+      const brush = stampBrushRef.current
       stampBrushRef.current = null
+      void Promise.all(brush.pending).then(() => {
+        if (brush.placed.length > 0) {
+          setMapUndo((prev) => [...prev.slice(-19), { kind: 'stamp-add', stamps: brush.placed }])
+        }
+      })
+      return
+    }
+    if (selectDragRef.current) {
+      // Fim do retângulo (0.6.20): seleciona os carimbos com o centro
+      // dentro dele. Delete apaga todos juntos; Esc ou clique fora limpa.
+      const a = selectDragRef.current.a
+      selectDragRef.current = null
+      setSelectRect(null)
+      const point = pointFromEvent(e)
+      if (point) {
+        setSelectedStampIds(stampsInSelectionRect(stamps, a, point))
+        setSelectedPinId(null)
+      }
       return
     }
     const drag = panDrag.current
@@ -744,7 +809,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
       return
     }
     setSelectedPinId(null)
-    setSelectedStampId(null)
+    setSelectedStampIds([])
   }
 
   /**
@@ -773,11 +838,40 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
         await safeCall(t('maps.path.undoError'), () => window.atlas.maps.removePath(action.path.id))
         setPaths((prev) => prev.filter((p) => p.id !== action.path.id))
         setSelectedPathId((prev) => (prev === action.path.id ? null : prev))
-      } else {
+      } else if (action.kind === 'path-remove') {
         const restored = await safeCall(t('maps.path.undoError'), () =>
           window.atlas.maps.restorePath(action.path),
         )
         setPaths((prev) => [...prev, restored])
+      } else if (action.kind === 'stamp-add') {
+        // Desfaz a pincelada inteira (0.6.20): apaga as cópias colocadas.
+        for (const stamp of action.stamps) {
+          await safeCall(t('maps.stamp.undoError'), () => window.atlas.maps.removeStamp(stamp.id))
+        }
+        const gone = new Set(action.stamps.map((s) => s.id))
+        setStamps((prev) => prev.filter((s) => !gone.has(s.id)))
+        setSelectedStampIds((prev) => prev.filter((id) => !gone.has(id)))
+      } else if (action.kind === 'stamp-remove') {
+        // Traz de volta os carimbos apagados, com o mesmo id (0.6.20).
+        const restored: MapStamp[] = []
+        for (const stamp of action.stamps) {
+          restored.push(await safeCall(t('maps.stamp.undoError'), () => window.atlas.maps.restoreStamp(stamp)))
+        }
+        setStamps((prev) => [...prev, ...restored.filter((r) => !prev.some((s) => s.id === r.id))])
+      } else if (action.kind === 'stamp-update') {
+        // Volta posição/tamanho/rotação de antes do ajuste (0.6.20).
+        const before = action.stamp
+        const updated = await safeCall(t('maps.stamp.undoError'), () =>
+          window.atlas.maps.updateStamp(before.id, {
+            x: before.x,
+            y: before.y,
+            scale: before.scale,
+            rotation: before.rotation,
+            asset: before.asset,
+            flip: before.flip,
+          }),
+        )
+        setStamps((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))
       }
     } catch {
       // O safeCall já mostrou o toast de erro.
@@ -793,16 +887,33 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
         setMarkPoints([])
         return
       }
-      if (!(ev.ctrlKey || ev.metaKey) || ev.key.toLowerCase() !== 'z') return
       const target = ev.target as HTMLElement | null
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return
+      const typing =
+        target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
+      if (typing) return
+      // Esc limpa a seleção de carimbos sem apagar nada (0.6.20).
+      if (ev.key === 'Escape' && selectedStampIds.length > 0) {
+        setSelectedStampIds([])
+        return
+      }
+      // Delete/Backspace apaga os carimbos selecionados juntos (0.6.20);
+      // um Ctrl+Z traz todos de volta.
+      if ((ev.key === 'Delete' || ev.key === 'Backspace') && selectedStampIds.length > 0 && activeMap) {
+        ev.preventDefault()
+        void deleteSelectedStamps()
+        return
+      }
+      if (!(ev.ctrlKey || ev.metaKey) || ev.key.toLowerCase() !== 'z') return
       if (!activeMap) return
       ev.preventDefault()
       void undoMap()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [undoMap, activeMap, markPoints])
+    // deleteSelectedStamps lê a seleção atual; selectedStampIds/stamps nas
+    // dependências mantêm o ouvinte com os valores certos.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [undoMap, activeMap, markPoints, selectedStampIds, stamps])
 
   const zoomAt = (factor: number) => {
     setZoom((z) => Math.min(4, Math.max(0.2, z * factor)))
@@ -904,7 +1015,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
         pinClickRef.current = null
         setPinMenu(null)
         setSelectedPinId(pin.id)
-        setSelectedStampId(null)
+        setSelectedStampIds([])
         onOpenCard(pin.cardId)
         return
       }
@@ -913,7 +1024,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
         time: now,
         timer: setTimeout(() => {
           setSelectedPinId(pin.id)
-          setSelectedStampId(null)
+          setSelectedStampIds([])
           setPinMenu({ pinId: pin.id, x: e.clientX, y: e.clientY })
           pinClickRef.current = null
         }, 250),
@@ -932,7 +1043,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   }
 
   // --- Carimbos ---
-  const stampDrag = useRef<{ id: string; startX: number; startY: number; origX: number; origY: number; moved: boolean } | null>(null)
+  const stampDrag = useRef<{ id: string; startX: number; startY: number; origX: number; origY: number; moved: boolean; shift: boolean } | null>(null)
 
   const onStampPointerDown = (e: React.PointerEvent, stamp: MapStamp) => {
     if (e.button !== 0) return
@@ -941,7 +1052,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     // cima dele.
     if (mapToolActive) return
     e.stopPropagation()
-    stampDrag.current = { id: stamp.id, startX: e.clientX, startY: e.clientY, origX: stamp.x, origY: stamp.y, moved: false }
+    stampDrag.current = { id: stamp.id, startX: e.clientX, startY: e.clientY, origX: stamp.x, origY: stamp.y, moved: false, shift: e.shiftKey }
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
   }
 
@@ -969,7 +1080,8 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     stampDrag.current = null
     if (!drag || drag.id !== stamp.id) return
     if (!drag.moved) {
-      setSelectedStampId(stamp.id)
+      // Clique seleciona só ele; Shift+clique soma/tira da seleção (0.6.20).
+      setSelectedStampIds((prev) => (drag.shift ? toggleStampSelection(prev, stamp.id) : [stamp.id]))
       setSelectedPinId(null)
       return
     }
@@ -981,12 +1093,17 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
         window.atlas.maps.updateStamp(stamp.id, { x: pos.x, y: pos.y }),
       )
       setStamps((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))
+      // Mover entra no Ctrl+Z (0.6.20): desfazer volta à posição de antes.
+      setMapUndo((prev) => [...prev.slice(-19), { kind: 'stamp-update', stamp }])
     } catch {
       // O safeCall já mostrou o toast de erro.
     }
   }
 
-  const selectedStamp = stamps.find((s) => s.id === selectedStampId) ?? null
+    // O painel de tamanho/rotação é de um carimbo só; vários selecionados
+  // ganham o painel de apagar juntos (0.6.20).
+  const selectedStamp = selectedStampIds.length === 1 ? (stamps.find((s) => s.id === selectedStampIds[0]) ?? null) : null
+  const selectedStamps = stamps.filter((s) => selectedStampIds.includes(s.id))
   // Rascunho local de escala/rotação: grava no banco ao soltar o slider.
   const [stampDraft, setStampDraft] = useState<{ scale: number; rotation: number } | null>(null)
   useEffect(() => {
@@ -997,10 +1114,13 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     if (!selectedStamp || !stampDraft) return
     if (stampDraft.scale === selectedStamp.scale && stampDraft.rotation === selectedStamp.rotation) return
     try {
+      const before = selectedStamp
       const updated = await safeCall(t('maps.stamp.adjustError'), () =>
         window.atlas.maps.updateStamp(selectedStamp.id, { scale: stampDraft.scale, rotation: stampDraft.rotation }),
       )
       setStamps((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))
+      // Ajustar tamanho/rotação entra no Ctrl+Z (0.6.20).
+      setMapUndo((prev) => [...prev.slice(-19), { kind: 'stamp-update', stamp: before }])
     } catch {
       // O safeCall já mostrou o toast de erro.
     }
@@ -1011,7 +1131,30 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     try {
       await safeCall(t('maps.stamp.removeError'), () => window.atlas.maps.removeStamp(stamp.id))
       setStamps((prev) => prev.filter((s) => s.id !== stamp.id))
-      setSelectedStampId(null)
+      setSelectedStampIds((prev) => prev.filter((id) => id !== stamp.id))
+      // Apagar entra no Ctrl+Z (0.6.20): desfazer traz o carimbo de volta.
+      setMapUndo((prev) => [...prev.slice(-19), { kind: 'stamp-remove', stamps: [stamp] }])
+    } catch {
+      // O safeCall já mostrou o toast de erro.
+    }
+  }
+
+  /**
+   * Apaga todos os carimbos selecionados de uma vez (0.6.20) — Delete,
+   * Backspace ou o botão do painel. Sem confirmação: um Ctrl+Z traz
+   * todos de volta, então apagar sem querer tem conserto.
+   */
+  const deleteSelectedStamps = async () => {
+    const targets = selectedStamps
+    if (targets.length === 0) return
+    try {
+      for (const stamp of targets) {
+        await safeCall(t('maps.stamp.removeError'), () => window.atlas.maps.removeStamp(stamp.id))
+      }
+      const gone = new Set(targets.map((s) => s.id))
+      setStamps((prev) => prev.filter((s) => !gone.has(s.id)))
+      setSelectedStampIds([])
+      setMapUndo((prev) => [...prev.slice(-19), { kind: 'stamp-remove', stamps: targets }])
     } catch {
       // O safeCall já mostrou o toast de erro.
     }
@@ -1761,6 +1904,22 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
               </div>
             )}
 
+            {selectedStamps.length > 1 && (
+              <div className="flex flex-wrap items-center gap-4 rounded-lg border border-line bg-panel px-3 py-2 text-sm">
+                <span className="font-medium">{t('maps.stamps.selectedCount', { count: selectedStamps.length })}</span>
+                <span className="text-xs text-muted">{t('maps.stamps.selectedHintDelete')}</span>
+                <button
+                  className="rounded bg-raised px-3 py-1.5 text-sm text-danger"
+                  onClick={() => void deleteSelectedStamps()}
+                >
+                  {t('maps.stamps.deleteSelected')}
+                </button>
+                <button className="rounded bg-raised px-3 py-1.5 text-sm" onClick={() => setSelectedStampIds([])}>
+                  {t('maps.stamps.clearSelection')}
+                </button>
+              </div>
+            )}
+
             {pendingPin && (
               <div className="rounded-lg border border-line bg-panel p-3">
                 <p className="mb-2 text-sm">{t('maps.pin.choose')}</p>
@@ -2003,7 +2162,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                       src={stampUrl(stamp.asset)}
                       alt=""
                       draggable={false}
-                      className={`absolute touch-none select-none ${selectedStamp?.id === stamp.id ? 'z-20 outline-2 outline-accent' : 'z-10'}`}
+                      className={`absolute touch-none select-none ${selectedStampIds.includes(stamp.id) ? 'z-20 outline-2 outline-accent' : 'z-10'}`}
                       style={{
                         left: `${pos.x * 100}%`,
                         top: `${pos.y * 100}%`,
@@ -2035,6 +2194,19 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                       width: 120,
                       height: 120,
                       transform: `translate(-50%, -50%) rotate(${stampBrushRotation}deg) scale(${stampBrushScale}, ${stampBrushScale})`,
+                    }}
+                  />
+                )}
+
+                {/* Retângulo de seleção de carimbos (Shift+arrastar, 0.6.20) */}
+                {selectRect && (
+                  <div
+                    className="pointer-events-none absolute z-40 border-2 border-dashed border-accent bg-accent/10"
+                    style={{
+                      left: `${Math.min(selectRect.a.x, selectRect.b.x) * 100}%`,
+                      top: `${Math.min(selectRect.a.y, selectRect.b.y) * 100}%`,
+                      width: `${Math.abs(selectRect.b.x - selectRect.a.x) * 100}%`,
+                      height: `${Math.abs(selectRect.b.y - selectRect.a.y) * 100}%`,
                     }}
                   />
                 )}
