@@ -53,6 +53,8 @@ export const CHANNELS = {
   stampsAdd: 'atlas:maps:stamps-add',
   stampsUpdate: 'atlas:maps:stamps-update',
   stampsRemove: 'atlas:maps:stamps-remove',
+  /** Reinsere um carimbo com o mesmo id (Ctrl+Z de uma exclusão, 0.6.20). */
+  stampsRestore: 'atlas:maps:stamps-restore',
   terrainGridGet: 'atlas:maps:terrain-grid-get',
   terrainGridSave: 'atlas:maps:terrain-grid-save',
   pathsList: 'atlas:maps:paths-list',
@@ -317,6 +319,8 @@ export interface AtlasApi {
     addStamp: (input: { mapId: string; asset: string; x: number; y: number; scale?: number; rotation?: number; flip?: boolean }) => Promise<IpcResult<MapStamp>>
     updateStamp: (id: string, patch: Partial<Pick<MapStamp, 'x' | 'y' | 'scale' | 'rotation' | 'asset' | 'flip'>>) => Promise<IpcResult<MapStamp>>
     removeStamp: (id: string) => Promise<IpcResult<void>>
+    /** Reinsere um carimbo com o mesmo id (Ctrl+Z de uma exclusão, 0.6.20). */
+    restoreStamp: (stamp: MapStamp) => Promise<IpcResult<MapStamp>>
     /**
      * Grade de terreno (0.3.3) — só em mapas desenhados. `terrainGrid`
      * cria a grade na primeira abertura (migrando os traços antigos da
