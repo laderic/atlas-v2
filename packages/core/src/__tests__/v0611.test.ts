@@ -84,8 +84,8 @@ const NEW_ERROR_CODES = [
 describe('0.6.11 — migração v17 (tamanho dos nós)', () => {
   it('a versão mais recente é 18 e board_nodes tem width/height', () => {
     const db = openTestDb()
-    expect(LATEST_VERSION).toBe(18)
-    expect(currentVersion(db)).toBe(18)
+    expect(LATEST_VERSION).toBe(19)
+    expect(currentVersion(db)).toBe(19)
     const cols = db.pragma('table_info(board_nodes)') as { name: string }[]
     expect(cols.map((c) => c.name)).toEqual(expect.arrayContaining(['width', 'height']))
     db.close()
