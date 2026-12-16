@@ -3,6 +3,7 @@ import { translateError } from '@atlas/core/locales'
 import { useUi } from './store/ui'
 import { tNow, useLocale, useT } from './store/locale'
 import { usePomodoro } from './store/pomodoro'
+import { useDice } from './store/dice'
 import { useWorkspace } from './store/workspace'
 import { AboutView } from './components/AboutView'
 import { BoardView } from './components/BoardView'
@@ -11,6 +12,7 @@ import { CardList } from './components/CardList'
 import { CharacterSheetsView } from './components/CharacterSheetsView'
 import { CommandPalette, useCommandPaletteShortcut } from './components/CommandPalette'
 import { DailyGoalsView } from './components/DailyGoalsView'
+import { DiceBall, DiceView } from './components/DiceSystem'
 import { DocumentsView } from './components/DocumentsView'
 import { Gallery } from './components/Gallery'
 import { IconNav, type NavSection } from './components/IconNav'
@@ -71,6 +73,13 @@ export default function App() {
   useEffect(() => {
     void loadLocale()
   }, [loadLocale])
+
+  // Sistema de dados (0.6.24): ligado/desligado e posição da bolinha
+  // vêm das configurações do app, como o idioma.
+  const loadDice = useDice((s) => s.load)
+  useEffect(() => {
+    void loadDice()
+  }, [loadDice])
 
   const openMap = (mapId: string) => {
     if (mapId) setFocusMapId(mapId)
@@ -329,7 +338,7 @@ export default function App() {
                 modo que a prévia da mídia selecionada não cabia na altura
                 da janela e ficava cortada. Sem ele, a grade e a prévia
                 ganham esse espaço. */}
-            {section !== 'biblioteca' && section !== 'documentos' && (
+            {section !== 'biblioteca' && section !== 'documentos' && section !== 'dados' && (
               <div className={focusMode ? 'hidden' : 'contents'}>
                 <WorldBanner world={activeWorld} />
               </div>
@@ -408,6 +417,8 @@ export default function App() {
               />
             ) : section === 'documentos' ? (
               <DocumentsView worldId={activeWorld.id} />
+            ) : section === 'dados' ? (
+              <DiceView worldId={activeWorld.id} />
             ) : section === 'biblioteca' ? (
               <MediaLibrary />
             ) : section === 'pomodoro' ? (
@@ -496,6 +507,11 @@ export default function App() {
       </div>
 
       <CommandPalette />
+
+      {/* Bolinha flutuante dos dados (0.6.24): só com o sistema ligado
+          e um mundo ativo (o histórico é do mundo). No modo foco da
+          escrita ela some junto com o entorno. */}
+      {activeWorld && !focusMode && <DiceBall worldId={activeWorld.id} />}
 
       {/* Status de salvamento sempre visível (0.6.0): o autosave do card
           e do capítulo espelha o estado aqui. */}
