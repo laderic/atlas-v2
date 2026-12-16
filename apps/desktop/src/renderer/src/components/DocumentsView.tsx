@@ -159,7 +159,7 @@ export function DocumentsView({ worldId }: { worldId: string }) {
             {t('documents.openExternal')}
           </button>
         </div>
-        {open.kind === 'pdf' && <PdfViewer filePath={open.filePath} />}
+        {open.kind === 'pdf' && <PdfViewer filePath={open.filePath} onOpenExternal={() => void openExternal(open)} />}
         {open.kind === 'image' && <DocumentImage doc={open} />}
         {(open.kind === 'text' || open.kind === 'word') && <DocumentText doc={open} />}
       </div>
