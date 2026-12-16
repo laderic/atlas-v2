@@ -73,9 +73,16 @@ export function getMedia(db: SqliteDatabase, id: string): MediaItem | null {
   return row ? rowToMedia(row) : null
 }
 
-/** Todas as mídias de um mundo (as mais recentes primeiro). */
+/**
+ * Todas as mídias de um mundo (as mais recentes primeiro). Documento
+ * (0.6.21) não entra: o arquivo dele mora numa linha de mídia com
+ * `type = 'document'`, mas quem lista documento é a tela de
+ * Documentos — na Biblioteca e nos seletores de capa ele não aparece.
+ */
 export function listMedia(db: SqliteDatabase, worldId: string): MediaItem[] {
-  const rows = db.prepare(`SELECT * FROM media WHERE world_id = ? ORDER BY rowid DESC`).all(worldId) as Record<string, unknown>[]
+  const rows = db
+    .prepare(`SELECT * FROM media WHERE world_id = ? AND type <> 'document' ORDER BY rowid DESC`)
+    .all(worldId) as Record<string, unknown>[]
   return rows.map(rowToMedia)
 }
 
@@ -106,6 +113,10 @@ export function isMediaInUse(db: SqliteDatabase, id: string): boolean {
   }
   if (tableExists('chapter_images')) {
     if (db.prepare(`SELECT id FROM chapter_images WHERE media_id = ?`).get(id)) return true
+  }
+  // Documento do mundo (0.6.21): o arquivo mora nesta linha de mídia.
+  if (tableExists('documents')) {
+    if (db.prepare(`SELECT id FROM documents WHERE media_id = ?`).get(id)) return true
   }
   return false
 }
