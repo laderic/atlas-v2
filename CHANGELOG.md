@@ -10,6 +10,24 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.23 — Copiar texto do PDF nos Documentos (2026-12-16)
+
+### Novo
+
+- **Selecionar e copiar o texto do PDF**, como num leitor de PDF comum (pedido do laderic depois de aprovar a 0.6.22: "quero que possa copiar os textos do pdf como um pdf geralmente pode usar para caso alguem queria pegar um documento com historia de personagem e copiar"). Cada página desenhada ganha a **camada de texto invisível do pdf.js** por cima do desenho, na posição exata de cada trecho: arrastar o mouse sobre o texto marca a seleção e **Ctrl+C copia o texto limpo** para colar num card ou onde quiser. A barra do visualizador avisa: "selecione o texto com o mouse para copiar" (pt/en).
+- A camada de texto **nasce e é liberada junto com o desenho da página** (só páginas perto da tela, como na 0.6.22) — livro de 240 páginas continua abrindo rápido e rolando sem travar. O **zoom vale para a seleção**: o texto selecionável acompanha o tamanho da página em qualquer zoom.
+- Na **ficha em PDF** (mesmo visualizador), os **campos editáveis ficam por cima** da camada de texto: clicar e digitar no campo continua funcionando como antes, e o texto da ficha fora dos campos também dá para selecionar e copiar.
+
+### Limitações
+
+- PDF **escaneado** (só imagem, sem texto embutido) não tem o que selecionar — sem erro nem aviso, simplesmente não marca nada.
+- A precisão da seleção depende das métricas de texto do próprio PDF: em PDFs bem formados ela cai exata sobre as letras; num PDF de teste gerado aqui, o título tinha a caixa de texto mais larga que o desenho e selecionar até o fim visível pegava só parte do título (as linhas do corpo selecionavam exatas). O documento real do laderic, no Windows dele, só o teste dele prova.
+
+### Testes
+
+- Sonda no app empacotado com mouse/teclas reais: história de personagem em PDF — arrastar marca a seleção sobre a linha, **Ctrl+C e colar traz o texto limpo** ("Vicente nasceu na vila de Pedra Alta, filho de ferreiro."); zoom 125% amplia a camada junto e selecionar continua exato; livro grande gerado (26,8 MB, 240 páginas) abre com texto selecionável em **0,9 s** e a linha seleciona exata; ficha em PDF com campo preenchível — digitar no campo funciona por cima da camada e o texto fora do campo seleciona — **18/18 checks**, sem erro de console, capturas conferidas.
+- 1 teste novo no núcleo (`v0623.test.ts`: texto da dica pt/en) — **557 testes** no total, todos verdes. Mobile: **60 testes** verdes e typecheck limpo, sem mudança no celular.
+
 ## 0.6.22 — Livro grande em PDF abre nos Documentos (2026-12-16)
 
 ### Corrigido
