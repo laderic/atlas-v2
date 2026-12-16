@@ -247,6 +247,24 @@ ano opcional), que alimenta os aniversários da linha do tempo.
 - Os documentos ficam guardados no seu computador, junto do mundo, e
   vão junto no **save do mundo (.zip)** e no **backup**.
 
+### Dados
+
+- **Sistema de dados para mestrar sem sair do Atlas:** ative na aba
+  **Dados** (ou nas Configurações) e uma **bolinha flutuante** aparece
+  sobre a tela — arrastável, com a posição salva. **Passar o mouse nela
+  abre um menu radial** com **d20, d12, d10, d8, d6, d4 e d100** e,
+  numa parte separada, o **dado especial**, que cai em **sucesso,
+  fracasso ou mudança**.
+- Escolha **quantos dados jogar** (clique soma, o botão − tira), com
+  **modificador**, **limpar** e **repetir a última jogada** — na bolinha
+  ou na aba Dados, que tem o mesmo montar-e-jogar.
+- Ao jogar, os dados são **lançados na tela girando, com física**: batem
+  uns nos outros, ricocheteiam para os lados, param sem se sobrepor
+  mostrando os valores e o **total**, e somem depois de alguns segundos.
+- Cada jogada fica no **histórico** da aba Dados, com **data, horário,
+  quais dados foram jogados e o resultado** — guardado no mundo e
+  viajando no save (.zip) e no backup.
+
 ### Tags
 
 - Tela de Tags com os modos lista e grade: cada tag mostra quantos cards
@@ -515,6 +533,13 @@ Drive, with no account and no server.
   inside Atlas (PDF page by page with zoom, image zoom, clean text,
   extracted Word text) or open the original in your system program.
   Documents travel with the world save (`.zip`) and the backup.
+- **Dice:** an optional floating ball over the screen — hover it to open
+  a radial menu with d20, d12, d10, d8, d6, d4, d100 and a special die
+  (success, failure or change). Pick how many dice to roll, add a
+  modifier, and the dice are thrown on screen with 2D physics: they
+  collide, ricochet, settle showing their values and the total, then
+  fade away. Every roll is kept in the world Dice tab history (date,
+  time, dice rolled and result) and travels with the save and backup.
 - **Media library:** images, GIFs, videos and PDFs in one place, with
   import by link (up to 20 MB) and content-based deduplication.
 - **Daily goals:** a different random goal every day (30 goals), with real

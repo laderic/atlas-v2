@@ -10,6 +10,26 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.24 — Sistema de dados com bolinha flutuante, menu radial e física (2026-12-16)
+
+### Novo
+
+- **Sistema de dados para mestrar sem sair do Atlas** (pedido do laderic): uma **opção para ativar** (na aba Dados e nas Configurações; a escolha fica salva) e, ligado, uma **bolinha flutuante menor** sobre a tela — parecida com a do app de trabalho dele, só que menor — que **ao passar o mouse abre um menu radial** com os dados convencionais **d20, d12, d10, d8, d6, d4 e d100** e, numa parte separada, o **dado especial**, que cai em **sucesso, fracasso ou mudança**. A bolinha é **arrastável** (posição salva) e desligado o sistema ela some sem atrapalhar nada.
+- **Quantidade com + e −**: clicar num dado do radial soma, o botão − (ou o botão direito) tira; a jogada montada aparece no centro do menu (ex.: "2d20 + 1d6 + 1 especial + 2"), com **modificador**, **limpar** e **repetir a última jogada**. A aba **Dados** na barra lateral tem o mesmo montar-e-jogar com +/− por dado, o especial em seção própria.
+- **Animação de jogar os dados na tela, com física** (ajuste do laderic com um GIF do Baldur's Gate 3: "se os dados se tocarem enquanto batem eles tem fisica e vao para os lados"): os dados são lançados girando como dado de RPG, cada um com a forma do seu tipo no estilo do Atlas, **colidem uns com os outros e ricocheteiam para os lados**, batem nas bordas da área de jogo, o atrito para tudo **sem sobreposição** e eles assentam mostrando os valores sorteados (o especial mostra sucesso/fracasso/mudança), com o **total** na tela. Depois de alguns segundos, **desaparecem**. Quantidade maior (8–12 dados) continua fluida e legível: os dados nascem menores e a física roda em subpassos.
+- **Histórico na aba Dados**: cada jogada fica registrada com **data, horário, quais dados foram jogados e o resultado** de cada um (e o total, com o modificador), a mais recente primeiro, com **limpar histórico** com confirmação. O sorteio é de verdade, cada dado no seu intervalo, e o resultado da animação é exatamente o que fica gravado. O histórico mora no banco do mundo (migração v20, tabela `dice_rolls`) e viaja no **save do mundo (.zip)** e no **backup**; o celular continua abrindo o mesmo banco e o mesmo save (a tela de Dados no celular fica para depois).
+
+### Limitações
+
+- A física é 2D (mesa vista de cima, dados como círculos que giram), não o 3D do GIF de referência — o efeito de bater, ricochetear e parar legível é o mesmo, sem pesar no app. Ele disse que vai ajustando com o tempo ("vamos ver como fica e vou mudando com o tempo"), então quantidade, tempos e o dado especial podem ganhar ajustes nas próximas versões.
+- Teto de 20 dados de um mesmo tipo e 50 por jogada, para a animação continuar legível; o histórico mostra as 100 jogadas mais recentes.
+- A sensação de usar mestrando, com o mouse dele no Windows, só o teste do laderic prova; aqui foi verificado no app empacotado com mouse real.
+
+### Testes
+
+- Sonda no app empacotado com mouse real: ativar na aba Dados faz a bolinha aparecer, hover abre o radial com os 8 dados, montar 2d20 + 1d6 + 1 especial com modificador +2 (e tirar quantidade com o −), rolar — dados girando com física assentam em **1,4 s** mostrando valores e total sem sobrepor, somem em ~4–5 s —, histórico com data/horário/dados/resultado, **12 dados** de uma vez assentando em **1,4 s** legíveis e sem sobrepor, repetir a última jogada, arrastar a bolinha e desativar sumindo com ela — **28/28 checks**, sem erro de console, capturas conferidas. A sonda pegou a bolinha nascendo no canto dos toasts (o aviso cobria os dados de baixo do radial); ela agora nasce acima desse canto.
+- 9 testes novos no núcleo (`v0624.test.ts`: migração v20, cada dado dentro do intervalo com todas as faces alcançáveis, especial só nos três resultados, total com modificador, seleção/limites, histórico gravando e limpando por mundo, save levando o histórico, física com 12 dados colidindo/ricocheteando e parando sem sobrepor, textos pt/en) — **566 testes** no total, todos verdes. Mobile: **60 testes** verdes, typecheck e build web limpos, sem mudança no celular.
+
 ## 0.6.23 — Copiar texto do PDF nos Documentos (2026-12-16)
 
 ### Novo
