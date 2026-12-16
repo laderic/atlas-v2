@@ -344,14 +344,20 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   }, [activeMapId, maps])
 
   // Desenha a grade de terreno no canvas (tela) — o mesmo desenho do PNG.
+  // Com requestAnimationFrame: pintando, o redesenho acompanha o quadro
+  // da tela em vez de enfileirar um desenho completo por movimento do
+  // mouse — mapa grande não trava o arrasto (0.6.19).
   useEffect(() => {
     const canvas = terrainCanvasRef.current
     const grid = draftGrid ?? terrainGrid
     if (!canvas || !activeMap || activeMap.kind !== 'drawn' || !grid) return
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-    ctx.clearRect(0, 0, canvas.width, canvas.height)
-    drawTerrainGrid(ctx, grid, activeMap.width, activeMap.height)
+    const raf = requestAnimationFrame(() => {
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      drawTerrainGrid(ctx, grid, activeMap.width, activeMap.height)
+    })
+    return () => cancelAnimationFrame(raf)
   }, [terrainGrid, draftGrid, activeMap])
 
   const createDrawnMap = async () => {
@@ -634,7 +640,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     // Ponto sob o cursor: a prévia do carimbo e a da marcação seguem o mouse.
     // A prévia da marcação sempre aparece com a ferramenta ativa (0.3.6):
     // o terreno da marcação nunca é null (`areaTerrainCode`).
-    if (activeMap && (selectedStampAsset || terrainTool === 'mark')) {
+    if (activeMap && (selectedStampAsset || terrainTool === 'mark' || terrainKind || terrainEraser)) {
       const hover = pointFromEvent(e)
       if (hover) setHoverPoint(hover)
     }
@@ -1482,9 +1488,9 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                   {t('maps.terrain.brushSize')}
                   <input
                     type="range"
-                    min={20}
-                    max={200}
-                    step={10}
+                    min={10}
+                    max={240}
+                    step={5}
                     value={brushPx}
                     onChange={(e) => setBrushPx(Number(e.target.value))}
                     aria-label={t('maps.terrain.brushSizeAria')}
@@ -1869,6 +1875,26 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                     aria-hidden
                   />
                 )}
+
+                {/* Prévia do pincel de terreno (0.6.19): anel do tamanho
+                    exato da pincelada, seguindo o mouse — dá para mirar a
+                    costa antes de pintar. */}
+                {activeMap.kind === 'drawn' &&
+                  hoverPoint &&
+                  (terrainKind || terrainEraser) &&
+                  terrainTool === 'brush' && (
+                    <div
+                      className="pointer-events-none absolute z-[7] rounded-full border-2 border-[#4a3428]/70 bg-white/20"
+                      style={{
+                        left: `${hoverPoint.x * 100}%`,
+                        top: `${hoverPoint.y * 100}%`,
+                        width: brushPx,
+                        height: brushPx,
+                        transform: 'translate(-50%, -50%)',
+                      }}
+                      aria-hidden
+                    />
+                  )}
 
                 {/* Caminhos e prévia da marcação (0.3.4) */}
                 {(paths.length > 0 || draftPath || markPoints.length > 0) && (
