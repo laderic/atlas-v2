@@ -3,6 +3,7 @@ import type { MapTerrain, TerrainGrid, TerrainKind, TerrainPoint } from '../type
 import { getMap } from './maps'
 import { newId } from './store'
 import { isValidTerrainKind, terrainCodeForKind } from './terrainMeta'
+import { resampleGrid } from './terrainCoast'
 import {
   createEmptyGrid,
   deserializeGrid,
@@ -147,9 +148,14 @@ export function getOrCreateTerrainGrid(db: SqliteDatabase, mapId: string): Terra
   if (row) {
     try {
       const grid = deserializeGrid(String(row.data), Number(row.cols), Number(row.rows))
-      // A grade tem que bater com o tamanho atual do mapa; se o mapa mudou
-      // de tamanho, recria a grade (os traços antigos já migraram antes).
       if (grid.cols === dims.cols && grid.rows === dims.rows) return grid
+      // Grade de outro tamanho (mapa antigo, da época da célula de 8 px,
+      // ou mapa que mudou de tamanho): REAMOSTRA para o tamanho atual e
+      // grava — o desenho continua, só ganha a grade fina da 0.6.19.
+      // Antes isto recriava a grade vazia e o terreno sumia.
+      const resampled = resampleGrid(grid, dims.cols, dims.rows)
+      saveTerrainGrid(db, mapId, resampled)
+      return resampled
     } catch {
       // Grade corrompida: recria do zero (abaixo), sem quebrar o mapa.
     }

@@ -12,8 +12,11 @@ import { terrainCodeForKind } from './terrainMeta'
  * char '0'..'5' por célula.
  */
 
-/** Lado da célula em px de mapa (equilibra detalhe e tamanho no banco). */
-export const TERRAIN_CELL_PX = 8
+/** Lado da célula em px de mapa (equilibra detalhe e tamanho no banco).
+    Na 0.6.19 caiu de 8 para 4: com a costa automática, a grade fina é o
+    que deixa pintar baía, península e ilhazinha sem degrau. Grades
+    antigas são reamostradas na abertura (ver `getOrCreateTerrainGrid`). */
+export const TERRAIN_CELL_PX = 4
 
 /** Dimensões da grade de um mapa desenhado (pelo menos 1×1). */
 export function gridDimensionsForMap(width: number, height: number): { cols: number; rows: number } {
