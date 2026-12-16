@@ -145,6 +145,7 @@ import {
   removeSession,
   removeTimelineEvent,
   restoreMapPath,
+  restoreMapStamp,
   resizeBoardNode,
   setBoardEdgeLabel,
   setBoardNodeEdgeLabel,
@@ -887,6 +888,13 @@ function registerIpc(): void {
     try {
       removeMapStamp(db, id)
       return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.stampsRestore, (_e, stamp: Parameters<typeof restoreMapStamp>[1]) => {
+    try {
+      return ok(restoreMapStamp(db, stamp))
     } catch (err) {
       return fail(err)
     }
