@@ -16,7 +16,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { checkIntegrity, getMeta, setMeta } from '../db/connection'
-import { ensureBaseSchema, ensure061Tables, ensure0610, ensure0611, ensure0617, ensure0621, ensure068, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
+import { ensureBaseSchema, ensure061Tables, ensure0610, ensure0611, ensure0617, ensure0621, ensure0624, ensure068, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
 import { copyMediaDir } from './media'
 import {
   BACKUP_FORMAT,
@@ -284,6 +284,7 @@ export async function restoreBackupZip(
   ensure0611(db)
   ensure0617(db)
   ensure0621(db)
+  ensure0624(db)
   const checkpoint = await autoBackup(db, dataDir)
   const mediaDir = join(dataDir, 'media')
   const tmpDir = mkdtempSync(join(tmpdir(), 'atlas-restore-'))
@@ -454,7 +455,7 @@ export function verifyLegacyJson(raw: string): BackupVerification {
     // (0.3.2), a grade `map_terrain_grid` (0.3.3) e os caminhos
     // `map_paths` (0.3.4), e para as tabelas da Fase 3 (0.4.0) — e para
     // as metas diárias e o Rádio (0.6.1).
-    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'chapter_images', 'card_versions', 'card_sheets', 'character_sheets', 'documents', 'daily_goals', 'radio_tracks'])
+    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'chapter_images', 'card_versions', 'card_sheets', 'character_sheets', 'documents', 'dice_rolls', 'daily_goals', 'radio_tracks'])
     for (const table of BACKUP_TABLES.filter((t) => !optional.has(t))) {
       if (!Array.isArray(data.tables[table])) problems.push('backup-tabela-ausente')
     }
@@ -477,6 +478,7 @@ export async function restoreLegacyJson(
   const verification = verifyLegacyJson(raw)
   if (!verification.ok) throw new Error(`backup-invalido: ${verification.problems.join('; ')}`)
   ensure0621(db)
+  ensure0624(db)
   const checkpoint = await autoBackup(db, dataDir)
   const data = JSON.parse(raw) as LegacyBackupV1
   const mediaDir = join(dataDir, 'media')
