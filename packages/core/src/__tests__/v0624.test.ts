@@ -105,17 +105,17 @@ describe('0.6.24 — sistema de dados', () => {
       [
         { kind: 'd20', count: 2 },
         { kind: 'd6', count: 1 },
-        { kind: 'especial', count: 1 },
+        { kind: 'especial-d6', count: 1 },
       ],
       3,
       () => 0.5,
     )
-    // 0.5 fixo: d20 cai 11, d6 cai 4, especial cai fracasso.
-    expect(roll.items.map((i) => i.value)).toEqual([11, 11, 4, null])
-    expect(roll.items[3].special).toBe('fracasso')
+    // 0.5 fixo: d20 cai 11, d6 cai 4, especial d6 cai face 4 (fracasso).
+    expect(roll.items.map((i) => i.value)).toEqual([11, 11, 4, 4])
+    expect(roll.items[3].symbols).toEqual(['fracasso'])
     expect(roll.total).toBe(11 + 11 + 4 + 3)
 
-    const onlySpecial = rollDice([{ kind: 'especial', count: 2 }], 5, () => 0)
+    const onlySpecial = rollDice([{ kind: 'especial-d12', count: 2 }], 5, () => 0)
     expect(onlySpecial.total).toBeNull()
   })
 
@@ -143,12 +143,12 @@ describe('0.6.24 — sistema de dados', () => {
     const world = createWorld(db, { name: 'Mundo Teste' })
     const other = createWorld(db, { name: 'Outro Mundo' })
     const first = recordDiceRoll(db, { worldId: world.id, selection: [{ kind: 'd20', count: 1 }], modifier: 2 }, () => 0.9)
-    const second = recordDiceRoll(db, { worldId: world.id, selection: [{ kind: 'especial', count: 1 }] }, () => 0)
+    const second = recordDiceRoll(db, { worldId: world.id, selection: [{ kind: 'especial-d6', count: 1 }] }, () => 0.99)
     recordDiceRoll(db, { worldId: other.id, selection: [{ kind: 'd6', count: 3 }] }, () => 0.5)
 
     expect(first.items[0].value).toBe(19)
     expect(first.total).toBe(21)
-    expect(second.items[0].special).toBe('sucesso')
+    expect(second.items[0].symbols).toEqual(['sucesso'])
     expect(second.total).toBeNull()
 
     const history = listDiceRolls(db, world.id)
@@ -170,7 +170,7 @@ describe('0.6.24 — sistema de dados', () => {
     const world = createWorld(db, { name: 'Mundo Teste' })
     recordDiceRoll(
       db,
-      { worldId: world.id, selection: [{ kind: 'd20', count: 2 }, { kind: 'especial', count: 1 }], modifier: -1 },
+      { worldId: world.id, selection: [{ kind: 'd20', count: 2 }, { kind: 'especial-d10', count: 1 }], modifier: -1 },
       seeded(3),
     )
 
