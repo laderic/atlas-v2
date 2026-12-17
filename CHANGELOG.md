@@ -10,6 +10,29 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.25 — Imagem base por tipo de card, carimbos visíveis e som dos dados (2026-12-16)
+
+### Novo
+
+- **Imagem base por tipo de card** (pedido do laderic, de um app semelhante que ele viu: "quando o personagem n tem foto ele n fica sem foto ele fica com essas fotos base, vamos fazer assim tambem, ai vc faz essas imagens e faz uma para cada tipo de card"): card **sem foto** agora mostra uma **imagem base do tipo dele** — estátua dourada em pergaminho, desenhada para o Atlas — em vez de ficar vazio ou só com a letra inicial. São **14 imagens, uma para cada tipo fixo** (Personagem, Lugar, Facção, Item, Criatura, Lendas, Conhecimentos, Magia, Doença, Idioma, Flora, Artefatos, Profissão e Religião), aparecendo na lista de cards, na home do mundo (Destaques/Fixados/Recentes), no card aberto, na galeria, no quadro e dentro do pin do mapa (inclusive no PNG exportado) — e também no celular, na lista e no card aberto. **Colocou foto própria, a foto ganha; tirou a foto, volta a base.** A imagem base é recurso do app: **não vira arquivo do mundo nem entra no save** — o mundo continua leve e o save igual. O tipo é reconhecido pelo ícone padrão (mesmo se o tipo foi renomeado) ou pelo nome em português/inglês; tipo criado pelo usuário sem ícone padrão continua com o desenho/letra de antes.
+- **Dados Assimilação** (ajuste do laderic, com a tabela e os símbolos que ele mandou): o dado especial único virou os **3 dados especiais do sistema Assimilação — especial d6, d10 e d12**. Cada face mostra a **combinação de símbolos da tabela dele** (sucesso, a máscara redonda; fracasso, o rosto quadrado; mudança, o Y de chifres — desenhados no estilo do Atlas), podendo ser **nenhum símbolo (face em branco = nada)**, um, ou vários juntos (ex.: a face 11 do d12 é sucesso + mudança + mudança + fracasso). No **menu radial**, a opção **Dados Assimilação** abre os 3 dados ao passar o mouse, para somar quantidade como os outros; na aba Dados, a seção **Dados Assimilação** tem os três com +/−. Ao jogar, eles giram com a mesma física e param mostrando os símbolos da face; o cartão do resultado e o histórico **resumem os símbolos da jogada** (quantos sucessos, fracassos e mudanças no total). O nome do grupo deixa espaço para outros sistemas entrarem depois com o nome deles. O histórico antigo do especial único continua legível.
+- **Som dos dados caindo e rolando** (pedido do laderic: "lembra de colocar caso n tenha o som dos dados caindo e rolando"): ao jogar, os dados fazem barulho de verdade — o lançamento e **cada batida da física** (dado × dado e borda) viram um estalo gerado no app, sem arquivo externo, com a força da batida mandando no volume. Muitos dados não viram metralhadora: só as batidas mais fortes de cada quadro soam, em cadência limitada e volume contido. **Interruptor "Som dos dados"** na aba Dados e nas Configurações, escolha salva; desligado, a jogada é silenciosa.
+
+### Corrigido
+
+- **Carimbos visíveis na escolha** (print do laderic: "fica basicamente impossivel ver que carimbo é"): as miniaturas da grade de Carimbos do mapa desenhado agora têm **fundo pergaminho claro, como no mapa**, em todas as categorias (Água, Cidades, Construções, Costa, Estradas, Floresta, Marcadores, Montanhas, Ornamentos e Terreno) — o desenho de tinta se diferencia do fundo em vez de sumir no escuro. O carimbo escolhido ganha anel de destaque em volta.
+
+### Limitações
+
+- As imagens base são fixas por tipo (não dá para trocar a base de um tipo por outra imagem — para isso continua a foto própria do card). Tipo personalizado sem ícone padrão não tem imagem base.
+- O som é sintetizado (estalo + corpo de mesa), não gravação de dados reais; o volume acompanha a força da batida, sem controle de volume separado — só liga/desliga.
+- A sensação das imagens nos cards dele e do som no Windows dele só o teste do laderic prova; aqui foi verificado no app empacotado com cliques reais.
+
+### Testes
+
+- Sonda no app empacotado com mouse real — **23/23 checks**, sem erro de console, capturas conferidas: cards sem foto de 4 tipos mostrando a imagem base certa na lista/home e grande no card aberto, card com foto mostrando a foto; miniaturas de carimbo com fundo pergaminho claro em Água e Montanhas, desenhos carregando; aba Dados com a seção **Dados Assimilação** e os 3 especiais, radial com a opção Dados Assimilação abrindo os 3 dados no hover, jogada montada (1d20 + 1 assimilação d6 + 2 assimilação d12) parando com símbolos e cartão resumindo (3× Sucesso, 2× Fracasso, 2× Mudança), histórico registrando, som ligado com batidas soando e desligado em silêncio. A sonda pegou o submenu dos especiais nascendo para baixo e saindo da tela com o menu na metade inferior — agora ele abre para cima nesse caso.
+- 12 testes novos no núcleo (`v0625.test.ts`: os 14 tipos fixos com imagem base no desktop e no mobile, conjunto leve para embutir, reconhecimento pelo ícone renomeado e pelo nome pt/en, tipo do usuário sem imagem, física entregando a força das batidas, textos pt/en do som; cada face dos 3 Dados Assimilação batendo com a tabela dele, face em branco onde a tabela manda, resumo de símbolos somando certo, especial antigo fora da escolha mas legível no histórico, nome do grupo em pt/en).
+
 ## 0.6.24 — Sistema de dados com bolinha flutuante, menu radial e física (2026-12-16)
 
 ### Novo

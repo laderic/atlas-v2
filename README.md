@@ -98,6 +98,9 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   antiga sai.
 - **Capa:** todo card pode ter uma capa (imagem, GIF ou vídeo). Dá para
   enviar do PC, escolher da biblioteca ou importar por link.
+  Card sem foto mostra a **imagem base do tipo dele** (estátua dourada
+  em pergaminho, uma para cada tipo) — colocar foto troca, tirar volta
+  a base.
 - **Inventário:** no editor do card, a seção Inventário lista os cards do
   tipo Item. Um Item único não pode estar no inventário de dois cards ao
   mesmo tempo.
@@ -253,8 +256,10 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   **Dados** (ou nas Configurações) e uma **bolinha flutuante** aparece
   sobre a tela — arrastável, com a posição salva. **Passar o mouse nela
   abre um menu radial** com **d20, d12, d10, d8, d6, d4 e d100** e,
-  numa parte separada, o **dado especial**, que cai em **sucesso,
-  fracasso ou mudança**.
+  numa parte separada, os **Dados Assimilação** (especial d6, d10 e
+  d12): ao passar o mouse aparecem os três, e cada face mostra os
+  **símbolos de sucesso, fracasso e mudança** da tabela do sistema —
+  ou nada, na face em branco.
 - Escolha **quantos dados jogar** (clique soma, o botão − tira), com
   **modificador**, **limpar** e **repetir a última jogada** — na bolinha
   ou na aba Dados, que tem o mesmo montar-e-jogar.
@@ -264,6 +269,9 @@ ano opcional), que alimenta os aniversários da linha do tempo.
 - Cada jogada fica no **histórico** da aba Dados, com **data, horário,
   quais dados foram jogados e o resultado** — guardado no mundo e
   viajando no save (.zip) e no backup.
+- Os dados fazem **som ao cair, bater e rolar** (gerado no app, com a
+  força de cada batida) — dá para desligar no interruptor **Som dos
+  dados**, na aba Dados ou nas Configurações.
 
 ### Tags
 
@@ -534,12 +542,17 @@ Drive, with no account and no server.
   extracted Word text) or open the original in your system program.
   Documents travel with the world save (`.zip`) and the backup.
 - **Dice:** an optional floating ball over the screen — hover it to open
-  a radial menu with d20, d12, d10, d8, d6, d4, d100 and a special die
-  (success, failure or change). Pick how many dice to roll, add a
+  a radial menu with d20, d12, d10, d8, d6, d4, d100 and the
+  **Assimilação dice** (special d6, d10 and d12, whose faces show
+  success, failure and change symbols — or nothing). Pick how many
+  dice to roll, add a
   modifier, and the dice are thrown on screen with 2D physics: they
   collide, ricochet, settle showing their values and the total, then
   fade away. Every roll is kept in the world Dice tab history (date,
   time, dice rolled and result) and travels with the save and backup.
+  The dice **clatter as they fall, hit and roll** (generated in the
+  app, following each impact) — turn it off with the **Dice sound**
+  switch in the Dice tab or Settings.
 - **Media library:** images, GIFs, videos and PDFs in one place, with
   import by link (up to 20 MB) and content-based deduplication.
 - **Daily goals:** a different random goal every day (30 goals), with real
