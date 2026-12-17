@@ -279,7 +279,7 @@ describe('0.6.7 — varredura do código-fonte', () => {
   it('chaves dinâmicas por variável também existem (modos, filtros, estilos de caminho, passos do tutorial)', () => {
     for (const mode of ['focus', 'short', 'long']) expect(`pomodoro.mode.${mode}` in pt).toBe(true)
     for (const f of ['all', 'image', 'gif', 'video', 'pdf']) expect(`media.filter.${f}` in pt).toBe(true)
-    for (let n = 1; n <= 16; n += 1) {
+    for (let n = 1; n <= 20; n += 1) {
       expect(`tutorial.step.${n}.title` in pt).toBe(true)
       expect(`tutorial.step.${n}.text` in pt).toBe(true)
     }
