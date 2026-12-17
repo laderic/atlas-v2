@@ -8,6 +8,7 @@ import {
   getCard,
   isValidFantasyDate,
   listBirthdays,
+  cardBaseImagePath,
   listCards,
   listCardTypes,
   listWorldTags,
@@ -362,7 +363,7 @@ export function CardScreen({
 
   return (
     <div className="screen screen--flush">
-      <Cover db={db} mediaId={card.coverMediaId} title={card.title} variant="banner-card">
+      <Cover db={db} mediaId={card.coverMediaId} title={card.title} variant="banner-card" baseImage={cardBaseImagePath(type)}>
         <div className="banner-bar banner-bar--top">
           <button
             type="button"
