@@ -1,6 +1,6 @@
 /** Consultas pequenas da interface mobile sobre o banco do núcleo. */
 import type { Card, SqliteDatabase, World } from '@atlas/core'
-import { listBacklinks, listMentions, listWorlds, rowToWorld } from '@atlas/core'
+import { cardBaseImagePath, listBacklinks, listMentions, listWorlds, rowToWorld } from '@atlas/core'
 
 export interface WorldSummary {
   world: World
@@ -32,6 +32,15 @@ export function getWorldById(db: SqliteDatabase, worldId: string): World | null 
 }
 
 /** Caminho do arquivo de uma mídia (capa), ou null se ela não existir. */
+/** Imagem base do tipo do card (0.6.25), ou null sem tipo padrão. */
+export function cardBaseImage(db: SqliteDatabase, card: Card): string | null {
+  if (!card.typeId) return null
+  const row = db.prepare(`SELECT icon, name FROM card_types WHERE id = ?`).get(card.typeId) as
+    | { icon: string | null; name: string | null }
+    | undefined
+  return row ? cardBaseImagePath(row) : null
+}
+
 export function mediaFilePath(db: SqliteDatabase, mediaId: string | null): string | null {
   if (!mediaId) return null
   const row = db.prepare(`SELECT file_path FROM media WHERE id = ?`).get(mediaId) as
