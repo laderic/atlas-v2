@@ -9,12 +9,15 @@ export function Cover({
   mediaId,
   title,
   variant,
+  baseImage,
   children,
 }: {
   db: SqliteDatabase
   mediaId: string | null
   title: string
   variant: 'banner' | 'banner-tall' | 'banner-card' | 'thumb'
+  /** Imagem base do tipo do card (0.6.25), quando não há foto própria. */
+  baseImage?: string | null
   children?: ReactNode
 }) {
   const [url, setUrl] = useState<string | null>(null)
@@ -35,13 +38,23 @@ export function Cover({
 
   const initial = title.trim().charAt(0).toUpperCase() || 'A'
   if (variant === 'thumb') {
-    return <span className="thumb">{url ? <img src={url} alt="" /> : initial}</span>
+    return (
+      <span className="thumb">
+        {url ? <img src={url} alt="" /> : baseImage ? <img src={baseImage} alt="" data-card-base-image /> : initial}
+      </span>
+    )
   }
   const className =
     variant === 'banner-tall' ? 'banner banner--tall' : variant === 'banner-card' ? 'banner banner--card' : 'banner'
   return (
     <div className={className}>
-      {url ? <img src={url} alt="" /> : <span className="banner-initial">{initial}</span>}
+      {url ? (
+        <img src={url} alt="" />
+      ) : baseImage ? (
+        <img src={baseImage} alt="" data-card-base-image />
+      ) : (
+        <span className="banner-initial">{initial}</span>
+      )}
       {children}
     </div>
   )

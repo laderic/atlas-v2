@@ -1,6 +1,7 @@
 import type { Card } from '@atlas/core'
 import { useApp } from '../lib/appContext'
 import { Cover } from './ui'
+import { cardBaseImage } from '../lib/queries'
 
 /** Linha de card na lista: miniatura/capa, nome, tipo e estado. */
 export function CardRow({
@@ -18,7 +19,7 @@ export function CardRow({
   const sub = [worldName, typeName ?? t('mobile.card.noType')].filter(Boolean).join(' · ')
   return (
     <button type="button" className="card-row" onClick={onOpen}>
-      <Cover db={db} mediaId={card.coverMediaId} title={card.title} variant="thumb" />
+      <Cover db={db} mediaId={card.coverMediaId} title={card.title} variant="thumb" baseImage={cardBaseImage(db, card)} />
       <span className="card-row-main">
         <span className="card-row-title">{card.title}</span>
         <span className="card-row-sub">
