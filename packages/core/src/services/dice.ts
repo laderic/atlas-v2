@@ -6,24 +6,34 @@ import { newId } from './store'
 /**
  * Sistema de dados (0.6.24, pedido do laderic): uma bola flutuante que
  * abre um menu radial com os dados convencionais de RPG — d20, d12,
- * d10, d8, d6, d4 e d100 — e uma parte de dados especiais, por agora
- * um dado que cai em sucesso, fracasso ou mudança. A pessoa escolhe
+ * d10, d8, d6, d4 e d100 — e uma parte de dados especiais. Desde a
+ * 0.6.25 os especiais são os **3 dados do sistema Assimilação**
+ * (especial d6, d10 e d12, tabela que o laderic mandou): cada face
+ * mostra uma combinação de símbolos — sucesso, fracasso e mudança —
+ * podendo ser nenhum (face em branco = nada), um, ou vários juntos.
+ * A pessoa escolhe
  * quantos dados jogar (e pode tirar), rola com animação na tela e a
  * jogada fica no histórico da aba Dados, com data, horário, quais
  * dados foram jogados e o resultado.
  *
  * Aqui mora a regra, sem tela: o sorteio honesto de cada dado (cada um
- * no seu intervalo; o especial só nos três resultados) e o histórico
+ * no seu intervalo; os especiais pela tabela do Assimilação) e o histórico
  * no banco do mundo (tabela `dice_rolls`, migração v20), que viaja no
  * save .zip e no backup como o resto. O sorteio aceita uma fonte de
  * aleatoriedade injetável para o teste provar os intervalos sem
  * depender de sorte; no app, é o `Math.random` de sempre.
  */
 
-/** Ordem dos dados no menu radial: convencionais primeiro, especial por último. */
-export const DICE_KINDS: DiceKind[] = ['d20', 'd12', 'd10', 'd8', 'd6', 'd4', 'd100', 'especial']
+/** Dados convencionais, na ordem do menu radial. */
+export const CONVENTIONAL_DICE_KINDS: DiceKind[] = ['d20', 'd12', 'd10', 'd8', 'd6', 'd4', 'd100']
 
-/** Lados de cada dado convencional; o especial não tem lados. */
+/** Os 3 dados especiais do Assimilação (0.6.25). */
+export const SPECIAL_DICE_KINDS: DiceKind[] = ['especial-d6', 'especial-d10', 'especial-d12']
+
+/** Todos os dados que dá para escolher hoje (o especial antigo da 0.6.24 saiu). */
+export const DICE_KINDS: DiceKind[] = [...CONVENTIONAL_DICE_KINDS, ...SPECIAL_DICE_KINDS]
+
+/** Lados de cada dado jogável hoje (convencionais e especiais). */
 export const DICE_SIDES: Record<Exclude<DiceKind, 'especial'>, number> = {
   d4: 4,
   d6: 6,
@@ -32,10 +42,71 @@ export const DICE_SIDES: Record<Exclude<DiceKind, 'especial'>, number> = {
   d12: 12,
   d20: 20,
   d100: 100,
+  'especial-d6': 6,
+  'especial-d10': 10,
+  'especial-d12': 12,
 }
 
-/** As três faces do dado especial. */
+/** Os três símbolos dos dados especiais. */
 export const SPECIAL_DICE_FACES: SpecialDiceFace[] = ['sucesso', 'fracasso', 'mudanca']
+
+export function isSpecialDiceKind(kind: DiceKind): boolean {
+  return (SPECIAL_DICE_KINDS as string[]).includes(kind)
+}
+
+/**
+ * A tabela do Assimilação que o laderic mandou ("Como jogar com dados
+ * numéricos"): para cada face (1 na primeira posição), os símbolos
+ * daquela face, na ordem em que aparecem na tabela. Face em branco
+ * (`[]`) é nada mesmo. Faces 1–6 valem igual nos três dados; d10 e
+ * d12 continuam até 10 e 12.
+ */
+const S: SpecialDiceFace = 'sucesso'
+const F: SpecialDiceFace = 'fracasso'
+const M: SpecialDiceFace = 'mudanca'
+export const SPECIAL_DICE_TABLE: Record<string, SpecialDiceFace[][]> = {
+  'especial-d6': [[], [], [F], [F], [M, F], [S]],
+  'especial-d10': [[], [], [F], [F], [M, F], [S], [S, S], [S, M], [S, M, F], [S, S, F]],
+  'especial-d12': [
+    [],
+    [],
+    [F],
+    [F],
+    [M, F],
+    [S],
+    [S, S],
+    [S, M],
+    [S, M, F],
+    [S, S, F],
+    [S, M, M, F],
+    [F, F],
+  ],
+}
+
+/** Símbolos de uma face de um dado especial (cópia; face fora da tabela = nada). */
+export function specialDiceSymbols(kind: DiceKind, face: number): SpecialDiceFace[] {
+  const table = SPECIAL_DICE_TABLE[kind]
+  if (!table || face < 1 || face > table.length) return []
+  return [...table[face - 1]]
+}
+
+/**
+ * Resumo de símbolos da jogada: quantos sucessos, fracassos e
+ * mudanças no total, somando todos os especiais jogados (inclusive o
+ * especial antigo do histórico). `null` quando nenhum especial entrou.
+ */
+export function summarizeDiceSymbols(
+  items: DiceRollItem[],
+): Record<SpecialDiceFace, number> | null {
+  const summary: Record<SpecialDiceFace, number> = { sucesso: 0, fracasso: 0, mudanca: 0 }
+  let anySpecial = false
+  for (const item of items) {
+    if (!isSpecialDiceKind(item.kind) && item.kind !== 'especial') continue
+    anySpecial = true
+    for (const symbol of item.symbols ?? []) summary[symbol]++
+  }
+  return anySpecial ? summary : null
+}
 
 /** Teto de dados de um mesmo tipo numa jogada (mestrando, ninguém rola 100 d6). */
 export const MAX_DICE_PER_KIND = 20
@@ -47,21 +118,26 @@ export const MAX_DICE_MODIFIER = 100
 /** Fonte de aleatoriedade: devolve um número em [0, 1), como o Math.random. */
 export type DiceRandom = () => number
 
-function isDiceKind(value: unknown): value is DiceKind {
+function isDiceKind(value: unknown): value is Exclude<DiceKind, 'especial'> {
   return typeof value === 'string' && (DICE_KINDS as string[]).includes(value)
 }
 
 /**
- * Sorteia UM dado. Convencional: inteiro de 1 até o número de lados,
- * todos com a mesma chance. Especial: uma das três faces, idem.
+ * Sorteia UM dado: face inteira de 1 até o número de lados, todas com
+ * a mesma chance. Nos especiais, a face sorteada vira os símbolos da
+ * tabela do Assimilação (podendo ser face em branco). O especial
+ * antigo da 0.6.24 não é mais jogável — se vier, sorteia como antes
+ * só para não quebrar quem chamar.
  */
 export function rollDie(kind: DiceKind, random: DiceRandom = Math.random): DiceRollItem {
   const r = Math.min(Math.max(random(), 0), 0.9999999999)
   if (kind === 'especial') {
-    return { kind, sides: null, value: null, special: SPECIAL_DICE_FACES[Math.floor(r * SPECIAL_DICE_FACES.length)] }
+    const special = SPECIAL_DICE_FACES[Math.floor(r * SPECIAL_DICE_FACES.length)]
+    return { kind, sides: null, value: null, special, symbols: [special] }
   }
   const sides = DICE_SIDES[kind]
-  return { kind, sides, value: 1 + Math.floor(r * sides), special: null }
+  const value = 1 + Math.floor(r * sides)
+  return { kind, sides, value, special: null, symbols: specialDiceSymbols(kind, value) }
 }
 
 /**
@@ -87,8 +163,9 @@ export function diceSelectionCount(selection: DiceSelectionEntry[]): number {
 
 /**
  * Rola a jogada montada: cada dado sorteado de verdade, na ordem do
- * menu. O total soma os convencionais e o modificador; jogada só de
- * dado especial não tem total numérico (`null`).
+ * menu. O total soma só os convencionais e o modificador (os
+ * especiais contam em símbolos, não em número); jogada só de
+ * especiais não tem total numérico (`null`).
  */
 export function rollDice(
   selection: DiceSelectionEntry[],
@@ -109,7 +186,7 @@ export function rollDice(
   for (const entry of clean) {
     for (let i = 0; i < entry.count; i++) items.push(rollDie(entry.kind, random))
   }
-  const numeric = items.filter((item) => item.value !== null)
+  const numeric = items.filter((item) => !isSpecialDiceKind(item.kind) && item.kind !== 'especial')
   const total = numeric.length > 0 ? numeric.reduce((sum, item) => sum + (item.value ?? 0), 0) + mod : null
   return { items, modifier: mod, total }
 }
@@ -124,16 +201,28 @@ function parseItems(raw: unknown): DiceRollItem[] {
     for (const entry of parsed) {
       if (!entry || typeof entry !== 'object') continue
       const item = entry as Record<string, unknown>
-      if (!isDiceKind(item.kind)) continue
       if (item.kind === 'especial') {
+        // Histórico da 0.6.24: especial único, um símbolo só.
         const special = SPECIAL_DICE_FACES.includes(item.special as SpecialDiceFace)
           ? (item.special as SpecialDiceFace)
           : null
-        if (special) items.push({ kind: 'especial', sides: null, value: null, special })
-      } else {
+        if (special) {
+          items.push({ kind: 'especial', sides: null, value: null, special, symbols: [special] })
+        }
+      } else if (isDiceKind(item.kind)) {
         const sides = DICE_SIDES[item.kind]
         const value = Math.floor(Number(item.value))
-        if (value >= 1 && value <= sides) items.push({ kind: item.kind, sides, value, special: null })
+        if (value >= 1 && value <= sides) {
+          // Os símbolos vêm da tabela pela face — o gravado e o lido
+          // nunca divergem, mesmo se o JSON antigo não os tinha.
+          items.push({
+            kind: item.kind,
+            sides,
+            value,
+            special: null,
+            symbols: specialDiceSymbols(item.kind, value),
+          })
+        }
       }
     }
     return items
