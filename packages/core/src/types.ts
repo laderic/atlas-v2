@@ -171,20 +171,39 @@ export interface WorldDocument {
  * jogada fica no histórico do mundo (tabela `dice_rolls`), com data e
  * horário, os dados jogados e o resultado de cada um.
  */
-export type DiceKind = 'd4' | 'd6' | 'd8' | 'd10' | 'd12' | 'd20' | 'd100' | 'especial'
+export type DiceKind =
+  | 'd4'
+  | 'd6'
+  | 'd8'
+  | 'd10'
+  | 'd12'
+  | 'd20'
+  | 'd100'
+  | 'especial-d6'
+  | 'especial-d10'
+  | 'especial-d12'
+  /** Dado especial único da 0.6.24 — só aparece no histórico antigo. */
+  | 'especial'
 
-/** Resultado possível do dado especial. */
+/** Símbolo dos dados especiais do sistema Assimilação (0.6.25). */
 export type SpecialDiceFace = 'sucesso' | 'fracasso' | 'mudanca'
 
-/** Um dado jogado: número (convencional) ou face especial. */
+/** Um dado jogado: número (convencional) ou face com símbolos (especial). */
 export interface DiceRollItem {
   kind: DiceKind
-  /** Lados do dado; `null` no dado especial. */
+  /** Lados do dado; `null` só no especial antigo da 0.6.24. */
   sides: number | null
-  /** Valor sorteado (1..lados); `null` no dado especial. */
+  /** Face sorteada (1..lados); `null` só no especial antigo. */
   value: number | null
-  /** Face sorteada do dado especial; `null` nos convencionais. */
+  /** Símbolo do especial antigo da 0.6.24; `null` nos demais. */
   special: SpecialDiceFace | null
+  /**
+   * Símbolos da face sorteada dos especiais d6/d10/d12 (0.6.25), na
+   * ordem da tabela do Assimilação — pode vir vazio (face em branco =
+   * nada) ou com vários juntos. Convencionais: sempre vazio. No
+   * histórico antigo, traz o símbolo único da 0.6.24.
+   */
+  symbols: SpecialDiceFace[]
 }
 
 /** Quantos dados de um tipo entram na jogada. */
@@ -201,7 +220,7 @@ export interface DiceRoll {
   modifier: number
   /**
    * Soma dos dados convencionais + modificador. `null` quando a jogada
-   * foi só de dado especial (não há número para somar).
+   * foi só de dados especiais (não há número para somar).
    */
   total: number | null
   items: DiceRollItem[]
