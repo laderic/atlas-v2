@@ -14,6 +14,8 @@ import { tNow } from './locale'
 interface DiceState {
   loaded: boolean
   enabled: boolean
+  /** Som dos dados caindo/rolando (0.6.25); ligado por padrão. */
+  soundEnabled: boolean
   /** Posição da bolinha (canto superior esquerdo), salva ao arrastar. */
   pos: { x: number; y: number } | null
   counts: Record<DiceKind, number>
@@ -26,6 +28,7 @@ interface DiceState {
   rolling: boolean
   load: () => Promise<void>
   setEnabled: (enabled: boolean) => Promise<void>
+  setSoundEnabled: (enabled: boolean) => Promise<void>
   setPos: (pos: { x: number; y: number }) => void
   addDie: (kind: DiceKind, delta: number) => void
   setModifier: (modifier: number) => void
@@ -38,11 +41,15 @@ interface DiceState {
   bumpHistory: () => void
 }
 
-const EMPTY_COUNTS = Object.fromEntries(DICE_KINDS.map((kind) => [kind, 0])) as Record<DiceKind, number>
+const EMPTY_COUNTS = {
+  ...Object.fromEntries(DICE_KINDS.map((kind) => [kind, 0])),
+  especial: 0,
+} as Record<DiceKind, number>
 
 export const useDice = create<DiceState>()((set, get) => ({
   loaded: false,
   enabled: false,
+  soundEnabled: true,
   pos: null,
   counts: { ...EMPTY_COUNTS },
   modifier: 0,
@@ -53,9 +60,10 @@ export const useDice = create<DiceState>()((set, get) => ({
 
   load: async () => {
     try {
-      const [enabled, pos] = await Promise.all([
+      const [enabled, pos, sound] = await Promise.all([
         window.atlas.appSettings.get('dice.enabled'),
         window.atlas.appSettings.get('dice.ballPos'),
+        window.atlas.appSettings.get('dice.sound'),
       ])
       let parsedPos: { x: number; y: number } | null = null
       if (pos.ok && pos.data) {
@@ -68,7 +76,12 @@ export const useDice = create<DiceState>()((set, get) => ({
           parsedPos = null
         }
       }
-      set({ enabled: enabled.ok && enabled.data === '1', pos: parsedPos, loaded: true })
+      set({
+        enabled: enabled.ok && enabled.data === '1',
+        soundEnabled: !(sound.ok && sound.data === '0'),
+        pos: parsedPos,
+        loaded: true,
+      })
     } catch {
       set({ loaded: true })
     }
@@ -78,6 +91,15 @@ export const useDice = create<DiceState>()((set, get) => ({
     set({ enabled, overlayRoll: enabled ? get().overlayRoll : null })
     try {
       await window.atlas.appSettings.set('dice.enabled', enabled ? '1' : '0')
+    } catch {
+      // Sem banco por perto, a escolha vale só nesta abertura.
+    }
+  },
+
+  setSoundEnabled: async (soundEnabled) => {
+    set({ soundEnabled })
+    try {
+      await window.atlas.appSettings.set('dice.sound', soundEnabled ? '1' : '0')
     } catch {
       // Sem banco por perto, a escolha vale só nesta abertura.
     }
