@@ -97,8 +97,13 @@ function clamp(value: number, min: number, max: number): number {
  * Avança a simulação `dt` segundos. `brake` aperta o atrito na reta
  * final (perto do tempo máximo da animação), para a jogada sempre
  * parar em tempo razoável mesmo com muitos dados.
+ *
+ * Devolve a força (velocidade do impacto, px/s) de cada batida deste
+ * passo — borda e dado × dado — para o som dos dados acompanhar a
+ * física (0.6.25). Quem não quer som ignora o retorno.
  */
-export function stepDice(bodies: DiceBody[], arena: DiceArena, dt: number, brake = 1): void {
+export function stepDice(bodies: DiceBody[], arena: DiceArena, dt: number, brake = 1): number[] {
+  const impacts: number[] = []
   const friction = Math.pow(FRICTION_PER_SECOND, dt * brake)
   for (const body of bodies) {
     body.x += body.vx * dt
@@ -110,19 +115,23 @@ export function stepDice(bodies: DiceBody[], arena: DiceArena, dt: number, brake
 
     // Bordas da área de jogo: bate e volta para dentro.
     if (body.x < body.r) {
+      impacts.push(Math.abs(body.vx))
       body.x = body.r
       body.vx = Math.abs(body.vx) * WALL_BOUNCE
       body.va += body.vy * 0.35
     } else if (body.x > arena.width - body.r) {
+      impacts.push(Math.abs(body.vx))
       body.x = arena.width - body.r
       body.vx = -Math.abs(body.vx) * WALL_BOUNCE
       body.va -= body.vy * 0.35
     }
     if (body.y < body.r) {
+      impacts.push(Math.abs(body.vy))
       body.y = body.r
       body.vy = Math.abs(body.vy) * WALL_BOUNCE
       body.va -= body.vx * 0.35
     } else if (body.y > arena.height - body.r) {
+      impacts.push(Math.abs(body.vy))
       body.y = arena.height - body.r
       body.vy = -Math.abs(body.vy) * WALL_BOUNCE
       body.va += body.vx * 0.35
@@ -136,7 +145,8 @@ export function stepDice(bodies: DiceBody[], arena: DiceArena, dt: number, brake
   for (let pass = 0; pass < 2; pass++) {
     for (let i = 0; i < bodies.length; i++) {
       for (let j = i + 1; j < bodies.length; j++) {
-        collide(bodies[i], bodies[j], pass === 0)
+        const impact = collide(bodies[i], bodies[j], pass === 0)
+        if (impact > 0) impacts.push(impact)
       }
     }
   }
@@ -150,14 +160,16 @@ export function stepDice(bodies: DiceBody[], arena: DiceArena, dt: number, brake
       body.va = 0
     }
   }
+  return impacts
 }
 
-function collide(a: DiceBody, b: DiceBody, impulse: boolean): void {
+/** Devolve a força do impacto (px/s), ou 0 sem batida de verdade. */
+function collide(a: DiceBody, b: DiceBody, impulse: boolean): number {
   const dx = b.x - a.x
   const dy = b.y - a.y
   const minDist = a.r + b.r
   const distSq = dx * dx + dy * dy
-  if (distSq >= minDist * minDist) return
+  if (distSq >= minDist * minDist) return 0
   const dist = Math.sqrt(distSq) || 0.01
   const nx = dx / dist
   const ny = dy / dist
@@ -167,13 +179,13 @@ function collide(a: DiceBody, b: DiceBody, impulse: boolean): void {
   a.y -= ny * push
   b.x += nx * push
   b.y += ny * push
-  if (!impulse) return
+  if (!impulse) return 0
   // Velocidade relativa ao longo da normal; só troca impulso se estão
   // se aproximando (senão já estão se afastando e o empurrão basta).
   const rvx = b.vx - a.vx
   const rvy = b.vy - a.vy
   const closing = rvx * nx + rvy * ny
-  if (closing >= 0) return
+  if (closing >= 0) return 0
   const j = (-(1 + DIE_BOUNCE) * closing) / 2
   a.vx -= j * nx
   a.vy -= j * ny
@@ -183,6 +195,7 @@ function collide(a: DiceBody, b: DiceBody, impulse: boolean): void {
   const spin = closing * 0.45
   a.va += spin
   b.va -= spin
+  return -closing
 }
 
 /**
