@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Card, MediaItem } from '@atlas/core'
-import { BOARD_NODE_SIZE_LIMITS, extractTags } from '@atlas/core/browser'
+import { BOARD_NODE_SIZE_LIMITS, cardBaseImagePath, extractTags } from '@atlas/core/browser'
 import { isPdfMedia, isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { useLocale, useT } from '../store/locale'
@@ -1507,6 +1507,8 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                               <div className="relative h-14 w-full overflow-hidden bg-raised">
                                 {cover ? (
                                   <img src={mediaUrl(cover.filePath)} alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} loading="lazy" />
+                                ) : cardBaseImagePath(typeOf(card)) ? (
+                                  <img src={cardBaseImagePath(typeOf(card))!} alt="" data-card-base-image className="absolute inset-0 h-full w-full object-cover" draggable={false} loading="lazy" />
                                 ) : (
                                   <span className="flex h-full w-full items-center justify-center font-serif text-3xl text-muted" aria-hidden>
                                     {card.title.trim().charAt(0).toUpperCase() || '?'}

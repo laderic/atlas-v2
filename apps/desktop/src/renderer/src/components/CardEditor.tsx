@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Card, CardContent, CardVersion, CharacterSheet, MediaItem, WorldCalendar } from '@atlas/core'
-import { addMention, asDoc, docText, extractTags, findTrigger, inventoryCandidates, inventoryOf, normalizeTag, removeMention, replaceRange, setBodyText, setTags, SHEET_TEMPLATES, templateAppliesToCardType, templateCardTypeNames, type TextTrigger, type TiptapNode } from '@atlas/core/browser'
+import { addMention, asDoc, cardBaseImagePath, docText, extractTags, findTrigger, inventoryCandidates, inventoryOf, normalizeTag, removeMention, replaceRange, setBodyText, setTags, SHEET_TEMPLATES, templateAppliesToCardType, templateCardTypeNames, type TextTrigger, type TiptapNode } from '@atlas/core/browser'
 import { useCardAutosave } from '../lib/autosave'
 import { isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
@@ -586,6 +586,9 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
               ) : (
                 <img src={mediaUrl(coverItem.filePath)} alt={`Capa de ${card.title}`} className="h-72 w-full object-cover" />
               )
+            ) : cardBaseImagePath(type) ? (
+              /* Sem foto: a imagem base do tipo (0.6.25); colocar foto troca. */
+              <img src={cardBaseImagePath(type)!} alt="" data-card-base-image className="h-72 w-full object-cover" />
             ) : (
               <div className="flex h-72 w-full items-center justify-center px-3 text-center text-sm text-muted">{t('cardeditor.noCover')}</div>
             )}

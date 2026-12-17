@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { extractTags, plainText } from '@atlas/core/browser'
+import { cardBaseImagePath, extractTags, plainText } from '@atlas/core/browser'
 import type { Card } from '@atlas/core'
 import { isVideoMedia, mediaUrl } from '../lib/media'
 import { useLocale, useT } from '../store/locale'
@@ -129,6 +129,8 @@ export function Gallery({ onOpenCard }: { onOpenCard: (id: string) => void }) {
                       ) : (
                         <img src={mediaUrl(cover.filePath)} alt="" className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
                       )
+                    ) : cardBaseImagePath(type) ? (
+                      <img src={cardBaseImagePath(type)!} alt="" data-card-base-image className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
                     ) : (
                       <span className="flex h-full w-full items-center justify-center font-serif text-6xl text-muted" aria-hidden>
                         {card.title.trim().charAt(0).toUpperCase() || '?'}

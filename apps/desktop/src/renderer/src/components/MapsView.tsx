@@ -4,6 +4,7 @@ import {
   PATH_STYLES,
   TERRAIN_KINDS,
   brushRadiusCells,
+  cardBaseImagePath,
   cloneGrid,
   createEmptyGrid,
   deserializeGrid,
@@ -1243,9 +1244,15 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
       // Capa do card dentro do círculo (0.3.3); sem capa, a letra inicial.
       const cover = card?.coverMediaId ? mediaById.get(card.coverMediaId) : undefined
       let coverImg: HTMLImageElement | null = null
-      if (cover && cover.type !== 'video') {
+      const coverSrc =
+        cover && cover.type !== 'video'
+          ? mediaUrl(cover.filePath)
+          : card
+            ? cardBaseImagePath(cardTypes.find((ty) => ty.id === card.typeId))
+            : null
+      if (coverSrc) {
         try {
-          coverImg = await loadImage(mediaUrl(cover.filePath))
+          coverImg = await loadImage(coverSrc)
         } catch {
           coverImg = null
         }
@@ -1519,9 +1526,13 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                     return (
                       <button
                         key={file}
+                        data-stamp-thumb
                         className={`rounded-lg border p-1 ${
-                          selectedStampAsset === asset ? 'border-accent bg-raised' : 'border-line hover:bg-raised'
+                          selectedStampAsset === asset
+                            ? 'border-accent ring-2 ring-accent'
+                            : 'border-[#cbb98f] hover:border-accent'
                         }`}
+                        style={{ background: 'linear-gradient(160deg, #f3e8cb, #e7d7ae)' }}
                         title={file}
                         onClick={() => {
                           setSelectedStampAsset(selectedStampAsset === asset ? null : asset)
@@ -2221,6 +2232,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                   // capa de vídeo), a letra inicial, como antes.
                   const cover = card.coverMediaId ? mediaById.get(card.coverMediaId) : undefined
                   const coverImage = cover && cover.type !== 'video' ? cover : undefined
+                  const baseImage = coverImage ? null : cardBaseImagePath(cardTypes.find((ty) => ty.id === card.typeId))
                   return (
                     <div
                       key={pin.id}
@@ -2243,6 +2255,8 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                       >
                         {coverImage ? (
                           <img src={mediaUrl(coverImage.filePath)} alt="" className="h-full w-full object-cover" draggable={false} />
+                        ) : baseImage ? (
+                          <img src={baseImage} alt="" data-card-base-image className="h-full w-full object-cover" draggable={false} />
                         ) : (
                           card.title.trim().charAt(0).toUpperCase() || '?'
                         )}

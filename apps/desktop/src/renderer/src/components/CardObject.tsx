@@ -1,4 +1,5 @@
 import type { Card, CardType, MediaItem } from '@atlas/core'
+import { cardBaseImagePath } from '@atlas/core/browser'
 import { isVideoMedia, mediaUrl } from '../lib/media'
 import { useT } from '../store/locale'
 import { TypeFallback } from '../lib/typeGlyphs'
@@ -47,6 +48,9 @@ export function CardObject({
           ) : (
             <img src={mediaUrl(cover.filePath)} alt="" className="h-14 w-14 shrink-0 rounded-md object-cover" loading="lazy" />
           )
+        ) : cardBaseImagePath(type) ? (
+          /* Sem foto: a imagem base do tipo (0.6.25). */
+          <img src={cardBaseImagePath(type)!} alt="" data-card-base-image className="h-14 w-14 shrink-0 rounded-md object-cover" loading="lazy" />
         ) : (
           <span
             className="flex h-14 w-14 shrink-0 items-center justify-center rounded-md font-serif text-2xl"

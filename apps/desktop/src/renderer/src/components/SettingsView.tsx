@@ -165,6 +165,7 @@ function UpdateSection() {
 function DiceSettingsSection() {
   const t = useT()
   const enabled = useDice((s) => s.enabled)
+  const soundEnabled = useDice((s) => s.soundEnabled)
   const toggle = async () => {
     const next = !enabled
     await useDice.getState().setEnabled(next)
@@ -186,6 +187,25 @@ function DiceSettingsSection() {
       >
         <span className="absolute top-1 h-6 w-6 rounded-full bg-panel shadow transition-all" style={{ left: enabled ? 26 : 4 }} />
       </button>
+      <div className="flex w-full items-center gap-4 border-t border-line pt-4">
+        <div className="min-w-0 flex-1">
+          <p className="font-medium">{t('dice.sound')}</p>
+          <p className="mt-1 text-sm text-muted">{t('dice.soundHint')}</p>
+        </div>
+        <button
+          data-dice-sound-toggle-settings
+          className={`relative h-8 w-14 shrink-0 rounded-full transition-colors ${soundEnabled ? 'bg-accent' : 'bg-raised'}`}
+          role="switch"
+          aria-checked={soundEnabled}
+          aria-label={t('dice.sound')}
+          onClick={() => void useDice.getState().setSoundEnabled(!soundEnabled)}
+        >
+          <span
+            className="absolute top-1 h-6 w-6 rounded-full bg-panel shadow transition-all"
+            style={{ left: soundEnabled ? 26 : 4 }}
+          />
+        </button>
+      </div>
     </section>
   )
 }
