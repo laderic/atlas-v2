@@ -10,6 +10,17 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.26 — Tutorial guiado atualizado com as coisas novas (2026-12-16)
+
+### Novo
+
+- **Tutorial guiado atualizado** (pedido do laderic: "atualiza o tutorial com as coisas novas"): o passeio foi de 16 para **20 passos curtos**, na ordem da barra lateral e ainda pulável a qualquer momento (botão Pular ou Esc). O passo de **Cards** agora conta que card sem foto mostra a **imagem base do tipo** e que a foto própria ganha; o de **Mapas** ganhou o **pincel de terreno com costa automática** (pintar a terra monta a ilha, a borracha corta baías) e um passo novo de **carimbos** (Shift+clique/Shift+arrastar seleciona vários, Delete apaga juntos, Ctrl+Z desfaz). Entraram os passos de **Documentos** (guardar PDF/Word/texto/imagem, consultar dentro do Atlas e copiar texto do PDF com Ctrl+C) e de **Dados** (ativar, bolinha flutuante com menu radial, quantidade/modificador, rolagem com física e som), com um passo para os **Dados Assimilação** (símbolos de sucesso, fracasso e mudança) e o **histórico** na aba. Textos em português e inglês. Quem já viu o tutorial antigo não é interrompido: rever pelo botão na tela Sobre ou em Configurações mostra o passeio inteiro, já com os passos novos no caminho.
+
+### Testes
+
+- Sonda no app empacotado com cliques reais percorrendo o tutorial atualizado: os 20 passos aparecendo na ordem, os passos novos de Documentos e Dados abrindo as seções e destacando os botões, pular funcionando e textos em português e inglês.
+- 4 testes novos no núcleo (`v0626.test.ts`: os 20 passos com título e texto nos dois idiomas, imagem base/terreno/carimbos nos textos, Documentos e Dados com Assimilação e histórico, e a tela do tutorial abrindo as seções novas mantendo o pular).
+
 ## 0.6.25 — Imagem base por tipo de card, carimbos visíveis e som dos dados (2026-12-16)
 
 ### Novo
