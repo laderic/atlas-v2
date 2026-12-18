@@ -28,6 +28,12 @@ import {
   clearDiceRolls,
   listDiceRolls,
   recordDiceRoll,
+  createRollTable,
+  deleteRollTable,
+  duplicateRollTable,
+  listRollTables,
+  rollOnTable,
+  updateRollTable,
   DOCUMENT_EXTENSIONS,
   documentFilePath,
   listDocuments,
@@ -770,6 +776,50 @@ function registerIpc(): void {
   ipcMain.handle(CHANNELS.diceClearHistory, (_e, worldId: string) => {
     try {
       return ok(clearDiceRolls(db, worldId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Geradores e tabelas próprias (0.6.27): as tabelas moram no mundo e
+  // rolar numa delas grava no mesmo histórico da aba Dados.
+  ipcMain.handle(CHANNELS.tablesList, (_e, worldId: string) => {
+    try {
+      return ok(listRollTables(db, worldId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.tablesCreate, (_e, input: { worldId: string; name: string; items: string[] }) => {
+    try {
+      return ok(createRollTable(db, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.tablesUpdate, (_e, id: string, patch: { name?: string; items?: string[] }) => {
+    try {
+      return ok(updateRollTable(db, id, patch))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.tablesRemove, (_e, id: string) => {
+    try {
+      return ok(deleteRollTable(db, id))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.tablesDuplicate, (_e, id: string, name: string) => {
+    try {
+      return ok(duplicateRollTable(db, id, name))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle(CHANNELS.tablesRoll, (_e, id: string) => {
+    try {
+      return ok(rollOnTable(db, id))
     } catch (err) {
       return fail(err)
     }
