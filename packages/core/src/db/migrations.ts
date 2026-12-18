@@ -371,6 +371,23 @@ CREATE INDEX IF NOT EXISTS idx_card_versions_card ON card_versions (card_id, cre
   created_at INTEGER NOT NULL
 );`,
   },
+  // v21 (0.6.27): geradores e tabelas próprias — a tabela `roll_tables`
+  // guarda as tabelas do usuário (nome + itens em JSON) por mundo. A
+  // coluna `label` em `dice_rolls` (rolagem de tabela no histórico)
+  // entra pelo `ensure0624`, que já roda em toda abertura. Mesmo
+  // cuidado da v19/v20: CREATE IF NOT EXISTS aqui e o `ensure0627`
+  // repetindo em toda abertura.
+  {
+    version: 21,
+    sql: `CREATE TABLE IF NOT EXISTS roll_tables (
+  id TEXT PRIMARY KEY,
+  world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  items TEXT NOT NULL DEFAULT '[]',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -889,6 +906,30 @@ export function ensure0624(db: SqliteDatabase): void {
   modifier INTEGER NOT NULL DEFAULT 0,
   total INTEGER,
   items TEXT NOT NULL DEFAULT '[]',
+  label TEXT,
   created_at INTEGER NOT NULL
+)`)
+  // 0.6.27: a rolagem de tabela própria entra no mesmo histórico com
+  // um rótulo ("nome da tabela: item") e sem dados. Banco criado
+  // antes ganha a coluna aqui, idempotente.
+  const cols = (db.prepare(`PRAGMA table_info(dice_rolls)`).all() as { name: string }[]).map((c) => c.name)
+  if (!cols.includes('label')) {
+    db.exec(`ALTER TABLE dice_rolls ADD COLUMN label TEXT`)
+  }
+}
+
+/**
+ * Garante a 0.6.27 (migração v21) em qualquer banco: a tabela
+ * `roll_tables` (tabelas próprias do usuário, por mundo). Idempotente:
+ * roda em toda abertura. Viaja no save do mundo e no backup.
+ */
+export function ensure0627(db: SqliteDatabase): void {
+  db.exec(`CREATE TABLE IF NOT EXISTS roll_tables (
+  id TEXT PRIMARY KEY,
+  world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  items TEXT NOT NULL DEFAULT '[]',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
 )`)
 }
