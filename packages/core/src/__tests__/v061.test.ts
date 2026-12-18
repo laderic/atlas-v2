@@ -24,8 +24,8 @@ function openTestDb(): Database.Database {
 describe('migração v11 — metas diárias e Rádio (0.6.1)', () => {
   it('a versão mais recente é 18 e as tabelas novas existem', () => {
     const db = openTestDb()
-    expect(LATEST_VERSION).toBe(20)
-    expect(currentVersion(db)).toBe(20)
+    expect(LATEST_VERSION).toBe(21)
+    expect(currentVersion(db)).toBe(21)
     const tables = (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as { name: string }[]).map((r) => r.name)
     expect(tables).toContain('daily_goals')
     expect(tables).toContain('radio_tracks')
