@@ -224,7 +224,66 @@ export interface DiceRoll {
    */
   total: number | null
   items: DiceRollItem[]
+  /**
+   * Rótulo da jogada quando ela não é de dados (0.6.27): a rolagem de
+   * uma tabela própria grava aqui "nome da tabela: item sorteado" e
+   * entra no mesmo histórico, sem dados. `null` nas jogadas de dados.
+   */
+  label: string | null
   createdAt: number
+}
+
+/**
+ * Geradores prontos (0.6.27): nomes, NPC rápido, loot, clima, rumor e
+ * gancho de aventura, sorteados offline na aba Dados. As tabelas
+ * próprias do usuário moram na tabela `roll_tables` do mundo.
+ */
+export type GeneratorKind =
+  | 'nome-pessoa'
+  | 'nome-lugar'
+  | 'nome-taverna'
+  | 'npc'
+  | 'loot'
+  | 'clima'
+  | 'rumor'
+  | 'gancho'
+
+/** Um resultado gerado: título curto, texto para copiar e tipo de card sugerido. */
+export interface GeneratedResult {
+  kind: GeneratorKind
+  /** Título curto — vira o título do card quando dá para criar um. */
+  title: string
+  /** Texto completo, pronto para copiar ou virar o corpo do card. */
+  text: string
+  /**
+   * Chave do tipo de card que o resultado pode virar (a mesma chave
+   * das imagens base: 'personagem', 'lugar', 'item', 'lendas'…), ou
+   * `null` quando criar card não faz sentido (clima, gancho).
+   */
+  cardTypeKey: string | null
+}
+
+/** Uma tabela própria do usuário: nome e itens, um sorteado por rolagem. */
+export interface RollTable {
+  id: string
+  worldId: string
+  name: string
+  /** Itens da tabela (um por linha na tela), na ordem escrita. */
+  items: string[]
+  createdAt: number
+  updatedAt: number
+}
+
+/** O resultado de rolar numa tabela própria (já gravado no histórico). */
+export interface RollTableResult {
+  tableId: string
+  tableName: string
+  /** Item sorteado. */
+  item: string
+  /** Posição do item na tabela (0 = primeiro). */
+  index: number
+  /** A linha do histórico de dados que registrou a rolagem. */
+  roll: DiceRoll
 }
 
 /** Descrição de uma tag do mundo (tabela `tags`, v3) — o que a tag significa. */
