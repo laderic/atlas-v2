@@ -272,6 +272,16 @@ ano opcional), que alimenta os aniversários da linha do tempo.
 - Os dados fazem **som ao cair, bater e rolar** (gerado no app, com a
   força de cada batida) — dá para desligar no interruptor **Som dos
   dados**, na aba Dados ou nas Configurações.
+- **Geradores e tabelas** na mesma aba: sorteie **nomes** (de pessoa,
+  de lugar e de taverna), **NPC rápido** (ocupação, traço marcante, o
+  que quer e um segredo leve), **loot**, **clima**, **rumor** e
+  **gancho de aventura** — gerar de novo, **copiar** o resultado ou
+  **criar um card** a partir dele (o NPC vira card de Personagem, o
+  loot vira Item…). E monte **suas próprias tabelas** (encontros,
+  tesouros, nomes da campanha): nome e itens um por linha, **rolar**
+  sorteia um item e a rolagem entra no **histórico** junto das
+  jogadas de dados. As tabelas ficam no mundo e viajam no save e no
+  backup.
 
 ### Tags
 
@@ -553,6 +563,16 @@ Drive, with no account and no server.
   The dice **clatter as they fall, hit and roll** (generated in the
   app, following each impact) — turn it off with the **Dice sound**
   switch in the Dice tab or Settings.
+- **Generators and tables** in the same tab: roll up **names**
+  (person, place and tavern), a **quick NPC** (occupation, striking
+  trait, what they want and a small secret), **loot**, **weather**, a
+  **rumor** and an **adventure hook** — generate again, **copy** the
+  result or **create a card** from it (the NPC becomes a Character
+  card, the loot an Item…). And build **your own tables**
+  (encounters, treasure, campaign names): a name and items one per
+  line; **rolling** picks one item and the roll lands in the same
+  **history** as the dice rolls. Tables live in the world and travel
+  with the save and backup.
 - **Media library:** images, GIFs, videos and PDFs in one place, with
   import by link (up to 20 MB) and content-based deduplication.
 - **Daily goals:** a different random goal every day (30 goals), with real

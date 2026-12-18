@@ -10,6 +10,24 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.27 — Geradores e tabelas próprias (2026-12-18)
+
+### Novo
+
+- **Geradores e tabelas** na aba **Dados** (pedido do laderic depois da pesquisa de concorrentes — World Anvil, Kanka, Codex Cryptica, Azgaar e One Tools Pro têm geradores e tabelas, o Atlas não tinha): uma seção nova na mesma aba, perto da bolinha flutuante e do histórico, sem lotar a barra lateral com mais um ícone. **Geradores prontos** em português (e inglês na interface en), com conteúdo original escrito para o Atlas: **nome de pessoa**, **nome de lugar**, **nome de taverna**, **NPC rápido** (nome, ocupação, traço marcante, o que quer e um segredo leve), **loot/tesouro** (item, detalhe e valor), **clima** (céu e o efeito na prática), **rumor/boato** e **gancho de aventura** (quem pede, o problema e a recompensa). Cada resultado tem **gerar de novo** com um clique, **copiar** o texto e, onde faz sentido, **criar card** a partir do resultado — o NPC vira card de Personagem com o texto dentro, o loot vira Item, os nomes viram Personagem/Lugar e o rumor vira Lendas (clima e gancho são só para copiar). Tudo offline, sorteio honesto.
+- **Tabelas próprias do usuário**: criar tabela com **nome e itens um por linha** (encontros, tesouros, nomes da campanha, o que quiser), **rolar** e sair um item sorteado, **editar**, **duplicar** e **apagar** com confirmação. As tabelas moram no mundo (migração v21, tabela `roll_tables`) e **viajam no save .zip e no backup** como o resto. Rolar numa tabela entra no **mesmo histórico da aba Dados**, com data, horário e o rótulo "nome da tabela: item sorteado" ao lado das jogadas de dados. Tabela sem nome ou sem itens é recusada com aviso nos dois idiomas. No celular ainda não há a tela, mas o núcleo, o banco e o save são compatíveis — as tabelas viajam e voltam sem perder nada.
+
+### Limitações
+
+- Os geradores são listas que combinam pedaços, não um catálogo infinito: com o tempo um nome ou traço pode repetir, e é aí que as tabelas próprias entram. Não dá para editar o conteúdo dos geradores prontos (só criar tabelas suas).
+- Criar card a partir do resultado usa o tipo padrão correspondente (Personagem, Lugar, Item, Lendas); se o tipo foi apagado do mundo, o card nasce sem tipo.
+- A sensação de usar mestrando, com os nomes e tabelas dele no Windows, só o teste do laderic prova; aqui foi verificado no app empacotado com cliques reais.
+
+### Testes
+
+- 8 testes novos no núcleo (`v0627.test.ts`: migração v21 e ensure idempotente, todo gerador devolvendo título e texto válidos em pt/en com variedade, NPC/loot/nomes/rumor virando card e clima/gancho só copiando, tabela criando/listando/editando/duplicando/apagando no mundo certo, recusas de tabela sem nome ou vazia, rolagem sorteando com todas as posições alcançáveis e gravando no histórico, save do mundo levando as tabelas e a importação trazendo de volta com o rótulo, textos pt/en). Expectativas de versão de migração atualizadas para a v21 nos testes antigos.
+- Sonda no app empacotado com cliques reais: gerar NPC, gerar de novo, copiar, criar card do resultado, criar tabela própria, rolar nela e ver no histórico, editar e apagar.
+
 ## 0.6.26 — Tutorial guiado atualizado com as coisas novas (2026-12-16)
 
 ### Novo
