@@ -17,6 +17,7 @@ import { useDice } from '../store/dice'
 import { useLocale, useT } from '../store/locale'
 import { useUi } from '../store/ui'
 import { ConfirmDialog } from './ConfirmDialog'
+import { GeneratorsSection } from './GeneratorsSection'
 import { LoadingState } from './LoadingState'
 
 /**
@@ -744,6 +745,11 @@ function HistoryItem({ roll }: { roll: DiceRoll }) {
         )}
       </div>
       <div className="flex flex-1 flex-wrap items-center gap-2">
+        {roll.label && (
+          <span className="rounded-lg bg-raised px-2 py-1 text-sm" data-dice-history-label>
+            🎲 {roll.label}
+          </span>
+        )}
         {roll.items.map((item, index) => (
           <span
             key={index}
@@ -963,6 +969,8 @@ export function DiceView({ worldId }: { worldId: string }) {
           </button>
         </div>
       </section>
+
+      <GeneratorsSection worldId={worldId} />
 
       <section className="flex flex-col gap-3" aria-label={t('dice.history')}>
         <div className="flex items-center gap-3">
