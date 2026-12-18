@@ -90,6 +90,15 @@ const api: AtlasApi = {
     history: (worldId) => ipcRenderer.invoke(CHANNELS.diceHistory, worldId),
     clearHistory: (worldId) => ipcRenderer.invoke(CHANNELS.diceClearHistory, worldId),
   },
+  /** Geradores e tabelas próprias (0.6.27). */
+  tables: {
+    list: (worldId) => ipcRenderer.invoke(CHANNELS.tablesList, worldId),
+    create: (input) => ipcRenderer.invoke(CHANNELS.tablesCreate, input),
+    update: (id, patch) => ipcRenderer.invoke(CHANNELS.tablesUpdate, id, patch),
+    remove: (id) => ipcRenderer.invoke(CHANNELS.tablesRemove, id),
+    duplicate: (id, name) => ipcRenderer.invoke(CHANNELS.tablesDuplicate, id, name),
+    roll: (id) => ipcRenderer.invoke(CHANNELS.tablesRoll, id),
+  },
   backup: {
     now: () => ipcRenderer.invoke(CHANNELS.backupNow),
     exportZip: (destPath) => ipcRenderer.invoke(CHANNELS.backupExport, destPath),
