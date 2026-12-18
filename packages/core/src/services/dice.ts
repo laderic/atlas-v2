@@ -238,6 +238,7 @@ function rowToRoll(row: Record<string, unknown>): DiceRoll {
     modifier: Number(row.modifier ?? 0),
     total: row.total === null || row.total === undefined ? null : Number(row.total),
     items: parseItems(row.items),
+    label: typeof row.label === 'string' && row.label ? row.label : null,
     createdAt: Number(row.created_at),
   }
 }
@@ -261,11 +262,12 @@ export function recordDiceRoll(
     modifier,
     total,
     items,
+    label: null,
     createdAt: Date.now(),
   }
   db.prepare(
-    `INSERT INTO dice_rolls (id, world_id, modifier, total, items, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-  ).run(roll.id, roll.worldId, roll.modifier, roll.total, JSON.stringify(roll.items), roll.createdAt)
+    `INSERT INTO dice_rolls (id, world_id, modifier, total, items, label, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(roll.id, roll.worldId, roll.modifier, roll.total, JSON.stringify(roll.items), roll.label, roll.createdAt)
   return roll
 }
 
