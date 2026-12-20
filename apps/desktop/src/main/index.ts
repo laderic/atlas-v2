@@ -202,6 +202,8 @@ import {
   verifyBackupZip,
   validateDataDirTarget,
   wikiArticleInput,
+  stripSecretText,
+  stripSecretValue,
   writeDataDirConfig,
   readDataDirConfig,
   PDF_MAX_BYTES,
@@ -365,6 +367,27 @@ function readLocaleFromDb(dbHandle: Database.Database): Locale {
 /** Snapshot da última exclusão de card — o Ctrl+Z da interface (Fase 1). */
 let lastDeletedCard: CardDeleteSnapshot | null = null
 
+/**
+ * Modo jogador com segredos (0.6.28): quando ligado num mundo, o main
+ * filtra os segredos de TODAS as leituras (lista, busca, quadro,
+ * pins, wiki, exportações…) e recusa edições — a tela compartilhada
+ * com os jogadores mostra só o que eles podem ver, e um clique
+ * distraído não apaga segredo nenhum. Desligar volta tudo como estava
+ * (nada foi alterado no banco). Não persiste entre aberturas: reabrir
+ * o app sempre começa no modo do mestre.
+ */
+let playerWorldId: string | null = null
+
+/** Opções de leitura para um mundo: filtra só se o modo é dele. */
+function poW(worldId: string): { playerMode: boolean } {
+  return { playerMode: playerWorldId !== null && playerWorldId === worldId }
+}
+
+/** Opções para leitura por id de entidade (card, quadro, mapa…): com o modo ligado, filtra sempre. */
+function po(): { playerMode: boolean } {
+  return { playerMode: playerWorldId !== null }
+}
+
 function ok<T>(data: T): IpcResult<T> {
   return { ok: true, data }
 }
@@ -375,14 +398,76 @@ function fail(err: unknown): IpcResult<never> {
 }
 
 function registerIpc(): void {
-  ipcMain.handle(CHANNELS.worldsList, () => {
+  // Canais de escrita recusados no modo jogador (0.6.28): a tela vira
+  // só leitura. Rolar dados/tabela continua (é o jogo acontecendo),
+  // exportar continua (sai filtrado) e o Rádio/Pomodoro/configurações
+  // do app não são segredo de mundo.
+  const PLAYER_READONLY = new Set<string>([
+    CHANNELS.worldsCreate, CHANNELS.worldsUpdate, CHANNELS.worldsRemove,
+    CHANNELS.cardTypesCreate, CHANNELS.cardTypesUpdate, CHANNELS.cardTypesRemove,
+    CHANNELS.foldersCreate, CHANNELS.foldersUpdate, CHANNELS.foldersRemove, CHANNELS.foldersMove,
+    CHANNELS.cardsCreate, CHANNELS.cardsUpdate, CHANNELS.cardsRemove, CHANNELS.cardsRestore,
+    CHANNELS.cardVersionsRestore, CHANNELS.cardVersionsRemove,
+    CHANNELS.tagsMetaSet,
+    CHANNELS.mediaStore, CHANNELS.mediaImportUrl, CHANNELS.mediaRemove, CHANNELS.mediaMove, CHANNELS.mediaRename,
+    CHANNELS.documentsAdd, CHANNELS.documentsPick, CHANNELS.documentsRename, CHANNELS.documentsRemove,
+    CHANNELS.documentsOpenExternal,
+    CHANNELS.diceClearHistory,
+    CHANNELS.tablesCreate, CHANNELS.tablesUpdate, CHANNELS.tablesRemove, CHANNELS.tablesDuplicate,
+    CHANNELS.backupNow, CHANNELS.backupImport, CHANNELS.backupImportLegacyJson, CHANNELS.backupImportLegacyDb,
+    CHANNELS.mapsCreate, CHANNELS.mapsUpdate, CHANNELS.mapsRemove,
+    CHANNELS.pinsAdd, CHANNELS.pinsMove, CHANNELS.pinsRemove,
+    CHANNELS.stampsAdd, CHANNELS.stampsUpdate, CHANNELS.stampsRemove, CHANNELS.stampsRestore,
+    CHANNELS.terrainGridSave,
+    CHANNELS.pathsAdd, CHANNELS.pathsRemove, CHANNELS.pathsRestore,
+    CHANNELS.boardsEnsure, CHANNELS.boardsCreate, CHANNELS.boardsUpdate, CHANNELS.boardsRemove,
+    CHANNELS.boardNodesAdd, CHANNELS.boardNodesAddBlank, CHANNELS.boardNodesAddImage,
+    CHANNELS.boardNodesSetText, CHANNELS.boardNodesSetImage, CHANNELS.boardNodesRestore,
+    CHANNELS.boardNodesMove, CHANNELS.boardNodesResize, CHANNELS.boardNodesRemove,
+    CHANNELS.boardEdgesAdd, CHANNELS.boardEdgesRemove, CHANNELS.boardEdgesSetLabel,
+    CHANNELS.boardNodeEdgesAdd, CHANNELS.boardNodeEdgesRemove, CHANNELS.boardNodeEdgesSetLabel,
+    CHANNELS.calendarSave,
+    CHANNELS.timelineCreate, CHANNELS.timelineUpdate, CHANNELS.timelineRemove,
+    CHANNELS.questsCreate, CHANNELS.questsUpdate, CHANNELS.questsRemove,
+    CHANNELS.questCardsAdd, CHANNELS.questCardsRemove,
+    CHANNELS.sessionsCreate, CHANNELS.sessionsUpdate, CHANNELS.sessionsRemove,
+    CHANNELS.booksCreate, CHANNELS.booksUpdate, CHANNELS.booksRemove,
+    CHANNELS.chaptersCreate, CHANNELS.chaptersUpdate, CHANNELS.chaptersRemove,
+    CHANNELS.revisionsRestore, CHANNELS.revisionsRemove,
+    CHANNELS.chapterImagesAdd, CHANNELS.chapterImagesUpdate, CHANNELS.chapterImagesRemove,
+    CHANNELS.sheetsSave,
+    CHANNELS.fichasCreate, CHANNELS.fichasUpdate, CHANNELS.fichasRemove,
+    CHANNELS.fichasImportXlsx, CHANNELS.fichasImportPdf, CHANNELS.fichasFillPdf, CHANNELS.fichasCopy,
+    CHANNELS.dataDirChoose, CHANNELS.dataDirReset,
+  ])
+  const handle = (
+    channel: string,
+    listener: (event: Electron.IpcMainInvokeEvent, ...args: never[]) => unknown,
+  ): void => {
+    ipcMain.handle(channel, (event, ...args) => {
+      if (playerWorldId !== null && PLAYER_READONLY.has(channel)) {
+        return fail(new Error('modo-jogador-ativo'))
+      }
+      return (listener as (e: Electron.IpcMainInvokeEvent, ...a: unknown[]) => unknown)(event, ...args)
+    })
+  }
+  handle(CHANNELS.worldsList, () => {
     try {
-      return ok(listWorlds(db))
+      const worlds = listWorlds(db)
+      return ok(
+        playerWorldId
+          ? worlds.map((w) =>
+              w.id === playerWorldId
+                ? { ...w, name: stripSecretText(w.name), description: w.description ? stripSecretText(w.description) : w.description }
+                : w,
+            )
+          : worlds,
+      )
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.worldsCreate, (_e, input: { name: string; description?: string }) => {
+  handle(CHANNELS.worldsCreate, (_e, input: { name: string; description?: string }) => {
     try {
       // Mundos novos nascem com os tipos no idioma atual (0.6.7).
       return ok(createWorld(db, { ...input, locale: currentLocale }))
@@ -390,23 +475,28 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.worldsGet, (_e, id: string) => {
+  handle(CHANNELS.worldsGet, (_e, id: string) => {
     try {
-      return ok(getWorld(db, id))
+      const world = getWorld(db, id)
+      return ok(
+        world && playerWorldId === id
+          ? { ...world, name: stripSecretText(world.name), description: world.description ? stripSecretText(world.description) : world.description }
+          : world,
+      )
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.worldsStats, (_e, id: string) => {
+  handle(CHANNELS.worldsStats, (_e, id: string) => {
     try {
-      return ok(getWorldStats(db, id))
+      return ok(getWorldStats(db, id, poW(id)))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.worldsHome, (_e, id: string) => {
+  handle(CHANNELS.worldsHome, (_e, id: string) => {
     try {
-      return ok(getWorldHome(db, id))
+      return ok(getWorldHome(db, id, poW(id)))
     } catch (err) {
       return fail(err)
     }
@@ -414,7 +504,7 @@ function registerIpc(): void {
   // Notificação do sistema (0.6.13): o aviso do Pomodoro só vira
   // notificação quando a janela está minimizada ou sem foco — com o app
   // na frente, o aviso na tela já basta e não incomoda duas vezes.
-  ipcMain.handle(CHANNELS.appNotify, (_event, title: string, body: string) => {
+  handle(CHANNELS.appNotify, (_event, title: string, body: string) => {
     try {
       const win = mainWindow
       if (!win || win.isDestroyed() || !Notification.isSupported()) return ok(false)
@@ -430,14 +520,14 @@ function registerIpc(): void {
       return ok(false)
     }
   })
-  ipcMain.handle(CHANNELS.appVersion, () => {
+  handle(CHANNELS.appVersion, () => {
     try {
       return ok(app.getVersion())
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.appOpenExternal, async (_e, url: string) => {
+  handle(CHANNELS.appOpenExternal, async (_e, url: string) => {
     // Só abre link do YouTube no navegador (botão "Assistir no YouTube"
     // do Rádio, 0.6.3) — qualquer outra coisa é recusada sem abrir nada.
     // Devolve `false` quando não abriu (sem navegador no PC, por ex.),
@@ -450,14 +540,14 @@ function registerIpc(): void {
       return ok(false)
     }
   })
-  ipcMain.handle(CHANNELS.worldsUpdate, (_e, id: string, patch: Parameters<typeof updateWorld>[2]) => {
+  handle(CHANNELS.worldsUpdate, (_e, id: string, patch: Parameters<typeof updateWorld>[2]) => {
     try {
       return ok(updateWorld(db, id, patch))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.worldsRemove, async (_e, id: string) => {
+  handle(CHANNELS.worldsRemove, async (_e, id: string) => {
     try {
       // Excluir um mundo é destrutivo: backup automático antes, para o
       // usuário poder voltar atrás restaurando o backup.
@@ -468,28 +558,28 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.cardTypesList, (_e, worldId: string) => {
+  handle(CHANNELS.cardTypesList, (_e, worldId: string) => {
     try {
-      return ok(listCardTypes(db, worldId))
+      return ok(listCardTypes(db, worldId).map((t) => (poW(worldId).playerMode ? { ...t, name: stripSecretText(t.name) } : t)))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.cardTypesCreate, (_e, input: Parameters<typeof createCardType>[1]) => {
+  handle(CHANNELS.cardTypesCreate, (_e, input: Parameters<typeof createCardType>[1]) => {
     try {
       return ok(createCardType(db, input))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.cardTypesUpdate, (_e, id: string, patch: Parameters<typeof updateCardType>[2]) => {
+  handle(CHANNELS.cardTypesUpdate, (_e, id: string, patch: Parameters<typeof updateCardType>[2]) => {
     try {
       return ok(updateCardType(db, id, patch))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.cardTypesRemove, (_e, id: string) => {
+  handle(CHANNELS.cardTypesRemove, (_e, id: string) => {
     try {
       removeCardType(db, id)
       return ok(undefined)
@@ -497,28 +587,28 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.foldersList, (_e, worldId: string, scope?: string) => {
+  handle(CHANNELS.foldersList, (_e, worldId: string, scope?: string) => {
     try {
-      return ok(listFolders(db, worldId, scope ?? 'cards'))
+      return ok(listFolders(db, worldId, scope ?? 'cards').map((f) => (poW(worldId).playerMode ? { ...f, name: stripSecretText(f.name) } : f)))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.foldersCreate, (_e, input: Parameters<typeof createFolder>[1]) => {
+  handle(CHANNELS.foldersCreate, (_e, input: Parameters<typeof createFolder>[1]) => {
     try {
       return ok(createFolder(db, input))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.foldersUpdate, (_e, id: string, patch: Parameters<typeof updateFolder>[2]) => {
+  handle(CHANNELS.foldersUpdate, (_e, id: string, patch: Parameters<typeof updateFolder>[2]) => {
     try {
       return ok(updateFolder(db, id, patch))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.foldersRemove, (_e, id: string) => {
+  handle(CHANNELS.foldersRemove, (_e, id: string) => {
     try {
       removeFolder(db, id)
       return ok(undefined)
@@ -526,35 +616,35 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.foldersMove, (_e, id: string, direction: 'up' | 'down') => {
+  handle(CHANNELS.foldersMove, (_e, id: string, direction: 'up' | 'down') => {
     try {
       return ok(moveFolder(db, id, direction))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.cardsList, (_e, worldId: string, filters?: Parameters<typeof listCards>[2]) => {
+  handle(CHANNELS.cardsList, (_e, worldId: string, filters?: Parameters<typeof listCards>[2]) => {
     try {
-      return ok(listCards(db, worldId, filters))
+      return ok(listCards(db, worldId, filters, poW(worldId)))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.cardsCreate, (_e, input: { worldId: string; title: string }) => {
+  handle(CHANNELS.cardsCreate, (_e, input: { worldId: string; title: string }) => {
     try {
       return ok(createCard(db, input))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.cardsUpdate, (_e, id: string, patch: CardPatch) => {
+  handle(CHANNELS.cardsUpdate, (_e, id: string, patch: CardPatch) => {
     try {
       return ok(updateCard(db, id, patch))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.cardsRemove, (_e, id: string) => {
+  handle(CHANNELS.cardsRemove, (_e, id: string) => {
     try {
       // Fotografa antes de excluir: o undo usa ids estáveis, nunca rowid.
       lastDeletedCard = snapshotCardDelete(db, id)
@@ -564,7 +654,7 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.cardsRestore, () => {
+  handle(CHANNELS.cardsRestore, () => {
     try {
       if (!lastDeletedCard) return ok(null)
       const snapshot = lastDeletedCard
@@ -576,21 +666,21 @@ function registerIpc(): void {
     }
   })
   // Histórico de versões dos cards (0.6.1).
-  ipcMain.handle(CHANNELS.cardVersionsList, (_e, cardId: string) => {
+  handle(CHANNELS.cardVersionsList, (_e, cardId: string) => {
     try {
-      return ok(listCardVersions(db, cardId))
+      return ok(listCardVersions(db, cardId, po()))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.cardVersionsRestore, (_e, versionId: string) => {
+  handle(CHANNELS.cardVersionsRestore, (_e, versionId: string) => {
     try {
       return ok(restoreCardVersion(db, versionId))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.cardVersionsRemove, (_e, versionId: string) => {
+  handle(CHANNELS.cardVersionsRemove, (_e, versionId: string) => {
     try {
       removeCardVersion(db, versionId)
       return ok(undefined)
@@ -598,72 +688,72 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.cardsSearch, (_e, worldId: string, query: string) => {
+  handle(CHANNELS.cardsSearch, (_e, worldId: string, query: string) => {
     try {
-      return ok(searchCards(db, worldId, query))
+      return ok(searchCards(db, worldId, query, poW(worldId)))
     } catch (err) {
       return fail(err)
     }
   })
   // Reconstruir o índice de busca do zero (0.6.1): para o caso de ele
   // dessincronizar sem conserto — o botão fica nas Configurações.
-  ipcMain.handle(CHANNELS.searchRebuild, () => {
+  handle(CHANNELS.searchRebuild, () => {
     try {
       return ok({ indexed: rebuildSearchIndex(db) })
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.cardsMentions, (_e, cardId: string) => {
+  handle(CHANNELS.cardsMentions, (_e, cardId: string) => {
     try {
-      return ok(listMentions(db, cardId))
+      return ok(listMentions(db, cardId, po()))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.cardsBacklinks, (_e, cardId: string) => {
+  handle(CHANNELS.cardsBacklinks, (_e, cardId: string) => {
     try {
-      return ok(listBacklinks(db, cardId))
+      return ok(listBacklinks(db, cardId, po()))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.cardsTags, (_e, worldId: string) => {
+  handle(CHANNELS.cardsTags, (_e, worldId: string) => {
     try {
-      return ok(listWorldTags(db, worldId))
+      return ok(listWorldTags(db, worldId, poW(worldId)))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.tagsMetaList, (_e, worldId: string) => {
+  handle(CHANNELS.tagsMetaList, (_e, worldId: string) => {
     try {
-      return ok(listTagMeta(db, worldId))
+      return ok(listTagMeta(db, worldId, poW(worldId)))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.tagsMetaSet, (_e, worldId: string, tag: string, description: string) => {
+  handle(CHANNELS.tagsMetaSet, (_e, worldId: string, tag: string, description: string) => {
     try {
       return ok(setTagDescription(db, worldId, tag, description))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.mediaGet, (_e, id: string) => {
+  handle(CHANNELS.mediaGet, (_e, id: string) => {
     try {
-      return ok(getMedia(db, id))
+      return ok(getMedia(db, id, po()))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.mediaList, (_e, worldId: string) => {
+  handle(CHANNELS.mediaList, (_e, worldId: string) => {
     try {
-      return ok(listMedia(db, worldId))
+      return ok(listMedia(db, worldId, poW(worldId)))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.mediaRemove, (_e, id: string) => {
+  handle(CHANNELS.mediaRemove, (_e, id: string) => {
     try {
       deleteMedia(db, mediaDir(), id)
       return ok(undefined)
@@ -671,14 +761,14 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.mediaMove, (_e, id: string, folderId: string | null) => {
+  handle(CHANNELS.mediaMove, (_e, id: string, folderId: string | null) => {
     try {
       return ok(moveMediaToFolder(db, id, folderId))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.mediaRename, (_e, id: string, name: string) => {
+  handle(CHANNELS.mediaRename, (_e, id: string, name: string) => {
     try {
       return ok(renameMedia(db, id, name))
     } catch (err) {
@@ -687,14 +777,14 @@ function registerIpc(): void {
   })
   // Documentos do mundo para consultar (0.6.21): PDF, Word, texto e
   // imagens guardados na pasta de dados, como o resto do mundo.
-  ipcMain.handle(CHANNELS.documentsList, (_e, worldId: string) => {
+  handle(CHANNELS.documentsList, (_e, worldId: string) => {
     try {
-      return ok(listDocuments(db, worldId))
+      return ok(listDocuments(db, worldId, poW(worldId)))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.documentsAdd, (_e, input: { worldId: string; filePath: string }) => {
+  handle(CHANNELS.documentsAdd, (_e, input: { worldId: string; filePath: string }) => {
     try {
       const buffer = readFileSync(input.filePath)
       return ok(addDocument(db, mediaDir(), { worldId: input.worldId, buffer, name: basename(input.filePath) }))
@@ -702,7 +792,7 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.documentsPick, async (_e, worldId: string) => {
+  handle(CHANNELS.documentsPick, async (_e, worldId: string) => {
     try {
       const choice = await dialog.showOpenDialog({
         title: mainT('main.dialog.addDocuments'),
@@ -724,14 +814,14 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.documentsRename, (_e, id: string, name: string) => {
+  handle(CHANNELS.documentsRename, (_e, id: string, name: string) => {
     try {
       return ok(renameDocument(db, id, name))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.documentsRemove, (_e, id: string) => {
+  handle(CHANNELS.documentsRemove, (_e, id: string) => {
     try {
       removeDocument(db, mediaDir(), id)
       return ok(undefined)
@@ -739,14 +829,14 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.documentsText, (_e, id: string) => {
+  handle(CHANNELS.documentsText, (_e, id: string) => {
     try {
-      return ok(readDocumentText(db, mediaDir(), id))
+      return ok(readDocumentText(db, mediaDir(), id, po()))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.documentsOpenExternal, async (_e, id: string) => {
+  handle(CHANNELS.documentsOpenExternal, async (_e, id: string) => {
     try {
       const abs = documentFilePath(db, mediaDir(), id)
       if (!existsSync(abs)) throw new Error('documento-arquivo-sumiu: o arquivo do documento não está na pasta de dados')
@@ -759,21 +849,21 @@ function registerIpc(): void {
   })
   // Sistema de dados (0.6.24): sortear grava no histórico do mundo na
   // mesma tacada — o resultado da animação é o que fica registrado.
-  ipcMain.handle(CHANNELS.diceRoll, (_e, input: { worldId: string; selection: DiceSelectionEntry[]; modifier?: number }) => {
+  handle(CHANNELS.diceRoll, (_e, input: { worldId: string; selection: DiceSelectionEntry[]; modifier?: number }) => {
     try {
       return ok(recordDiceRoll(db, input))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.diceHistory, (_e, worldId: string) => {
+  handle(CHANNELS.diceHistory, (_e, worldId: string) => {
     try {
-      return ok(listDiceRolls(db, worldId))
+      return ok(listDiceRolls(db, worldId, 100, poW(worldId)))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.diceClearHistory, (_e, worldId: string) => {
+  handle(CHANNELS.diceClearHistory, (_e, worldId: string) => {
     try {
       return ok(clearDiceRolls(db, worldId))
     } catch (err) {
@@ -782,49 +872,49 @@ function registerIpc(): void {
   })
   // Geradores e tabelas próprias (0.6.27): as tabelas moram no mundo e
   // rolar numa delas grava no mesmo histórico da aba Dados.
-  ipcMain.handle(CHANNELS.tablesList, (_e, worldId: string) => {
+  handle(CHANNELS.tablesList, (_e, worldId: string) => {
     try {
-      return ok(listRollTables(db, worldId))
+      return ok(listRollTables(db, worldId, poW(worldId)))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.tablesCreate, (_e, input: { worldId: string; name: string; items: string[] }) => {
+  handle(CHANNELS.tablesCreate, (_e, input: { worldId: string; name: string; items: string[] }) => {
     try {
       return ok(createRollTable(db, input))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.tablesUpdate, (_e, id: string, patch: { name?: string; items?: string[] }) => {
+  handle(CHANNELS.tablesUpdate, (_e, id: string, patch: { name?: string; items?: string[] }) => {
     try {
       return ok(updateRollTable(db, id, patch))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.tablesRemove, (_e, id: string) => {
+  handle(CHANNELS.tablesRemove, (_e, id: string) => {
     try {
       return ok(deleteRollTable(db, id))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.tablesDuplicate, (_e, id: string, name: string) => {
+  handle(CHANNELS.tablesDuplicate, (_e, id: string, name: string) => {
     try {
       return ok(duplicateRollTable(db, id, name))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.tablesRoll, (_e, id: string) => {
+  handle(CHANNELS.tablesRoll, (_e, id: string) => {
     try {
       return ok(rollOnTable(db, id))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.mediaStore, (_e, input: { worldId: string; filePath: string }) => {
+  handle(CHANNELS.mediaStore, (_e, input: { worldId: string; filePath: string }) => {
     try {
       const ext = extname(input.filePath).toLowerCase()
       const isVideo = VIDEO_EXTS.has(ext)
@@ -844,7 +934,7 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.mediaImportUrl, async (_e, input: { worldId: string; url: string }) => {
+  handle(CHANNELS.mediaImportUrl, async (_e, input: { worldId: string; url: string }) => {
     try {
       const world = getWorld(db, input.worldId)
       if (!world) throw new Error('world-not-found')
@@ -856,6 +946,10 @@ function registerIpc(): void {
   })
   // Canal síncrono: última chance do autosave no beforeunload (revisão, item 1).
   ipcMain.on(CHANNELS.cardsUpdateSync, (event, id: string, patch: CardPatch) => {
+    if (playerWorldId !== null) {
+      event.returnValue = false
+      return
+    }
     try {
       const card = getCard(db, id)
       if (card) updateCard(db, id, patch)
@@ -866,6 +960,10 @@ function registerIpc(): void {
   })
   // Canal síncrono do autosave de capítulo (Fase 3, 0.4.0): mesma ideia.
   ipcMain.on(CHANNELS.chaptersUpdateSync, (event, id: string, patch: Parameters<typeof updateChapter>[2]) => {
+    if (playerWorldId !== null) {
+      event.returnValue = false
+      return
+    }
     try {
       updateChapter(db, id, patch)
       event.returnValue = true
@@ -873,21 +971,21 @@ function registerIpc(): void {
       event.returnValue = false
     }
   })
-  ipcMain.handle(CHANNELS.backupNow, async () => {
+  handle(CHANNELS.backupNow, async () => {
     try {
       return ok(await autoBackup(db, dataDir()))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.backupExport, (_e, destPath: string) => {
+  handle(CHANNELS.backupExport, (_e, destPath: string) => {
     try {
-      return ok(exportBackupZip(db, mediaDir(), destPath))
+      return ok(exportBackupZip(db, mediaDir(), destPath, playerWorldId ? { playerWorldId } : undefined))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.backupImport, async (_e, zipPath: string) => {
+  handle(CHANNELS.backupImport, async (_e, zipPath: string) => {
     try {
       // Importa um save da v2: completo substitui tudo (com checkpoint);
       // de um mundo só, mescla sem apagar nada.
@@ -898,7 +996,7 @@ function registerIpc(): void {
   })
   // Exportar save com diálogo "Salvar como" (0.2.6): o usuário escolhe
   // onde guardar o .zip — o "save" dos mundos dele.
-  ipcMain.handle(CHANNELS.backupExportDialog, async () => {
+  handle(CHANNELS.backupExportDialog, async () => {
     try {
       const stamp = new Date().toISOString().slice(0, 10)
       const choice = await dialog.showSaveDialog({
@@ -907,13 +1005,13 @@ function registerIpc(): void {
         filters: [{ name: mainT('main.dialog.filter.save'), extensions: ['zip'] }],
       })
       if (choice.canceled || !choice.filePath) return ok({ cancelled: true })
-      const path = exportBackupZip(db, mediaDir(), choice.filePath)
+      const path = exportBackupZip(db, mediaDir(), choice.filePath, playerWorldId ? { playerWorldId } : undefined)
       return ok({ cancelled: false, path })
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.backupExportWorldDialog, async (_e, worldId: string) => {
+  handle(CHANNELS.backupExportWorldDialog, async (_e, worldId: string) => {
     try {
       const world = getWorld(db, worldId)
       if (!world) throw new Error('world-not-found')
@@ -925,34 +1023,64 @@ function registerIpc(): void {
         filters: [{ name: mainT('main.dialog.filter.save'), extensions: ['zip'] }],
       })
       if (choice.canceled || !choice.filePath) return ok({ cancelled: true })
-      const path = exportWorldZip(db, mediaDir(), worldId, choice.filePath)
+      const path = exportWorldZip(db, mediaDir(), worldId, choice.filePath, { playerCopy: playerWorldId === worldId })
       return ok({ cancelled: false, path })
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.backupVerify, (_e, zipPath: string) => {
+  // Cópia do jogador (0.6.28): save do mundo sem nenhum segredo,
+  // para mandar para os jogadores importarem no Atlas deles.
+  handle(CHANNELS.backupExportPlayerWorldDialog, async (_e, worldId: string) => {
+    try {
+      const world = getWorld(db, worldId)
+      if (!world) throw new Error('world-not-found')
+      const stamp = new Date().toISOString().slice(0, 10)
+      const safeName = stripSecretText(world.name).replace(/[\\/:*?"<>|]/g, '-').trim() || 'mundo'
+      const choice = await dialog.showSaveDialog({
+        title: mainT('main.dialog.exportPlayerCopy', { name: stripSecretText(world.name) }),
+        defaultPath: `atlas-${safeName}-jogadores-${stamp}.zip`,
+        filters: [{ name: mainT('main.dialog.filter.save'), extensions: ['zip'] }],
+      })
+      if (choice.canceled || !choice.filePath) return ok({ cancelled: true })
+      const path = exportWorldZip(db, mediaDir(), worldId, choice.filePath, { playerCopy: true })
+      return ok({ cancelled: false, path })
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Modo jogador (0.6.28): liga num mundo ou desliga (null).
+  handle(CHANNELS.playerModeSet, (_e, worldId: string | null) => {
+    try {
+      if (worldId !== null && !getWorld(db, worldId)) throw new Error('world-not-found')
+      playerWorldId = worldId
+      return ok({ worldId: playerWorldId })
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.backupVerify, (_e, zipPath: string) => {
     try {
       return ok(verifyBackupZip(zipPath))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.backupReminder, () => {
+  handle(CHANNELS.backupReminder, () => {
     try {
       return ok(startupBackupReminder ?? backupReminderState(db))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.backupImportLegacyJson, async (_e, raw: string) => {
+  handle(CHANNELS.backupImportLegacyJson, async (_e, raw: string) => {
     try {
       return ok(await importLegacyV1Json(db, dataDir(), raw))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.backupImportLegacyDb, async (_e, v1DbPath: string) => {
+  handle(CHANNELS.backupImportLegacyDb, async (_e, v1DbPath: string) => {
     try {
       return ok(await importLegacyV1Db(db, dataDir(), v1DbPath))
     } catch (err) {
@@ -960,28 +1088,28 @@ function registerIpc(): void {
     }
   })
   // Mapas e quadros (Fase 2, 0.3.0).
-  ipcMain.handle(CHANNELS.mapsList, (_e, worldId: string) => {
+  handle(CHANNELS.mapsList, (_e, worldId: string) => {
     try {
-      return ok(listMaps(db, worldId))
+      return ok(listMaps(db, worldId, poW(worldId)))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.mapsCreate, (_e, input: Parameters<typeof createMap>[1]) => {
+  handle(CHANNELS.mapsCreate, (_e, input: Parameters<typeof createMap>[1]) => {
     try {
       return ok(createMap(db, input))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.mapsUpdate, (_e, id: string, patch: Parameters<typeof updateMap>[2]) => {
+  handle(CHANNELS.mapsUpdate, (_e, id: string, patch: Parameters<typeof updateMap>[2]) => {
     try {
       return ok(updateMap(db, id, patch))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.mapsRemove, (_e, id: string) => {
+  handle(CHANNELS.mapsRemove, (_e, id: string) => {
     try {
       removeMap(db, id)
       return ok(undefined)
@@ -989,28 +1117,28 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.pinsList, (_e, mapId: string) => {
+  handle(CHANNELS.pinsList, (_e, mapId: string) => {
     try {
-      return ok(listMapPins(db, mapId))
+      return ok(listMapPins(db, mapId, po()))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.pinsAdd, (_e, input: Parameters<typeof addMapPin>[1]) => {
+  handle(CHANNELS.pinsAdd, (_e, input: Parameters<typeof addMapPin>[1]) => {
     try {
       return ok(addMapPin(db, input))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.pinsMove, (_e, id: string, x: number, y: number) => {
+  handle(CHANNELS.pinsMove, (_e, id: string, x: number, y: number) => {
     try {
       return ok(moveMapPin(db, id, x, y))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.pinsRemove, (_e, id: string) => {
+  handle(CHANNELS.pinsRemove, (_e, id: string) => {
     try {
       removeMapPin(db, id)
       return ok(undefined)
@@ -1018,28 +1146,28 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.stampsList, (_e, mapId: string) => {
+  handle(CHANNELS.stampsList, (_e, mapId: string) => {
     try {
       return ok(listMapStamps(db, mapId))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.stampsAdd, (_e, input: Parameters<typeof addMapStamp>[1]) => {
+  handle(CHANNELS.stampsAdd, (_e, input: Parameters<typeof addMapStamp>[1]) => {
     try {
       return ok(addMapStamp(db, input))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.stampsUpdate, (_e, id: string, patch: Parameters<typeof updateMapStamp>[2]) => {
+  handle(CHANNELS.stampsUpdate, (_e, id: string, patch: Parameters<typeof updateMapStamp>[2]) => {
     try {
       return ok(updateMapStamp(db, id, patch))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.stampsRemove, (_e, id: string) => {
+  handle(CHANNELS.stampsRemove, (_e, id: string) => {
     try {
       removeMapStamp(db, id)
       return ok(undefined)
@@ -1047,14 +1175,14 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.stampsRestore, (_e, stamp: Parameters<typeof restoreMapStamp>[1]) => {
+  handle(CHANNELS.stampsRestore, (_e, stamp: Parameters<typeof restoreMapStamp>[1]) => {
     try {
       return ok(restoreMapStamp(db, stamp))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.terrainGridGet, (_e, mapId: string) => {
+  handle(CHANNELS.terrainGridGet, (_e, mapId: string) => {
     try {
       const grid = getOrCreateTerrainGrid(db, mapId)
       return ok({ cols: grid.cols, rows: grid.rows, data: serializeGrid(grid) })
@@ -1062,7 +1190,7 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.terrainGridSave, (_e, input: { mapId: string; cols: number; rows: number; data: string }) => {
+  handle(CHANNELS.terrainGridSave, (_e, input: { mapId: string; cols: number; rows: number; data: string }) => {
     try {
       const grid = deserializeGrid(input.data, input.cols, input.rows)
       saveTerrainGrid(db, input.mapId, grid)
@@ -1071,21 +1199,21 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.pathsList, (_e, mapId: string) => {
+  handle(CHANNELS.pathsList, (_e, mapId: string) => {
     try {
       return ok(listMapPaths(db, mapId))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.pathsAdd, (_e, input: Parameters<typeof addMapPath>[1]) => {
+  handle(CHANNELS.pathsAdd, (_e, input: Parameters<typeof addMapPath>[1]) => {
     try {
       return ok(addMapPath(db, input))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.pathsRemove, (_e, id: string) => {
+  handle(CHANNELS.pathsRemove, (_e, id: string) => {
     try {
       removeMapPath(db, id)
       return ok(undefined)
@@ -1093,42 +1221,42 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.pathsRestore, (_e, path: Parameters<typeof restoreMapPath>[1]) => {
+  handle(CHANNELS.pathsRestore, (_e, path: Parameters<typeof restoreMapPath>[1]) => {
     try {
       return ok(restoreMapPath(db, path))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.boardsList, (_e, worldId: string) => {
+  handle(CHANNELS.boardsList, (_e, worldId: string) => {
     try {
-      return ok(listBoards(db, worldId))
+      return ok(listBoards(db, worldId, poW(worldId)))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.boardsEnsure, (_e, worldId: string) => {
+  handle(CHANNELS.boardsEnsure, (_e, worldId: string) => {
     try {
       return ok(ensureBoard(db, worldId, currentLocale))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.boardsCreate, (_e, input: Parameters<typeof createBoard>[1]) => {
+  handle(CHANNELS.boardsCreate, (_e, input: Parameters<typeof createBoard>[1]) => {
     try {
       return ok(createBoard(db, input))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.boardsUpdate, (_e, id: string, patch: Parameters<typeof updateBoard>[2]) => {
+  handle(CHANNELS.boardsUpdate, (_e, id: string, patch: Parameters<typeof updateBoard>[2]) => {
     try {
       return ok(updateBoard(db, id, patch))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.boardsRemove, (_e, id: string) => {
+  handle(CHANNELS.boardsRemove, (_e, id: string) => {
     try {
       removeBoard(db, id)
       return ok(undefined)
@@ -1136,70 +1264,70 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.boardNodesList, (_e, boardId: string) => {
+  handle(CHANNELS.boardNodesList, (_e, boardId: string) => {
     try {
-      return ok(listBoardNodes(db, boardId))
+      return ok(listBoardNodes(db, boardId, po()))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.boardNodesAdd, (_e, input: Parameters<typeof addBoardNode>[1]) => {
+  handle(CHANNELS.boardNodesAdd, (_e, input: Parameters<typeof addBoardNode>[1]) => {
     try {
       return ok(addBoardNode(db, input))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.boardNodesAddBlank, (_e, input: Parameters<typeof addBlankNode>[1]) => {
+  handle(CHANNELS.boardNodesAddBlank, (_e, input: Parameters<typeof addBlankNode>[1]) => {
     try {
       return ok(addBlankNode(db, input))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.boardNodesAddImage, (_e, input: Parameters<typeof addImageNode>[1]) => {
+  handle(CHANNELS.boardNodesAddImage, (_e, input: Parameters<typeof addImageNode>[1]) => {
     try {
       return ok(addImageNode(db, input))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.boardNodesSetText, (_e, id: string, text: string) => {
+  handle(CHANNELS.boardNodesSetText, (_e, id: string, text: string) => {
     try {
       return ok(setTextNode(db, id, text))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.boardNodesSetImage, (_e, id: string, mediaId: string) => {
+  handle(CHANNELS.boardNodesSetImage, (_e, id: string, mediaId: string) => {
     try {
       return ok(setImageNode(db, id, mediaId))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.boardNodesRestore, (_e, node: Parameters<typeof restoreBoardNode>[1]) => {
+  handle(CHANNELS.boardNodesRestore, (_e, node: Parameters<typeof restoreBoardNode>[1]) => {
     try {
       return ok(restoreBoardNode(db, node))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.boardNodesMove, (_e, id: string, x: number, y: number) => {
+  handle(CHANNELS.boardNodesMove, (_e, id: string, x: number, y: number) => {
     try {
       return ok(moveBoardNode(db, id, x, y))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.boardNodesResize, (_e, id: string, width: number, height: number) => {
+  handle(CHANNELS.boardNodesResize, (_e, id: string, width: number, height: number) => {
     try {
       return ok(resizeBoardNode(db, id, width, height))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.boardNodesRemove, (_e, id: string) => {
+  handle(CHANNELS.boardNodesRemove, (_e, id: string) => {
     try {
       removeBoardNode(db, id)
       return ok(undefined)
@@ -1207,21 +1335,21 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.boardEdgesList, (_e, boardId: string) => {
+  handle(CHANNELS.boardEdgesList, (_e, boardId: string) => {
     try {
-      return ok(listBoardEdges(db, boardId))
+      return ok(listBoardEdges(db, boardId, po()))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.boardEdgesAdd, (_e, input: Parameters<typeof addBoardEdge>[1]) => {
+  handle(CHANNELS.boardEdgesAdd, (_e, input: Parameters<typeof addBoardEdge>[1]) => {
     try {
       return ok(addBoardEdge(db, input))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.boardEdgesRemove, (_e, id: string) => {
+  handle(CHANNELS.boardEdgesRemove, (_e, id: string) => {
     try {
       removeBoardEdge(db, id)
       return ok(undefined)
@@ -1229,28 +1357,28 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.boardEdgesSetLabel, (_e, id: string, label: string | null) => {
+  handle(CHANNELS.boardEdgesSetLabel, (_e, id: string, label: string | null) => {
     try {
       return ok(setBoardEdgeLabel(db, id, label))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.boardNodeEdgesList, (_e, boardId: string) => {
+  handle(CHANNELS.boardNodeEdgesList, (_e, boardId: string) => {
     try {
-      return ok(listBoardNodeEdges(db, boardId))
+      return ok(listBoardNodeEdges(db, boardId, po()))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.boardNodeEdgesAdd, (_e, input: Parameters<typeof addBoardNodeEdge>[1]) => {
+  handle(CHANNELS.boardNodeEdgesAdd, (_e, input: Parameters<typeof addBoardNodeEdge>[1]) => {
     try {
       return ok(addBoardNodeEdge(db, input))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.boardNodeEdgesRemove, (_e, id: string) => {
+  handle(CHANNELS.boardNodeEdgesRemove, (_e, id: string) => {
     try {
       removeBoardNodeEdge(db, id)
       return ok(undefined)
@@ -1258,7 +1386,7 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.boardNodeEdgesSetLabel, (_e, id: string, label: string | null) => {
+  handle(CHANNELS.boardNodeEdgesSetLabel, (_e, id: string, label: string | null) => {
     try {
       return ok(setBoardNodeEdgeLabel(db, id, label))
     } catch (err) {
@@ -1266,42 +1394,42 @@ function registerIpc(): void {
     }
   })
   // Calendário de fantasia e linha do tempo (Fase 3, 0.4.0).
-  ipcMain.handle(CHANNELS.calendarGet, (_e, worldId: string) => {
+  handle(CHANNELS.calendarGet, (_e, worldId: string) => {
     try {
-      return ok(getCalendar(db, worldId))
+      return ok(poW(worldId).playerMode ? stripSecretValue(getCalendar(db, worldId)) : getCalendar(db, worldId))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.calendarSave, (_e, worldId: string, calendar: Parameters<typeof saveCalendar>[2]) => {
+  handle(CHANNELS.calendarSave, (_e, worldId: string, calendar: Parameters<typeof saveCalendar>[2]) => {
     try {
       return ok(saveCalendar(db, worldId, calendar))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.timelineList, (_e, worldId: string) => {
+  handle(CHANNELS.timelineList, (_e, worldId: string) => {
     try {
-      return ok(listTimelineEvents(db, worldId))
+      return ok(listTimelineEvents(db, worldId, poW(worldId)))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.timelineCreate, (_e, worldId: string, input: Parameters<typeof createTimelineEvent>[2]) => {
+  handle(CHANNELS.timelineCreate, (_e, worldId: string, input: Parameters<typeof createTimelineEvent>[2]) => {
     try {
       return ok(createTimelineEvent(db, worldId, input))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.timelineUpdate, (_e, id: string, patch: Parameters<typeof updateTimelineEvent>[2]) => {
+  handle(CHANNELS.timelineUpdate, (_e, id: string, patch: Parameters<typeof updateTimelineEvent>[2]) => {
     try {
       return ok(updateTimelineEvent(db, id, patch))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.timelineRemove, (_e, id: string) => {
+  handle(CHANNELS.timelineRemove, (_e, id: string) => {
     try {
       removeTimelineEvent(db, id)
       return ok(undefined)
@@ -1309,36 +1437,36 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.timelineBirthdays, (_e, worldId: string) => {
+  handle(CHANNELS.timelineBirthdays, (_e, worldId: string) => {
     try {
-      return ok(listBirthdays(db, worldId))
+      return ok(listBirthdays(db, worldId, poW(worldId)))
     } catch (err) {
       return fail(err)
     }
   })
   // Quests e sessões (Fase 3, 0.4.0).
-  ipcMain.handle(CHANNELS.questsList, (_e, worldId: string) => {
+  handle(CHANNELS.questsList, (_e, worldId: string) => {
     try {
-      return ok(listQuests(db, worldId))
+      return ok(listQuests(db, worldId, poW(worldId)))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.questsCreate, (_e, worldId: string, input: Parameters<typeof createQuest>[2]) => {
+  handle(CHANNELS.questsCreate, (_e, worldId: string, input: Parameters<typeof createQuest>[2]) => {
     try {
       return ok(createQuest(db, worldId, input))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.questsUpdate, (_e, id: string, patch: Parameters<typeof updateQuest>[2]) => {
+  handle(CHANNELS.questsUpdate, (_e, id: string, patch: Parameters<typeof updateQuest>[2]) => {
     try {
       return ok(updateQuest(db, id, patch))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.questsRemove, (_e, id: string) => {
+  handle(CHANNELS.questsRemove, (_e, id: string) => {
     try {
       removeQuest(db, id)
       return ok(undefined)
@@ -1346,14 +1474,14 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.questCardsList, (_e, questId: string) => {
+  handle(CHANNELS.questCardsList, (_e, questId: string) => {
     try {
-      return ok(listQuestCards(db, questId))
+      return ok(listQuestCards(db, questId, po()))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.questCardsAdd, (_e, questId: string, cardId: string) => {
+  handle(CHANNELS.questCardsAdd, (_e, questId: string, cardId: string) => {
     try {
       addQuestCard(db, questId, cardId)
       return ok(undefined)
@@ -1361,7 +1489,7 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.questCardsRemove, (_e, questId: string, cardId: string) => {
+  handle(CHANNELS.questCardsRemove, (_e, questId: string, cardId: string) => {
     try {
       removeQuestCard(db, questId, cardId)
       return ok(undefined)
@@ -1369,28 +1497,28 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.sessionsList, (_e, worldId: string) => {
+  handle(CHANNELS.sessionsList, (_e, worldId: string) => {
     try {
-      return ok(listSessions(db, worldId))
+      return ok(listSessions(db, worldId, poW(worldId)))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.sessionsCreate, (_e, worldId: string, input: Parameters<typeof createSession>[2]) => {
+  handle(CHANNELS.sessionsCreate, (_e, worldId: string, input: Parameters<typeof createSession>[2]) => {
     try {
       return ok(createSession(db, worldId, input))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.sessionsUpdate, (_e, id: string, patch: Parameters<typeof updateSession>[2]) => {
+  handle(CHANNELS.sessionsUpdate, (_e, id: string, patch: Parameters<typeof updateSession>[2]) => {
     try {
       return ok(updateSession(db, id, patch))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.sessionsRemove, (_e, id: string) => {
+  handle(CHANNELS.sessionsRemove, (_e, id: string) => {
     try {
       removeSession(db, id)
       return ok(undefined)
@@ -1399,28 +1527,28 @@ function registerIpc(): void {
     }
   })
   // Livros, capítulos e revisões (Fase 3, 0.4.0).
-  ipcMain.handle(CHANNELS.booksList, (_e, worldId: string) => {
+  handle(CHANNELS.booksList, (_e, worldId: string) => {
     try {
-      return ok(listBooks(db, worldId))
+      return ok(listBooks(db, worldId, poW(worldId)))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.booksCreate, (_e, worldId: string, input: Parameters<typeof createBook>[2]) => {
+  handle(CHANNELS.booksCreate, (_e, worldId: string, input: Parameters<typeof createBook>[2]) => {
     try {
       return ok(createBook(db, worldId, input))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.booksUpdate, (_e, id: string, patch: Parameters<typeof updateBook>[2]) => {
+  handle(CHANNELS.booksUpdate, (_e, id: string, patch: Parameters<typeof updateBook>[2]) => {
     try {
       return ok(updateBook(db, id, patch))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.booksRemove, (_e, id: string) => {
+  handle(CHANNELS.booksRemove, (_e, id: string) => {
     try {
       removeBook(db, id)
       return ok(undefined)
@@ -1428,28 +1556,28 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.chaptersList, (_e, bookId: string) => {
+  handle(CHANNELS.chaptersList, (_e, bookId: string) => {
     try {
-      return ok(listChapters(db, bookId))
+      return ok(listChapters(db, bookId, po()))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.chaptersCreate, (_e, bookId: string, input: Parameters<typeof createChapter>[2]) => {
+  handle(CHANNELS.chaptersCreate, (_e, bookId: string, input: Parameters<typeof createChapter>[2]) => {
     try {
       return ok(createChapter(db, bookId, input))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.chaptersUpdate, (_e, id: string, patch: Parameters<typeof updateChapter>[2]) => {
+  handle(CHANNELS.chaptersUpdate, (_e, id: string, patch: Parameters<typeof updateChapter>[2]) => {
     try {
       return ok(updateChapter(db, id, patch))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.chaptersRemove, (_e, id: string) => {
+  handle(CHANNELS.chaptersRemove, (_e, id: string) => {
     try {
       removeChapter(db, id)
       return ok(undefined)
@@ -1457,21 +1585,21 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.revisionsList, (_e, chapterId: string) => {
+  handle(CHANNELS.revisionsList, (_e, chapterId: string) => {
     try {
-      return ok(listRevisions(db, chapterId))
+      return ok(listRevisions(db, chapterId, po()))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.revisionsRestore, (_e, revisionId: string) => {
+  handle(CHANNELS.revisionsRestore, (_e, revisionId: string) => {
     try {
       return ok(restoreRevision(db, revisionId))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.revisionsRemove, (_e, revisionId: string) => {
+  handle(CHANNELS.revisionsRemove, (_e, revisionId: string) => {
     try {
       removeRevision(db, revisionId)
       return ok(undefined)
@@ -1480,28 +1608,38 @@ function registerIpc(): void {
     }
   })
   // Imagens livres nos capítulos do livro diagramado (0.6.17).
-  ipcMain.handle(CHANNELS.chapterImagesList, (_e, bookId: string) => {
+  handle(CHANNELS.chapterImagesList, (_e, bookId: string) => {
     try {
-      return ok(listBookChapterImages(db, bookId))
+      const images = listBookChapterImages(db, bookId)
+      return ok(
+        po().playerMode
+          ? Object.fromEntries(
+              Object.entries(images).map(([chapterId, list]) => [
+                chapterId,
+                list.map((image) => ({ ...image, caption: stripSecretText(image.caption) })),
+              ]),
+            )
+          : images,
+      )
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.chapterImagesAdd, (_e, chapterId: string, input: Parameters<typeof addChapterImage>[2]) => {
+  handle(CHANNELS.chapterImagesAdd, (_e, chapterId: string, input: Parameters<typeof addChapterImage>[2]) => {
     try {
       return ok(addChapterImage(db, chapterId, input))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.chapterImagesUpdate, (_e, id: string, patch: Parameters<typeof updateChapterImage>[2]) => {
+  handle(CHANNELS.chapterImagesUpdate, (_e, id: string, patch: Parameters<typeof updateChapterImage>[2]) => {
     try {
       return ok(updateChapterImage(db, id, patch))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.chapterImagesRemove, (_e, id: string) => {
+  handle(CHANNELS.chapterImagesRemove, (_e, id: string) => {
     try {
       removeChapterImage(db, id)
       return ok(undefined)
@@ -1510,14 +1648,14 @@ function registerIpc(): void {
     }
   })
   // Planilha da ficha do card (Fase 3, 0.4.0).
-  ipcMain.handle(CHANNELS.sheetsGet, (_e, cardId: string) => {
+  handle(CHANNELS.sheetsGet, (_e, cardId: string) => {
     try {
-      return ok(getSheet(db, cardId))
+      return ok(getSheet(db, cardId, po()))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.sheetsSave, (_e, cardId: string, cells: Parameters<typeof saveSheet>[2]) => {
+  handle(CHANNELS.sheetsSave, (_e, cardId: string, cells: Parameters<typeof saveSheet>[2]) => {
     try {
       return ok(saveSheet(db, cardId, cells))
     } catch (err) {
@@ -1525,35 +1663,35 @@ function registerIpc(): void {
     }
   })
   // Fichas de personagem (0.4.1): simples, planilha e PDF importado.
-  ipcMain.handle(CHANNELS.fichasList, (_e, worldId: string) => {
+  handle(CHANNELS.fichasList, (_e, worldId: string) => {
     try {
-      return ok(listCharacterSheets(db, worldId))
+      return ok(listCharacterSheets(db, worldId, poW(worldId)))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.fichasGet, (_e, id: string) => {
+  handle(CHANNELS.fichasGet, (_e, id: string) => {
     try {
-      return ok(getCharacterSheet(db, id))
+      return ok(getCharacterSheet(db, id, po()))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.fichasCreate, (_e, worldId: string, input: Parameters<typeof createCharacterSheet>[2]) => {
+  handle(CHANNELS.fichasCreate, (_e, worldId: string, input: Parameters<typeof createCharacterSheet>[2]) => {
     try {
       return ok(createCharacterSheet(db, worldId, { ...input, locale: currentLocale }))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.fichasUpdate, (_e, id: string, patch: Parameters<typeof updateCharacterSheet>[2]) => {
+  handle(CHANNELS.fichasUpdate, (_e, id: string, patch: Parameters<typeof updateCharacterSheet>[2]) => {
     try {
       return ok(updateCharacterSheet(db, id, patch))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.fichasRemove, (_e, id: string) => {
+  handle(CHANNELS.fichasRemove, (_e, id: string) => {
     try {
       const { filePathToDelete } = removeCharacterSheet(db, id)
       if (filePathToDelete) rmSync(join(mediaDir(), filePathToDelete), { force: true })
@@ -1562,7 +1700,7 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.fichasImportXlsx, async (_e, worldId: string, input: { filePath: string; name?: string }) => {
+  handle(CHANNELS.fichasImportXlsx, async (_e, worldId: string, input: { filePath: string; name?: string }) => {
     try {
       if (extname(input.filePath).toLowerCase() !== '.xlsx') throw new Error('xlsx-invalido: escolha um arquivo .xlsx')
       const buffer = readFileSync(input.filePath)
@@ -1573,9 +1711,9 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.fichasExportXlsx, async (_e, id: string) => {
+  handle(CHANNELS.fichasExportXlsx, async (_e, id: string) => {
     try {
-      const sheet = getCharacterSheet(db, id)
+      const sheet = getCharacterSheet(db, id, po())
       if (!sheet) throw new Error('ficha-not-found')
       if (sheet.kind !== 'planilha') throw new Error('ficha-nao-planilha: só a ficha em planilha exporta para .xlsx')
       const { buffer, warnings } = await exportXlsxBuffer(sheet.data as SpreadsheetSheetData, currentLocale)
@@ -1592,7 +1730,7 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.fichasImportPdf, async (_e, worldId: string, input: { filePath: string; name?: string }) => {
+  handle(CHANNELS.fichasImportPdf, async (_e, worldId: string, input: { filePath: string; name?: string }) => {
     try {
       if (extname(input.filePath).toLowerCase() !== '.pdf') throw new Error('pdf-invalido: escolha um arquivo .pdf')
       const buffer = readFileSync(input.filePath)
@@ -1608,9 +1746,9 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.fichasPdfFields, async (_e, id: string) => {
+  handle(CHANNELS.fichasPdfFields, async (_e, id: string) => {
     try {
-      const sheet = getCharacterSheet(db, id)
+      const sheet = getCharacterSheet(db, id, po())
       if (!sheet) throw new Error('ficha-not-found')
       if (sheet.kind !== 'pdf' || !sheet.fileMediaId) throw new Error('ficha-nao-pdf: esta ficha não tem um PDF importado')
       const media = getMedia(db, sheet.fileMediaId)
@@ -1619,13 +1757,17 @@ function registerIpc(): void {
       const inspection = await inspectPdfBytes(buffer)
       // Os valores preenchidos na ficha mandam sobre os do arquivo.
       const saved = (sheet.data as { fields?: Record<string, string | boolean> }).fields ?? {}
-      const fields = inspection.fields.map((f) => (f.name in saved ? { ...f, value: saved[f.name] } : f))
+      const fields = inspection.fields.map((f) => {
+        const value = f.name in saved ? saved[f.name] : f.value
+        // No modo jogador, valor com `||…||` sai limpo (0.6.28).
+        return { ...f, value: po().playerMode && typeof value === 'string' ? stripSecretText(value) : value }
+      })
       return ok({ fields, fillable: inspection.fillable, error: inspection.error })
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.fichasFillPdf, async (_e, id: string, values: Record<string, string | boolean>) => {
+  handle(CHANNELS.fichasFillPdf, async (_e, id: string, values: Record<string, string | boolean>) => {
     try {
       const sheet = getCharacterSheet(db, id)
       if (!sheet) throw new Error('ficha-not-found')
@@ -1647,7 +1789,7 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.fichasCopy, (_e, sourceId: string, input: { name: string; cardId: string }) => {
+  handle(CHANNELS.fichasCopy, (_e, sourceId: string, input: { name: string; cardId: string }) => {
     try {
       // A cópia aponta para a MESMA linha de mídia do PDF da base: o
       // preenchimento nunca reescreve o arquivo no lugar — ele cria uma
@@ -1680,12 +1822,26 @@ function registerIpc(): void {
     return undefined
   }
   const bookExportContext = (bookId: string) => {
-    const book = getBook(db, bookId)
-    if (!book) throw new Error('livro-not-found')
-    const world = getWorld(db, book.worldId)
-    if (!world) throw new Error('world-not-found')
-    const chapters = listChapters(db, bookId)
-    const imagesByChapter = listBookChapterImages(db, bookId)
+    const rawBook = getBook(db, bookId)
+    if (!rawBook) throw new Error('livro-not-found')
+    const rawWorld = getWorld(db, rawBook.worldId)
+    if (!rawWorld) throw new Error('world-not-found')
+    // Exportação com o modo jogador ligado sai sem segredos (0.6.28).
+    const player = poW(rawBook.worldId).playerMode
+    const book = player
+      ? { ...rawBook, title: stripSecretText(rawBook.title), author: stripSecretText(rawBook.author), synopsis: stripSecretText(rawBook.synopsis) }
+      : rawBook
+    const world = player ? { ...rawWorld, name: stripSecretText(rawWorld.name) } : rawWorld
+    const chapters = listChapters(db, bookId, poW(rawBook.worldId))
+    const rawImages = listBookChapterImages(db, bookId)
+    const imagesByChapter = player
+      ? Object.fromEntries(
+          Object.entries(rawImages).map(([chapterId, list]) => [
+            chapterId,
+            list.map((image) => ({ ...image, caption: stripSecretText(image.caption) })),
+          ]),
+        )
+      : rawImages
     const mediaBytes: Record<string, { bytes: Uint8Array; mime: 'image/jpeg' | 'image/png' }> = {}
     for (const images of Object.values(imagesByChapter)) {
       for (const image of images) {
@@ -1706,7 +1862,7 @@ function registerIpc(): void {
     return choice.canceled || !choice.filePath ? null : choice.filePath
   }
   const safeBookName = (title: string) => title.replace(/[\\/:*?"<>|]/g, '').trim() || 'livro'
-  ipcMain.handle(CHANNELS.booksExportPdf, async (_e, bookId: string) => {
+  handle(CHANNELS.booksExportPdf, async (_e, bookId: string) => {
     try {
       const { book, world, chapters, imagesByChapter, mediaBytes } = bookExportContext(bookId)
       const { bytes } = await buildDesignedBookPdf(book, chapters, {
@@ -1727,7 +1883,7 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.booksExportEpub, async (_e, bookId: string) => {
+  handle(CHANNELS.booksExportEpub, async (_e, bookId: string) => {
     try {
       const { book, world, chapters, imagesByChapter, mediaBytes } = bookExportContext(bookId)
       const pageWidthMm = BOOK_PAGE_SIZES[book.design.pageSize].widthMm
@@ -1768,7 +1924,7 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.booksExportCoverPdf, async (_e, bookId: string) => {
+  handle(CHANNELS.booksExportCoverPdf, async (_e, bookId: string) => {
     try {
       const { book, world, chapters, imagesByChapter, mediaBytes } = bookExportContext(bookId)
       // A lombada sai do miolo diagramado de verdade.
@@ -1796,10 +1952,11 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.booksExportCoverPng, async (_e, bookId: string, png: Uint8Array) => {
+  handle(CHANNELS.booksExportCoverPng, async (_e, bookId: string, png: Uint8Array) => {
     try {
-      const book = getBook(db, bookId)
-      if (!book) throw new Error('livro-not-found')
+      const rawBook = getBook(db, bookId)
+      if (!rawBook) throw new Error('livro-not-found')
+      const book = poW(rawBook.worldId).playerMode ? { ...rawBook, title: stripSecretText(rawBook.title) } : rawBook
       const choice = await dialog.showSaveDialog({
         title: mainT('main.dialog.exportBookCover', { name: book.title }),
         defaultPath: `${safeBookName(book.title)}-capa.png`,
@@ -1812,12 +1969,13 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.wikiExportPdf, async (_e, worldId: string) => {
+  handle(CHANNELS.wikiExportPdf, async (_e, worldId: string) => {
     try {
-      const world = getWorld(db, worldId)
-      if (!world) throw new Error('world-not-found')
+      const rawWorld = getWorld(db, worldId)
+      if (!rawWorld) throw new Error('world-not-found')
+      const world = poW(worldId).playerMode ? { ...rawWorld, name: stripSecretText(rawWorld.name) } : rawWorld
       const types = listCardTypes(db, worldId)
-      const cards = listCards(db, worldId)
+      const cards = listCards(db, worldId, undefined, poW(worldId))
       const typeById = new Map(types.map((t) => [t.id, t]))
       const articles = cards.map((card) => {
         const type = card.typeId ? typeById.get(card.typeId) : undefined
@@ -1839,7 +1997,7 @@ function registerIpc(): void {
     }
   })
   // Pasta de dados (Fase 4, 0.5.0).
-  ipcMain.handle(CHANNELS.dataDirGet, () => {
+  handle(CHANNELS.dataDirGet, () => {
     try {
       const dir = dataDir()
       return ok({ dataDir: dir, isDefault: dir === defaultDataDir(), sizeBytes: dataDirSize(dir), notice: dataDirNotice })
@@ -1847,7 +2005,7 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.dataDirChoose, async () => {
+  handle(CHANNELS.dataDirChoose, async () => {
     try {
       const choice = await dialog.showOpenDialog({
         title: mainT('main.dialog.chooseDataDir'),
@@ -1859,7 +2017,7 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.dataDirReset, async () => {
+  handle(CHANNELS.dataDirReset, async () => {
     try {
       return ok(await switchDataDir(null))
     } catch (err) {
@@ -1867,7 +2025,7 @@ function registerIpc(): void {
     }
   })
   // Metas diárias (0.6.1): a meta de hoje, com progresso e histórico.
-  ipcMain.handle(CHANNELS.dailyGoalsToday, () => {
+  handle(CHANNELS.dailyGoalsToday, () => {
     try {
       return ok(getTodayGoal(db))
     } catch (err) {
@@ -1875,14 +2033,14 @@ function registerIpc(): void {
     }
   })
   // Rádio (0.6.1): músicas do PC e playlist do YouTube.
-  ipcMain.handle(CHANNELS.radioState, () => {
+  handle(CHANNELS.radioState, () => {
     try {
       return ok(getRadioState(db))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.radioPickFiles, async () => {
+  handle(CHANNELS.radioPickFiles, async () => {
     try {
       const choice = await dialog.showOpenDialog({
         title: mainT('main.dialog.addRadioMusic'),
@@ -1896,7 +2054,7 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.radioRemoveTrack, (_e, id: string) => {
+  handle(CHANNELS.radioRemoveTrack, (_e, id: string) => {
     try {
       removeRadioTrack(db, id)
       return ok(undefined)
@@ -1904,7 +2062,7 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.radioCheckTrack, (_e, id: string) => {
+  handle(CHANNELS.radioCheckTrack, (_e, id: string) => {
     try {
       const track = getRadioTrack(db, id)
       return ok({ exists: track ? radioTrackExists(track.path) : false })
@@ -1912,7 +2070,7 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.radioAddYoutube, async (_e, url: string) => {
+  handle(CHANNELS.radioAddYoutube, async (_e, url: string) => {
     try {
       const item = addYoutubePlaylist(db, url)
       // O nome da playlist é buscado na página dela (best-effort, sem
@@ -1928,7 +2086,7 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.radioRemoveYoutube, (_e, id: string) => {
+  handle(CHANNELS.radioRemoveYoutube, (_e, id: string) => {
     try {
       removeYoutubePlaylist(db, id)
       return ok(undefined)
@@ -1936,21 +2094,21 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.radioRenameYoutube, (_e, id: string, name: string) => {
+  handle(CHANNELS.radioRenameYoutube, (_e, id: string, name: string) => {
     try {
       return ok(renameYoutubePlaylist(db, id, name))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.radioFetchYoutubeTitle, async (_e, url: string) => {
+  handle(CHANNELS.radioFetchYoutubeTitle, async (_e, url: string) => {
     try {
       return ok(await fetchYouTubePlaylistTitle(url, net.fetch))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.radioSetVolume, (_e, volume: number) => {
+  handle(CHANNELS.radioSetVolume, (_e, volume: number) => {
     try {
       setRadioVolume(db, volume)
       return ok(undefined)
@@ -1958,7 +2116,7 @@ function registerIpc(): void {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.radioSetLastPlayed, (_e, source: 'local' | 'youtube' | null, trackId?: string | null) => {
+  handle(CHANNELS.radioSetLastPlayed, (_e, source: 'local' | 'youtube' | null, trackId?: string | null) => {
     try {
       setRadioLastPlayed(db, source, trackId ?? null)
       return ok(undefined)
@@ -1967,7 +2125,7 @@ function registerIpc(): void {
     }
   })
   // Rádio (0.6.12): aleatório e repetir persistem, como o volume.
-  ipcMain.handle(CHANNELS.radioSetPlaybackPrefs, (_e, prefs: { shuffle: boolean; repeat: 'off' | 'all' | 'one' }) => {
+  handle(CHANNELS.radioSetPlaybackPrefs, (_e, prefs: { shuffle: boolean; repeat: 'off' | 'all' | 'one' }) => {
     try {
       setRadioPlaybackPrefs(db, prefs)
       return ok(undefined)
@@ -1978,7 +2136,7 @@ function registerIpc(): void {
   // Títulos dos vídeos da playlist (0.6.12): oEmbed pelo `net.fetch`
   // (a rede do Chromium, com o proxy do sistema), com cache no banco —
   // o renderer nunca busca direto.
-  ipcMain.handle(CHANNELS.radioFetchYoutubeVideoTitles, async (_e, videoIds: string[]) => {
+  handle(CHANNELS.radioFetchYoutubeVideoTitles, async (_e, videoIds: string[]) => {
     try {
       return ok(await fetchYouTubeVideoTitles(db, Array.isArray(videoIds) ? videoIds : [], net.fetch))
     } catch (err) {
@@ -1986,14 +2144,14 @@ function registerIpc(): void {
     }
   })
   // Configurações do app (0.6.1): chave/valor na tabela `meta`.
-  ipcMain.handle(CHANNELS.appSettingsGet, (_e, key: string) => {
+  handle(CHANNELS.appSettingsGet, (_e, key: string) => {
     try {
       return ok(getAppSetting(db, key))
     } catch (err) {
       return fail(err)
     }
   })
-  ipcMain.handle(CHANNELS.appSettingsSet, (_e, key: string, value: string) => {
+  handle(CHANNELS.appSettingsSet, (_e, key: string, value: string) => {
     try {
       setAppSetting(db, key, value)
       // Troca de idioma (0.6.7): o renderer avisa e o main aplica na hora
