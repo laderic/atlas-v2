@@ -105,5 +105,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: atlas-mobile-apk
+          retention-days: 14
           path: ${{ env.APK_PATH }}
           if-no-files-found: error

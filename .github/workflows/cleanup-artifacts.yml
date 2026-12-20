@@ -1,0 +1,38 @@
+name: Limpar artifacts antigos
+
+# Apaga os artifacts de teste antigos para liberar o armazenamento do
+# Actions (plano gratuito: 0,5 GB). Mantém o artifact mais recente de
+# cada nome (atlas-windows, atlas-linux, atlas-mobile-apk) e apaga o
+# resto. Não toca em Releases nem em assets de Release.
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  limpar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Apagar artifacts antigos
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/actions/artifacts?per_page=100" --paginate \
+            --jq '.artifacts[] | [.id, .name, .created_at, .size_in_bytes] | @tsv' > artifacts.tsv
+          echo "Total de artifacts: $(wc -l < artifacts.tsv)"
+          # Mais recente de cada nome fica; o resto sai.
+          sort -t "$(printf '\t')" -k2,2 -k3,3r artifacts.tsv | awk -F '\t' '!seen[$2]++ {print $1}' > manter.txt
+          echo "Mantendo os IDs:"
+          cat manter.txt
+          apagados=0
+          while IFS="$(printf '\t')" read -r id nome criado tamanho; do
+            if grep -qx "$id" manter.txt; then
+              echo "mantém $nome ($id, $criado)"
+            else
+              gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id" \
+                && apagados=$((apagados + 1)) \
+                && echo "apagou $nome ($id, $criado)"
+            fi
+          done < artifacts.tsv
+          echo "Artifacts apagados: $apagados"

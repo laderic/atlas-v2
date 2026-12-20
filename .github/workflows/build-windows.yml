@@ -37,6 +37,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: atlas-windows
+          retention-days: 3
           # O .exe + os arquivos do atualizador dentro do app (0.6.13):
           # latest.yml diz qual é a versão nova e o .blockmap permite
           # baixar só o pedaço que mudou. Sem eles no Release, o
@@ -77,6 +78,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: atlas-linux
+          retention-days: 3
           # O AppImage + os arquivos do atualizador dentro do app
           # (0.6.13), pelo mesmo motivo do job do Windows.
           path: |
