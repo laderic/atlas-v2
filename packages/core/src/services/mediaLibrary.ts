@@ -104,7 +104,7 @@ export function renameWorldMedia(db: SqliteDatabase, id: string, name: string): 
   return { ...item, name: clean }
 }
 
-export type MediaUsage = 'world-cover' | 'card-cover' | 'map-background' | 'board-image' | 'sheet-file' | 'book-cover' | 'book-back' | 'chapter-image' | 'document'
+export type MediaUsage = 'world-cover' | 'card-cover' | 'map-background' | 'board-image' | 'sheet-file' | 'book-cover' | 'book-back' | 'chapter-image' | 'document' | 'wiki-block'
 
 /**
  * Onde a imagem está em uso. A biblioteca do celular usa isto para
@@ -143,6 +143,10 @@ export function mediaUsage(db: SqliteDatabase, id: string): MediaUsage[] {
   // Documento do mundo (0.6.21): apagar a mídia apagaria o documento.
   if (tableExists('documents') && has(`SELECT id FROM documents WHERE media_id = ?`)) {
     usage.push('document')
+  }
+  // Bloco de imagem da caixa da Wiki (0.6.29).
+  if (tableExists('wiki_blocks') && has(`SELECT id FROM wiki_blocks WHERE media_id = ?`)) {
+    usage.push('wiki-block')
   }
   return usage
 }

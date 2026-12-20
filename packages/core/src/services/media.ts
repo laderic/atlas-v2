@@ -127,6 +127,10 @@ export function isMediaInUse(db: SqliteDatabase, id: string): boolean {
   if (tableExists('documents')) {
     if (db.prepare(`SELECT id FROM documents WHERE media_id = ?`).get(id)) return true
   }
+  // Bloco de imagem da caixa da Wiki (0.6.29).
+  if (tableExists('wiki_blocks')) {
+    if (db.prepare(`SELECT id FROM wiki_blocks WHERE media_id = ?`).get(id)) return true
+  }
   return false
 }
 

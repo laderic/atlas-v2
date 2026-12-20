@@ -187,5 +187,14 @@ export function playerMediaIds(db: SqliteDatabase, worldId: string): Set<string>
     }
   }
   if (tableExists('documents')) add(`SELECT media_id FROM documents WHERE world_id = ?`, worldId)
+  // Bloco de imagem da caixa da Wiki (0.6.29): só o de card público —
+  // a imagem do bloco de um card secreto continua escondida.
+  if (tableExists('wiki_blocks')) {
+    add(
+      `SELECT b.media_id FROM wiki_blocks b JOIN cards c ON c.id = b.card_id
+       WHERE c.world_id = ?${cardCols.includes('secret') ? ' AND c.secret = 0' : ''} AND b.media_id IS NOT NULL`,
+      worldId,
+    )
+  }
   return ids
 }

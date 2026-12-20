@@ -408,6 +408,8 @@ export interface WikiArticleInput {
   title: string
   typeName: string
   properties: { label: string; value: string }[]
+  /** Blocos próprios da caixa da Wiki (0.6.29), já como rótulo/valor. */
+  blocks?: { label: string; value: string }[]
   paragraphs: string[]
   tags: string[]
 }
@@ -475,11 +477,15 @@ export function wikiArticleInput(
   typeName: string,
   typeSchema: { key: string; label: string }[],
   locale: Locale = 'pt-BR',
+  blocks: { label: string; value: string }[] = [],
 ): WikiArticleInput {
   return {
     title: card.title,
     typeName,
     properties: typeSchema.map((field) => ({ label: field.label, value: formatPropertyValue(card.properties[field.key], locale) })),
+    // Bloco de imagem não tem valor em texto — fica fora do PDF (a
+    // imagem continua na página da Wiki dentro do app).
+    blocks: blocks.filter((b) => b.value.trim() !== ''),
     paragraphs: cardPlainTextResolved(card.content),
     tags: extractTags(card.content as Parameters<typeof extractTags>[0]),
   }
@@ -569,8 +575,9 @@ export async function buildWikiPdf(
       articlePages.set(article, contentPageIndex + 1)
       tocEntries.push({ title: article.title, page: articlePages.get(article) ?? 0, section: false })
       drawHeading(layout, article.title, 15, 8)
-      if (article.properties.length > 0) {
-        for (const prop of article.properties) {
+      const infoRows = [...article.properties, ...(article.blocks ?? [])]
+      if (infoRows.length > 0) {
+        for (const prop of infoRows) {
           const line = `${prop.label}: ${prop.value}`
           const lines = wrapText(line, layout.regular, 10, CONTENT_W)
           drawLines(layout, lines, layout.regular, 10, 13, { color: GRAY })

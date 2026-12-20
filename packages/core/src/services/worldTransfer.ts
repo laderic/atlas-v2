@@ -16,7 +16,7 @@
  * religadas, reindexação — é uma só, nos dois lados.
  */
 import type { SqliteDatabase } from '../db/database'
-import { ensure0610, ensure0611, ensure0617, ensure061Tables, ensure0621, ensure0624, ensure0627, ensure068, ensureBaseSchema, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
+import { ensure0610, ensure0611, ensure0617, ensure061Tables, ensure0621, ensure0624, ensure0627, ensure0629, ensure068, ensureBaseSchema, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
 import { indexCard, rowToCard, syncCardLinks } from './store'
 import { stripSecretContent, stripSecretText, stripSecretValue } from './secrets'
 import { extractTags } from './content'
@@ -25,7 +25,7 @@ export const BACKUP_FORMAT = 'atlas-backup'
 export const BACKUP_VERSION = 2
 
 /** Tabelas incluídas no backup. O restore só aceita colunas que existem (PRAGMA). */
-export const BACKUP_TABLES = ['meta', 'worlds', 'media', 'folders', 'card_types', 'cards', 'card_links', 'tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'chapter_images', 'card_versions', 'card_sheets', 'character_sheets', 'documents', 'dice_rolls', 'roll_tables', 'daily_goals', 'radio_tracks'] as const
+export const BACKUP_TABLES = ['meta', 'worlds', 'media', 'folders', 'card_types', 'cards', 'card_links', 'tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'chapter_images', 'card_versions', 'card_sheets', 'character_sheets', 'documents', 'dice_rolls', 'roll_tables', 'wiki_blocks', 'daily_goals', 'radio_tracks'] as const
 
 export interface BackupManifest {
   format: typeof BACKUP_FORMAT
@@ -134,6 +134,14 @@ export function readWorldTables(db: SqliteDatabase, worldId: string): Record<str
   tables.roll_tables = rollTablesExists
     ? (db.prepare(`SELECT * FROM roll_tables WHERE world_id = ?`).all(worldId) as Record<string, unknown>[])
     : []
+  // Blocos da caixa da Wiki (0.6.29) — idem: tabela pode não existir
+  // num banco aberto por fora do openDatabase; aí vai vazia. Só os
+  // blocos dos cards deste mundo (a tabela não tem world_id).
+  const wikiBlocksExists = (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'wiki_blocks'`).get() as { n: number }).n > 0
+  const worldCardIds = new Set((tables.cards as { id: string }[]).map((c) => String(c.id)))
+  tables.wiki_blocks = wikiBlocksExists
+    ? (db.prepare(`SELECT * FROM wiki_blocks`).all() as Record<string, unknown>[]).filter((r) => worldCardIds.has(String(r.card_id)))
+    : []
   // Links só entre cards deste mundo (as duas pontas dentro dele).
   const cardIds = new Set((tables.cards as { id: string }[]).map((c) => String(c.id)))
   tables.card_links = (db.prepare(`SELECT * FROM card_links`).all() as Record<string, unknown>[]).filter(
@@ -205,7 +213,7 @@ export function verifyManifest(manifest: BackupManifest): string[] {
     // (v8, 0.4.0): calendários, eventos, quests, sessões, livros,
     // capítulos e revisões — e para as metas diárias e o Rádio
     // (v11, 0.6.1): backups anteriores não as tinham.
-    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'chapter_images', 'card_versions', 'card_sheets', 'character_sheets', 'documents', 'dice_rolls', 'roll_tables', 'daily_goals', 'radio_tracks'])
+    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'chapter_images', 'card_versions', 'card_sheets', 'character_sheets', 'documents', 'dice_rolls', 'roll_tables', 'wiki_blocks', 'daily_goals', 'radio_tracks'])
     for (const table of BACKUP_TABLES.filter((t) => !optional.has(t))) {
       if (!Array.isArray(manifest.tables[table])) problems.push('backup-tabela-ausente')
     }
@@ -272,6 +280,7 @@ export function importWorldManifest(
   ensure0621(db)
   ensure0624(db)
   ensure0627(db)
+  ensure0629(db)
   const tables = manifest.tables
   const rowsOf = (t: string): Record<string, unknown>[] => (Array.isArray(tables[t]) ? tables[t] : [])
   const worldId = String(manifest.worldId ?? '')
@@ -380,6 +389,24 @@ export function importWorldManifest(
     importSaveRows(db, 'dice_rolls', rowsOf('dice_rolls'))
     // Tabelas próprias (0.6.27): depois do mundo, que referenciam.
     importSaveRows(db, 'roll_tables', rowsOf('roll_tables'))
+    // Blocos da caixa da Wiki (0.6.29): depois dos cards e da mídia,
+    // que referenciam; bloco cuja mídia não veio entra sem imagem, e
+    // bloco de card que não veio é pulado, sem derrubar o resto.
+    importSaveRows(
+      db,
+      'wiki_blocks',
+      rowsOf('wiki_blocks')
+        .filter((row) => (db.prepare(`SELECT COUNT(*) AS n FROM cards WHERE id = ?`).get(String(row.card_id ?? '')) as { n: number }).n > 0)
+        .map((row) => ({
+          ...row,
+          media_id: bookMediaExists(row.media_id) ? row.media_id : null,
+          target_card_id:
+            typeof row.target_card_id === 'string' &&
+            (db.prepare(`SELECT COUNT(*) AS n FROM cards WHERE id = ?`).get(row.target_card_id) as { n: number }).n > 0
+              ? row.target_card_id
+              : null,
+        })),
+    )
     // Links: INSERT OR IGNORE (a PK é o trio source/target/relation).
     const linkInsert = db.prepare(
       `INSERT OR IGNORE INTO card_links (source_card_id, target_card_id, relation) VALUES (?, ?, ?)`,
@@ -654,6 +681,23 @@ export function filterTablesForPlayer(
   out.roll_tables = rowsOf('roll_tables').map((r) =>
     inWorld(r) ? { ...r, name: stripSecretText(String(r.name ?? '')), items: stripRowJson(r.items) } : r,
   )
+  // Blocos da caixa da Wiki (0.6.29): bloco de card secreto sai junto;
+  // bloco de link para card secreto sai; rótulo/texto limpos de ||…||.
+  out.wiki_blocks = rowsOf('wiki_blocks')
+    .filter(
+      (r) =>
+        !secretIds.has(String(r.card_id)) &&
+        !(r.target_card_id && secretIds.has(String(r.target_card_id))),
+    )
+    .map((r) =>
+      publicCardIds.has(String(r.card_id))
+        ? {
+            ...r,
+            label: stripSecretText(String(r.label ?? '')),
+            text: stripSecretText(String(r.text ?? '')),
+          }
+        : r,
+    )
   out.world_calendars = rowsOf('world_calendars').map((r) =>
     String(r.world_id ?? '') === worldId ? { ...r, config: stripRowJson(r.config) } : r,
   )
@@ -671,6 +715,7 @@ export function filterTablesForPlayer(
   for (const r of out.chapter_images) if (chapterIds.has(String(r.chapter_id))) ref(r.media_id)
   for (const r of out.character_sheets) if (inWorld(r)) ref(r.file_media_id)
   for (const r of out.documents) if (inWorld(r)) ref(r.media_id)
+  for (const r of out.wiki_blocks) if (publicCardIds.has(String(r.card_id))) ref(r.media_id)
   out.media = rowsOf('media')
     .filter((r) => !inWorld(r) || referenced.has(String(r.id)))
     .map((r) => (inWorld(r) ? { ...r, name: stripSecretText(String(r.name ?? '')) } : r))
