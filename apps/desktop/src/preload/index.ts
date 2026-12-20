@@ -103,6 +103,14 @@ const api: AtlasApi = {
     duplicate: (id, name) => ipcRenderer.invoke(CHANNELS.tablesDuplicate, id, name),
     roll: (id) => ipcRenderer.invoke(CHANNELS.tablesRoll, id),
   },
+  /** Blocos da caixa de informações da Wiki (0.6.29). */
+  wikiBlocks: {
+    list: (cardId) => ipcRenderer.invoke(CHANNELS.wikiBlocksList, cardId),
+    create: (input) => ipcRenderer.invoke(CHANNELS.wikiBlocksCreate, input),
+    update: (id, patch) => ipcRenderer.invoke(CHANNELS.wikiBlocksUpdate, id, patch),
+    remove: (id) => ipcRenderer.invoke(CHANNELS.wikiBlocksRemove, id),
+    reorder: (cardId, orderedIds) => ipcRenderer.invoke(CHANNELS.wikiBlocksReorder, cardId, orderedIds),
+  },
   backup: {
     now: () => ipcRenderer.invoke(CHANNELS.backupNow),
     exportZip: (destPath) => ipcRenderer.invoke(CHANNELS.backupExport, destPath),
