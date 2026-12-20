@@ -151,6 +151,10 @@ export const CHANNELS = {
   backupExportDialog: 'atlas:backup:export-dialog',
   /** Abre o diálogo "Salvar como" e exporta o save de UM mundo. */
   backupExportWorldDialog: 'atlas:backup:export-world-dialog',
+  /** Exporta a cópia do jogador de UM mundo, sem segredos (0.6.28). */
+  backupExportPlayerWorldDialog: 'atlas:backup:export-player-world-dialog',
+  /** Liga/desliga o modo jogador num mundo (0.6.28); null desliga. */
+  playerModeSet: 'atlas:player-mode:set',
   backupImportLegacyJson: 'atlas:backup:import-legacy-json',
   backupImportLegacyDb: 'atlas:backup:import-legacy-db',
   mediaGet: 'atlas:media:get',
@@ -291,6 +295,15 @@ export interface AtlasApi {
     /** Apaga UMA versão (0.6.1) — o card não muda. */
     removeVersion: (versionId: string) => Promise<IpcResult<void>>
   }
+  /** Modo jogador com segredos (0.6.28). */
+  playerMode: {
+    /**
+     * Liga o modo jogador no mundo (ou desliga, com null). Com ele
+     * ligado, o main filtra segredos de TODAS as leituras e recusa
+     * edições — a tela vira só leitura do que o jogador pode ver.
+     */
+    set: (worldId: string | null) => Promise<IpcResult<{ worldId: string | null }>>
+  }
   /** Busca (0.6.1): reconstruir o índice do zero. */
   search: {
     /** Refaz o índice de busca do zero; devolve quantos cards foram indexados. */
@@ -363,6 +376,8 @@ export interface AtlasApi {
     reminder: () => Promise<IpcResult<BackupReminderState>>
     exportDialog: () => Promise<IpcResult<{ cancelled: boolean; path?: string }>>
     exportWorldDialog: (worldId: string) => Promise<IpcResult<{ cancelled: boolean; path?: string }>>
+    /** Cópia do jogador (0.6.28): save do mundo sem nenhum segredo. */
+    exportPlayerWorldDialog: (worldId: string) => Promise<IpcResult<{ cancelled: boolean; path?: string }>>
     /** Importa um backup JSON da v1 (Atlas antigo), sem apagar nada. */
     importLegacyJson: (raw: string) => Promise<IpcResult<ImportV1Summary>>
     /** Importa direto o atlas.db da v1, sem apagar nada. */

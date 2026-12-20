@@ -92,11 +92,17 @@ export interface Card {
   pinned: boolean
   /** Canon (oficial no mundo) ou Rascunho (ainda é ideia) — 0.6.1, migração v13. */
   status: CardStatus
+  /**
+   * Card secreto (0.6.28, migração v22): some inteiro no modo jogador
+   * e na cópia exportada para os jogadores. Trechos secretos dentro
+   * do texto são marcados com `||…||` (services/secrets.ts).
+   */
+  secret: boolean
   createdAt: number
   updatedAt: number
 }
 
-export type CardPatch = Partial<Pick<Card, 'title' | 'content' | 'properties' | 'typeId' | 'folderId' | 'coverMediaId' | 'pinned' | 'status'>>
+export type CardPatch = Partial<Pick<Card, 'title' | 'content' | 'properties' | 'typeId' | 'folderId' | 'coverMediaId' | 'pinned' | 'status' | 'secret'>>
 
 /**
  * Uma versão (snapshot) do conteúdo e das propriedades de um card, com
