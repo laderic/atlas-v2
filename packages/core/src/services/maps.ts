@@ -1,6 +1,7 @@
 import type { SqliteDatabase } from '../db/database'
 import type { MapPin, MapStamp, MapSummary, WorldMap } from '../types'
 import { newId } from './store'
+import { secretCardIds, stripSecretText, type PlayerViewOptions } from './secrets'
 
 /**
  * Mapas (Fase 2, 0.3.0): importar uma imagem e colocar pins ligados a
@@ -78,22 +79,24 @@ export function rowToMapStamp(row: Record<string, unknown>): MapStamp {
   }
 }
 
-export function listMaps(db: SqliteDatabase, worldId: string): WorldMap[] {
+export function listMaps(db: SqliteDatabase, worldId: string, opts?: PlayerViewOptions): WorldMap[] {
   const rows = db.prepare(`SELECT * FROM maps WHERE world_id = ? ORDER BY created_at, rowid`).all(worldId) as Record<string, unknown>[]
-  return rows.map(rowToWorldMap)
+  const maps = rows.map(rowToWorldMap)
+  return opts?.playerMode ? maps.map((m) => ({ ...m, name: stripSecretText(m.name) })) : maps
 }
 
 /**
  * Resumos dos mapas do mundo para a home (0.6.0): cada mapa com a contagem
  * do que tem nele (pins, carimbos e caminhos), sem carregar os desenhos.
  */
-export function listMapSummaries(db: SqliteDatabase, worldId: string): MapSummary[] {
-  return listMaps(db, worldId).map((map) => {
+export function listMapSummaries(db: SqliteDatabase, worldId: string, opts?: PlayerViewOptions): MapSummary[] {
+  return listMaps(db, worldId, opts).map((map) => {
     const count = (table: string): number =>
       (db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE map_id = ?`).get(map.id) as { n: number }).n
     return {
       map,
-      pinCount: count('map_pins'),
+      // No modo jogador a contagem de pins também esconde os secretos.
+      pinCount: opts?.playerMode ? listMapPins(db, map.id, opts).length : count('map_pins'),
       stampCount: count('map_stamps'),
       pathCount: count('map_paths'),
     }
@@ -164,9 +167,12 @@ export function removeMap(db: SqliteDatabase, id: string): void {
 
 /* ---------------- pins ---------------- */
 
-export function listMapPins(db: SqliteDatabase, mapId: string): MapPin[] {
+export function listMapPins(db: SqliteDatabase, mapId: string, opts?: PlayerViewOptions): MapPin[] {
   const rows = db.prepare(`SELECT * FROM map_pins WHERE map_id = ? ORDER BY rowid`).all(mapId) as Record<string, unknown>[]
-  return rows.map(rowToMapPin)
+  const pins = rows.map(rowToMapPin)
+  if (!opts?.playerMode) return pins
+  const secretIds = secretCardIds(db)
+  return pins.filter((pin) => !secretIds.has(pin.cardId))
 }
 
 export function addMapPin(db: SqliteDatabase, input: { mapId: string; cardId: string; x: number; y: number }): MapPin {

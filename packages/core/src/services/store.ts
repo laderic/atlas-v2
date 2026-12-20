@@ -1,6 +1,7 @@
 import type { SqliteDatabase } from '../db/database'
 import { translate, type Locale } from '../locales'
 import { extractMentions, extractTags, normalizeContentDoc, normalizeTag } from './content'
+import { playerCard, playerCards, secretCardIds, type PlayerViewOptions } from './secrets'
 import { isUniqueItem } from './inventory'
 import { parseJson, toJson } from '../parseJson'
 import { parseBirthdayValue } from './calendar'
@@ -410,17 +411,20 @@ export function removeWorld(db: SqliteDatabase, id: string): void {
 }
 
 /** Contagens por tipo e cards recentes — o painel da home do mundo. */
-export function getWorldStats(db: SqliteDatabase, worldId: string): WorldStats {
+export function getWorldStats(db: SqliteDatabase, worldId: string, opts?: PlayerViewOptions): WorldStats {
   const world = getWorld(db, worldId)
   if (!world) throw new Error('world-not-found')
-  const totalCards = (db.prepare(`SELECT COUNT(*) AS n FROM cards WHERE world_id = ?`).get(worldId) as { n: number }).n
+  // No modo jogador (0.6.28) as contagens também escondem os cards
+  // secretos — nem o número total pode denunciar quantos existem.
+  const secretClause = opts?.playerMode ? ' AND secret = 0' : ''
+  const totalCards = (db.prepare(`SELECT COUNT(*) AS n FROM cards WHERE world_id = ?${secretClause}`).get(worldId) as { n: number }).n
   const totalTypes = (db.prepare(`SELECT COUNT(*) AS n FROM card_types WHERE world_id = ?`).get(worldId) as { n: number }).n
   const totalFolders = (db.prepare(`SELECT COUNT(*) AS n FROM folders WHERE world_id = ?`).get(worldId) as { n: number }).n
   const byTypeRows = db
     .prepare(
       `SELECT c.type_id AS type_id, t.name AS name, t.color AS color, COUNT(*) AS n
        FROM cards c LEFT JOIN card_types t ON t.id = c.type_id
-       WHERE c.world_id = ? GROUP BY c.type_id ORDER BY n DESC`,
+       WHERE c.world_id = ?${opts?.playerMode ? ' AND c.secret = 0' : ''} GROUP BY c.type_id ORDER BY n DESC`,
     )
     .all(worldId) as { type_id: string | null; name: string | null; color: string | null; n: number }[]
   return {
@@ -434,10 +438,10 @@ export function getWorldStats(db: SqliteDatabase, worldId: string): WorldStats {
       color: r.color,
       count: r.n,
     })),
-    recent: listCards(db, worldId).slice(0, 5),
+    recent: listCards(db, worldId, undefined, opts).slice(0, 5),
     // Fixados primeiro por atualização; destaques são os cards com capa.
-    pinned: listCards(db, worldId).filter((c) => c.pinned).slice(0, 8),
-    featured: listCards(db, worldId).filter((c) => c.coverMediaId !== null).slice(0, 6),
+    pinned: listCards(db, worldId, undefined, opts).filter((c) => c.pinned).slice(0, 8),
+    featured: listCards(db, worldId, undefined, opts).filter((c) => c.coverMediaId !== null).slice(0, 6),
   }
 }
 
@@ -618,7 +622,7 @@ export function moveFolder(db: SqliteDatabase, id: string, direction: 'up' | 'do
 
 /* ---------------- cards ---------------- */
 
-export function listCards(db: SqliteDatabase, worldId: string, filters?: CardFilters): Card[] {
+export function listCards(db: SqliteDatabase, worldId: string, filters?: CardFilters, opts?: PlayerViewOptions): Card[] {
   let sql = `SELECT * FROM cards WHERE world_id = ?`
   const params: unknown[] = [worldId]
   if (filters?.typeId !== undefined) {
@@ -643,17 +647,23 @@ export function listCards(db: SqliteDatabase, worldId: string, filters?: CardFil
     const wanted = normalizeTag(filters.tag)
     cards = cards.filter((c) => extractTags(c.content).includes(wanted))
   }
+  // Modo jogador (0.6.28): card secreto fora, trecho secreto fora.
+  if (opts?.playerMode) cards = playerCards(cards, secretCardIds(db, worldId))
   return cards
 }
 
-export function getCard(db: SqliteDatabase, id: string): Card | null {
+export function getCard(db: SqliteDatabase, id: string, opts?: PlayerViewOptions): Card | null {
   const row = db.prepare(`SELECT * FROM cards WHERE id = ?`).get(id) as Record<string, unknown> | undefined
-  return row ? rowToCard(row) : null
+  if (!row) return null
+  const card = rowToCard(row)
+  // Modo jogador (0.6.28): card secreto é como se não existisse.
+  if (opts?.playerMode) return playerCard(card, secretCardIds(db, card.worldId))
+  return card
 }
 
 export function createCard(
   db: SqliteDatabase,
-  input: { worldId: string; title: string; typeId?: string | null; folderId?: string | null; content?: Record<string, unknown>; properties?: Record<string, unknown>; coverMediaId?: string | null },
+  input: { worldId: string; title: string; typeId?: string | null; folderId?: string | null; content?: Record<string, unknown>; properties?: Record<string, unknown>; coverMediaId?: string | null; secret?: boolean },
 ): Card {
   const card: Card = {
     id: newId(),
@@ -668,6 +678,7 @@ export function createCard(
     // Card novo nasce Rascunho (ainda é ideia); o usuário marca Canon
     // quando vira oficial no mundo. Cards antigos nascem Canon (v13).
     status: 'rascunho',
+    secret: input.secret ?? false,
     createdAt: now(),
     updatedAt: now(),
   }
@@ -680,9 +691,9 @@ export function createCard(
   card.properties = cleanProperties(db, card, card.properties)
   db.transaction(() => {
     db.prepare(
-      `INSERT INTO cards (id, world_id, type_id, folder_id, title, content, properties, cover_media_id, pinned, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(card.id, card.worldId, card.typeId, card.folderId, card.title, toJson(card.content), toJson(card.properties), card.coverMediaId, 0, card.status, card.createdAt, card.updatedAt)
+      `INSERT INTO cards (id, world_id, type_id, folder_id, title, content, properties, cover_media_id, pinned, status, secret, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(card.id, card.worldId, card.typeId, card.folderId, card.title, toJson(card.content), toJson(card.properties), card.coverMediaId, 0, card.status, card.secret ? 1 : 0, card.createdAt, card.updatedAt)
     indexCard(db, card)
     syncCardLinks(db, card)
   })()
@@ -729,6 +740,7 @@ export function updateCard(db: SqliteDatabase, id: string, patch: CardPatch): Ca
     coverMediaId: patch.coverMediaId !== undefined ? patch.coverMediaId : existing.coverMediaId,
     pinned: patch.pinned !== undefined ? patch.pinned : existing.pinned,
     status: patch.status !== undefined ? (patch.status === 'rascunho' ? 'rascunho' : 'canon') : existing.status,
+    secret: patch.secret !== undefined ? patch.secret === true : existing.secret,
     updatedAt: now(),
   }
   if (!updated.title) throw new Error('card-title-required')
@@ -750,8 +762,8 @@ export function updateCard(db: SqliteDatabase, id: string, patch: CardPatch): Ca
       maybeCreateCardVersion(db, id, snapshotOf(existing), updated.updatedAt)
     }
     db.prepare(
-      `UPDATE cards SET title = ?, content = ?, properties = ?, type_id = ?, folder_id = ?, cover_media_id = ?, pinned = ?, status = ?, updated_at = ? WHERE id = ?`,
-    ).run(updated.title, toJson(updated.content), toJson(updated.properties), updated.typeId, updated.folderId, updated.coverMediaId, updated.pinned ? 1 : 0, updated.status, updated.updatedAt, updated.id)
+      `UPDATE cards SET title = ?, content = ?, properties = ?, type_id = ?, folder_id = ?, cover_media_id = ?, pinned = ?, status = ?, secret = ?, updated_at = ? WHERE id = ?`,
+    ).run(updated.title, toJson(updated.content), toJson(updated.properties), updated.typeId, updated.folderId, updated.coverMediaId, updated.pinned ? 1 : 0, updated.status, updated.secret ? 1 : 0, updated.updatedAt, updated.id)
     indexCard(db, updated)
     syncCardLinks(db, updated)
   })()
@@ -889,6 +901,8 @@ export function rowToCard(row: Record<string, unknown>): Card {
     pinned: Number(row.pinned ?? 0) === 1,
     // Mesma ideia: sem a coluna, o card é Canon (já era o mundo).
     status: row.status === 'rascunho' ? 'rascunho' : 'canon',
+    // Sem a coluna (banco anterior à v22), o card não é secreto.
+    secret: Number(row.secret ?? 0) === 1,
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
   }

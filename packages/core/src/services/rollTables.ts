@@ -3,6 +3,7 @@ import { ensure0624, ensure0627 } from '../db/migrations'
 import type { DiceRoll, RollTable, RollTableResult } from '../types'
 import type { DiceRandom } from './dice'
 import { newId } from './store'
+import { stripSecretText, type PlayerViewOptions } from './secrets'
 
 /**
  * Tabelas próprias do usuário (0.6.27, pedido do laderic depois da
@@ -84,12 +85,14 @@ function requireTable(db: SqliteDatabase, id: string): RollTable {
 }
 
 /** Tabelas do mundo, em ordem alfabética pelo nome. */
-export function listRollTables(db: SqliteDatabase, worldId: string): RollTable[] {
+export function listRollTables(db: SqliteDatabase, worldId: string, opts?: PlayerViewOptions): RollTable[] {
   ensure0627(db)
   const rows = db
     .prepare(`SELECT * FROM roll_tables WHERE world_id = ? ORDER BY name COLLATE NOCASE, created_at`)
     .all(worldId) as Record<string, unknown>[]
-  return rows.map(rowToTable)
+  const tables = rows.map(rowToTable)
+  if (!opts?.playerMode) return tables
+  return tables.map((t) => ({ ...t, name: stripSecretText(t.name), items: t.items.map(stripSecretText) }))
 }
 
 /** Cria uma tabela própria no mundo. */

@@ -77,8 +77,15 @@ export function docText(content: CardContent | TiptapNode | null | undefined): s
 export function extractMentions(content: CardContent | TiptapNode | null | undefined, out = new Set<string>()): Set<string> {
   const walk = (node: TiptapNode | undefined): void => {
     if (!node) return
-    if (node.type === 'mention' && typeof node.attrs?.id === 'string') out.add(node.attrs.id)
-    for (const c of node.content ?? []) walk(c)
+    // Menção dentro de trecho secreto ||…|| (0.6.28) não vira link:
+    // senão o backlink no card mencionado denunciaria o segredo.
+    const children = node.content ?? []
+    for (const c of children) {
+      if (c.type === 'mention' && typeof c.attrs?.id === 'string' && !inlineNodeInSecret(children, c)) {
+        out.add(c.attrs.id)
+      }
+      walk(c)
+    }
   }
   walk(asDoc(content))
   return out
@@ -90,14 +97,19 @@ export function extractTags(content: CardContent | TiptapNode | null | undefined
   const tags: string[] = []
   const walk = (node: TiptapNode | undefined): void => {
     if (!node) return
-    if (node.type === 'tagMention' && typeof node.attrs?.label === 'string') {
-      const tag = normalizeTag(node.attrs.label)
-      if (tag && !seen.has(tag)) {
-        seen.add(tag)
-        tags.push(tag)
+    // Tag dentro de trecho secreto ||…|| (0.6.28) não entra na lista
+    // de tags do mundo — ela só existe dentro do segredo.
+    const children = node.content ?? []
+    for (const c of children) {
+      if (c.type === 'tagMention' && typeof c.attrs?.label === 'string' && !inlineNodeInSecret(children, c)) {
+        const tag = normalizeTag(c.attrs.label)
+        if (tag && !seen.has(tag)) {
+          seen.add(tag)
+          tags.push(tag)
+        }
       }
+      walk(c)
     }
-    for (const c of node.content ?? []) walk(c)
   }
   walk(asDoc(content))
   return tags
@@ -486,3 +498,137 @@ export function findTrigger(text: string, cursor: number): TextTrigger | null {
 export function replaceRange(text: string, start: number, end: number, replacement: string): string {
   return text.slice(0, start) + replacement + text.slice(end)
 }
+
+/* ---------------- trechos secretos ||…|| (0.6.28) ---------------- */
+
+/**
+ * Achata os filhos em linha de um parágrafo numa string, com nós de
+ * menção/tag virando um caractere de controle + índice — assim dá para
+ * achar os trechos `||…||` mesmo com uma menção no meio do segredo, e
+ * reconstruir os nós depois sem perder as menções de fora.
+ */
+export const NODE_MARK = '\uE000'
+export const NODE_END = '\uE001'
+
+export function flattenInline(children: TiptapNode[]): { text: string; nodes: TiptapNode[] } {
+  const nodes: TiptapNode[] = []
+  let text = ''
+  for (const n of children) {
+    if (n.type === 'text') {
+      text += n.text ?? ''
+    } else {
+      text += `${NODE_MARK}${nodes.length}${NODE_END}`
+      nodes.push(n)
+    }
+  }
+  return { text, nodes }
+}
+
+/** Intervalos [início, fim) dos trechos secretos numa string achatada. */
+export function secretRanges(text: string): { start: number; end: number }[] {
+  const ranges: { start: number; end: number }[] = []
+  let i = 0
+  for (;;) {
+    const open = text.indexOf('||', i)
+    if (open === -1) break
+    const close = text.indexOf('||', open + 2)
+    if (close === -1) {
+      ranges.push({ start: open, end: text.length })
+      break
+    }
+    ranges.push({ start: open, end: close + 2 })
+    i = close + 2
+  }
+  return ranges
+}
+
+export function inSecretRanges(index: number, ranges: { start: number; end: number }[]): boolean {
+  return ranges.some((r) => index >= r.start && index < r.end)
+}
+
+/**
+ * Remove os trechos secretos de um documento de card, preservando
+ * menções e tags de fora do segredo. Menção a um card secreto
+ * (`secretCardIds`) também sai, mesmo fora de trecho secreto — o
+ * rótulo da menção é o título do card secreto, e título também é
+ * segredo. O parágrafo final só de tags fica como está (as tags dele
+ * são filtradas na leitura das tags do mundo).
+ */
+export function stripSecretContent(
+  content: CardContent | TiptapNode | null | undefined,
+  secretCardIds: ReadonlySet<string> = new Set(),
+): CardContent {
+  const doc = asDoc(content)
+  const paragraphs = (doc.content ?? []).map((p) => {
+    if (p.type !== 'paragraph') return p
+    const children = p.content ?? []
+    const { text, nodes } = flattenInline(children)
+    const ranges = secretRanges(text)
+    const hasSecretMention = nodes.some(
+      (n) => n.type === 'mention' && typeof n.attrs?.id === 'string' && secretCardIds.has(n.attrs.id),
+    )
+    if (ranges.length === 0 && !hasSecretMention) return p
+    // Reconstrói: texto fora dos trechos + nós fora dos trechos (e que
+    // não sejam menção a card secreto).
+    const out: TiptapNode[] = []
+    let buf = ''
+    const flush = () => {
+      if (buf) out.push({ type: 'text', text: buf })
+      buf = ''
+    }
+    let i = 0
+    while (i < text.length) {
+      if (inSecretRanges(i, ranges)) {
+        i++
+        continue
+      }
+      if (text[i] === NODE_MARK) {
+        const end = text.indexOf(NODE_END, i)
+        const node = nodes[Number(text.slice(i + 1, end))]
+        const isSecretMention =
+          node?.type === 'mention' && typeof node.attrs?.id === 'string' && secretCardIds.has(node.attrs.id)
+        if (node && !isSecretMention) {
+          flush()
+          out.push(node)
+        }
+        i = end + 1
+        continue
+      }
+      buf += text[i]
+      i++
+    }
+    flush()
+    // Limpa espaços duplicados que a remoção deixou nas bordas dos nós
+    // de texto (sem tocar no miolo do que o usuário escreveu).
+    for (const n of out) {
+      if (n.type === 'text' && n.text) n.text = n.text.replace(/[ \t]{2,}/g, ' ')
+    }
+    if (out.length > 0 && out[0].type === 'text') out[0].text = (out[0].text ?? '').replace(/^[ \t]+/, '')
+    const last = out[out.length - 1]
+    if (last?.type === 'text') last.text = (last.text ?? '').replace(/[ \t]+$/, '')
+    return { ...p, content: out.filter((n) => n.type !== 'text' || (n.text ?? '') !== '') }
+  })
+  // Parágrafos que ficaram vazios no fim somem (o doc vazio mantém um).
+  while (paragraphs.length > 1) {
+    const last = paragraphs[paragraphs.length - 1]
+    if (last.type === 'paragraph' && (last.content ?? []).length === 0) paragraphs.pop()
+    else break
+  }
+  if (paragraphs.length === 0) paragraphs.push({ type: 'paragraph', content: [] })
+  return { type: 'doc', content: paragraphs }
+}
+
+/**
+ * `true` quando o nó em linha (menção/tag) está dentro de um trecho
+ * secreto do parágrafo. Usado para menções e tags dentro de segredo
+ * não virarem link nem aparecerem na lista de tags.
+ */
+export function inlineNodeInSecret(children: TiptapNode[], target: TiptapNode): boolean {
+  const { text, nodes } = flattenInline(children)
+  const idx = nodes.indexOf(target)
+  if (idx === -1) return false
+  const marker = `${NODE_MARK}${idx}${NODE_END}`
+  const at = text.indexOf(marker)
+  return at !== -1 && inSecretRanges(at, secretRanges(text))
+}
+

@@ -2,6 +2,7 @@ import type { SqliteDatabase } from '../db/database'
 import type { FantasyDate, TimelineEvent, TimelineEventInput, WorldCalendar } from '../types'
 import { defaultCalendar, fantasyDayNumber, isValidFantasyDate, parseCalendarConfig } from './calendar'
 import { newId } from './store'
+import { secretCardIds, stripSecretText, type PlayerViewOptions } from './secrets'
 
 /**
  * Linha do tempo (Fase 3, 0.4.0): calendário de fantasia por mundo e
@@ -53,10 +54,22 @@ function assertFantasyDate(db: SqliteDatabase, worldId: string, date: FantasyDat
 }
 
 /** Eventos do mundo, em ordem cronológica no calendário de fantasia. */
-export function listTimelineEvents(db: SqliteDatabase, worldId: string): TimelineEvent[] {
+export function listTimelineEvents(db: SqliteDatabase, worldId: string, opts?: PlayerViewOptions): TimelineEvent[] {
   const calendar = getCalendar(db, worldId)
   const rows = db.prepare(`SELECT * FROM timeline_events WHERE world_id = ?`).all(worldId) as Record<string, unknown>[]
-  const events = rows.map(rowToTimelineEvent)
+  let events = rows.map(rowToTimelineEvent)
+  if (opts?.playerMode) {
+    // Modo jogador (0.6.28): evento ligado a card secreto perde o
+    // vínculo (o evento em si continua, sem denunciar o card) e os
+    // trechos ||…|| do título/descrição somem.
+    const secretIds = secretCardIds(db, worldId)
+    events = events.map((e) => ({
+      ...e,
+      title: stripSecretText(e.title),
+      description: stripSecretText(e.description),
+      cardId: e.cardId && secretIds.has(e.cardId) ? null : e.cardId,
+    }))
+  }
   events.sort((a, b) => fantasyDayNumber(calendar, a) - fantasyDayNumber(calendar, b))
   return events
 }

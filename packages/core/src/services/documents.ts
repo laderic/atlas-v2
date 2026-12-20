@@ -6,6 +6,7 @@ import { ensure0621 } from '../db/migrations'
 import type { DocumentKind, WorldDocument } from '../types'
 import { getMedia, hashFile, removeMedia, storeMedia } from './media'
 import { newId } from './store'
+import { stripSecretText, type PlayerViewOptions } from './secrets'
 
 /**
  * Documentos do mundo (0.6.21, pedido do laderic): uma ferramenta na
@@ -71,12 +72,13 @@ function rowToDocument(db: SqliteDatabase, row: Record<string, unknown>): WorldD
 }
 
 /** Documentos de um mundo, os mais recentes primeiro. */
-export function listDocuments(db: SqliteDatabase, worldId: string): WorldDocument[] {
+export function listDocuments(db: SqliteDatabase, worldId: string, opts?: PlayerViewOptions): WorldDocument[] {
   ensure0621(db)
   const rows = db
     .prepare(`SELECT * FROM documents WHERE world_id = ? ORDER BY created_at DESC, rowid DESC`)
     .all(worldId) as Record<string, unknown>[]
-  return rows.map((row) => rowToDocument(db, row))
+  const docs = rows.map((row) => rowToDocument(db, row))
+  return opts?.playerMode ? docs.map((d) => ({ ...d, name: stripSecretText(d.name) })) : docs
 }
 
 export function getDocument(db: SqliteDatabase, id: string): WorldDocument | null {
@@ -284,7 +286,7 @@ export function textFileToText(buffer: Buffer): string {
  * Texto para consultar um documento de texto ou Word. PDF e imagem
  * são exibidos visualmente na tela, não por aqui.
  */
-export function readDocumentText(db: SqliteDatabase, mediaDir: string, id: string): string {
+export function readDocumentText(db: SqliteDatabase, mediaDir: string, id: string, opts?: PlayerViewOptions): string {
   const doc = getDocument(db, id)
   if (!doc) throw new Error('documento-not-found')
   if (doc.kind !== 'text' && doc.kind !== 'word') {
@@ -293,5 +295,6 @@ export function readDocumentText(db: SqliteDatabase, mediaDir: string, id: strin
   const abs = join(mediaDir, doc.filePath)
   if (!existsSync(abs)) throw new Error('documento-arquivo-sumiu: o arquivo do documento não está na pasta de dados')
   const buffer = readFileSync(abs)
-  return doc.kind === 'word' ? docxToText(buffer) : textFileToText(buffer)
+  const text = doc.kind === 'word' ? docxToText(buffer) : textFileToText(buffer)
+  return opts?.playerMode ? stripSecretText(text) : text
 }

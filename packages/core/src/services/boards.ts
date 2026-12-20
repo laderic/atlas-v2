@@ -4,6 +4,7 @@ import type { Board, BoardEdge, BoardNode, BoardNodeEdge } from '../types'
 import type { Locale } from '../locales'
 import { translate } from '../locales'
 import { newId } from './store'
+import { secretCardIds, stripSecretText, type PlayerViewOptions } from './secrets'
 
 /**
  * Quadros (canvas livre, Fase 2, 0.3.0): puxar cards já feitos para o
@@ -94,9 +95,10 @@ export function rowToBoardNodeEdge(row: Record<string, unknown>): BoardNodeEdge 
   }
 }
 
-export function listBoards(db: SqliteDatabase, worldId: string): Board[] {
+export function listBoards(db: SqliteDatabase, worldId: string, opts?: PlayerViewOptions): Board[] {
   const rows = db.prepare(`SELECT * FROM boards WHERE world_id = ? ORDER BY created_at, rowid`).all(worldId) as Record<string, unknown>[]
-  return rows.map(rowToBoard)
+  const boards = rows.map(rowToBoard)
+  return opts?.playerMode ? boards.map((b) => ({ ...b, name: stripSecretText(b.name) })) : boards
 }
 
 export function getBoard(db: SqliteDatabase, id: string): Board | null {
@@ -151,9 +153,16 @@ export function removeBoard(db: SqliteDatabase, id: string): void {
 
 /* ---------------- nós (cards, texto e imagem no canvas) ---------------- */
 
-export function listBoardNodes(db: SqliteDatabase, boardId: string): BoardNode[] {
+export function listBoardNodes(db: SqliteDatabase, boardId: string, opts?: PlayerViewOptions): BoardNode[] {
   const rows = db.prepare(`SELECT * FROM board_nodes WHERE board_id = ? ORDER BY rowid`).all(boardId) as Record<string, unknown>[]
-  return rows.map(rowToBoardNode)
+  const nodes = rows.map(rowToBoardNode)
+  if (!opts?.playerMode) return nodes
+  // Modo jogador (0.6.28): nó de card secreto some do quadro; texto
+  // livre perde os trechos ||…||.
+  const secretIds = secretCardIds(db)
+  return nodes
+    .filter((n) => !(n.kind === 'card' && n.cardId && secretIds.has(n.cardId)))
+    .map((n) => (n.text ? { ...n, text: stripSecretText(n.text) } : n))
 }
 
 export function getBoardNode(db: SqliteDatabase, id: string): BoardNode | null {
@@ -353,9 +362,14 @@ export function removeBoardNode(db: SqliteDatabase, id: string): void {
 
 /* ---------------- arestas (ligações = relações reais) ---------------- */
 
-export function listBoardEdges(db: SqliteDatabase, boardId: string): BoardEdge[] {
+export function listBoardEdges(db: SqliteDatabase, boardId: string, opts?: PlayerViewOptions): BoardEdge[] {
   const rows = db.prepare(`SELECT * FROM board_edges WHERE board_id = ? ORDER BY rowid`).all(boardId) as Record<string, unknown>[]
-  return rows.map(rowToBoardEdge)
+  const edges = rows.map(rowToBoardEdge)
+  if (!opts?.playerMode) return edges
+  const secretIds = secretCardIds(db)
+  return edges
+    .filter((e) => !secretIds.has(e.sourceCardId) && !secretIds.has(e.targetCardId))
+    .map((e) => (e.label ? { ...e, label: stripSecretText(e.label) } : e))
 }
 
 export function addBoardEdge(
@@ -419,9 +433,15 @@ export function removeBoardEdge(db: SqliteDatabase, id: string): void {
 
 /* ------------- ligações do quadro (nós que não são card, 0.6.10) ------------- */
 
-export function listBoardNodeEdges(db: SqliteDatabase, boardId: string): BoardNodeEdge[] {
+export function listBoardNodeEdges(db: SqliteDatabase, boardId: string, opts?: PlayerViewOptions): BoardNodeEdge[] {
   const rows = db.prepare(`SELECT * FROM board_node_edges WHERE board_id = ? ORDER BY rowid`).all(boardId) as Record<string, unknown>[]
-  return rows.map(rowToBoardNodeEdge)
+  const edges = rows.map(rowToBoardNodeEdge)
+  if (!opts?.playerMode) return edges
+  // Ligação que toca nó de card secreto some junto com o nó.
+  const visibleNodeIds = new Set(listBoardNodes(db, boardId, opts).map((n) => n.id))
+  return edges
+    .filter((e) => visibleNodeIds.has(e.fromNodeId) && visibleNodeIds.has(e.toNodeId))
+    .map((e) => (e.label ? { ...e, label: stripSecretText(e.label) } : e))
 }
 
 /**

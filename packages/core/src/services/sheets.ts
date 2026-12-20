@@ -1,6 +1,7 @@
 import type { SqliteDatabase } from '../db/database'
 import type { CardSheet, SpreadsheetCellStyle, SpreadsheetSheetData } from '../types'
 import { cellRefName, isValidCellRef, parseCellRef } from './formula'
+import { secretCardIds, stripSecretValue, type PlayerViewOptions } from './secrets'
 
 /**
  * Planilha da ficha do card (Fase 3, 0.4.0): uma grade por card, com as
@@ -201,9 +202,11 @@ export function parseSheetCells(raw: string | null | undefined): Record<string, 
   }
 }
 
-export function getSheet(db: SqliteDatabase, cardId: string): CardSheet {
+export function getSheet(db: SqliteDatabase, cardId: string, opts?: PlayerViewOptions): CardSheet {
+  if (opts?.playerMode && secretCardIds(db).has(cardId)) return { cardId, cells: {} }
   const row = db.prepare(`SELECT cells FROM card_sheets WHERE card_id = ?`).get(cardId) as { cells: string } | undefined
-  return { cardId, cells: row ? parseSheetCells(row.cells) : {} }
+  const cells = row ? parseSheetCells(row.cells) : {}
+  return { cardId, cells: opts?.playerMode ? stripSecretValue(cells) : cells }
 }
 
 /** Grava a planilha inteira do card (substitui as células). */

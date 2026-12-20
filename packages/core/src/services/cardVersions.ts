@@ -4,6 +4,7 @@ import { parseJson, toJson } from '../parseJson'
 import { docText } from './content'
 import { countWords } from './calendar'
 import { newId } from './store'
+import type { PlayerViewOptions } from './secrets'
 
 /**
  * Histórico de versões dos cards (0.6.1): igual às revisões de
@@ -94,7 +95,10 @@ export function maybeCreateCardVersion(db: SqliteDatabase, cardId: string, previ
 }
 
 /** Versões de um card, da mais recente para a mais antiga. */
-export function listCardVersions(db: SqliteDatabase, cardId: string): CardVersion[] {
+export function listCardVersions(db: SqliteDatabase, cardId: string, opts?: PlayerViewOptions): CardVersion[] {
+  // Histórico é texto antigo: no modo jogador não aparece (pode
+  // conter o que hoje é segredo, inclusive título antigo).
+  if (opts?.playerMode) return []
   const rows = db.prepare(`SELECT * FROM card_versions WHERE card_id = ? ORDER BY created_at DESC, rowid DESC`).all(cardId) as Record<string, unknown>[]
   return rows.map(rowToVersion)
 }

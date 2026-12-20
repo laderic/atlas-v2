@@ -18,6 +18,8 @@
 import type { SqliteDatabase } from '../db/database'
 import { ensure0610, ensure0611, ensure0617, ensure061Tables, ensure0621, ensure0624, ensure0627, ensure068, ensureBaseSchema, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
 import { indexCard, rowToCard, syncCardLinks } from './store'
+import { stripSecretContent, stripSecretText, stripSecretValue } from './secrets'
+import { extractTags } from './content'
 
 export const BACKUP_FORMAT = 'atlas-backup'
 export const BACKUP_VERSION = 2
@@ -35,6 +37,12 @@ export interface BackupManifest {
    * `scope` — são tratados como 'full'.
    */
   scope?: 'full' | 'world'
+  /**
+   * Cópia do jogador (0.6.28): manifesto exportado SEM segredos —
+   * cards secretos fora, trechos `||…||` removidos, histórico e
+   * mídia só de segredo fora. Quem importa trata como save normal.
+   */
+  playerCopy?: boolean
   /** Mundo do save, quando scope === 'world'. */
   worldId?: string
   worldName?: string
@@ -414,4 +422,286 @@ export function importWorldManifest(
     syncCardLinks(db, card)
   }
   return summary
+}
+
+/* ---------------- cópia do jogador, sem segredos (0.6.28) ---------------- */
+
+type Row = Record<string, unknown>
+
+function parseRowJson(value: unknown): unknown {
+  if (typeof value !== 'string') return value
+  try {
+    return JSON.parse(value) as unknown
+  } catch {
+    return value
+  }
+}
+
+function stripRowJson(value: unknown): unknown {
+  const parsed = parseRowJson(value)
+  const clean = stripSecretValue(parsed)
+  return typeof value === 'string' ? JSON.stringify(clean) : clean
+}
+
+/**
+ * Transforma as tabelas de um manifesto removendo TODOS os segredos
+ * de UM mundo (a cópia do jogador): cards secretos fora; trechos
+ * `||…||` fora de qualquer texto; menções, ligações, pins, nós de
+ * quadro e vínculos com card secreto fora; histórico de versões de
+ * card e revisões de capítulo fora (texto antigo pode conter o que
+ * hoje é segredo); mídia só referenciada por segredo (ou solta na
+ * biblioteca) fora. Os outros mundos do manifesto (backup completo)
+ * não são tocados. O banco original não muda — isto é só a cópia.
+ */
+export function filterTablesForPlayer(
+  tables: Record<string, Row[]>,
+  worldId: string,
+): Record<string, Row[]> {
+  const rowsOf = (t: string): Row[] => (Array.isArray(tables[t]) ? tables[t] : [])
+  const inWorld = (row: Row) => String(row.world_id ?? '') === worldId
+  const secretIds = new Set(
+    rowsOf('cards')
+      .filter((r) => inWorld(r) && Number(r.secret ?? 0) === 1)
+      .map((r) => String(r.id)),
+  )
+  const out: Record<string, Row[]> = { ...tables }
+
+  // Cards públicos, limpos.
+  out.cards = rowsOf('cards')
+    .filter((r) => !(inWorld(r) && secretIds.has(String(r.id))))
+    .map((r) => {
+      if (!inWorld(r)) return r
+      const properties = parseRowJson(r.properties)
+      const cleanProps: Record<string, unknown> = {}
+      if (properties && typeof properties === 'object' && !Array.isArray(properties)) {
+        for (const [key, value] of Object.entries(properties as Record<string, unknown>)) {
+          if (typeof value === 'string' && secretIds.has(value)) continue
+          cleanProps[key] = Array.isArray(value)
+            ? stripSecretValue(value.filter((v) => !(typeof v === 'string' && secretIds.has(v))))
+            : stripSecretValue(value)
+        }
+      }
+      const content = parseRowJson(r.content)
+      return {
+        ...r,
+        title: stripSecretText(String(r.title ?? '')),
+        content: JSON.stringify(
+          stripSecretContent(
+            content && typeof content === 'object' ? (content as Record<string, unknown>) : {},
+            secretIds,
+          ),
+        ),
+        properties: JSON.stringify(cleanProps),
+        secret: 0,
+      }
+    })
+  const publicCardIds = new Set(out.cards.filter(inWorld).map((r) => String(r.id)))
+
+  out.worlds = rowsOf('worlds').map((r) =>
+    String(r.id) === worldId
+      ? {
+          ...r,
+          name: stripSecretText(String(r.name ?? '')),
+          description: typeof r.description === 'string' ? stripSecretText(r.description) : r.description,
+          settings: stripRowJson(r.settings),
+        }
+      : r,
+  )
+  out.folders = rowsOf('folders').map((r) =>
+    inWorld(r) ? { ...r, name: stripSecretText(String(r.name ?? '')) } : r,
+  )
+  out.card_types = rowsOf('card_types').map((r) =>
+    inWorld(r) ? { ...r, name: stripSecretText(String(r.name ?? '')) } : r,
+  )
+
+  // Tags: só as que continuam existindo nos cards públicos.
+  const visibleTags = new Set<string>()
+  for (const card of out.cards.filter(inWorld)) {
+    for (const tag of extractTags(parseRowJson(card.content) as Record<string, unknown>)) {
+      visibleTags.add(tag)
+    }
+  }
+  out.tags = rowsOf('tags')
+    .filter((r) => !inWorld(r) || visibleTags.has(String(r.name ?? '').trim().toLowerCase()))
+    .map((r) =>
+      inWorld(r) && typeof r.description === 'string'
+        ? { ...r, description: stripSecretText(r.description) }
+        : r,
+    )
+
+  out.card_links = rowsOf('card_links').filter(
+    (r) => !secretIds.has(String(r.source_card_id)) && !secretIds.has(String(r.target_card_id)),
+  )
+
+  const boardIds = new Set(rowsOf('boards').filter(inWorld).map((r) => String(r.id)))
+  out.boards = rowsOf('boards').map((r) =>
+    inWorld(r) ? { ...r, name: stripSecretText(String(r.name ?? '')) } : r,
+  )
+  const removedNodeIds = new Set<string>()
+  out.board_nodes = rowsOf('board_nodes').filter((r) => {
+    if (!boardIds.has(String(r.board_id))) return true
+    if (r.card_id && secretIds.has(String(r.card_id))) {
+      removedNodeIds.add(String(r.id))
+      return false
+    }
+    return true
+  }).map((r) =>
+    boardIds.has(String(r.board_id)) && typeof r.text === 'string'
+      ? { ...r, text: stripSecretText(r.text) }
+      : r,
+  )
+  out.board_edges = rowsOf('board_edges')
+    .filter(
+      (r) =>
+        !boardIds.has(String(r.board_id)) ||
+        (!secretIds.has(String(r.source_card_id)) && !secretIds.has(String(r.target_card_id))),
+    )
+    .map((r) =>
+      boardIds.has(String(r.board_id)) && typeof r.label === 'string'
+        ? { ...r, label: stripSecretText(r.label) }
+        : r,
+    )
+  out.board_node_edges = rowsOf('board_node_edges')
+    .filter(
+      (r) =>
+        !boardIds.has(String(r.board_id)) ||
+        (!removedNodeIds.has(String(r.from_node_id)) && !removedNodeIds.has(String(r.to_node_id))),
+    )
+    .map((r) =>
+      boardIds.has(String(r.board_id)) && typeof r.label === 'string'
+        ? { ...r, label: stripSecretText(r.label) }
+        : r,
+    )
+
+  const mapIds = new Set(rowsOf('maps').filter(inWorld).map((r) => String(r.id)))
+  out.maps = rowsOf('maps').map((r) =>
+    inWorld(r) ? { ...r, name: stripSecretText(String(r.name ?? '')) } : r,
+  )
+  out.map_pins = rowsOf('map_pins').filter(
+    (r) => !mapIds.has(String(r.map_id)) || !secretIds.has(String(r.card_id)),
+  )
+
+  out.timeline_events = rowsOf('timeline_events').map((r) =>
+    inWorld(r)
+      ? {
+          ...r,
+          title: stripSecretText(String(r.title ?? '')),
+          description: stripSecretText(String(r.description ?? '')),
+          card_id: r.card_id && secretIds.has(String(r.card_id)) ? null : r.card_id,
+        }
+      : r,
+  )
+  out.quests = rowsOf('quests').map((r) =>
+    inWorld(r)
+      ? { ...r, title: stripSecretText(String(r.title ?? '')), description: stripSecretText(String(r.description ?? '')) }
+      : r,
+  )
+  const questIds = new Set(rowsOf('quests').filter(inWorld).map((r) => String(r.id)))
+  out.quest_cards = rowsOf('quest_cards').filter(
+    (r) => !questIds.has(String(r.quest_id)) || !secretIds.has(String(r.card_id)),
+  )
+  out.sessions = rowsOf('sessions').map((r) =>
+    inWorld(r)
+      ? { ...r, title: stripSecretText(String(r.title ?? '')), notes: stripSecretText(String(r.notes ?? '')) }
+      : r,
+  )
+
+  const bookIds = new Set(rowsOf('books').filter(inWorld).map((r) => String(r.id)))
+  out.books = rowsOf('books').map((r) =>
+    inWorld(r)
+      ? {
+          ...r,
+          title: stripSecretText(String(r.title ?? '')),
+          author: stripSecretText(String(r.author ?? '')),
+          synopsis: stripSecretText(String(r.synopsis ?? '')),
+        }
+      : r,
+  )
+  const chapterIds = new Set(
+    rowsOf('chapters').filter((r) => bookIds.has(String(r.book_id))).map((r) => String(r.id)),
+  )
+  out.chapters = rowsOf('chapters').map((r) =>
+    bookIds.has(String(r.book_id))
+      ? { ...r, title: stripSecretText(String(r.title ?? '')), content: stripSecretText(String(r.content ?? '')) }
+      : r,
+  )
+  // Histórico fora: revisão/versão antiga pode conter o segredo.
+  out.chapter_revisions = rowsOf('chapter_revisions').filter(
+    (r) => !chapterIds.has(String(r.chapter_id)),
+  )
+  out.chapter_images = rowsOf('chapter_images').map((r) =>
+    chapterIds.has(String(r.chapter_id)) && typeof r.caption === 'string'
+      ? { ...r, caption: stripSecretText(r.caption) }
+      : r,
+  )
+  out.card_versions = rowsOf('card_versions').filter((r) => !publicCardIds.has(String(r.card_id)) && !secretIds.has(String(r.card_id)))
+  out.card_sheets = rowsOf('card_sheets')
+    .filter((r) => !secretIds.has(String(r.card_id)))
+    .map((r) => (publicCardIds.has(String(r.card_id)) ? { ...r, cells: stripRowJson(r.cells) } : r))
+  out.character_sheets = rowsOf('character_sheets')
+    .filter((r) => !(inWorld(r) && r.card_id && secretIds.has(String(r.card_id))))
+    .map((r) =>
+      inWorld(r)
+        ? { ...r, name: stripSecretText(String(r.name ?? '')), data: stripRowJson(r.data) }
+        : r,
+    )
+  out.documents = rowsOf('documents').map((r) =>
+    inWorld(r) ? { ...r, name: stripSecretText(String(r.name ?? '')) } : r,
+  )
+  out.dice_rolls = rowsOf('dice_rolls').map((r) =>
+    inWorld(r) && typeof r.label === 'string' ? { ...r, label: stripSecretText(r.label) } : r,
+  )
+  out.roll_tables = rowsOf('roll_tables').map((r) =>
+    inWorld(r) ? { ...r, name: stripSecretText(String(r.name ?? '')), items: stripRowJson(r.items) } : r,
+  )
+  out.world_calendars = rowsOf('world_calendars').map((r) =>
+    String(r.world_id ?? '') === worldId ? { ...r, config: stripRowJson(r.config) } : r,
+  )
+
+  // Mídia do mundo: só a referenciada por algo público que sobrou.
+  const referenced = new Set<string>()
+  const ref = (value: unknown) => {
+    if (typeof value === 'string' && value) referenced.add(value)
+  }
+  for (const r of out.worlds) if (String(r.id) === worldId) ref(r.cover_media_id)
+  for (const r of out.cards) if (inWorld(r)) ref(r.cover_media_id)
+  for (const r of out.maps) if (inWorld(r)) ref(r.background_media_id)
+  for (const r of out.board_nodes) if (boardIds.has(String(r.board_id))) ref(r.media_id)
+  for (const r of out.books) if (inWorld(r)) { ref(r.cover_media_id); ref(r.back_media_id) }
+  for (const r of out.chapter_images) if (chapterIds.has(String(r.chapter_id))) ref(r.media_id)
+  for (const r of out.character_sheets) if (inWorld(r)) ref(r.file_media_id)
+  for (const r of out.documents) if (inWorld(r)) ref(r.media_id)
+  out.media = rowsOf('media')
+    .filter((r) => !inWorld(r) || referenced.has(String(r.id)))
+    .map((r) => (inWorld(r) ? { ...r, name: stripSecretText(String(r.name ?? '')) } : r))
+
+  return out
+}
+
+/**
+ * Manifesto da cópia do jogador de UM mundo (0.6.28): o mesmo save de
+ * mundo, sem nenhum segredo. Importar a cópia em outro Atlas (ou no
+ * celular) mostra só o que o jogador pode ver — porque o resto não
+ * está no arquivo.
+ */
+export function buildPlayerWorldManifest(
+  db: SqliteDatabase,
+  worldId: string,
+): { manifest: BackupManifest; mediaFilePaths: string[] } {
+  const { manifest } = buildWorldManifest(db, worldId)
+  const tables = filterTablesForPlayer(manifest.tables, worldId)
+  const playerManifest: BackupManifest = {
+    ...manifest,
+    playerCopy: true,
+    worldName: stripSecretText(manifest.worldName ?? ''),
+    tables,
+  }
+  const seen = new Set<string>()
+  const mediaFilePaths: string[] = []
+  for (const row of tables.media as { file_path: string }[]) {
+    if (seen.has(row.file_path)) continue
+    seen.add(row.file_path)
+    mediaFilePaths.push(row.file_path)
+  }
+  return { manifest: playerManifest, mediaFilePaths }
 }

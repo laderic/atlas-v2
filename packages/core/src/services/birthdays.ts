@@ -3,6 +3,7 @@ import { parseJson } from '../parseJson'
 import type { CardBirthday } from '../types'
 import { daysPerYear, daysUntilMonthDay, fantasyDayNumber, isValidFantasyDate, parseBirthdayValue } from './calendar'
 import { getCalendar } from './timeline'
+import { secretCardIds, stripSecretText, type PlayerViewOptions } from './secrets'
 
 /**
  * Aniversários da linha do tempo (0.4.4): a data de nascimento vive na
@@ -14,15 +15,17 @@ import { getCalendar } from './timeline'
  */
 
 /** Aniversários do mundo, ordenados pelo dia do ano no calendário de fantasia. */
-export function listBirthdays(db: SqliteDatabase, worldId: string): CardBirthday[] {
+export function listBirthdays(db: SqliteDatabase, worldId: string, opts?: PlayerViewOptions): CardBirthday[] {
   const calendar = getCalendar(db, worldId)
   const yearDays = daysPerYear(calendar)
   const current = calendar.currentDate ?? null
   const currentValid = current !== null && isValidFantasyDate(calendar, current) ? current : null
   const todayDoy = currentValid ? fantasyDayNumber(calendar, currentValid) - (currentValid.year - 1) * yearDays : null
   const rows = db.prepare(`SELECT id, title, properties FROM cards WHERE world_id = ?`).all(worldId) as Record<string, unknown>[]
+  const secretIds = opts?.playerMode ? secretCardIds(db, worldId) : new Set<string>()
   const out: CardBirthday[] = []
   for (const row of rows) {
+    if (secretIds.has(String(row.id))) continue
     const props = parseJson<Record<string, unknown>>(String(row.properties ?? '{}'), {})
     const value = parseBirthdayValue(props.nascimento)
     if (!value) continue
@@ -42,7 +45,7 @@ export function listBirthdays(db: SqliteDatabase, worldId: string): CardBirthday
     }
     out.push({
       cardId: String(row.id),
-      title: String(row.title),
+      title: opts?.playerMode ? stripSecretText(String(row.title)) : String(row.title),
       day: value.day,
       month: value.month,
       year: value.year,

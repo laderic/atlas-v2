@@ -3,6 +3,7 @@ import type { Quest, QuestStatus, Session } from '../types'
 import type { Locale } from '../locales'
 import { translate } from '../locales'
 import { newId } from './store'
+import { secretCardIds, stripSecretText, type PlayerViewOptions } from './secrets'
 
 /**
  * Quests e sessões de campanha (Fase 3, 0.4.0) — tudo por mundo.
@@ -48,9 +49,11 @@ function assertCardInWorld(db: SqliteDatabase, worldId: string, cardId: string):
 
 /* ---------------- quests ---------------- */
 
-export function listQuests(db: SqliteDatabase, worldId: string): Quest[] {
+export function listQuests(db: SqliteDatabase, worldId: string, opts?: PlayerViewOptions): Quest[] {
   const rows = db.prepare(`SELECT * FROM quests WHERE world_id = ? ORDER BY created_at`).all(worldId) as Record<string, unknown>[]
-  return rows.map(rowToQuest)
+  const quests = rows.map(rowToQuest)
+  if (!opts?.playerMode) return quests
+  return quests.map((q) => ({ ...q, title: stripSecretText(q.title), description: stripSecretText(q.description) }))
 }
 
 export function getQuest(db: SqliteDatabase, id: string): Quest | null {
@@ -110,9 +113,12 @@ export function removeQuest(db: SqliteDatabase, id: string): void {
 }
 
 /** Cards ligados a uma quest (ids, na ordem em que foram ligados). */
-export function listQuestCards(db: SqliteDatabase, questId: string): string[] {
+export function listQuestCards(db: SqliteDatabase, questId: string, opts?: PlayerViewOptions): string[] {
   const rows = db.prepare(`SELECT card_id FROM quest_cards WHERE quest_id = ? ORDER BY rowid`).all(questId) as { card_id: string }[]
-  return rows.map((r) => String(r.card_id))
+  const ids = rows.map((r) => String(r.card_id))
+  if (!opts?.playerMode) return ids
+  const secretIds = secretCardIds(db)
+  return ids.filter((id) => !secretIds.has(id))
 }
 
 export function addQuestCard(db: SqliteDatabase, questId: string, cardId: string): void {
@@ -142,9 +148,11 @@ function rowToSession(row: Record<string, unknown>): Session {
 }
 
 /** Sessões do mundo, da mais recente para a mais antiga (data real). */
-export function listSessions(db: SqliteDatabase, worldId: string): Session[] {
+export function listSessions(db: SqliteDatabase, worldId: string, opts?: PlayerViewOptions): Session[] {
   const rows = db.prepare(`SELECT * FROM sessions WHERE world_id = ? ORDER BY date DESC, created_at DESC`).all(worldId) as Record<string, unknown>[]
-  return rows.map(rowToSession)
+  const sessions = rows.map(rowToSession)
+  if (!opts?.playerMode) return sessions
+  return sessions.map((s) => ({ ...s, title: stripSecretText(s.title), notes: stripSecretText(s.notes) }))
 }
 
 export function getSession(db: SqliteDatabase, id: string): Session | null {

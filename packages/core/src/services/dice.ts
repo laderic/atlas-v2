@@ -2,6 +2,7 @@ import type { SqliteDatabase } from '../db/database'
 import { ensure0624 } from '../db/migrations'
 import type { DiceKind, DiceRoll, DiceRollItem, DiceSelectionEntry, SpecialDiceFace } from '../types'
 import { newId } from './store'
+import { stripSecretText, type PlayerViewOptions } from './secrets'
 
 /**
  * Sistema de dados (0.6.24, pedido do laderic): uma bola flutuante que
@@ -272,12 +273,14 @@ export function recordDiceRoll(
 }
 
 /** Histórico do mundo, a jogada mais recente primeiro. */
-export function listDiceRolls(db: SqliteDatabase, worldId: string, limit = 100): DiceRoll[] {
+export function listDiceRolls(db: SqliteDatabase, worldId: string, limit = 100, opts?: PlayerViewOptions): DiceRoll[] {
   ensure0624(db)
   const rows = db
     .prepare(`SELECT * FROM dice_rolls WHERE world_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?`)
     .all(worldId, Math.max(1, Math.min(500, Math.floor(limit) || 100))) as Record<string, unknown>[]
-  return rows.map(rowToRoll)
+  const rolls = rows.map(rowToRoll)
+  if (!opts?.playerMode) return rolls
+  return rolls.map((r) => (r.label ? { ...r, label: stripSecretText(r.label) } : r))
 }
 
 /** Apaga o histórico inteiro do mundo. Devolve quantas jogadas saíram. */

@@ -3,6 +3,8 @@ import { ensureTagsTable } from '../db/migrations'
 import { normalizeTag } from './content'
 import { newId } from './store'
 import type { TagMeta } from '../types'
+import { stripSecretText, type PlayerViewOptions } from './secrets'
+import { listWorldTags } from './links'
 
 /**
  * Metadados das tags (0.2.3): cada tag de um mundo pode ter uma descrição
@@ -10,12 +12,18 @@ import type { TagMeta } from '../types'
  * As tags em si continuam vivendo no conteúdo dos cards (nós tagMention);
  * aqui fica só a descrição (e a cor), por (mundo, tag normalizada).
  */
-export function listTagMeta(db: SqliteDatabase, worldId: string): TagMeta[] {
+export function listTagMeta(db: SqliteDatabase, worldId: string, opts?: PlayerViewOptions): TagMeta[] {
   ensureTagsTable(db)
   const rows = db
     .prepare(`SELECT name, description, color FROM tags WHERE world_id = ? ORDER BY name COLLATE NOCASE`)
     .all(worldId) as { name: string; description: string | null; color: string | null }[]
-  return rows.map((r) => ({ tag: normalizeTag(r.name), description: r.description, color: r.color }))
+  const metas = rows.map((r) => ({ tag: normalizeTag(r.name), description: r.description, color: r.color }))
+  if (!opts?.playerMode) return metas
+  // Tag que só existe em card/trecho secreto não aparece para o jogador.
+  const visible = new Set(listWorldTags(db, worldId, opts).map((t) => t.tag))
+  return metas
+    .filter((m) => visible.has(m.tag))
+    .map((m) => ({ ...m, description: m.description ? stripSecretText(m.description) : m.description }))
 }
 
 export function getTagDescription(db: SqliteDatabase, worldId: string, tag: string): string | null {

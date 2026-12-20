@@ -5,14 +5,20 @@
  * 'mention'), não só um desenho: quando o conteúdo do card muda, os links
  * são sincronizados DENTRO da mesma transação da escrita — o mesmo padrão
  * do índice de busca (revisão, item 6).
+ *
+ * Modo jogador (0.6.28): com `playerMode`, menções/backlinks escondem
+ * cards secretos e trechos secretos, e a busca não encontra segredo —
+ * nem pelo título do card secreto, nem por palavra que só existe
+ * dentro de um trecho `||…||`.
  */
 import type { SqliteDatabase } from '../db/database'
-import { extractTags } from './content'
+import { asDoc, extractTags, plainText } from './content'
+import { playerCards, secretCardIds, type PlayerViewOptions } from './secrets'
 import { listCards, rowToCard } from './store'
 import type { Card } from '../types'
 
 /** Cards que este card menciona. */
-export function listMentions(db: SqliteDatabase, cardId: string): Card[] {
+export function listMentions(db: SqliteDatabase, cardId: string, opts?: PlayerViewOptions): Card[] {
   const rows = db
     .prepare(
       `SELECT c.* FROM cards c
@@ -21,11 +27,18 @@ export function listMentions(db: SqliteDatabase, cardId: string): Card[] {
        ORDER BY c.title COLLATE NOCASE`,
     )
     .all(cardId) as Record<string, unknown>[]
-  return rows.map(rowToCard)
+  const cards = rows.map(rowToCard)
+  if (!opts?.playerMode) return cards
+  // Se o próprio card é secreto, no modo jogador ele não existe —
+  // nem as menções dele aparecem.
+  const worldId = cards[0]?.worldId
+  const secretIds = secretCardIds(db, worldId)
+  if (secretIds.has(cardId)) return []
+  return playerCards(cards, secretIds)
 }
 
 /** Cards que mencionam este card (backlinks). */
-export function listBacklinks(db: SqliteDatabase, cardId: string): Card[] {
+export function listBacklinks(db: SqliteDatabase, cardId: string, opts?: PlayerViewOptions): Card[] {
   const rows = db
     .prepare(
       `SELECT c.* FROM cards c
@@ -34,13 +47,21 @@ export function listBacklinks(db: SqliteDatabase, cardId: string): Card[] {
        ORDER BY c.title COLLATE NOCASE`,
     )
     .all(cardId) as Record<string, unknown>[]
-  return rows.map(rowToCard)
+  const cards = rows.map(rowToCard)
+  if (!opts?.playerMode) return cards
+  const secretIds = secretCardIds(db, cards[0]?.worldId)
+  if (secretIds.has(cardId)) return []
+  return playerCards(cards, secretIds)
 }
 
 /** Todas as tags usadas num mundo, com contagem, ordenadas por uso. */
-export function listWorldTags(db: SqliteDatabase, worldId: string): { tag: string; count: number }[] {
+export function listWorldTags(
+  db: SqliteDatabase,
+  worldId: string,
+  opts?: PlayerViewOptions,
+): { tag: string; count: number }[] {
   const counts = new Map<string, number>()
-  for (const card of listCards(db, worldId)) {
+  for (const card of listCards(db, worldId, undefined, opts)) {
     for (const tag of extractTags(card.content)) {
       counts.set(tag, (counts.get(tag) ?? 0) + 1)
     }
@@ -50,12 +71,44 @@ export function listWorldTags(db: SqliteDatabase, worldId: string): { tag: strin
     .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
 }
 
+/** Normaliza para comparar com a busca: minúsculas, sem acentos. */
+function normalizeForSearch(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+}
+
+/**
+ * `true` quando todos os termos da busca aparecem (como prefixo de
+ * palavra, igual ao FTS) no texto VISÍVEL do card já limpo de
+ * segredos. É a conferência que impede a busca do modo jogador de
+ * achar um card por palavra que só existe no trecho secreto: o
+ * índice FTS continua completo (o mestre busca nos segredos dele),
+ * mas o resultado só entra se casar com o que o jogador pode ver.
+ */
+function matchesVisibleText(card: Card, tokens: string[]): boolean {
+  const visible = normalizeForSearch(
+    `${card.title} ${plainText(asDoc(card.content))} ${JSON.stringify(card.properties)}`,
+  )
+  const words = visible.match(/[\p{L}\p{N}]+/gu) ?? []
+  return tokens.every((token) => {
+    const wanted = normalizeForSearch(token)
+    return words.some((w) => w.startsWith(wanted))
+  })
+}
+
 /**
  * Busca FTS5 na interface. A consulta do usuário é higienizada: só ficam
  * letras e números (o tokenizador remove diacríticos), cada termo vira uma
  * busca por prefixo — `MATCH ?` com parâmetro ligado, nunca interpolado.
  */
-export function searchCards(db: SqliteDatabase, worldId: string, query: string): Card[] {
+export function searchCards(
+  db: SqliteDatabase,
+  worldId: string,
+  query: string,
+  opts?: PlayerViewOptions,
+): Card[] {
   const tokens = [...new Set(query.match(/[\p{L}\p{N}]+/gu) ?? [])].slice(0, 8)
   if (tokens.length === 0) return []
   const match = tokens.map((t) => `"${t.replace(/"/g, '""')}"*`).join(' ')
@@ -67,5 +120,9 @@ export function searchCards(db: SqliteDatabase, worldId: string, query: string):
        ORDER BY bm25(search_index)`,
     )
     .all(worldId, match) as Record<string, unknown>[]
-  return rows.map(rowToCard)
+  const cards = rows.map(rowToCard)
+  if (!opts?.playerMode) return cards
+  return playerCards(cards, secretCardIds(db, worldId)).filter((card) =>
+    matchesVisibleText(card, tokens),
+  )
 }

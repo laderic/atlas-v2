@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import type { SqliteDatabase } from '../db/database'
 import { newId } from './store'
+import { playerMediaIds, stripSecretText, type PlayerViewOptions } from './secrets'
 import type { FetchImpl } from './radio'
 import type { MediaItem } from '../types'
 
@@ -68,9 +69,14 @@ export function renameMedia(db: SqliteDatabase, id: string, name: string): Media
   return { ...item, name: clean }
 }
 
-export function getMedia(db: SqliteDatabase, id: string): MediaItem | null {
+export function getMedia(db: SqliteDatabase, id: string, opts?: PlayerViewOptions): MediaItem | null {
   const row = db.prepare(`SELECT * FROM media WHERE id = ?`).get(id) as Record<string, unknown> | undefined
-  return row ? rowToMedia(row) : null
+  if (!row) return null
+  const item = rowToMedia(row)
+  if (!opts?.playerMode) return item
+  // Modo jogador: mídia que só o segredo usa é como se não existisse.
+  if (!item.worldId || !playerMediaIds(db, item.worldId).has(item.id)) return null
+  return { ...item, name: stripSecretText(item.name) }
 }
 
 /**
@@ -79,11 +85,14 @@ export function getMedia(db: SqliteDatabase, id: string): MediaItem | null {
  * `type = 'document'`, mas quem lista documento é a tela de
  * Documentos — na Biblioteca e nos seletores de capa ele não aparece.
  */
-export function listMedia(db: SqliteDatabase, worldId: string): MediaItem[] {
+export function listMedia(db: SqliteDatabase, worldId: string, opts?: PlayerViewOptions): MediaItem[] {
   const rows = db
     .prepare(`SELECT * FROM media WHERE world_id = ? AND type <> 'document' ORDER BY rowid DESC`)
     .all(worldId) as Record<string, unknown>[]
-  return rows.map(rowToMedia)
+  const items = rows.map(rowToMedia)
+  if (!opts?.playerMode) return items
+  const visible = playerMediaIds(db, worldId)
+  return items.filter((i) => visible.has(i.id)).map((i) => ({ ...i, name: stripSecretText(i.name) }))
 }
 
 // Ids de mídia fora da lista do mundo (0.6.6): vive em `mediaList.ts`

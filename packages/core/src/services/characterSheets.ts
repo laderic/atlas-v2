@@ -5,6 +5,7 @@ import { translate } from '../locales'
 import { normalizeSpreadsheetData } from './sheets'
 import { getSheetTemplate, templateDataCopy } from './sheetTemplates'
 import { newId } from './store'
+import { secretCardIds, stripSecretText, stripSecretValue, type PlayerViewOptions } from './secrets'
 
 /**
  * Fichas de personagem do mundo (0.4.1): a seção "Fichas" da barra
@@ -170,14 +171,24 @@ function assertWorld(db: SqliteDatabase, worldId: string): void {
   if (!world) throw new Error('world-not-found')
 }
 
-export function listCharacterSheets(db: SqliteDatabase, worldId: string): CharacterSheet[] {
+export function listCharacterSheets(db: SqliteDatabase, worldId: string, opts?: PlayerViewOptions): CharacterSheet[] {
   const rows = db.prepare(`SELECT * FROM character_sheets WHERE world_id = ? ORDER BY created_at`).all(worldId) as Record<string, unknown>[]
-  return rows.map(rowToCharacterSheet)
+  const sheets = rows.map(rowToCharacterSheet)
+  if (!opts?.playerMode) return sheets
+  // Ficha ligada a card secreto some junto (o nome dela denunciaria).
+  const secretIds = secretCardIds(db, worldId)
+  return sheets
+    .filter((s) => !(s.cardId && secretIds.has(s.cardId)))
+    .map((s) => ({ ...s, name: stripSecretText(s.name), data: stripSecretValue(s.data) }))
 }
 
-export function getCharacterSheet(db: SqliteDatabase, id: string): CharacterSheet | null {
+export function getCharacterSheet(db: SqliteDatabase, id: string, opts?: PlayerViewOptions): CharacterSheet | null {
   const row = db.prepare(`SELECT * FROM character_sheets WHERE id = ?`).get(id) as Record<string, unknown> | undefined
-  return row ? rowToCharacterSheet(row) : null
+  if (!row) return null
+  const sheet = rowToCharacterSheet(row)
+  if (!opts?.playerMode) return sheet
+  if (sheet.cardId && secretCardIds(db, sheet.worldId).has(sheet.cardId)) return null
+  return { ...sheet, name: stripSecretText(sheet.name), data: stripSecretValue(sheet.data) }
 }
 
 export function createCharacterSheet(db: SqliteDatabase, worldId: string, input: CharacterSheetInput): CharacterSheet {

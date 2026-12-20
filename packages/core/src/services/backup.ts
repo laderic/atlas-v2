@@ -22,7 +22,9 @@ import {
   BACKUP_FORMAT,
   BACKUP_TABLES,
   BACKUP_VERSION,
+  buildPlayerWorldManifest,
   buildWorldManifest,
+  filterTablesForPlayer,
   importWorldManifest,
   readTables,
   verifyManifest,
@@ -182,19 +184,30 @@ export function restoreLatestAutoBackupFile(
 /* ---------------- export em ZIP (formato v2) ---------------- */
 
 /** Exporta o banco inteiro para um .zip: `tables.json` + cada mídia como entrada separada. */
-export function exportBackupZip(db: Database.Database, mediaDir: string, destZip: string): string {
+export function exportBackupZip(
+  db: Database.Database,
+  mediaDir: string,
+  destZip: string,
+  opts?: { playerWorldId?: string },
+): string {
   ensureBaseSchema(db)
   mkdirSync(dirname(destZip), { recursive: true })
+  // Com o modo jogador ligado (0.6.28), até o save completo sai sem
+  // os segredos daquele mundo — exportação nenhuma vaza segredo.
+  const tables = opts?.playerWorldId
+    ? filterTablesForPlayer(readTables(db), opts.playerWorldId)
+    : readTables(db)
   const manifest: BackupManifest = {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
     createdAt: Date.now(),
     scope: 'full',
-    tables: readTables(db),
+    ...(opts?.playerWorldId ? { playerCopy: true } : {}),
+    tables,
   }
   const zip = new AdmZip()
   zip.addFile('tables.json', Buffer.from(JSON.stringify(manifest), 'utf-8'))
-  const mediaRows = db.prepare(`SELECT file_path FROM media`).all() as { file_path: string }[]
+  const mediaRows = (tables.media ?? []) as { file_path: string }[]
   const seen = new Set<string>()
   for (const row of mediaRows) {
     if (seen.has(row.file_path)) continue
@@ -216,8 +229,16 @@ export function exportBackupZip(db: Database.Database, mediaDir: string, destZip
  * Atlas (ou no mesmo) NÃO apaga os mundos que já existem lá. O manifesto
  * é montado em `worldTransfer.ts` (o mobile monta o mesmo, em memória).
  */
-export function exportWorldZip(db: Database.Database, mediaDir: string, worldId: string, destZip: string): string {
-  const { manifest, mediaFilePaths } = buildWorldManifest(db, worldId)
+export function exportWorldZip(
+  db: Database.Database,
+  mediaDir: string,
+  worldId: string,
+  destZip: string,
+  opts?: { playerCopy?: boolean },
+): string {
+  const { manifest, mediaFilePaths } = opts?.playerCopy
+    ? buildPlayerWorldManifest(db, worldId)
+    : buildWorldManifest(db, worldId)
   mkdirSync(dirname(destZip), { recursive: true })
   const zip = new AdmZip()
   zip.addFile('tables.json', Buffer.from(JSON.stringify(manifest), 'utf-8'))

@@ -1,6 +1,7 @@
 import type { SqliteDatabase } from '../db/database'
 import type { MediaItem } from '../types'
 import { newId } from './store'
+import { playerMediaIds, stripSecretText, type PlayerViewOptions } from './secrets'
 
 /**
  * Biblioteca de mídia sem Node (0.7.5, mobile funciona sozinho): as
@@ -33,18 +34,25 @@ function rowToItem(row: Record<string, unknown>): MediaItem {
 }
 
 /** Todas as mídias de um mundo (as mais recentes primeiro). */
-export function listWorldMedia(db: SqliteDatabase, worldId: string): MediaItem[] {
+export function listWorldMedia(db: SqliteDatabase, worldId: string, opts?: PlayerViewOptions): MediaItem[] {
   const rows = db
     .prepare(`SELECT * FROM media WHERE world_id = ? ORDER BY rowid DESC`)
     .all(worldId) as Record<string, unknown>[]
-  return rows.map(rowToItem)
+  const items = rows.map(rowToItem)
+  if (!opts?.playerMode) return items
+  const visible = playerMediaIds(db, worldId)
+  return items.filter((i) => visible.has(i.id)).map((i) => ({ ...i, name: stripSecretText(i.name) }))
 }
 
-export function getMediaItem(db: SqliteDatabase, id: string): MediaItem | null {
+export function getMediaItem(db: SqliteDatabase, id: string, opts?: PlayerViewOptions): MediaItem | null {
   const row = db.prepare(`SELECT * FROM media WHERE id = ?`).get(id) as
     | Record<string, unknown>
     | undefined
-  return row ? rowToItem(row) : null
+  if (!row) return null
+  const item = rowToItem(row)
+  if (!opts?.playerMode) return item
+  if (!item.worldId || !playerMediaIds(db, item.worldId).has(item.id)) return null
+  return { ...item, name: stripSecretText(item.name) }
 }
 
 /**

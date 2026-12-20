@@ -3,6 +3,7 @@ import type { Book, BookDesign, Chapter, ChapterImage, ChapterRevision } from '.
 import { normalizeBookDesign } from './bookDesign'
 import { countWords } from './calendar'
 import { newId } from './store'
+import { stripSecretText, type PlayerViewOptions } from './secrets'
 
 /**
  * Escrita (Fase 3, 0.4.0): livros por mundo, com capítulos de texto simples
@@ -75,9 +76,16 @@ function assertWorld(db: SqliteDatabase, worldId: string): void {
 
 /* ---------------- livros ---------------- */
 
-export function listBooks(db: SqliteDatabase, worldId: string): Book[] {
+export function listBooks(db: SqliteDatabase, worldId: string, opts?: PlayerViewOptions): Book[] {
   const rows = db.prepare(`SELECT * FROM books WHERE world_id = ? ORDER BY created_at`).all(worldId) as Record<string, unknown>[]
-  return rows.map(rowToBook)
+  const books = rows.map(rowToBook)
+  if (!opts?.playerMode) return books
+  return books.map((b) => ({
+    ...b,
+    title: stripSecretText(b.title),
+    author: stripSecretText(b.author),
+    synopsis: stripSecretText(b.synopsis),
+  }))
 }
 
 export function getBook(db: SqliteDatabase, id: string): Book | null {
@@ -153,9 +161,12 @@ export function removeBook(db: SqliteDatabase, id: string): void {
 
 /* ---------------- capítulos ---------------- */
 
-export function listChapters(db: SqliteDatabase, bookId: string): Chapter[] {
+export function listChapters(db: SqliteDatabase, bookId: string, opts?: PlayerViewOptions): Chapter[] {
   const rows = db.prepare(`SELECT * FROM chapters WHERE book_id = ? ORDER BY position, created_at`).all(bookId) as Record<string, unknown>[]
-  return rows.map(rowToChapter)
+  const chapters = rows.map(rowToChapter)
+  if (!opts?.playerMode) return chapters
+  // Trecho ||…|| no capítulo também é segredo no modo jogador.
+  return chapters.map((c) => ({ ...c, title: stripSecretText(c.title), content: stripSecretText(c.content) }))
 }
 
 export function getChapter(db: SqliteDatabase, id: string): Chapter | null {
@@ -256,7 +267,10 @@ export function removeChapter(db: SqliteDatabase, id: string): void {
 /* ---------------- revisões ---------------- */
 
 /** Revisões de um capítulo, da mais recente para a mais antiga. */
-export function listRevisions(db: SqliteDatabase, chapterId: string): ChapterRevision[] {
+export function listRevisions(db: SqliteDatabase, chapterId: string, opts?: PlayerViewOptions): ChapterRevision[] {
+  // Revisão é texto antigo: no modo jogador ela não aparece (pode
+  // conter o que hoje é segredo).
+  if (opts?.playerMode) return []
   const rows = db.prepare(`SELECT * FROM chapter_revisions WHERE chapter_id = ? ORDER BY created_at DESC`).all(chapterId) as Record<string, unknown>[]
   return rows.map(rowToRevision)
 }
