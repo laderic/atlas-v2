@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3'
 import type { ContextMenuParams, MenuItemConstructorOptions, WebContents } from 'electron'
-import type { DiceSelectionEntry, SpreadsheetSheetData } from '@atlas/core'
+import type { DiceSelectionEntry, SpreadsheetSheetData, WikiBlockInput, WikiBlockPatch } from '@atlas/core'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, protocol, session, shell } from 'electron'
 import { join, sep, basename, extname } from 'node:path'
 import { mkdirSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -29,9 +29,13 @@ import {
   listDiceRolls,
   recordDiceRoll,
   createRollTable,
+  createWikiBlock,
+  deleteWikiBlock,
   deleteRollTable,
   duplicateRollTable,
   listRollTables,
+  listWikiBlocks,
+  listWorldWikiBlocks,
   rollOnTable,
   updateRollTable,
   DOCUMENT_EXTENSIONS,
@@ -201,6 +205,8 @@ import {
   updateWorld,
   verifyBackupZip,
   validateDataDirTarget,
+  reorderWikiBlocks,
+  updateWikiBlock,
   wikiArticleInput,
   stripSecretText,
   stripSecretValue,
@@ -414,6 +420,7 @@ function registerIpc(): void {
     CHANNELS.documentsOpenExternal,
     CHANNELS.diceClearHistory,
     CHANNELS.tablesCreate, CHANNELS.tablesUpdate, CHANNELS.tablesRemove, CHANNELS.tablesDuplicate,
+    CHANNELS.wikiBlocksCreate, CHANNELS.wikiBlocksUpdate, CHANNELS.wikiBlocksRemove, CHANNELS.wikiBlocksReorder,
     CHANNELS.backupNow, CHANNELS.backupImport, CHANNELS.backupImportLegacyJson, CHANNELS.backupImportLegacyDb,
     CHANNELS.mapsCreate, CHANNELS.mapsUpdate, CHANNELS.mapsRemove,
     CHANNELS.pinsAdd, CHANNELS.pinsMove, CHANNELS.pinsRemove,
@@ -910,6 +917,45 @@ function registerIpc(): void {
   handle(CHANNELS.tablesRoll, (_e, id: string) => {
     try {
       return ok(rollOnTable(db, id))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Blocos da caixa de informações da Wiki (0.6.29): texto, imagem e
+  // link montados pelo usuário na página do card. A leitura filtra no
+  // modo jogador (card secreto sem bloco, trecho limpo, link para
+  // segredo fora) e a escrita é recusada pelo PLAYER_READONLY.
+  handle(CHANNELS.wikiBlocksList, (_e, cardId: string) => {
+    try {
+      return ok(listWikiBlocks(db, cardId, po()))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.wikiBlocksCreate, (_e, input: WikiBlockInput) => {
+    try {
+      return ok(createWikiBlock(db, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.wikiBlocksUpdate, (_e, id: string, patch: WikiBlockPatch) => {
+    try {
+      return ok(updateWikiBlock(db, id, patch))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.wikiBlocksRemove, (_e, id: string) => {
+    try {
+      return ok(deleteWikiBlock(db, id))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.wikiBlocksReorder, (_e, cardId: string, orderedIds: string[]) => {
+    try {
+      return ok(reorderWikiBlocks(db, cardId, orderedIds))
     } catch (err) {
       return fail(err)
     }
@@ -1977,9 +2023,30 @@ function registerIpc(): void {
       const types = listCardTypes(db, worldId)
       const cards = listCards(db, worldId, undefined, poW(worldId))
       const typeById = new Map(types.map((t) => [t.id, t]))
+      const blocksByCard = new Map<string, ReturnType<typeof listWorldWikiBlocks>>()
+      for (const block of listWorldWikiBlocks(db, worldId, poW(worldId))) {
+        const list = blocksByCard.get(block.cardId) ?? []
+        list.push(block)
+        blocksByCard.set(block.cardId, list)
+      }
+      const cardTitle = new Map(cards.map((c) => [c.id, c.title]))
       const articles = cards.map((card) => {
         const type = card.typeId ? typeById.get(card.typeId) : undefined
-        return wikiArticleInput(card, type?.name ?? mainT('pdf.wiki.noType'), type?.schema ?? [], currentLocale)
+        return wikiArticleInput(
+          card,
+          type?.name ?? mainT('pdf.wiki.noType'),
+          type?.schema ?? [],
+          currentLocale,
+          (blocksByCard.get(card.id) ?? []).map((block) => ({
+            label: block.label,
+            value:
+              block.kind === 'text'
+                ? block.text
+                : block.kind === 'link'
+                  ? (block.targetCardId ? cardTitle.get(block.targetCardId) ?? '' : '')
+                  : '',
+          })),
+        )
       })
       const bytes = await buildWikiPdf(world, articles, { locale: currentLocale })
       const safeName = world.name.replace(/[\\/:*?"<>|]/g, '-').trim() || 'mundo'
