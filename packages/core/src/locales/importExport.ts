@@ -12,6 +12,9 @@ export const ptImportExport = {
   'import.exportWorldAria': 'Mundo para exportar',
   'import.chooseWorld': 'Escolher um mundo…',
   'import.exportOneWorld': 'Exportar só este mundo',
+  'import.exportPlayerCopy': 'Exportar cópia do jogador (sem segredos)',
+  'import.exportPlayerCopy.description':
+    'A cópia do jogador é o save deste mundo SEM os segredos: cards secretos e trechos marcados com || || ficam fora, junto com o histórico e as imagens que só eles usam. É o arquivo para mandar para os jogadores importarem no Atlas deles. O seu mundo original não muda.',
   'import.savedAt': 'Save guardado em: {path}',
   'import.importSaveTitle': 'Importar save da v2 (.zip)',
   'import.importSaveIntro': 'Traga de volta um save exportado por esta versão.',
@@ -67,6 +70,9 @@ export const enImportExport = {
   'import.exportWorldAria': 'World to export',
   'import.chooseWorld': 'Choose a world…',
   'import.exportOneWorld': 'Export only this world',
+  'import.exportPlayerCopy': 'Export players’ copy (no secrets)',
+  'import.exportPlayerCopy.description':
+    'The players’ copy is this world’s save WITHOUT the secrets: secret cards and excerpts marked with || || stay out, along with history and images only they use. It is the file to send players to import into their Atlas. Your original world does not change.',
   'import.savedAt': 'Save stored at: {path}',
   'import.importSaveTitle': 'Import a v2 save (.zip)',
   'import.importSaveIntro': 'Bring back a save exported by this version.',

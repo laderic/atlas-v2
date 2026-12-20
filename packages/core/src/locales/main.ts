@@ -3,6 +3,7 @@
 export const ptMain = {
   'main.dialog.exportSaveAll': 'Exportar save — todos os mundos',
   'main.dialog.exportSaveWorld': 'Exportar save — {name}',
+  'main.dialog.exportPlayerCopy': 'Exportar cópia do jogador (sem segredos) — {name}',
   'main.dialog.exportSheetXlsx': 'Exportar ficha para Excel',
   'main.dialog.exportBookPdf': 'Exportar livro — {name}',
   'main.dialog.exportBookEpub': 'Exportar livro — {name}',
@@ -28,6 +29,7 @@ export const ptMain = {
 export const enMain = {
   'main.dialog.exportSaveAll': 'Export save — all worlds',
   'main.dialog.exportSaveWorld': 'Export save — {name}',
+  'main.dialog.exportPlayerCopy': 'Export players’ copy (no secrets) — {name}',
   'main.dialog.exportSheetXlsx': 'Export sheet to Excel',
   'main.dialog.exportBookPdf': 'Export book — {name}',
   'main.dialog.exportBookEpub': 'Export book — {name}',
