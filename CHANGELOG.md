@@ -10,6 +10,24 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.29 — Wiki com página e caixa de informações (2026-12-20)
+
+### Novo
+
+- **Wiki redesenhada** (referência do LegendKeeper que o laderic mandou — "essa é a aparência e forma de fazer que queria que a Wiki parecesse e funcionasse"): a página do card na Wiki agora abre com **banner de capa** (foto do card ou imagem base do tipo) com o **título sobreposto** e degradê para o fundo, e o conteúdo em **duas colunas** — o texto principal à esquerda, com respiro, fonte serifada e **links internos sublinhados** no meio do texto, e à direita a **caixa de informações**: cartão de borda fina com a imagem, as **propriedades do tipo virando blocos rotulados em caixa-alta** e os blocos próprios, separados por linhas finas. Clicar num link (menção no texto, propriedade de card ou bloco de link) **abre a página daquilo no mesmo layout**, com botão **Voltar**. O tema continua o do Atlas (pergaminho, escuro ou claro) — a referência é a forma, não as cores.
+- **"+ Adicionar bloco" na caixa**: monte a caixa do seu jeito com bloco de **texto livre com rótulo próprio** (ex.: "Frase de efeito", "Descrição física"), bloco de **imagem da biblioteca do mundo** e bloco de **link para outro card** (ex.: "Classe" apontando para o card da classe). Blocos **editáveis, removíveis (com confirmação) e reordenáveis** pelas setinhas, salvos no mundo (migração v23, tabela `wiki_blocks`) e viajando no **save .zip e no backup**; save antigo sem a tabela continua importando. As propriedades existentes aparecem sozinhas, sem remontar nada. A imagem de um bloco fica protegida na biblioteca (não apaga por acidente) e os blocos de texto/link também entram na **wiki em PDF**.
+- **Modo jogador respeitado**: card secreto não aparece na Wiki no modo jogador nem devolve bloco nenhum, **trecho `||…||` some do texto, do rótulo e do bloco**, bloco de link para card secreto sai da caixa, a caixa vira só leitura e a **cópia do jogador exportada não vaza bloco secreto** (a imagem de bloco de card público vai junto). No celular não há tela nova, mas núcleo, banco e save são compatíveis.
+
+### Limitações
+
+- O texto do card continua se editando no card — na Wiki só a caixa de informações é montável. Bloco de imagem não entra na wiki em PDF (só texto e link, como rótulo/valor).
+- A sensação da página nova com os cards dele no Windows só o teste do laderic prova; aqui foi verificado no app empacotado com cliques reais.
+
+### Testes
+
+- 8 testes novos no núcleo (`v0629.test.ts`: migração v23 e ensure idempotente, blocos de texto/imagem/link criando/listando/editando/reordenando/removendo e morrendo com o card, recusas de bloco sem rótulo/texto/imagem/destino, modo jogador sem bloco de card secreto nem trecho nem link para segredo com a mídia do bloco público visível, save levando os blocos e importando de volta, cópia do jogador sem vazamento, save antigo sem `wiki_blocks` importando, blocos na wiki em PDF, textos pt/en). Expectativas de versão de migração atualizadas para a v23 nos testes antigos.
+- Sonda no app empacotado com cliques reais: abrir a Wiki, ver banner + duas colunas + caixa, clicar link interno e voltar, adicionar bloco de texto e de imagem, editar, remover, ligar o modo jogador e conferir o segredo fora.
+
 ## 0.6.28 — Modo jogador com segredos (2026-12-19)
 
 ### Novo

@@ -208,8 +208,13 @@ ano opcional), que alimenta os aniversários da linha do tempo.
 ### Wiki
 
 - A wiki é a visão de leitura dos cards: barra lateral com busca e árvore
-  de artigos por tipo, painel de leitura com título, capa e propriedades,
-  e links clicáveis para outros artigos. Só leitura — editar é no card.
+  de artigos por tipo, e a página do card como uma wiki de verdade —
+  **banner de capa** com o título sobreposto, texto principal com links
+  internos sublinhados e, à direita, a **caixa de informações** com
+  imagem, propriedades e **blocos próprios** (texto com rótulo, imagem
+  da biblioteca, link para outro card) pelo **"+ Adicionar bloco"**.
+  Clicar num link abre a página daquilo, com botão de voltar. O texto se
+  edita no card; a caixa se monta na própria wiki.
 - **Exportar a wiki em PDF** — a "bíblia do mundo": capa, sumário com o
   número da página de cada artigo e todos os cards organizados por tipo.
 
@@ -560,8 +565,12 @@ Drive, with no account and no server.
   from the page count + front, optional flaps), print-ready **cover PDF**
   (bleed and crop marks), cover PNG, typeset interior PDF and EPUB with
   embedded cover and floating images.
-- **Wiki:** a read-only view of your cards, organized by type, with PDF
-  export — the "world bible".
+- **Wiki:** your cards as wiki pages, organized by type — cover banner
+  with the title over it, main text with underlined internal links and
+  an **info box** on the side with image, properties and your own
+  **blocks** (labeled text, library image, link to another card) via
+  **"+ Add block"**. Links open that card's page, with a back button.
+  PDF export included — the "world bible".
 - **Character sheets:** ready-made templates, many field types,
   fillable-PDF and Excel import, spreadsheet formulas and `.xlsx` export.
 - **Documents:** a sidebar tool to keep reference files inside the
