@@ -16,6 +16,7 @@ import {
   ensure0621,
   ensure0624,
   ensure0627,
+  ensure0628,
   ensure061Tables,
   ensure062,
   ensure068,
@@ -111,6 +112,8 @@ export function initializeDatabase(db: SqliteDatabase): void {
   ensure0624(db)
   // Tabelas próprias dos geradores (0.6.27).
   ensure0627(db)
+  // Card secreto do modo jogador (0.6.28).
+  ensure0628(db)
   if (!checkIntegrity(db)) {
     throw new IntegrityError()
   }

@@ -388,6 +388,16 @@ CREATE INDEX IF NOT EXISTS idx_card_versions_card ON card_versions (card_id, cre
   updated_at INTEGER NOT NULL
 );`,
   },
+  // v22 (0.6.28): modo jogador com segredos — `cards.secret` marca o
+  // card inteiro como segredo (some no modo jogador e na cópia dos
+  // jogadores). Trechos secretos dentro do texto são marcação
+  // `||…||` no conteúdo, sem coluna nova. O `ensure0628` repete a
+  // garantia em toda abertura, para bancos cujo `user_version` já
+  // passou de 22 sem a coluna.
+  {
+    version: 22,
+    sql: `ALTER TABLE cards ADD COLUMN secret INTEGER NOT NULL DEFAULT 0;`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -932,4 +942,19 @@ export function ensure0627(db: SqliteDatabase): void {
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 )`)
+}
+
+/**
+ * Garante a 0.6.28 (migração v22) em qualquer banco: a coluna
+ * `cards.secret` (card secreto do modo jogador). Idempotente: roda em
+ * toda abertura. Cards antigos nascem não-secretos.
+ */
+export function ensure0628(db: SqliteDatabase): void {
+  const tableExists =
+    (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'cards'`).get() as { n: number }).n > 0
+  if (!tableExists) return
+  const cols = db.pragma('table_info(cards)') as { name: string }[]
+  if (!cols.some((c) => c.name === 'secret')) {
+    db.exec(`ALTER TABLE cards ADD COLUMN secret INTEGER NOT NULL DEFAULT 0`)
+  }
 }
