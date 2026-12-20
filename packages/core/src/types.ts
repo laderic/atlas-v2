@@ -292,6 +292,53 @@ export interface RollTableResult {
   roll: DiceRoll
 }
 
+/**
+ * Blocos da caixa de informações da Wiki (0.6.29, referência do
+ * LegendKeeper que o laderic mandou): além das propriedades do tipo
+ * (que aparecem sozinhas), o usuário monta a caixa lateral da página
+ * com blocos próprios — texto livre com rótulo ("Frase de efeito",
+ * "Descrição física"), imagem da biblioteca do mundo e link para
+ * outro card. Moram na tabela `wiki_blocks`, ligados ao card, na
+ * ordem que o usuário deixar; viajam no save .zip e no backup.
+ */
+export type WikiBlockKind = 'text' | 'image' | 'link'
+
+export interface WikiBlock {
+  id: string
+  cardId: string
+  kind: WikiBlockKind
+  /** Rótulo do bloco, exibido em caixa-alta na caixa (ex.: "Classe"). */
+  label: string
+  /** Texto do bloco (kind 'text'); vazio nos outros. */
+  text: string
+  /** Mídia da biblioteca (kind 'image'); null nos outros. */
+  mediaId: string | null
+  /** Card de destino (kind 'link'); null nos outros. */
+  targetCardId: string | null
+  /** Posição na caixa (0 = primeiro bloco próprio). */
+  position: number
+  createdAt: number
+  updatedAt: number
+}
+
+/** O que a tela manda para criar um bloco da Wiki. */
+export interface WikiBlockInput {
+  cardId: string
+  kind: WikiBlockKind
+  label: string
+  text?: string
+  mediaId?: string | null
+  targetCardId?: string | null
+}
+
+/** Edição de um bloco da Wiki (o tipo do bloco não muda). */
+export interface WikiBlockPatch {
+  label?: string
+  text?: string
+  mediaId?: string | null
+  targetCardId?: string | null
+}
+
 /** Descrição de uma tag do mundo (tabela `tags`, v3) — o que a tag significa. */
 export interface TagMeta {
   tag: string

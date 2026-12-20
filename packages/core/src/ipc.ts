@@ -4,7 +4,7 @@
  * usa `safeApi` (toast + estado de erro) e nunca deixa uma falha silenciosa
  * virar tela vazia (revisão, item 5).
  */
-import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, BookDesign, Card, ChapterImage, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, DiceRoll, DiceSelectionEntry, RollTable, RollTableResult, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioRepeatMode, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, World, WorldCalendar, WorldDocument, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
+import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, BookDesign, Card, ChapterImage, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, DiceRoll, DiceSelectionEntry, RollTable, RollTableResult, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioRepeatMode, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, WikiBlock, WikiBlockInput, WikiBlockPatch, World, WorldCalendar, WorldDocument, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
 import type { ImportV1Summary } from './services/importV1'
 import type { BackupReminderState, SaveImportSummary } from './services/backup'
 import type { UpdateState } from './services/updater'
@@ -187,6 +187,12 @@ export const CHANNELS = {
   tablesRemove: 'atlas:tables:remove',
   tablesDuplicate: 'atlas:tables:duplicate',
   tablesRoll: 'atlas:tables:roll',
+  /** Blocos da caixa de informações da Wiki (0.6.29). */
+  wikiBlocksList: 'atlas:wiki-blocks:list',
+  wikiBlocksCreate: 'atlas:wiki-blocks:create',
+  wikiBlocksUpdate: 'atlas:wiki-blocks:update',
+  wikiBlocksRemove: 'atlas:wiki-blocks:remove',
+  wikiBlocksReorder: 'atlas:wiki-blocks:reorder',
   /** Canal síncrono (sendSync) para o flush do autosave no beforeunload. */
   cardsUpdateSync: 'atlas:cards:update-sync',
   /** Exportações de leitura (Fase 4, 0.5.0): livro em PDF/EPUB e wiki em PDF. */
@@ -366,6 +372,19 @@ export interface AtlasApi {
     duplicate: (id: string, name: string) => Promise<IpcResult<RollTable>>
     /** Sorteia um item da tabela e grava no histórico de dados. */
     roll: (id: string) => Promise<IpcResult<RollTableResult>>
+  }
+  /** Blocos da caixa de informações da Wiki (0.6.29). */
+  wikiBlocks: {
+    /** Blocos próprios de um card, na ordem da caixa. */
+    list: (cardId: string) => Promise<IpcResult<WikiBlock[]>>
+    /** Cria um bloco (texto, imagem ou link) no fim da caixa. */
+    create: (input: WikiBlockInput) => Promise<IpcResult<WikiBlock>>
+    /** Edita rótulo e conteúdo de um bloco. */
+    update: (id: string, patch: WikiBlockPatch) => Promise<IpcResult<WikiBlock>>
+    /** Apaga um bloco; devolve o apagado. */
+    remove: (id: string) => Promise<IpcResult<WikiBlock>>
+    /** Reordena os blocos do card; devolve a lista já na ordem nova. */
+    reorder: (cardId: string, orderedIds: string[]) => Promise<IpcResult<WikiBlock[]>>
   }
   backup: {
     now: () => Promise<IpcResult<{ path: string; createdAt: number }>>
