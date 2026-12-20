@@ -5,6 +5,7 @@ import { tNow, useLocale, useT } from './store/locale'
 import { usePomodoro } from './store/pomodoro'
 import { useDice } from './store/dice'
 import { useWorkspace } from './store/workspace'
+import { usePlayer } from './store/player'
 import { AboutView } from './components/AboutView'
 import { BoardView } from './components/BoardView'
 import { CardEditor } from './components/CardEditor'
@@ -65,6 +66,11 @@ export default function App() {
   // só some da vista, então Pomodoro/Rádio seguem tocando/contando e o
   // editor mantém cursor, rolagem e texto.
   const writingFocus = useUi((s) => s.writingFocus)
+  // Modo jogador (0.6.28): faixa visível + botão na barra do topo.
+  const playerWorldId = usePlayer((s) => s.worldId)
+  const playerEpoch = usePlayer((s) => s.epoch)
+  const setPlayerWorld = usePlayer((s) => s.setPlayerWorld)
+  const playerMode = playerWorldId !== null
   const focusMode = writingFocus && section === 'escrita'
 
   // Idioma da interface (0.6.7): carrega a escolha guardada antes de
@@ -171,6 +177,14 @@ export default function App() {
   }, [loaded, activeWorldId, worlds, setActiveWorld])
 
   const activeWorld = worlds.find((w) => w.id === activeWorldId) ?? null
+
+  // Trocar de mundo sai do modo jogador: ele vale para UM mundo, e o
+  // outro não pode aparecer sem filtro com a faixa ligada.
+  useEffect(() => {
+    if (playerWorldId && activeWorldId && playerWorldId !== activeWorldId) {
+      void setPlayerWorld(null)
+    }
+  }, [playerWorldId, activeWorldId, setPlayerWorld])
   const selectedCard = useWorkspace((s) => s.cards.find((c) => c.id === s.selectedCardId)) ?? null
 
   // Tema do mundo ativo (dark/light/parchment) vira o tema do app.
@@ -307,11 +321,31 @@ export default function App() {
       >
         <MiniPomodoro onOpenSection={setSection} />
         <span className="min-w-0 flex-1" />
+        {activeWorld && !focusMode && !playerMode && (
+          <button
+            className="shrink-0 rounded-full border border-line px-3 py-1 text-sm hover:bg-raised"
+            title={t('player.enter.title')}
+            onClick={() => void setPlayerWorld(activeWorld.id)}
+          >
+            {t('player.enter')}
+          </button>
+        )}
         <div className={focusMode ? 'hidden' : 'contents'}>
           <RadioBar onOpenSection={setSection} />
         </div>
       </div>
-      <main className={focusMode ? 'flex min-w-0 flex-1 flex-col overflow-hidden' : 'flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-6'}>
+      {playerMode && !focusMode && (
+        <div className="flex shrink-0 items-center gap-3 bg-accent px-4 py-2 text-sm font-medium text-accent-ink" role="status">
+          <span className="min-w-0 flex-1">{t('player.banner')}</span>
+          <button
+            className="shrink-0 rounded-full bg-panel px-3 py-1 text-sm font-medium text-ink"
+            onClick={() => void setPlayerWorld(null)}
+          >
+            {t('player.exit')}
+          </button>
+        </div>
+      )}
+      <main key={playerEpoch} className={focusMode ? 'flex min-w-0 flex-1 flex-col overflow-hidden' : 'flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-6'}>
         {section === 'cards' && activeWorld && (
           <div className="flex items-center gap-2">
             <label className="text-sm text-muted" htmlFor="world-select">
