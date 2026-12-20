@@ -283,6 +283,25 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   jogadas de dados. As tabelas ficam no mundo e viajam no save e no
   backup.
 
+### Modo jogador com segredos
+
+- Marque um **card inteiro como segredo** (botão no card, com selo 🔒
+  na lista) ou só um **trecho do texto**: selecione o pedaço e clique
+  em **Marcar trecho secreto** — ele fica entre `|| ||`, destacado na
+  leitura, e o resto do card continua aparecendo.
+- O botão **👁 Modo jogador** na barra do topo mostra o mundo como os
+  jogadores veem: cards secretos e trechos marcados somem da lista, da
+  home, da busca, do card aberto, das menções, do quadro, dos pins do
+  mapa, da linha do tempo e da wiki — e a tela vira **só leitura**,
+  com uma faixa bem visível e botão para sair. Desligar volta tudo
+  exatamente como estava; reabrir o Atlas sempre começa no modo do
+  mestre.
+- Em **Importar ou Exportar**, **Exportar cópia do jogador (sem
+  segredos)** gera o save `.zip` do mundo sem cards secretos, sem
+  trechos, sem histórico e sem as imagens que só os segredos usam —
+  é o arquivo para mandar para os jogadores importarem. O save normal
+  e o backup continuam levando tudo.
+
 ### Tags
 
 - Tela de Tags com os modos lista e grade: cada tag mostra quantos cards
@@ -573,6 +592,20 @@ Drive, with no account and no server.
   line; **rolling** picks one item and the roll lands in the same
   **history** as the dice rolls. Tables live in the world and travel
   with the save and backup.
+- **Player mode with secrets:** mark a whole **card as secret**
+  (button on the card, 🔒 badge in lists) or just an **excerpt of its
+  text** — select the part and click **Mark secret excerpt**; it goes
+  between `|| ||`, highlighted while reading, and the rest of the card
+  still shows. The **👁 Player mode** button in the top bar shows the
+  world as players see it: secret cards and marked excerpts disappear
+  from lists, home, search, the open card, mentions, boards, map pins,
+  timeline and wiki, and the screen becomes **read-only** with a clear
+  banner and an exit button. Turning it off brings everything back;
+  reopening Atlas always starts in the master's view. Under **Import
+  or Export**, **Export players' copy (no secrets)** writes the world
+  save `.zip` without secret cards, excerpts, history or images only
+  secrets use — the file to send players. The normal save and backup
+  still carry everything.
 - **Media library:** images, GIFs, videos and PDFs in one place, with
   import by link (up to 20 MB) and content-based deduplication.
 - **Daily goals:** a different random goal every day (30 goals), with real

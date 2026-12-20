@@ -10,6 +10,27 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.28 — Modo jogador com segredos (2026-12-19)
+
+### Novo
+
+- **Segredos no card** (pedido do laderic depois da pesquisa de concorrentes — LegendKeeper, Kanka e World Anvil têm modo jogador/leitor, o Atlas não tinha): marque um **card inteiro como segredo** pelo botão no editor (**Marcar como segredo**), com selo **🔒 Segredo** na lista, na home e na galeria. Ou marque só um **trecho do texto**: selecione o pedaço e clique em **🔒 Marcar trecho secreto** — o trecho fica entre `|| ||`, visível editando e **destacado com 🔒 na leitura**, e o resto do card continua aparecendo. A marcação vale também em propriedades de texto e, por segurança, em outros textos do mundo (evento, quest, sessão, capítulo, ficha, tabela própria, rótulo de ligação): onde houver `||…||`, o jogador não vê. Menção ou tag dentro de trecho secreto não vira link nem entra na lista de tags; menção a card secreto também sai da visão do jogador.
+- **👁 Modo jogador**: botão na barra do topo que mostra o mundo **como os jogadores veem**, com **faixa bem visível** ("Modo jogador ligado — segredos escondidos, só leitura") e botão **Sair do modo jogador**. Ligado, cards secretos e trechos marcados somem de verdade — filtrados na origem, não só escondidos na tela — da **lista de cards, home do mundo (Destaques/Fixados/Recentes e contagens), busca (nem o resultado nem o trecho vazam), card aberto, menções e backlinks, tags, quadro (nós e ligações), pins e contagem do mapa, linha do tempo e aniversários, quests e sessões, wiki, biblioteca de mídia, fichas, livros e capítulos, documentos de texto, histórico de versões e revisões, metas diárias e paleta de comandos (Ctrl+K)**. A tela vira **só leitura** (o processo principal recusa escritas), para nunca gravar o texto limpo por cima do segredo; **rolar dados e tabelas continua**, porque é o jogo acontecendo. Exportações geradas com o modo ligado saem filtradas. Desligar volta tudo exatamente como estava, sem perder nada; **reabrir o Atlas sempre começa no modo do mestre** e trocar de mundo sai do modo.
+- **Exportar cópia do jogador (sem segredos)**: em **Importar ou Exportar**, ao lado do save de um mundo, o novo botão gera o **save .zip do mundo sem os segredos** — cards secretos fora, trechos removidos, e nada vazando por **histórico de versões/revisões, mídia que só os segredos usam (ou solta na biblioteca), ligações, nós do quadro, pins, vínculos de quest/evento ou índice de busca**. É o arquivo para mandar para os jogadores importarem no Atlas deles (inclusive no celular: o segredo não está no arquivo). O **mundo original não muda**, e o save normal e o backup continuam levando tudo, segredos incluídos. Migração v22 (`cards.secret`); no celular não há tela nova, mas núcleo, banco e save são compatíveis.
+
+### Limitações
+
+- Segredo só é protegido onde foi marcado: texto livre que nomeia o segredo sem `||…||` (num capítulo, quest ou evento) continua visível — marque o trecho. Documento PDF/imagem e ficha PDF importada não têm marcação própria: o conteúdo interno do arquivo não é filtrado (abrir no programa externo fica bloqueado no modo jogador).
+- Mídia solta na biblioteca fica fora do modo jogador e da cópia exportada, mesmo sem ser secreta, porque não dá para saber se é arte de um segredo. Histórico de versões e revisões somem no modo jogador e na cópia.
+- A cópia do jogador mantém o mesmo mundo: importar no mesmo Atlas onde o mundo original já existe é pulado, como qualquer save de mundo repetido — ela é para o Atlas dos jogadores.
+- A sensação de mestrar compartilhando a tela no Windows só o teste do laderic prova; aqui foi verificado no app empacotado com cliques reais.
+
+### Testes
+
+- 7 testes novos no núcleo (`v0628.test.ts`: migração v22 e ensure idempotente, trecho `||…||` removido e sem fechamento escondendo até o fim, menção/tag dentro de trecho não virando link/tag, modo jogador escondendo card e trecho em lista/home/busca/card/menções/tags com desligar restaurando, quadro e mapa sem nó/ligação/pin secretos, histórico e mídia só de segredo fora, cópia do jogador em manifesto e ZIP sem card/trecho/mídia/histórico secretos importada num banco limpo sem a busca achar segredo, save normal e backup completo com modo ligado filtrando só aquele mundo). Expectativas de versão de migração atualizadas para a v22 nos testes antigos.
+- Núcleo 597/597, mobile 60/60, typechecks do desktop e do mobile verdes.
+- Sonda no app empacotado com cliques reais (23 conferências): criar mundo e cards, marcar trecho pela seleção e conferir o destaque, marcar card secreto e ver o selo, ligar o modo jogador e conferir faixa, lista, busca por trecho e por título secreto, card aberto só leitura, quadro, mapa, wiki e home sem segredo, tela de exportação com a cópia do jogador, desligar e ver card e trecho de volta. Capturas conferidas.
+
 ## 0.6.27 — Geradores e tabelas próprias (2026-12-18)
 
 ### Novo
