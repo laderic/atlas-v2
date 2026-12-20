@@ -398,6 +398,28 @@ CREATE INDEX IF NOT EXISTS idx_card_versions_card ON card_versions (card_id, cre
     version: 22,
     sql: `ALTER TABLE cards ADD COLUMN secret INTEGER NOT NULL DEFAULT 0;`,
   },
+  // v23 (0.6.29): Wiki no estilo página com caixa de informações — a
+  // tabela `wiki_blocks` guarda os blocos próprios que o usuário monta
+  // na caixa lateral da página do card (texto com rótulo, imagem da
+  // biblioteca, link para outro card), na ordem dele. Mesmo cuidado da
+  // v21: CREATE IF NOT EXISTS aqui e o `ensure0629` repetindo em toda
+  // abertura. Apagar o card apaga os blocos (CASCADE); apagar a mídia
+  // ou o card de destino só zera a referência (SET NULL).
+  {
+    version: 23,
+    sql: `CREATE TABLE IF NOT EXISTS wiki_blocks (
+  id TEXT PRIMARY KEY,
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  label TEXT NOT NULL DEFAULT '',
+  text TEXT NOT NULL DEFAULT '',
+  media_id TEXT REFERENCES media(id) ON DELETE SET NULL,
+  target_card_id TEXT REFERENCES cards(id) ON DELETE SET NULL,
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -957,4 +979,25 @@ export function ensure0628(db: SqliteDatabase): void {
   if (!cols.some((c) => c.name === 'secret')) {
     db.exec(`ALTER TABLE cards ADD COLUMN secret INTEGER NOT NULL DEFAULT 0`)
   }
+}
+
+/**
+ * Garante a 0.6.29 (migração v23) em qualquer banco: a tabela
+ * `wiki_blocks` (blocos da caixa de informações da Wiki, por card).
+ * Idempotente: roda em toda abertura. Viaja no save do mundo e no
+ * backup.
+ */
+export function ensure0629(db: SqliteDatabase): void {
+  db.exec(`CREATE TABLE IF NOT EXISTS wiki_blocks (
+  id TEXT PRIMARY KEY,
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  label TEXT NOT NULL DEFAULT '',
+  text TEXT NOT NULL DEFAULT '',
+  media_id TEXT REFERENCES media(id) ON DELETE SET NULL,
+  target_card_id TEXT REFERENCES cards(id) ON DELETE SET NULL,
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+)`)
 }
