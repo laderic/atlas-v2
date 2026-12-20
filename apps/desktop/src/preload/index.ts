@@ -58,6 +58,10 @@ const api: AtlasApi = {
     restoreVersion: (versionId) => ipcRenderer.invoke(CHANNELS.cardVersionsRestore, versionId),
     removeVersion: (versionId) => ipcRenderer.invoke(CHANNELS.cardVersionsRemove, versionId),
   },
+  /** Modo jogador com segredos (0.6.28). */
+  playerMode: {
+    set: (worldId) => ipcRenderer.invoke(CHANNELS.playerModeSet, worldId),
+  },
   /** Busca (0.6.1). */
   search: {
     rebuild: () => ipcRenderer.invoke(CHANNELS.searchRebuild),
@@ -107,6 +111,7 @@ const api: AtlasApi = {
     reminder: () => ipcRenderer.invoke(CHANNELS.backupReminder),
     exportDialog: () => ipcRenderer.invoke(CHANNELS.backupExportDialog),
     exportWorldDialog: (worldId) => ipcRenderer.invoke(CHANNELS.backupExportWorldDialog, worldId),
+    exportPlayerWorldDialog: (worldId) => ipcRenderer.invoke(CHANNELS.backupExportPlayerWorldDialog, worldId),
     importLegacyJson: (raw) => ipcRenderer.invoke(CHANNELS.backupImportLegacyJson, raw),
     importLegacyDb: (dbPath) => ipcRenderer.invoke(CHANNELS.backupImportLegacyDb, dbPath),
   },
