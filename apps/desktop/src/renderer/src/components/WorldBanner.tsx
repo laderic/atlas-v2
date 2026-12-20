@@ -4,6 +4,7 @@ import { safeCall } from '../lib/safeApi'
 import { mediaUrl } from '../lib/media'
 import { useT } from '../store/locale'
 import { useWorkspace } from '../store/workspace'
+import { usePlayerMode } from '../store/player'
 
 /**
  * Banner da home do mundo (direção Campfire): imagem de capa quando há uma,
@@ -12,6 +13,7 @@ import { useWorkspace } from '../store/workspace'
  */
 export function WorldBanner({ world }: { world: World }) {
   const t = useT()
+  const readOnly = usePlayerMode()
   const updateWorld = useWorkspace((s) => s.updateWorld)
   const [coverUrl, setCoverUrl] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -51,7 +53,7 @@ export function WorldBanner({ world }: { world: World }) {
         <h2 className="font-serif text-3xl text-white drop-shadow">{world.name}</h2>
         {world.description && <p className="mt-1 max-w-2xl text-sm text-white/85">{world.description}</p>}
       </div>
-      <div className="absolute right-3 top-3 flex gap-2">
+      {!readOnly && (<div className="absolute right-3 top-3 flex gap-2">
         <input
           ref={fileRef}
           type="file"
@@ -78,7 +80,7 @@ export function WorldBanner({ world }: { world: World }) {
             {t('home.banner.removeCover')}
           </button>
         )}
-      </div>
+      </div>)}
     </div>
   )
 }

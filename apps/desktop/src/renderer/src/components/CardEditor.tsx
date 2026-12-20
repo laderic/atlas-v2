@@ -6,6 +6,7 @@ import { isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { useLocale, useT } from '../store/locale'
 import { useUi } from '../store/ui'
+import { usePlayerMode } from '../store/player'
 import { useWorkspace } from '../store/workspace'
 import { ConfirmButton, ConfirmDialog } from './ConfirmDialog'
 import { DateFieldInput } from './DateFieldInput'
@@ -22,6 +23,9 @@ import { PrintSheet } from './PrintSheet'
  */
 export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }: { card: Card; onClose: () => void; onOpenCard: (id: string) => void; onOpenTag: (tag: string) => void; onOpenSheet: (sheetId: string) => void }) {
   const t = useT()
+  // Modo jogador (0.6.28): só leitura — os dados já vêm filtrados do
+  // main, e editar aqui gravaria o texto limpo por cima do segredo.
+  const readOnly = usePlayerMode()
   const locale = useLocale((s) => s.locale)
   const { cardTypes, folders, cards, tags: worldTags, tagMeta, patchCardLocal, removeCard, addMediaItem } = useWorkspace()
   const saveLabel: Record<string, string> = {
@@ -319,6 +323,18 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
     restoreCursor(pos)
   }
 
+  /** Marca a seleção como trecho secreto `||…||` (0.6.28). */
+  const markSecretExcerpt = () => {
+    const el = textRef.current
+    const body = docText(doc)
+    const start = el?.selectionStart ?? body.length
+    const end = el?.selectionEnd ?? body.length
+    const selected = body.slice(start, end)
+    const wrapped = selected ? `||${selected}||` : '||  ||'
+    stageContent(setBodyText(doc, replaceRange(body, start, end, wrapped)))
+    restoreCursor(selected ? end + 4 : start + 3)
+  }
+
   const onTextKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (!trigger) return
     if (e.key === 'Escape') {
@@ -375,7 +391,25 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
         </button>
       )
     }
-    if (node.type === 'text') return <span key={key}>{node.text ?? ''}</span>
+    if (node.type === 'text') {
+      // Trecho secreto `||…||` (0.6.28): destacado na leitura do mestre;
+      // no modo jogador ele nem chega aqui (o main já removeu).
+      const parts = (node.text ?? '').split('||')
+      if (parts.length === 1) return <span key={key}>{node.text ?? ''}</span>
+      return (
+        <span key={key}>
+          {parts.map((part, i) =>
+            i % 2 === 1 ? (
+              <mark key={i} className="rounded bg-raised px-1 text-ink" title={t('cardeditor.secretExcerpt.hint')}>
+                🔒 {part}
+              </mark>
+            ) : (
+              <span key={i}>{part}</span>
+            ),
+          )}
+        </span>
+      )
+    }
     return null
   }
 
@@ -408,7 +442,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
             {t('cardeditor.printSheet')}
           </button>
           <span className={status === 'error' ? 'text-sm text-danger' : 'text-sm text-muted'} aria-live="polite">
-            {saveLabel[status]}
+            {readOnly ? t('player.readonly') : saveLabel[status]}
           </span>
         </span>
       </div>
@@ -430,6 +464,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
               }
             }}
             aria-label={t('cardeditor.titleAria')}
+            readOnly={readOnly}
           />
           <div className="flex flex-wrap gap-3">
             <label className="flex flex-col gap-1 text-sm">
@@ -439,6 +474,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
               value={card.typeId ?? ''}
               onChange={(e) => onTypeChange(e.target.value)}
               aria-label={t('cardeditor.type')}
+              disabled={readOnly}
             >
               <option value="">{t('common.noType')}</option>
               {cardTypes.map((t) => (
@@ -460,6 +496,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
                 patchCardLocal(card.id, { folderId })
               }}
               aria-label={t('cardeditor.folder')}
+              disabled={readOnly}
             >
               <option value="">{t('cards.folder.none')}</option>
               {folders.map((f) => (
@@ -474,6 +511,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
               onChange={(e) => setNewFolderName(e.target.value)}
               placeholder={t('cardeditor.newFolderPlaceholder')}
               aria-label={t('cardeditor.newFolderAria')}
+              disabled={readOnly}
               onKeyDown={async (e) => {
                 if (e.key === 'Enter' && newFolderName.trim()) {
                   const created = await useWorkspace.getState().createFolder(newFolderName.trim())
@@ -496,14 +534,32 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
               patchCardLocal(card.id, { status })
             }}
             aria-label={t('cardeditor.status')}
+            disabled={readOnly}
           >
             <option value="canon">{t('cardeditor.status.canon')}</option>
             <option value="rascunho">{t('cardeditor.status.draft')}</option>
           </select>
         </label>
+        {!readOnly && (
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-muted">{t('cardobject.secret')}</span>
+            <button
+              type="button"
+              aria-pressed={card.secret}
+              title={t('cardeditor.secret.title')}
+              className={`rounded px-3 py-2 text-sm ${card.secret ? 'bg-accent text-accent-ink' : 'bg-panel hover:bg-raised'}`}
+              onClick={() => {
+                stage({ secret: !card.secret })
+                patchCardLocal(card.id, { secret: !card.secret })
+              }}
+            >
+              {card.secret ? t('cardeditor.secret.on') : t('cardeditor.secret.off')}
+            </button>
+          </label>
+        )}
         </div>
       {type && type.schema.length > 0 && (
-        <fieldset className="rounded-lg border border-line p-4">
+        <fieldset className="rounded-lg border border-line p-4" disabled={readOnly}>
           <legend className="px-2 text-sm text-muted">{type.name}</legend>
           <div className="flex flex-col gap-3">
             {type.schema.map((field) => (
@@ -593,7 +649,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
               <div className="flex h-72 w-full items-center justify-center px-3 text-center text-sm text-muted">{t('cardeditor.noCover')}</div>
             )}
           </div>
-        <div className="mt-2 flex flex-wrap gap-2">
+        {!readOnly && (<div className="mt-2 flex flex-wrap gap-2">
           <input
             ref={coverFileRef}
             type="file"
@@ -617,8 +673,8 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
               {t('cardeditor.removeCover')}
             </button>
           )}
-        </div>
-        <div className="mt-2">
+        </div>)}
+        {!readOnly && (<div className="mt-2">
           {/* Capa importada por link (0.6.6): a mídia nova entra na lista
               do mundo antes de virar capa — sem isso, o pin, os
               Destaques e a lista não achavam a capa (ela só aparecia na
@@ -631,7 +687,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
               setCover(item.id)
             }}
           />
-        </div>
+        </div>)}
         </div>
       </div>
       {/* Escolher capa da biblioteca (0.6.2): abre um MODAL GRANDE com a
@@ -672,8 +728,23 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
         </div>
       )}
 
+      {!readOnly && (
       <label className="relative flex flex-col gap-1 text-sm">
-        <span className="text-muted">{t('cardeditor.text')}</span>
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="text-muted">{t('cardeditor.text')}</span>
+          <button
+            type="button"
+            className="rounded-full border border-line px-3 py-1 text-xs"
+            title={t('cardeditor.secretExcerpt.title')}
+            onMouseDown={(e) => {
+              e.preventDefault()
+              markSecretExcerpt()
+            }}
+          >
+            {t('cardeditor.secretExcerpt')}
+          </button>
+          <span className="text-xs text-muted">{t('cardeditor.secretExcerpt.hint')}</span>
+        </span>
         <textarea
           ref={textRef}
           spellCheck
@@ -746,6 +817,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
           </div>
         )}
       </label>
+      )}
 
       {/* Leitura (0.2.3): o texto com @ em azul e # em laranja, clicáveis. */}
       <div>
@@ -774,13 +846,15 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
                 <button className="font-medium text-tag hover:underline" onClick={() => onOpenTag(tag)} title={t('cardeditor.goToTags')}>
                   #{tag}
                 </button>
-                <button className="text-muted hover:text-danger" onClick={() => onTagsChange(tags.filter((x) => x !== tag))} aria-label={t('cardeditor.removeTag', { tag })}>
-                  ×
-                </button>
+                {!readOnly && (
+                  <button className="text-muted hover:text-danger" onClick={() => onTagsChange(tags.filter((x) => x !== tag))} aria-label={t('cardeditor.removeTag', { tag })}>
+                    ×
+                  </button>
+                )}
               </span>
             )
           })}
-          <input
+          {!readOnly && (<input
             className="w-32 rounded-full bg-panel px-3 py-1 text-sm outline-none"
             value={newTag}
             onChange={(e) => {
@@ -815,7 +889,8 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
               window.setTimeout(() => setNewTag(''), 150)
             }}
           />
-          {tagSuggestions.length > 0 && newTag.trim() && (
+          )}
+          {!readOnly && tagSuggestions.length > 0 && newTag.trim() && (
             <div className="absolute left-0 top-full z-20 mt-1 max-h-48 w-56 overflow-auto rounded-lg border border-line bg-raised shadow-lg">
               <ul>
                 {tagSuggestions.map((tag, i) => (
@@ -846,16 +921,20 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
               <button className="hover:underline" onClick={() => onOpenCard(m.id)}>
                 @{m.title}
               </button>
-              <button className="text-muted hover:text-danger" onClick={() => void removeMentionOf(m.id)} aria-label={t('cardeditor.removeMention', { title: m.title })}>
-                ×
-              </button>
+              {!readOnly && (
+                <button className="text-muted hover:text-danger" onClick={() => void removeMentionOf(m.id)} aria-label={t('cardeditor.removeMention', { title: m.title })}>
+                  ×
+                </button>
+              )}
             </span>
           ))}
-          <button className="rounded-full border border-line px-3 py-1 text-sm" onClick={() => setMentionPicker((v) => !v)}>
-            {t('cardeditor.addMention')}
-          </button>
+          {!readOnly && (
+            <button className="rounded-full border border-line px-3 py-1 text-sm" onClick={() => setMentionPicker((v) => !v)}>
+              {t('cardeditor.addMention')}
+            </button>
+          )}
         </div>
-        {mentionPicker && (
+        {!readOnly && mentionPicker && (
           <div className="mt-2 rounded-lg border border-line bg-panel p-2">
             <input
               className="w-full rounded bg-raised px-3 py-2 text-sm outline-none"
@@ -909,21 +988,23 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
                 <button className="hover:underline" onClick={() => onOpenCard(id)}>
                   {item.title}
                 </button>
-                <button
+                {!readOnly && (<button
                   className="text-muted hover:text-danger"
                   onClick={() => setInventory(inventory.filter((x) => x !== id))}
                   aria-label={t('cardeditor.removeFromInventory', { title: item.title })}
                 >
                   ×
-                </button>
+                </button>)}
               </span>
             )
           })}
-          <button className="rounded-full border border-line px-3 py-1 text-sm" onClick={() => setInventoryPickerOpen((v) => !v)}>
-            {t('cardeditor.addItem')}
-          </button>
+          {!readOnly && (
+            <button className="rounded-full border border-line px-3 py-1 text-sm" onClick={() => setInventoryPickerOpen((v) => !v)}>
+              {t('cardeditor.addItem')}
+            </button>
+          )}
         </div>
-        {inventoryPickerOpen && (
+        {!readOnly && inventoryPickerOpen && (
           <div className="mt-2 rounded-lg border border-line bg-panel p-2">
             {candidates.length === 0 ? (
               <p className="px-3 py-2 text-sm text-muted">
@@ -965,11 +1046,13 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
               </span>
             </button>
           ))}
-          <button className="w-fit rounded-full border border-line px-3 py-1 text-sm" onClick={() => setSheetPickerOpen((v) => !v)}>
-            {t('cardeditor.chooseSheet')}
-          </button>
+          {!readOnly && (
+            <button className="w-fit rounded-full border border-line px-3 py-1 text-sm" onClick={() => setSheetPickerOpen((v) => !v)}>
+              {t('cardeditor.chooseSheet')}
+            </button>
+          )}
         </div>
-        {sheetPickerOpen && (
+        {!readOnly && sheetPickerOpen && (
           <div className="mt-2 rounded-lg border border-line bg-panel p-2">
             {sheetBases.length === 0 ? (
               <p className="px-3 py-2 text-sm text-muted">
@@ -1012,7 +1095,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
           edição relevante. Ver mostra o texto e as propriedades da versão;
           Restaurar volta o card para ela (e guarda o estado atual como
           versão, para dar para voltar atrás); Excluir apaga só a versão. */}
-      <div>
+      {!readOnly && (<div>
         <span className="text-sm text-muted">{t('cardeditor.versions')}</span>
         <div className="mt-1">
           <button
@@ -1075,8 +1158,8 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
             )}
           </div>
         )}
-      </div>
-      {versionToDelete !== null && (
+      </div>)}
+      {!readOnly && versionToDelete !== null && (
         <ConfirmDialog
           title={t('cardeditor.deleteVersionTitle')}
           message={t('cardeditor.deleteVersionMessage', { date: new Date(versionToDelete.createdAt).toLocaleString(locale) })}
@@ -1086,7 +1169,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
         />
       )}
 
-      <div className="mt-auto border-t border-line pt-4">
+      {!readOnly && (<div className="mt-auto border-t border-line pt-4">
         <ConfirmButton
           label={t('cardeditor.deleteCard')}
           confirmLabel={t('cardeditor.confirmDeleteCard')}
@@ -1096,7 +1179,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
             onClose()
           }}
         />
-      </div>
+      </div>)}
 
       {showPrint && (
         <PrintSheet

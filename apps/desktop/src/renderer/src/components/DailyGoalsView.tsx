@@ -3,6 +3,7 @@ import type { DailyGoalToday } from '@atlas/core'
 import { goalText } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
 import { useLocale, useT } from '../store/locale'
+import { usePlayerMode } from '../store/player'
 import type { NavSection } from './IconNav'
 import { LoadingState } from './LoadingState'
 
@@ -22,6 +23,7 @@ function formatDay(dateStr: string, locale: string): string {
  */
 export function DailyGoalsView({ onOpenSection }: { onOpenSection: (section: NavSection) => void }) {
   const t = useT()
+  const readOnly = usePlayerMode()
   const locale = useLocale((s) => s.locale)
   const [today, setToday] = useState<DailyGoalToday | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -44,6 +46,14 @@ export function DailyGoalsView({ onOpenSection }: { onOpenSection: (section: Nav
     return () => window.clearInterval(timer)
   }, [load])
 
+  if (readOnly) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-4">
+        <h2 className="font-serif text-2xl">{t('nav.metas')}</h2>
+        <p className="text-sm text-muted">{t('player.readonly')}</p>
+      </div>
+    )
+  }
   if (error && !today) {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-4">

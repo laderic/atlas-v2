@@ -3,6 +3,7 @@ import type { WorldDocument } from '@atlas/core'
 import { safeCall } from '../lib/safeApi'
 import { formatMediaSize, mediaUrl } from '../lib/media'
 import { tNow, useLocale, useT } from '../store/locale'
+import { usePlayerMode } from '../store/player'
 import { useUi } from '../store/ui'
 import { ConfirmDialog } from './ConfirmDialog'
 import { PdfViewer } from './PdfViewer'
@@ -24,6 +25,7 @@ import { PdfViewer } from './PdfViewer'
  */
 export function DocumentsView({ worldId }: { worldId: string }) {
   const t = useT()
+  const readOnly = usePlayerMode()
   const locale = useLocale((s) => s.locale)
   const [documents, setDocuments] = useState<WorldDocument[]>([])
   const [loading, setLoading] = useState(true)
@@ -155,9 +157,11 @@ export function DocumentsView({ worldId }: { worldId: string }) {
           <span className="text-sm text-muted">
             {t(`documents.kind.${open.kind}`)} · {formatMediaSize(open.size)}
           </span>
-          <button className="rounded border border-line px-3 py-1.5 text-sm" onClick={() => void openExternal(open)}>
-            {t('documents.openExternal')}
-          </button>
+          {!readOnly && (
+            <button className="rounded border border-line px-3 py-1.5 text-sm" onClick={() => void openExternal(open)}>
+              {t('documents.openExternal')}
+            </button>
+          )}
         </div>
         {open.kind === 'pdf' && <PdfViewer filePath={open.filePath} onOpenExternal={() => void openExternal(open)} />}
         {open.kind === 'image' && <DocumentImage doc={open} />}
@@ -177,7 +181,7 @@ export function DocumentsView({ worldId }: { worldId: string }) {
       onDrop={(e) => {
         e.preventDefault()
         setDragging(false)
-        void addFiles(Array.from(e.dataTransfer.files))
+        if (!readOnly) void addFiles(Array.from(e.dataTransfer.files))
       }}
     >
       {dragging && (
@@ -198,14 +202,14 @@ export function DocumentsView({ worldId }: { worldId: string }) {
           placeholder={t('documents.searchPlaceholder')}
           aria-label={t('documents.searchAria')}
         />
-        <button
+        {!readOnly && (<button
           className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-ink disabled:opacity-50"
           disabled={adding}
           aria-label={t('documents.addAria')}
           onClick={() => void addByPick()}
         >
           {adding ? t('documents.adding') : t('documents.add')}
-        </button>
+        </button>)}
       </div>
       <p className="text-sm text-muted">{t('documents.intro')}</p>
 
@@ -263,18 +267,22 @@ export function DocumentsView({ worldId }: { worldId: string }) {
               <button className="shrink-0 rounded bg-accent px-3 py-1.5 text-sm font-medium text-accent-ink" onClick={() => setOpenId(doc.id)}>
                 {t('documents.open')}
               </button>
-              <button
-                className="shrink-0 rounded border border-line px-3 py-1.5 text-sm"
-                onClick={() => {
-                  setRenamingId(doc.id)
-                  setRenameDraft(doc.name)
-                }}
-              >
-                {t('documents.rename')}
-              </button>
-              <button className="shrink-0 rounded border border-line px-3 py-1.5 text-sm text-danger" onClick={() => setConfirmDelete(doc)}>
-                {t('documents.delete')}
-              </button>
+              {!readOnly && (
+                <>
+                  <button
+                    className="shrink-0 rounded border border-line px-3 py-1.5 text-sm"
+                    onClick={() => {
+                      setRenamingId(doc.id)
+                      setRenameDraft(doc.name)
+                    }}
+                  >
+                    {t('documents.rename')}
+                  </button>
+                  <button className="shrink-0 rounded border border-line px-3 py-1.5 text-sm text-danger" onClick={() => setConfirmDelete(doc)}>
+                    {t('documents.delete')}
+                  </button>
+                </>
+              )}
             </li>
           ))}
         </ul>

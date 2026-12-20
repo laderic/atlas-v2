@@ -4,6 +4,7 @@ import type { GeneratedResult, GeneratorKind, RollTable } from '@atlas/core'
 import { safeCall } from '../lib/safeApi'
 import { useDice } from '../store/dice'
 import { useLocale, useT } from '../store/locale'
+import { usePlayerMode } from '../store/player'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -36,6 +37,7 @@ async function copyText(text: string): Promise<void> {
 
 export function GeneratorsSection({ worldId }: { worldId: string }) {
   const t = useT()
+  const readOnly = usePlayerMode()
   const locale = useLocale((s) => s.locale)
   const [kind, setKind] = useState<GeneratorKind>('npc')
   const [result, setResult] = useState<GeneratedResult | null>(null)
@@ -200,7 +202,7 @@ export function GeneratorsSection({ worldId }: { worldId: string }) {
           <button className="btn btn-ghost" disabled={!result} onClick={() => void copyResult()}>
             {t('gen.copy')}
           </button>
-          {result?.cardTypeKey && (
+          {!readOnly && result?.cardTypeKey && (
             <button
               data-generator-create-card
               className="btn btn-ghost"
@@ -217,17 +219,17 @@ export function GeneratorsSection({ worldId }: { worldId: string }) {
         <div className="flex flex-wrap items-center gap-3">
           <h4 className="font-medium">{t('gen.tables')}</h4>
           <span className="flex-1" />
-          <button
+          {!readOnly && (<button
             data-table-new
             className="btn btn-ghost btn-sm"
             onClick={() => setEditing({ id: null, name: '', items: '' })}
           >
             + {t('gen.newTable')}
-          </button>
+          </button>)}
         </div>
         <p className="mt-1 text-sm text-muted">{t('gen.tablesHint')}</p>
 
-        {editing && (
+        {!readOnly && editing && (
           <div className="mt-3 flex flex-col gap-2 rounded-lg bg-raised p-4" data-table-form>
             <label className="text-sm font-medium" htmlFor="gen-table-name">
               {t('gen.tableName')}
@@ -288,18 +290,22 @@ export function GeneratorsSection({ worldId }: { worldId: string }) {
                 <button data-table-roll className="btn btn-primary btn-sm" onClick={() => void rollTable(table)}>
                   {t('gen.tableRoll')}
                 </button>
-                <button
-                  className="btn btn-ghost btn-sm"
-                  onClick={() => setEditing({ id: table.id, name: table.name, items: table.items.join('\n') })}
-                >
-                  {t('gen.tableEdit')}
-                </button>
-                <button className="btn btn-ghost btn-sm" onClick={() => void duplicateTable(table)}>
-                  {t('gen.tableDuplicate')}
-                </button>
-                <button className="btn btn-ghost btn-sm" onClick={() => setConfirmDelete(table)}>
-                  {t('gen.tableDelete')}
-                </button>
+                {!readOnly && (
+                  <>
+                    <button
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => setEditing({ id: table.id, name: table.name, items: table.items.join('\n') })}
+                    >
+                      {t('gen.tableEdit')}
+                    </button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => void duplicateTable(table)}>
+                      {t('gen.tableDuplicate')}
+                    </button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => setConfirmDelete(table)}>
+                      {t('gen.tableDelete')}
+                    </button>
+                  </>
+                )}
               </li>
             ))}
           </ul>

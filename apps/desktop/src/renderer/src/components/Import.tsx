@@ -26,7 +26,7 @@ export function Import() {
   const load = useWorkspace((s) => s.load)
   const worlds = useWorkspace((s) => s.worlds)
   const showToast = useUi((s) => s.showToast)
-  const [busy, setBusy] = useState<'json' | 'db' | 'save' | 'export' | 'export-world' | null>(null)
+  const [busy, setBusy] = useState<'json' | 'db' | 'save' | 'export' | 'export-world' | 'export-player' | null>(null)
   const [summary, setSummary] = useState<ImportV1Summary | null>(null)
   const [saveSummary, setSaveSummary] = useState<SaveImportSummary | null>(null)
   const [exportedPath, setExportedPath] = useState<string | null>(null)
@@ -72,6 +72,26 @@ export function Import() {
       const result = worldId
         ? await window.atlas.backup.exportWorldDialog(worldId)
         : await window.atlas.backup.exportDialog()
+      if (!result.ok) throw new Error(result.error.message)
+      if (result.data.cancelled) return
+      setExportedPath(result.data.path ?? null)
+      showToast(t('import.exportedToast', { path: result.data.path ?? '' }))
+    } catch (err) {
+      const message = translateError(locale, err instanceof Error ? err.message : String(err))
+      setError(message)
+      showToast(t('import.exportFailed', { message }))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  /** Cópia do jogador (0.6.28): o mundo sem segredos, para os jogadores. */
+  const runExportPlayer = async (worldId: string) => {
+    setBusy('export-player')
+    setError(null)
+    setExportedPath(null)
+    try {
+      const result = await window.atlas.backup.exportPlayerWorldDialog(worldId)
       if (!result.ok) throw new Error(result.error.message)
       if (result.data.cancelled) return
       setExportedPath(result.data.path ?? null)
@@ -146,7 +166,15 @@ export function Import() {
           >
             {busy === 'export-world' ? t('import.exporting') : t('import.exportOneWorld')}
           </button>
+          <button
+            className="rounded border border-accent px-4 py-2 text-sm font-medium disabled:opacity-50"
+            disabled={busy !== null || !exportWorldId}
+            onClick={() => void runExportPlayer(exportWorldId)}
+          >
+            {busy === 'export-player' ? t('import.exporting') : t('import.exportPlayerCopy')}
+          </button>
         </div>
+        <p className="text-sm text-muted">{t('import.exportPlayerCopy.description')}</p>
         {exportedPath && <p className="text-sm text-accent">{t('import.savedAt', { path: exportedPath })}</p>}
       </div>
 

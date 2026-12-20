@@ -4,6 +4,7 @@ import { safeCall } from '../lib/safeApi'
 import { useLocale, useT } from '../store/locale'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
+import { usePlayerMode } from '../store/player'
 
 interface PaletteItem {
   key: string
@@ -23,6 +24,7 @@ export function CommandPalette() {
   const open = useUi((s) => s.paletteOpen)
   const setOpen = useUi((s) => s.setPaletteOpen)
   const { worlds, activeWorldId, setActiveWorld, selectCard, createCard } = useWorkspace()
+  const readOnly = usePlayerMode()
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<Card[]>([])
   const [active, setActive] = useState(0)
@@ -53,7 +55,7 @@ export function CommandPalette() {
   }, [query, activeWorldId])
 
   const items: PaletteItem[] = useMemo(() => {
-    const list: PaletteItem[] = [
+    const list: PaletteItem[] = readOnly ? [] : [
       {
         key: 'new-card',
         section: t('palette.sectionActions'),
@@ -80,6 +82,9 @@ export function CommandPalette() {
         run: () => selectCard(null),
       },
     ]
+    if (readOnly) {
+      list.push({ key: 'home', section: t('palette.sectionActions'), label: t('palette.goHome'), run: () => selectCard(null) })
+    }
     for (const card of results.slice(0, 8)) {
       list.push({ key: `card-${card.id}`, section: t('palette.sectionCards'), label: card.title, run: () => selectCard(card.id) })
     }
@@ -94,7 +99,7 @@ export function CommandPalette() {
     }
     const q = query.trim().toLowerCase()
     return q ? list.filter((i) => i.label.toLowerCase().includes(q) || i.section === t('palette.sectionActions')) : list
-  }, [query, results, worlds, activeWorldId, createCard, selectCard, setActiveWorld, locale])
+  }, [query, results, worlds, activeWorldId, createCard, selectCard, setActiveWorld, locale, readOnly])
 
   useEffect(() => {
     setActive(0)

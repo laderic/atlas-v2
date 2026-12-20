@@ -72,6 +72,11 @@ export function CardObject({
                 {t('cardobject.pinned')}
               </span>
             )}
+            {card.secret && (
+              <span className="shrink-0 rounded-full bg-raised px-2 py-0.5 text-xs font-medium text-ink" title={t('cardobject.secretTitle')}>
+                {t('cardobject.secret')}
+              </span>
+            )}
             {card.status === 'rascunho' && (
               <span className="shrink-0 rounded-full bg-raised px-2 py-0.5 text-xs font-medium text-muted" title={t('cardobject.draftTitle')}>
                 {t('cardobject.draft')}

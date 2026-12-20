@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { extractTags, plainText } from '@atlas/core/browser'
+import { extractTags, plainText, stripSecretText } from '@atlas/core/browser'
 import type { Card, Folder } from '@atlas/core'
 import { safeCall } from '../lib/safeApi'
 import { useT } from '../store/locale'
 import { useWorkspace } from '../store/workspace'
+import { usePlayerMode } from '../store/player'
 import { CardObject } from './CardObject'
 import { EmptyState } from './LoadingState'
 import { TypePicker } from './TypePicker'
@@ -38,6 +39,7 @@ export function CardList() {
     ensureMediaItems,
   } = useWorkspace()
   const t = useT()
+  const readOnly = usePlayerMode()
   const timerRef = useRef<number | undefined>(undefined)
   // Escolha do tipo ao criar um card (0.2.2): grade visual, um cartão por tipo.
   const [showTypePicker, setShowTypePicker] = useState(false)
@@ -138,7 +140,7 @@ export function CardList() {
 
   const cardRow = (card: Card) => {
     const type = typeOf(card)
-    const excerpt = plainText(card.content).replace(/\s+/g, ' ').trim()
+    const excerpt = stripSecretText(plainText(card.content)).replace(/\s+/g, ' ').trim()
     const cardTags = extractTags(card.content)
     const cover = card.coverMediaId ? mediaById.get(card.coverMediaId) : undefined
     return (
@@ -151,7 +153,7 @@ export function CardList() {
         excerpt={excerpt.slice(0, 120) || undefined}
         selected={card.id === selectedCardId}
         onOpen={() => selectCard(card.id)}
-        onTogglePin={() => void togglePin(card)}
+        onTogglePin={readOnly ? undefined : () => void togglePin(card)}
         onOpenTag={(tag) => setTagFilter(tag)}
       />
     )
@@ -188,6 +190,7 @@ export function CardList() {
             <span className="shrink-0 text-xs text-muted">{total}</span>
           </button>
           {/* Mover a pasta para cima/baixo dentro do mesmo nível (0.2.3). */}
+          {!readOnly && (<>
           <button
             className="shrink-0 rounded px-1.5 py-1 text-xs text-muted hover:bg-raised hover:text-ink disabled:opacity-30"
             title={t('cards.folder.moveUp')}
@@ -217,6 +220,7 @@ export function CardList() {
           >
             +
           </button>
+          </>)}
         </div>
         {!isCollapsed && (
           <ul className="flex flex-col gap-2 py-1" style={{ paddingLeft: depth === 0 ? 20 : 16 }}>
@@ -248,12 +252,15 @@ export function CardList() {
           placeholder={t('cards.search.placeholder')}
           aria-label={t('cards.search.aria')}
         />
-        <button
-          className="shrink-0 rounded bg-accent px-4 py-2 font-medium text-accent-ink"
-          onClick={() => setShowTypePicker(true)}
-        >
-          {t('cards.create')}
-        </button>
+        {!readOnly && (
+          <button
+            className="shrink-0 rounded bg-accent px-4 py-2 font-medium text-accent-ink"
+            onClick={() => setShowTypePicker(true)}
+          >
+            {t('cards.create')}
+          </button>
+        )}
+        {!readOnly && (
         <button
           className="shrink-0 rounded border border-line px-3 py-2 text-sm"
           title={t('cards.createFolder.title')}
@@ -264,9 +271,10 @@ export function CardList() {
         >
           {t('cards.createFolder')}
         </button>
+        )}
       </div>
 
-      {newFolderParent !== undefined && (
+      {!readOnly && newFolderParent !== undefined && (
         <div className="flex gap-2">
           <input
             className="min-w-0 flex-1 rounded bg-panel px-3 py-2 text-sm outline-none"
@@ -359,9 +367,11 @@ export function CardList() {
                 title={t('cards.emptyFirst.title')}
                 hint={t('cards.emptyFirst.hint')}
                 action={
-                  <button className="btn btn-primary btn-sm" onClick={() => setShowTypePicker(true)}>
-                    {t('cards.emptyFirst.action')}
-                  </button>
+                  readOnly ? undefined : (
+                    <button className="btn btn-primary btn-sm" onClick={() => setShowTypePicker(true)}>
+                      {t('cards.emptyFirst.action')}
+                    </button>
+                  )
                 }
               />
             </li>
@@ -389,7 +399,7 @@ export function CardList() {
           )}
         </ul>
       )}
-      {showTypePicker && (
+      {!readOnly && showTypePicker && (
         <TypePicker
           types={cardTypes}
           onClose={() => setShowTypePicker(false)}

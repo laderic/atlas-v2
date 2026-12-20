@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Card, MapSummary, World, WorldHomeData, WorldTheme } from '@atlas/core'
-import { extractTags, plainText } from '@atlas/core/browser'
+import { extractTags, plainText, stripSecretText } from '@atlas/core/browser'
 import { mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { useLocale, useT } from '../store/locale'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
+import { usePlayerMode } from '../store/player'
 import { CardObject } from './CardObject'
 import { ConfirmDialog } from './ConfirmDialog'
 import { EmptyState, LoadingState } from './LoadingState'
@@ -37,6 +38,7 @@ export function WorldHome({
   onOpenMap: (mapId: string) => void
 }) {
   const t = useT()
+  const readOnly = usePlayerMode()
   const locale = useLocale((s) => s.locale)
   const { updateWorld, removeWorld, createCard, cardTypes, media, patchCardLocal, ensureMediaItems } = useWorkspace()
   const [home, setHome] = useState<WorldHomeData | null>(null)
@@ -106,7 +108,7 @@ export function WorldHome({
     type: typeOf(card),
     cover: card.coverMediaId ? mediaById.get(card.coverMediaId) : undefined,
     tags: extractTags(card.content),
-    excerpt: plainText(card.content).replace(/\s+/g, ' ').trim().slice(0, 120) || undefined,
+    excerpt: stripSecretText(plainText(card.content)).replace(/\s+/g, ' ').trim().slice(0, 120) || undefined,
   })
 
   const stats = home?.stats ?? null
@@ -172,9 +174,11 @@ export function WorldHome({
                   title={t('home.map.empty.title')}
                   hint={t('home.map.empty.hint')}
                   action={
-                    <button className="btn btn-primary btn-sm" onClick={() => onOpenMap('')}>
-                      {t('home.map.createFirst')}
-                    </button>
+                    readOnly ? undefined : (
+                      <button className="btn btn-primary btn-sm" onClick={() => onOpenMap('')}>
+                        {t('home.map.createFirst')}
+                      </button>
+                    )
                   }
                 />
               )}
@@ -191,7 +195,7 @@ export function WorldHome({
                 <ul className="flex flex-col gap-2 overflow-auto">
                   {stats.pinned.map((card) => (
                     <li key={card.id}>
-                      <CardObject card={card} {...cardProps(card)} onOpen={() => onOpenCard(card.id)} onTogglePin={() => void togglePin(card)} onOpenTag={onOpenTag} />
+                      <CardObject card={card} {...cardProps(card)} onOpen={() => onOpenCard(card.id)} onTogglePin={readOnly ? undefined : () => void togglePin(card)} onOpenTag={onOpenTag} />
                     </li>
                   ))}
                 </ul>
@@ -213,7 +217,7 @@ export function WorldHome({
                     {...cardProps(card)}
                     layout="grid"
                     onOpen={() => onOpenCard(card.id)}
-                    onTogglePin={() => void togglePin(card)}
+                    onTogglePin={readOnly ? undefined : () => void togglePin(card)}
                     onOpenTag={onOpenTag}
                   />
                 ))}
@@ -244,15 +248,17 @@ export function WorldHome({
               <ul className="flex flex-col gap-2">
                 {stats.recent.map((card) => (
                   <li key={card.id}>
-                    <CardObject card={card} {...cardProps(card)} onOpen={() => onOpenCard(card.id)} onTogglePin={() => void togglePin(card)} onOpenTag={onOpenTag} />
+                    <CardObject card={card} {...cardProps(card)} onOpen={() => onOpenCard(card.id)} onTogglePin={readOnly ? undefined : () => void togglePin(card)} onOpenTag={onOpenTag} />
                   </li>
                 ))}
               </ul>
             )}
-            <button className="btn btn-primary mt-4" onClick={() => setShowTypePicker(true)}>
-              {t('home.overview.newCard')}
-            </button>
-            {showTypePicker && (
+            {!readOnly && (
+              <button className="btn btn-primary mt-4" onClick={() => setShowTypePicker(true)}>
+                {t('home.overview.newCard')}
+              </button>
+            )}
+            {!readOnly && showTypePicker && (
               <TypePicker
                 types={cardTypes}
                 onClose={() => setShowTypePicker(false)}
@@ -267,7 +273,7 @@ export function WorldHome({
         </>
       )}
 
-      <section aria-label={t('home.worldSettings.aria')} className="card-surface p-5">
+      {!readOnly && (<section aria-label={t('home.worldSettings.aria')} className="card-surface p-5">
         <h3 className="mb-3 font-serif text-xl">{t('home.worldSettings.title')}</h3>
         <label className="mb-3 block text-sm">
           <span className="text-muted">{t('home.worldSettings.name')}</span>
@@ -301,9 +307,9 @@ export function WorldHome({
         <button className="btn btn-danger btn-sm" onClick={() => setConfirmDelete(true)}>
           {t('home.worldSettings.delete')}
         </button>
-      </section>
+      </section>)}
 
-      {confirmDelete && (
+      {!readOnly && confirmDelete && (
         <ConfirmDialog
           title={t('home.worldSettings.deleteTitle', { name: world.name })}
           message={t('home.worldSettings.deleteMessage')}

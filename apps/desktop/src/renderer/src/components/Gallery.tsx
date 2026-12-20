@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { cardBaseImagePath, extractTags, plainText } from '@atlas/core/browser'
+import { cardBaseImagePath, extractTags, plainText, stripSecretText } from '@atlas/core/browser'
 import type { Card } from '@atlas/core'
 import { isVideoMedia, mediaUrl } from '../lib/media'
 import { useLocale, useT } from '../store/locale'
@@ -113,7 +113,7 @@ export function Gallery({ onOpenCard }: { onOpenCard: (id: string) => void }) {
           {visible.map((card) => {
             const type = typeOf(card)
             const cover = card.coverMediaId ? mediaById.get(card.coverMediaId) : undefined
-            const excerpt = plainText(card.content).replace(/\s+/g, ' ').trim()
+            const excerpt = stripSecretText(plainText(card.content)).replace(/\s+/g, ' ').trim()
             return (
               <li key={card.id}>
                 <button
@@ -148,7 +148,10 @@ export function Gallery({ onOpenCard }: { onOpenCard: (id: string) => void }) {
                   </span>
                   <span className="block px-3 py-2">
                     <span className="block text-xs uppercase tracking-wide text-muted">{type?.name ?? t('common.noType')}</span>
-                    <span className="block truncate font-serif text-lg leading-tight">{card.title}</span>
+                    <span className="block truncate font-serif text-lg leading-tight">
+                      {card.title}
+                      {card.secret && <span className="ml-2 align-middle text-xs font-sans" title={t('cardobject.secretTitle')}>{t('cardobject.secret')}</span>}
+                    </span>
                     {excerpt && <span className="mt-0.5 block truncate text-xs text-muted">{excerpt.slice(0, 80)}</span>}
                   </span>
                 </button>

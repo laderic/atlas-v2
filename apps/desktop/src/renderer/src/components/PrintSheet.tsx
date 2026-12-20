@@ -69,7 +69,7 @@ export function PrintSheet({ card, onClose }: { card: Card; onClose: () => void 
     }
   }, [card.id, card.coverMediaId])
 
-  const text = docText(card.content)
+  const text = docText(card.content).replace(/\|\|([^|]*)\|\|/g, '🔒 $1')
 
   // Portal no <body> (0.6.2): a ficha sai do fluxo do app — o CSS de
   // impressão esconde o app inteiro (`#root { display: none }`) e só a

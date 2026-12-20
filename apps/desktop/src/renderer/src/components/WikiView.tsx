@@ -260,7 +260,23 @@ function WikiArticle({
         </button>
       )
     }
-    if (node.type === 'text') return <span key={key}>{node.text ?? ''}</span>
+    if (node.type === 'text') {
+      const parts = (node.text ?? '').split('||')
+      if (parts.length === 1) return <span key={key}>{node.text ?? ''}</span>
+      return (
+        <span key={key}>
+          {parts.map((part, i) =>
+            i % 2 === 1 ? (
+              <mark key={i} className="rounded bg-raised px-1 text-ink" title={t('cardeditor.secretExcerpt.hint')}>
+                🔒 {part}
+              </mark>
+            ) : (
+              <span key={i}>{part}</span>
+            ),
+          )}
+        </span>
+      )
+    }
     return null
   }
 
