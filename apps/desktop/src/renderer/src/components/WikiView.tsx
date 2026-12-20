@@ -1,20 +1,33 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { Card, MediaItem } from '@atlas/core'
-import { asDoc, docText, extractTags, isFantasyDateValue, normalizeTag, type TiptapNode } from '@atlas/core/browser'
-import { mediaUrl } from '../lib/media'
+import type { Card, MediaItem, WikiBlock, WikiBlockKind } from '@atlas/core'
+import { asDoc, cardBaseImagePath, docText, extractTags, isFantasyDateValue, normalizeTag, type TiptapNode } from '@atlas/core/browser'
+import { isVideoMedia, mediaUrl } from '../lib/media'
 import { TypeGlyphIcon, typeIconKind } from '../lib/typeGlyphs'
 import { safeCall } from '../lib/safeApi'
 import { useLocale, useT } from '../store/locale'
+import { usePlayerMode } from '../store/player'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
+import { ConfirmDialog } from './ConfirmDialog'
 
 /**
  * Wiki do mundo (Fase 3, 0.4.0; refeita na 0.4.1 no estilo da wiki do
- * vvd.world): barra lateral com busca no topo e árvore de artigos por
- * categoria (tipo de card), painel de leitura limpo com título, e
- * @menções e #tags clicáveis dentro do texto — a menção abre o artigo
- * mencionado, a tag filtra a wiki. A wiki continua sendo a visão de
- * leitura dos cards: sem edição separada — editar é no card.
+ * vvd.world; página redesenhada na 0.6.29 a partir da referência do
+ * LegendKeeper que o laderic mandou): barra lateral com busca e
+ * árvore de artigos por categoria, e a página do card como uma wiki
+ * de verdade — banner de capa com o título sobreposto e degradê para
+ * o fundo, texto principal à esquerda com links internos sublinhados
+ * e, à direita, a caixa de informações: imagem, propriedades do tipo
+ * e blocos próprios do usuário (texto com rótulo, imagem da
+ * biblioteca, link para outro card), cada um com o rótulo em
+ * caixa-alta, separados por linhas finas, com "+ Adicionar bloco" no
+ * rodapé da caixa. O tema continua o do Atlas (pergaminho/escuro/
+ * claro) — a referência é a forma, não as cores.
+ *
+ * A wiki continua sendo a visão de leitura dos cards: o texto se
+ * edita no card; aqui só a caixa de informações é montável. No modo
+ * jogador (0.6.28) os cards já chegam filtrados do main, os blocos
+ * também, e a caixa vira só leitura.
  */
 export function WikiView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
   const t = useT()
@@ -42,6 +55,9 @@ export function WikiView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
   const [query, setQuery] = useState('')
   const [tagFilter, setTagFilter] = useState<string | null>(null)
   const [openCardId, setOpenCardId] = useState<string | null>(null)
+  // Pilha de páginas visitadas (0.6.29): clicar num link interno abre a
+  // página daquilo e o "Voltar" retorna — como navegar numa wiki.
+  const [history, setHistory] = useState<string[]>([])
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
 
   const typeName = useMemo(() => {
@@ -53,15 +69,6 @@ export function WikiView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
     const map = new Map(cardTypes.map((t) => [t.id, t.icon ?? '']))
     return (card: Card) => (card.typeId ? map.get(card.typeId) ?? '' : '')
   }, [cardTypes])
-
-  const counts = useMemo(() => {
-    const map = new Map<string, number>()
-    for (const card of cards) {
-      const name = typeName(card)
-      map.set(name, (map.get(name) ?? 0) + 1)
-    }
-    return map
-  }, [cards, typeName])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -86,6 +93,28 @@ export function WikiView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
 
   const openCard = openCardId ? cards.find((c) => c.id === openCardId) ?? null : null
 
+  /** Abre uma página vinda de link interno, guardando a atual no histórico. */
+  const openArticle = (id: string) => {
+    if (id === openCardId) return
+    if (openCardId) setHistory((prev) => [...prev, openCardId])
+    setOpenCardId(id)
+  }
+
+  /** Abre pela árvore/busca: página nova, histórico zerado. */
+  const openFromIndex = (id: string) => {
+    setHistory([])
+    setOpenCardId(id)
+  }
+
+  const goBack = () => {
+    setHistory((prev) => {
+      const next = [...prev]
+      const last = next.pop()
+      if (last) setOpenCardId(last)
+      return next
+    })
+  }
+
   const toggleGroup = (name: string) => {
     setCollapsed((prev) => {
       const next = new Set(prev)
@@ -106,7 +135,7 @@ export function WikiView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
             {tagFilter && (
               <>
                 {' · tag '}
-                <button className="font-medium text-accent hover:underline" onClick={() => setTagFilter(null)} title={t('wiki.tagFilter.clearTitle')}>
+                <button className="font-medium text-accent-text hover:underline" onClick={() => setTagFilter(null)} title={t('wiki.tagFilter.clearTitle')}>
                   #{tagFilter} ×
                 </button>
               </>
@@ -142,11 +171,14 @@ export function WikiView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
                       {list.map((card) => (
                         <li key={card.id}>
                           <button
-                            className={`w-full rounded-lg px-2 py-1.5 text-left text-sm ${card.id === openCardId ? 'bg-raised font-medium text-accent' : 'hover:bg-raised'}`}
-                            onClick={() => setOpenCardId(card.id)}
+                            className={`w-full rounded-lg px-2 py-1.5 text-left text-sm ${card.id === openCardId ? 'bg-raised font-medium text-accent-text' : 'hover:bg-raised'}`}
+                            onClick={() => openFromIndex(card.id)}
                             title={card.title}
                           >
-                            <span className="block truncate">{card.title}</span>
+                            <span className="block truncate">
+                              {card.secret ? '🔒 ' : ''}
+                              {card.title}
+                            </span>
                           </button>
                         </li>
                       ))}
@@ -160,19 +192,22 @@ export function WikiView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
         <p className="mt-auto text-xs text-muted">{t('wiki.footer.note')}</p>
       </aside>
 
-      {/* Painel de leitura. */}
-      <article className="flex min-w-0 flex-1 flex-col overflow-auto rounded-xl border border-line bg-panel p-6" aria-label={t('wiki.article.aria')}>
+      {/* Página do card. */}
+      <article className="min-w-0 flex-1 overflow-auto rounded-xl border border-line bg-panel" aria-label={t('wiki.article.aria')}>
         {openCard ? (
           <WikiArticle
+            key={openCard.id}
             card={openCard}
             typeName={typeName(openCard)}
             typeIcon={typeIcon(openCard)}
-            onOpenArticle={(id) => setOpenCardId(id)}
+            canGoBack={history.length > 0}
+            onBack={goBack}
+            onOpenArticle={openArticle}
             onOpenCard={onOpenCard}
             onFilterTag={(tag) => setTagFilter(tag)}
           />
         ) : (
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
+          <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
             <h3 className="font-serif text-2xl">{t('wiki.article.emptyTitle')}</h3>
             <p className="text-muted">{t('wiki.article.emptyHint')}</p>
           </div>
@@ -186,6 +221,8 @@ function WikiArticle({
   card,
   typeName,
   typeIcon,
+  canGoBack,
+  onBack,
   onOpenArticle,
   onOpenCard,
   onFilterTag,
@@ -193,22 +230,48 @@ function WikiArticle({
   card: Card
   typeName: string
   typeIcon: string
+  canGoBack: boolean
+  onBack: () => void
   onOpenArticle: (id: string) => void
   onOpenCard: (id: string) => void
   onFilterTag: (tag: string) => void
 }) {
   const { cardTypes, cards } = useWorkspace()
   const t = useT()
+  const readOnly = usePlayerMode()
   const [coverItem, setCoverItem] = useState<MediaItem | null>(null)
   const [mentions, setMentions] = useState<Card[]>([])
   const [backlinks, setBacklinks] = useState<Card[]>([])
+  const [blocks, setBlocks] = useState<WikiBlock[]>([])
+  const [blockMedia, setBlockMedia] = useState<Map<string, MediaItem>>(new Map())
 
   const type = cardTypes.find((t) => t.id === card.typeId) ?? null
   const tags = extractTags(card.content)
   const text = docText(card.content)
-  // Ícone do tipo no título do artigo (0.6.6): desenho, símbolo próprio
+  // Ícone do tipo no título da página (0.6.6): desenho, símbolo próprio
   // (emoji de tipo importado da v1) ou nada — nunca a chave crua.
   const iconKind = typeIconKind(typeIcon)
+  // Banner e imagem da caixa: foto do card ou imagem base do tipo
+  // (0.6.25) quando não há foto — a página nunca nasce vazia.
+  const baseImage = cardBaseImagePath(type)
+  const coverIsVideo = coverItem ? isVideoMedia(coverItem) : false
+  const bannerSrc = coverItem && !coverIsVideo ? mediaUrl(coverItem.filePath) : baseImage
+
+  const loadBlocks = async () => {
+    const list = await safeCall(t('wiki.block.loadError'), () => window.atlas.wikiBlocks.list(card.id))
+    setBlocks(list)
+    const mediaIds = [...new Set(list.map((b) => b.mediaId).filter((id): id is string => Boolean(id)))]
+    const items = await Promise.all(
+      mediaIds.map(async (id) => {
+        try {
+          return await window.atlas.media.get(id).then((r) => (r.ok ? r.data : null))
+        } catch {
+          return null
+        }
+      }),
+    )
+    setBlockMedia(new Map(items.filter((i): i is MediaItem => Boolean(i)).map((i) => [i.id, i])))
+  }
 
   useEffect(() => {
     let alive = true
@@ -230,9 +293,11 @@ function WikiArticle({
         setBacklinks(b)
       }
     })()
+    loadBlocks().catch(() => undefined)
     return () => {
       alive = false
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [card.id, card.coverMediaId])
 
   const renderNode = (node: TiptapNode, key: number) => {
@@ -243,11 +308,11 @@ function WikiArticle({
       return (
         <button
           key={key}
-          className="font-medium text-blue-400 underline hover:text-blue-300"
+          className="font-medium text-ink underline decoration-accent decoration-1 underline-offset-4 hover:text-accent-text"
           title={exists ? t('wiki.article.openArticle', { label }) : label}
           onClick={() => exists && onOpenArticle(id)}
         >
-          @{label}
+          {label}
         </button>
       )
     }
@@ -255,7 +320,7 @@ function WikiArticle({
       const label = normalizeTag(String(node.attrs?.label ?? ''))
       if (!label) return null
       return (
-        <button key={key} className="font-medium text-orange-400 underline hover:text-orange-300" title={t('wiki.article.filterTag', { tag: label })} onClick={() => onFilterTag(label)}>
+        <button key={key} className="font-medium text-tag underline decoration-dotted underline-offset-4 hover:underline" title={t('wiki.article.filterTag', { tag: label })} onClick={() => onFilterTag(label)}>
           #{label}
         </button>
       )
@@ -280,94 +345,582 @@ function WikiArticle({
     return null
   }
 
+  /** Trecho secreto destacado na leitura do mestre, como no texto. */
+  const renderSecretAware = (value: string) => {
+    const parts = value.split('||')
+    if (parts.length === 1) return value
+    return parts.map((part, i) =>
+      i % 2 === 1 ? (
+        <mark key={i} className="rounded bg-raised px-1 text-ink" title={t('cardeditor.secretExcerpt.hint')}>
+          🔒 {part}
+        </mark>
+      ) : (
+        <span key={i}>{part}</span>
+      ),
+    )
+  }
+
   const paragraphs = asDoc(card.content).content ?? []
+  const cardTitle = (id: string) => cards.find((c) => c.id === id)?.title ?? null
 
   return (
-    <>
-      <p className="text-sm text-muted">
-        {t('nav.wiki')}
-        {iconKind === 'glyph' ? (
-          <>
-            {' · '}
-            <span className="inline-flex align-[-2px]">
-              <TypeGlyphIcon icon={typeIcon} size={14} />
-            </span>{' '}
-          </>
-        ) : iconKind === 'symbol' ? (
-          <> · {typeIcon} </>
+    <div className="mx-auto w-full max-w-[1120px] pb-10">
+      {/* Banner de capa com título sobreposto e degradê para o fundo. */}
+      <header className="relative h-60 overflow-hidden">
+        {bannerSrc ? (
+          <img src={bannerSrc} alt="" className="absolute inset-0 h-full w-full object-cover" />
         ) : (
-          ' · '
+          <div className="absolute inset-0 bg-gradient-to-br from-raised to-panel" aria-hidden="true">
+            {iconKind === 'glyph' && (
+              <span className="absolute inset-0 flex items-center justify-center text-muted opacity-40">
+                <TypeGlyphIcon icon={typeIcon} size={96} />
+              </span>
+            )}
+          </div>
         )}
-        {typeName}
-      </p>
-      <h3 className="mt-1 font-serif text-3xl">{card.title}</h3>
-      {coverItem && (
-        <img src={mediaUrl(coverItem.filePath)} alt={t('wiki.article.coverAlt', { title: card.title })} className="mt-4 max-h-72 w-full rounded-lg object-cover" />
-      )}
-      {type && type.schema.length > 0 && (
-        <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-2 rounded-lg bg-raised p-4">
-          {type.schema.map((field) => (
-            <div key={field.key} className="flex flex-col">
-              <dt className="text-sm text-muted">{field.label}</dt>
-              <dd className="font-medium">{formatProperty((card.properties as Record<string, unknown>)[field.key], t)}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      <div className="mt-5 whitespace-pre-wrap font-serif text-base leading-relaxed">
-        {paragraphs.length === 0 || paragraphs.every((p) => (p.content ?? []).length === 0) ? (
-          <span className="text-muted">{text === '' ? t('wiki.article.noText') : text}</span>
-        ) : (
-          paragraphs.map((p, i) => (
-            <p key={i} className="mb-3 min-h-6">
-              {(p.content ?? []).map((n, j) => renderNode(n, j))}
+        <div className="absolute inset-0 bg-gradient-to-t from-panel via-panel/25 to-transparent" aria-hidden="true" />
+        {canGoBack && (
+          <button
+            className="absolute left-6 top-4 rounded-full border border-line bg-panel/85 px-3 py-1 text-sm font-medium backdrop-blur hover:bg-panel"
+            onClick={onBack}
+            title={t('wiki.article.backTitle')}
+          >
+            ← {t('wiki.article.back')}
+          </button>
+        )}
+        <div className="absolute inset-x-0 bottom-0 px-8 pb-4">
+          <p className="flex items-center gap-1.5 text-sm text-muted">
+            <span>{t('nav.wiki')}</span>
+            <span aria-hidden="true">·</span>
+            {iconKind === 'glyph' && (
+              <span className="inline-flex align-[-2px]">
+                <TypeGlyphIcon icon={typeIcon} size={14} />
+              </span>
+            )}
+            {iconKind === 'symbol' && <span>{typeIcon}</span>}
+            <span>{typeName}</span>
+            {card.secret && (
+              <span className="ml-2 rounded-full bg-raised px-2 py-0.5 text-xs font-medium text-ink">
+                {t('wiki.article.secretBadge')}
+              </span>
+            )}
+          </p>
+          <h3 className="mt-1 font-serif text-4xl leading-tight">{card.title}</h3>
+        </div>
+      </header>
+
+      <div className="mt-6 grid items-start gap-8 px-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+        {/* Coluna principal: texto, tags, menções e backlinks. */}
+        <div className="min-w-0">
+          <div className="whitespace-pre-wrap font-serif text-[17px] leading-8">
+            {paragraphs.length === 0 || paragraphs.every((p) => (p.content ?? []).length === 0) ? (
+              <span className="text-muted">{text === '' ? t('wiki.article.noText') : text}</span>
+            ) : (
+              paragraphs.map((p, i) => (
+                <p key={i} className="mb-4 min-h-6">
+                  {(p.content ?? []).map((n, j) => renderNode(n, j))}
+                </p>
+              ))
+            )}
+          </div>
+          {tags.length > 0 && (
+            <p className="mt-2 text-sm">
+              {tags.map((tag) => (
+                <button key={tag} className="mr-3 font-medium text-tag hover:underline" onClick={() => onFilterTag(tag)}>
+                  #{tag}
+                </button>
+              ))}
             </p>
-          ))
-        )}
+          )}
+          {mentions.length > 0 && (
+            <section className="mt-8 border-t border-line pt-5">
+              <h4 className="font-serif text-xl">{t('wiki.article.mentions')}</h4>
+              <ul className="mt-2 flex flex-col gap-1">
+                {mentions.map((m) => (
+                  <li key={m.id}>
+                    <button className="text-accent-text underline decoration-dotted underline-offset-4 hover:underline" onClick={() => onOpenArticle(m.id)}>
+                      → {m.title}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {backlinks.length > 0 && (
+            <section className="mt-8 border-t border-line pt-5">
+              <h4 className="font-serif text-xl">{t('wiki.article.backlinks')}</h4>
+              <ul className="mt-2 flex flex-col gap-1">
+                {backlinks.map((b) => (
+                  <li key={b.id}>
+                    <button className="text-accent-text underline decoration-dotted underline-offset-4 hover:underline" onClick={() => onOpenArticle(b.id)}>
+                      → {b.title}
+                    </button>
+                  </li>
+                  ))}
+              </ul>
+            </section>
+          )}
+          <div className="mt-8">
+            <button className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-ink" onClick={() => onOpenCard(card.id)}>
+              {t('wiki.article.openCard')}
+            </button>
+          </div>
+        </div>
+
+        {/* Caixa de informações: imagem, propriedades e blocos próprios. */}
+        <WikiInfobox
+          card={card}
+          type={type}
+          bannerSrc={bannerSrc}
+          coverItem={coverItem}
+          blocks={blocks}
+          blockMedia={blockMedia}
+          readOnly={readOnly}
+          cardTitle={cardTitle}
+          renderSecretAware={renderSecretAware}
+          onOpenArticle={onOpenArticle}
+          onBlocksChanged={() => void loadBlocks().catch(() => undefined)}
+        />
       </div>
-      {tags.length > 0 && (
-        <p className="mt-4 text-sm">
-          {tags.map((t) => (
-            <button key={t} className="mr-3 font-medium text-orange-400 hover:underline" onClick={() => onFilterTag(t)}>
-              #{t}
+    </div>
+  )
+}
+
+/** Rótulo em caixa-alta pequeno e cinza — a marca visual da caixa. */
+function BlockLabel({ children }: { children: string }) {
+  return <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">{children}</p>
+}
+
+function WikiInfobox({
+  card,
+  type,
+  bannerSrc,
+  coverItem,
+  blocks,
+  blockMedia,
+  readOnly,
+  cardTitle,
+  renderSecretAware,
+  onOpenArticle,
+  onBlocksChanged,
+}: {
+  card: Card
+  type: { schema: { key: string; label: string; kind: string }[] } | null
+  bannerSrc: string | null
+  coverItem: MediaItem | null
+  blocks: WikiBlock[]
+  blockMedia: Map<string, MediaItem>
+  readOnly: boolean
+  cardTitle: (id: string) => string | null
+  renderSecretAware: (value: string) => React.ReactNode
+  onOpenArticle: (id: string) => void
+  onBlocksChanged: () => void
+}) {
+  const t = useT()
+  const [adding, setAdding] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [removing, setRemoving] = useState<WikiBlock | null>(null)
+
+  const move = async (index: number, delta: number) => {
+    const next = [...blocks]
+    const target = index + delta
+    if (target < 0 || target >= next.length) return
+    const [moved] = next.splice(index, 1)
+    next.splice(target, 0, moved)
+    await safeCall(t('wiki.block.error'), () =>
+      window.atlas.wikiBlocks.reorder(card.id, next.map((b) => b.id)),
+    ).catch(() => undefined)
+    onBlocksChanged()
+  }
+
+  const remove = async (block: WikiBlock) => {
+    setRemoving(null)
+    await safeCall(t('wiki.block.error'), () => window.atlas.wikiBlocks.remove(block.id)).catch(
+      () => undefined,
+    )
+    onBlocksChanged()
+  }
+
+  return (
+    <aside
+      className="overflow-hidden rounded-lg border border-line bg-panel shadow-sm lg:sticky lg:top-6"
+      aria-label={t('wiki.infobox.aria', { title: card.title })}
+    >
+      {(bannerSrc || coverItem) && (
+        <div className="px-4 pb-3 pt-4">
+          <BlockLabel>{t('wiki.infobox.image')}</BlockLabel>
+          {coverItem && isVideoMedia(coverItem) ? (
+            <video
+              src={mediaUrl(coverItem.filePath)}
+              className="mt-2 aspect-[4/3] w-full rounded-md object-cover"
+              controls
+              preload="metadata"
+            />
+          ) : bannerSrc ? (
+            <img
+              src={bannerSrc}
+              alt={t('wiki.infobox.imageAlt', { title: card.title })}
+              className="mt-2 aspect-[4/3] w-full rounded-md object-cover"
+            />
+          ) : null}
+        </div>
+      )}
+
+      {type?.schema
+        // Propriedade vazia não vira bloco: a caixa mostra o que existe,
+        // como na referência — preencher continua sendo no card.
+        .filter((field) => {
+          const value = (card.properties as Record<string, unknown>)[field.key]
+          return value !== null && value !== undefined && value !== '' && !(Array.isArray(value) && value.length === 0)
+        })
+        .map((field) => {
+        const value = (card.properties as Record<string, unknown>)[field.key]
+        const linkedTitle =
+          field.kind === 'card' && typeof value === 'string' && value ? cardTitle(value) : null
+        return (
+          <div key={field.key} className="border-t border-line px-4 py-3">
+            <BlockLabel>{field.label}</BlockLabel>
+            <div className="mt-1 text-sm">
+              {linkedTitle ? (
+                <button
+                  className="font-medium text-accent-text underline decoration-dotted underline-offset-4 hover:underline"
+                  onClick={() => onOpenArticle(String(value))}
+                >
+                  {linkedTitle}
+                </button>
+              ) : field.kind === 'card' ? (
+                // Destino secreto (modo jogador) ou apagado: nunca o id cru.
+                <span className="text-muted">—</span>
+              ) : (
+                renderSecretAware(formatProperty(value, t))
+              )}
+            </div>
+          </div>
+        )
+      })}
+
+      {blocks.map((block, index) => {
+        const media = block.mediaId ? blockMedia.get(block.mediaId) : undefined
+        const linkedTitle = block.targetCardId ? cardTitle(block.targetCardId) : null
+        return (
+          <div key={block.id} className="group border-t border-line px-4 py-3">
+            <div className="flex items-start justify-between gap-2">
+              <BlockLabel>{block.label}</BlockLabel>
+              {!readOnly && (
+                <span className="flex shrink-0 gap-0.5 text-muted opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+                  <button
+                    className="rounded px-1 text-xs hover:bg-raised disabled:opacity-30"
+                    title={t('wiki.block.moveUp')}
+                    aria-label={t('wiki.block.moveUp')}
+                    disabled={index === 0}
+                    onClick={() => void move(index, -1)}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    className="rounded px-1 text-xs hover:bg-raised disabled:opacity-30"
+                    title={t('wiki.block.moveDown')}
+                    aria-label={t('wiki.block.moveDown')}
+                    disabled={index === blocks.length - 1}
+                    onClick={() => void move(index, 1)}
+                  >
+                    ↓
+                  </button>
+                  <button
+                    className="rounded px-1 text-xs hover:bg-raised"
+                    title={t('wiki.block.edit')}
+                    aria-label={t('wiki.block.edit')}
+                    onClick={() => {
+                      setAdding(false)
+                      setEditingId(editingId === block.id ? null : block.id)
+                    }}
+                  >
+                    ✎
+                  </button>
+                  <button
+                    className="rounded px-1 text-xs hover:bg-raised hover:text-danger"
+                    title={t('wiki.block.remove')}
+                    aria-label={t('wiki.block.remove')}
+                    onClick={() => setRemoving(block)}
+                  >
+                    🗑
+                  </button>
+                </span>
+              )}
+            </div>
+            {editingId === block.id && !readOnly ? (
+              <WikiBlockForm
+                card={card}
+                block={block}
+                onDone={() => {
+                  setEditingId(null)
+                  onBlocksChanged()
+                }}
+                onCancel={() => setEditingId(null)}
+              />
+            ) : (
+              <div className="mt-1 text-sm">
+                {block.kind === 'text' && (
+                  <p className="whitespace-pre-wrap leading-relaxed">{renderSecretAware(block.text)}</p>
+                )}
+                {block.kind === 'image' && media && (
+                  <img
+                    src={mediaUrl(media.filePath)}
+                    alt={t('wiki.block.imageAlt', { label: block.label })}
+                    className="w-full rounded-md object-cover"
+                  />
+                )}
+                {block.kind === 'link' &&
+                  (linkedTitle && block.targetCardId ? (
+                    <button
+                      className="font-medium text-accent-text underline decoration-dotted underline-offset-4 hover:underline"
+                      onClick={() => onOpenArticle(block.targetCardId!)}
+                    >
+                      {linkedTitle}
+                    </button>
+                  ) : (
+                    <span className="text-muted">—</span>
+                  ))}
+              </div>
+            )}
+          </div>
+        )
+      })}
+
+      {!readOnly &&
+        (adding ? (
+          <div className="border-t border-line px-4 py-3">
+            <WikiBlockForm
+              card={card}
+              block={null}
+              onDone={() => {
+                setAdding(false)
+                onBlocksChanged()
+              }}
+              onCancel={() => setAdding(false)}
+            />
+          </div>
+        ) : (
+          <button
+            className="w-full border-t border-line px-4 py-3 text-center text-sm text-muted hover:bg-raised hover:text-ink"
+            title={t('wiki.block.addTitle')}
+            onClick={() => {
+              setEditingId(null)
+              setAdding(true)
+            }}
+          >
+            {t('wiki.block.add')}
+          </button>
+        ))}
+
+      {removing && (
+        <ConfirmDialog
+          title={t('wiki.block.removeTitle')}
+          message={t('wiki.block.removeMessage', { label: removing.label })}
+          confirmLabel={t('wiki.block.remove')}
+          onConfirm={() => void remove(removing)}
+          onCancel={() => setRemoving(null)}
+        />
+      )}
+    </aside>
+  )
+}
+
+/** Formulário de bloco novo ou edição, dentro da própria caixa. */
+function WikiBlockForm({
+  card,
+  block,
+  onDone,
+  onCancel,
+}: {
+  card: Card
+  block: WikiBlock | null
+  onDone: () => void
+  onCancel: () => void
+}) {
+  const t = useT()
+  const cards = useWorkspace((s) => s.cards)
+  const [kind, setKind] = useState<WikiBlockKind>(block?.kind ?? 'text')
+  const [label, setLabel] = useState(block?.label ?? '')
+  const [text, setText] = useState(block?.text ?? '')
+  const [mediaId, setMediaId] = useState<string | null>(block?.mediaId ?? null)
+  const [targetCardId, setTargetCardId] = useState<string | null>(block?.targetCardId ?? null)
+  const [images, setImages] = useState<MediaItem[] | null>(null)
+  const [cardQuery, setCardQuery] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (kind !== 'image' || images !== null) return
+    let alive = true
+    window.atlas.media
+      .list(card.worldId)
+      .then((r) => {
+        if (!alive) return
+        const items = r.ok ? r.data.filter((i) => i.type !== 'document' && !isVideoMedia(i)) : []
+        setImages(items)
+      })
+      .catch(() => alive && setImages([]))
+    return () => {
+      alive = false
+    }
+  }, [kind, images, card.worldId])
+
+  const linkCandidates = useMemo(() => {
+    const q = cardQuery.trim().toLowerCase()
+    return cards
+      .filter((c) => c.id !== card.id && (q === '' || c.title.toLowerCase().includes(q)))
+      .slice(0, 30)
+  }, [cards, card.id, cardQuery])
+
+  const canSave =
+    label.trim() !== '' &&
+    (kind === 'text' ? text.trim() !== '' : kind === 'image' ? mediaId !== null : targetCardId !== null)
+
+  const save = async () => {
+    if (!canSave || saving) return
+    setSaving(true)
+    try {
+      if (block) {
+        await safeCall(t('wiki.block.error'), () =>
+          window.atlas.wikiBlocks.update(block.id, {
+            label: label.trim(),
+            text,
+            mediaId,
+            targetCardId,
+          }),
+        )
+      } else {
+        await safeCall(t('wiki.block.error'), () =>
+          window.atlas.wikiBlocks.create({
+            cardId: card.id,
+            kind,
+            label: label.trim(),
+            text,
+            mediaId,
+            targetCardId,
+          }),
+        )
+      }
+      onDone()
+    } catch {
+      // O toast do safeCall já avisou; o formulário fica aberto.
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const labelPlaceholder =
+    kind === 'image'
+      ? t('wiki.block.labelImagePlaceholder')
+      : kind === 'link'
+        ? t('wiki.block.labelLinkPlaceholder')
+        : t('wiki.block.labelPlaceholder')
+
+  return (
+    <div className="mt-1 flex flex-col gap-2">
+      {!block && (
+        <div className="flex gap-1" role="tablist" aria-label={t('wiki.block.addTitle')}>
+          {(['text', 'image', 'link'] as WikiBlockKind[]).map((k) => (
+            <button
+              key={k}
+              role="tab"
+              aria-selected={kind === k}
+              className={`rounded-full px-3 py-1 text-xs font-medium ${kind === k ? 'bg-accent text-accent-ink' : 'bg-raised text-muted hover:text-ink'}`}
+              onClick={() => setKind(k)}
+            >
+              {t(`wiki.block.kind.${k}`)}
             </button>
           ))}
-        </p>
+        </div>
       )}
-      {mentions.length > 0 && (
-        <section className="mt-6 border-t border-line pt-4">
-          <h4 className="font-serif text-lg">{t('wiki.article.mentions')}</h4>
-          <ul className="mt-2 flex flex-col gap-1">
-            {mentions.map((m) => (
-              <li key={m.id}>
-                <button className="text-accent hover:underline" onClick={() => onOpenArticle(m.id)}>
-                  → {m.title}
+      <label className="flex flex-col gap-1 text-xs text-muted">
+        {t('wiki.block.label')}
+        <input
+          className="rounded border border-line bg-panel px-2 py-1.5 text-sm text-ink outline-none focus:border-accent"
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          placeholder={labelPlaceholder}
+          autoFocus={!block}
+        />
+      </label>
+      {kind === 'text' && (
+        <label className="flex flex-col gap-1 text-xs text-muted">
+          {t('wiki.block.text')}
+          <textarea
+            className="min-h-20 rounded border border-line bg-panel px-2 py-1.5 text-sm text-ink outline-none focus:border-accent"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={t('wiki.block.textPlaceholder')}
+          />
+        </label>
+      )}
+      {kind === 'image' && (
+        <div className="flex flex-col gap-1">
+          <span className="text-xs text-muted">{t('wiki.block.chooseImage')}</span>
+          {images === null ? (
+            <span className="text-sm text-muted">…</span>
+          ) : images.length === 0 ? (
+            <span className="text-sm text-muted">{t('wiki.block.noImages')}</span>
+          ) : (
+            <div className="grid max-h-56 grid-cols-3 gap-1.5 overflow-auto">
+              {images.map((item) => (
+                <button
+                  key={item.id}
+                  className={`overflow-hidden rounded-md border-2 ${mediaId === item.id ? 'border-accent' : 'border-transparent hover:border-line'}`}
+                  title={item.name}
+                  aria-label={item.name}
+                  aria-pressed={mediaId === item.id}
+                  onClick={() => setMediaId(item.id)}
+                >
+                  <img src={mediaUrl(item.filePath)} alt="" className="aspect-square w-full object-cover" loading="lazy" />
                 </button>
-              </li>
-            ))}
-          </ul>
-        </section>
+              ))}
+            </div>
+          )}
+        </div>
       )}
-      {backlinks.length > 0 && (
-        <section className="mt-6 border-t border-line pt-4">
-          <h4 className="font-serif text-lg">{t('wiki.article.backlinks')}</h4>
-          <ul className="mt-2 flex flex-col gap-1">
-            {backlinks.map((b) => (
-              <li key={b.id}>
-                <button className="text-accent hover:underline" onClick={() => onOpenArticle(b.id)}>
-                  → {b.title}
+      {kind === 'link' && (
+        <div className="flex flex-col gap-1">
+          <span className="text-xs text-muted">{t('wiki.block.chooseCard')}</span>
+          <input
+            className="rounded border border-line bg-panel px-2 py-1.5 text-sm text-ink outline-none focus:border-accent"
+            value={cardQuery}
+            onChange={(e) => setCardQuery(e.target.value)}
+            placeholder={t('wiki.block.searchCard')}
+            aria-label={t('wiki.block.searchCard')}
+          />
+          <div className="flex max-h-44 flex-col overflow-auto rounded border border-line">
+            {linkCandidates.length === 0 ? (
+              <span className="px-2 py-1.5 text-sm text-muted">{t('wiki.block.noCards')}</span>
+            ) : (
+              linkCandidates.map((c) => (
+                <button
+                  key={c.id}
+                  className={`px-2 py-1.5 text-left text-sm ${targetCardId === c.id ? 'bg-raised font-medium text-accent-text' : 'hover:bg-raised'}`}
+                  aria-pressed={targetCardId === c.id}
+                  onClick={() => setTargetCardId(c.id)}
+                >
+                  {c.secret ? '🔒 ' : ''}
+                  {c.title}
                 </button>
-              </li>
-            ))}
-          </ul>
-        </section>
+              ))
+            )}
+          </div>
+        </div>
       )}
-      <div className="mt-6">
-        <button className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-ink" onClick={() => onOpenCard(card.id)}>
-          {t('wiki.article.openCard')}
+      <div className="flex justify-end gap-2">
+        <button className="rounded border border-line px-3 py-1.5 text-sm hover:bg-raised" onClick={onCancel}>
+          {t('common.cancel')}
+        </button>
+        <button
+          className="rounded bg-accent px-3 py-1.5 text-sm font-medium text-accent-ink disabled:opacity-50"
+          disabled={!canSave || saving}
+          onClick={() => void save()}
+        >
+          {t('wiki.block.save')}
         </button>
       </div>
-    </>
+    </div>
   )
 }
 
