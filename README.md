@@ -218,6 +218,17 @@ ano opcional), que alimenta os aniversários da linha do tempo.
 - **Exportar a wiki em PDF** — a "bíblia do mundo": capa, sumário com o
   número da página de cada artigo e todos os cards organizados por tipo.
 
+### Grafo de relações
+
+- Os cards do mundo como uma **rede**: cada card é um ponto (foto ou
+  imagem base, cor do tipo, nome) e cada linha é uma **ligação real**
+  — menção no texto, ligação do quadro, propriedade que aponta para
+  outro card e bloco de link da Wiki. A rede se organiza sozinha;
+  arraste para mover a vista, use a roda do mouse para zoom, arraste
+  um ponto para afastar, passe o mouse para destacar os vizinhos e
+  clique para abrir o card. Filtro por tipo, busca por nome e
+  legenda das cores; no modo jogador, card secreto não aparece.
+
 ### Fichas de personagem
 
 - **Modelos prontos:** Ficha de Personagem RPG, Ficha de NPC simples e
@@ -571,6 +582,14 @@ Drive, with no account and no server.
   **blocks** (labeled text, library image, link to another card) via
   **"+ Add block"**. Links open that card's page, with a back button.
   PDF export included — the "world bible".
+- **Relationship graph:** your cards as a **network** — each card is a
+  dot (photo or base image, type color, name) and each line is a
+  **real connection**: a mention in the text, a board link, a
+  property pointing to another card, or a Wiki link block. The
+  network lays itself out; drag to pan, mouse wheel to zoom, drag a
+  dot to pull it away, hover to highlight neighbors, click to open
+  the card. Filter by type, search by name, color legend included;
+  in player mode, secret cards never appear.
 - **Character sheets:** ready-made templates, many field types,
   fillable-PDF and Excel import, spreadsheet formulas and `.xlsx` export.
 - **Documents:** a sidebar tool to keep reference files inside the

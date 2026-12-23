@@ -10,6 +10,23 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.30 — Grafo de relações (2026-12-23)
+
+### Novo
+
+- **Grafo de relações** (da lista da pesquisa de concorrentes — Obsidian, Codex Cryptica, World Anvil e Campfire têm; o Atlas não tinha): nova seção na barra lateral mostrando os cards do mundo como uma **rede** — cada card é um ponto com a **foto ou imagem base do tipo**, cor do tipo e nome, e cada linha é uma **ligação de verdade**: **menção no texto**, **ligação do quadro**, **propriedade que aponta para outro card** (campo de card e inventário) e **bloco de link da Wiki**, cada tipo de ligação com seu traço na legenda. Card sem vínculo aparece como ponto solto — nada é inventado. A rede **se organiza sozinha** (layout por forças, sem biblioteca nova): **arrastar move a vista**, **roda do mouse dá zoom** (com botões +/− e enquadrar), **arrastar um ponto afasta ele** e a rede se ajeita em volta, **passar o mouse destaca o card e os vizinhos** esmaecendo o resto, **clicar seleciona** e mostra tipo, nº de ligações e botão **Abrir card** (duplo clique abre direto). **Filtro por tipo** nos chips da legenda (com a cor de cada tipo) e **busca por nome** destacando o ponto. Mundo grande não trava: acima de 250 cards a tela mostra os **mais ligados**, avisa o corte e o filtro por tipo traz os outros. **Modo jogador respeitado**: card secreto não aparece como ponto nem linha (filtrado na origem, como o resto), e a tela é só leitura. No celular não há tela nova, mas núcleo, banco e save são compatíveis — nenhuma migração nova.
+
+### Limitações
+
+- O grafo mostra as ligações que já existem; criar ligação continua sendo no texto (@), no quadro, na propriedade ou no bloco da Wiki — não dá para desenhar linha nova direto no grafo.
+- Acima de 250 cards visíveis, o corte mostra os mais ligados; cards isolados de mundo enorme só aparecem filtrando por tipo.
+- A sensação da rede com os mundos dele no Windows só o teste do laderic prova; aqui foi verificado no app empacotado com cliques e arrastos reais.
+
+### Testes
+
+- 5 testes novos no núcleo (`v0630.test.ts`: montagem dos 4 vínculos reais sem inventar linha e mesmo par por dois caminhos virando uma linha só, modo jogador sem nó/linha secreta e título limpo com ligação pública intacta, filtro por tipo/vizinhos/busca/corte nos mais ligados, layout por forças assentando e respeitando nó segurado, textos pt/en).
+- Sonda no app empacotado com cliques e arrastos reais: abrir o grafo com mundo de exemplo, zoom, arrastar vista e nó, passar o mouse destacando vizinhos, clicar no nó e abrir o card, filtrar por tipo, ligar o modo jogador e conferir o segredo fora. Capturas conferidas.
+
 ## 0.6.29 — Wiki com página e caixa de informações (2026-12-20)
 
 ### Novo
