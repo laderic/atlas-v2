@@ -16,6 +16,7 @@ import { DailyGoalsView } from './components/DailyGoalsView'
 import { DiceBall, DiceView } from './components/DiceSystem'
 import { DocumentsView } from './components/DocumentsView'
 import { Gallery } from './components/Gallery'
+import { GraphView } from './components/GraphView'
 import { IconNav, type NavSection } from './components/IconNav'
 import { Import } from './components/Import'
 import { LoadingState } from './components/LoadingState'
@@ -372,7 +373,7 @@ export default function App() {
                 modo que a prévia da mídia selecionada não cabia na altura
                 da janela e ficava cortada. Sem ele, a grade e a prévia
                 ganham esse espaço. */}
-            {section !== 'biblioteca' && section !== 'documentos' && section !== 'dados' && (
+            {section !== 'biblioteca' && section !== 'documentos' && section !== 'dados' && section !== 'grafo' && (
               <div className={focusMode ? 'hidden' : 'contents'}>
                 <WorldBanner world={activeWorld} />
               </div>
@@ -427,6 +428,14 @@ export default function App() {
               />
             ) : section === 'wiki' ? (
               <WikiView
+                onOpenCard={(id) => {
+                  selectCard(id)
+                  setSection('cards')
+                }}
+              />
+            ) : section === 'grafo' ? (
+              <GraphView
+                worldId={activeWorld.id}
                 onOpenCard={(id) => {
                   selectCard(id)
                   setSection('cards')
