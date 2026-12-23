@@ -14,7 +14,7 @@ import { useT } from '../store/locale'
  * Escrever livros, Eventos (quests/sessões) e Wiki. Na 0.6.1 entram Metas
  * diárias e Rádio (antes desabilitados).
  */
-export type NavSection = 'mundos' | 'cards' | 'mapas' | 'timeline' | 'quadros' | 'escrita' | 'fichas' | 'documentos' | 'dados' | 'pomodoro' | 'metas' | 'radio' | 'galeria' | 'biblioteca' | 'tags' | 'eventos' | 'wiki' | 'importar' | 'configuracoes' | 'sobre'
+export type NavSection = 'mundos' | 'cards' | 'mapas' | 'timeline' | 'quadros' | 'escrita' | 'fichas' | 'documentos' | 'dados' | 'pomodoro' | 'metas' | 'radio' | 'galeria' | 'biblioteca' | 'tags' | 'eventos' | 'wiki' | 'grafo' | 'importar' | 'configuracoes' | 'sobre'
 
 interface NavItem {
   id: NavSection | string
@@ -97,6 +97,21 @@ const WORLD_ITEMS: NavItem[] = [
     labelKey: 'nav.tags',
     available: true,
     icon: icon('M20 12 12 20H4v-8l8-8h8v8Z|M7.5 7.5h0'),
+  },
+  {
+    // Grafo de relações (0.6.30): a rede de ligações entre os cards.
+    id: 'grafo',
+    labelKey: 'nav.grafo',
+    available: true,
+    icon: icon(
+      'M7 7h0|M17 5h0|M12 18h0|M18 14h0|M8.5 8.5 10.8 15.8|M15.2 6.8 13 15.5|M9 7h6|M14.5 16.5 16 14.8',
+      <>
+        <circle cx="7" cy="7" r="2.6" />
+        <circle cx="17" cy="5" r="2.2" />
+        <circle cx="12" cy="18" r="2.6" />
+        <circle cx="18" cy="14" r="2" />
+      </>,
+    ),
   },
   {
     id: 'eventos',
