@@ -111,6 +111,10 @@ const api: AtlasApi = {
     remove: (id) => ipcRenderer.invoke(CHANNELS.wikiBlocksRemove, id),
     reorder: (cardId, orderedIds) => ipcRenderer.invoke(CHANNELS.wikiBlocksReorder, cardId, orderedIds),
   },
+  /** Grafo de relações (0.6.30). */
+  graph: {
+    world: (worldId) => ipcRenderer.invoke(CHANNELS.graphWorld, worldId),
+  },
   backup: {
     now: () => ipcRenderer.invoke(CHANNELS.backupNow),
     exportZip: (destPath) => ipcRenderer.invoke(CHANNELS.backupExport, destPath),
