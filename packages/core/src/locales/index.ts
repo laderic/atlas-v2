@@ -24,6 +24,7 @@ import { enDocuments, ptDocuments } from './documents'
 import { enErrors, ptErrors } from './errors'
 import { enExports, ptExports } from './exports'
 import { enGenerators, ptGenerators } from './generators'
+import { enGraph, ptGraph } from './graph'
 import { enGoals, ptGoals } from './goals'
 import { enHome, ptHome } from './home'
 import { enImportExport, ptImportExport } from './importExport'
@@ -80,6 +81,7 @@ export const pt = {
   ...ptErrors,
   ...ptExports,
   ...ptGenerators,
+  ...ptGraph,
   ...ptGoals,
   ...ptHome,
   ...ptImportExport,
@@ -118,6 +120,7 @@ export const en: Record<TKey, string> = {
   ...enErrors,
   ...enExports,
   ...enGenerators,
+  ...enGraph,
   ...enGoals,
   ...enHome,
   ...enImportExport,
