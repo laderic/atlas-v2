@@ -35,6 +35,7 @@ import {
   duplicateRollTable,
   listRollTables,
   listWikiBlocks,
+  buildWorldGraph,
   listWorldWikiBlocks,
   rollOnTable,
   updateRollTable,
@@ -956,6 +957,16 @@ function registerIpc(): void {
   handle(CHANNELS.wikiBlocksReorder, (_e, cardId: string, orderedIds: string[]) => {
     try {
       return ok(reorderWikiBlocks(db, cardId, orderedIds))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Grafo de relações (0.6.30): só leitura — nós e ligações reais do
+  // mundo. No modo jogador a montagem filtra na origem (card secreto
+  // fora, sem nó nem linha), então a tela não precisa esconder nada.
+  handle(CHANNELS.graphWorld, (_e, worldId: string) => {
+    try {
+      return ok(buildWorldGraph(db, worldId, poW(worldId)))
     } catch (err) {
       return fail(err)
     }
