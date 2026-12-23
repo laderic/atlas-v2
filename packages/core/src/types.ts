@@ -339,6 +339,43 @@ export interface WikiBlockPatch {
   targetCardId?: string | null
 }
 
+/**
+ * Grafo de relações (0.6.30): os cards do mundo como uma rede — cada
+ * card é um nó e cada ligação REAL entre dois cards é uma linha.
+ * Ligação real é só o que já existe no mundo: menção no texto
+ * (`card_links` relation 'mention'), ligação card-card do quadro
+ * (relation 'board'), propriedade que aponta para outro card (campo
+ * de tipo 'card' e o inventário) e bloco de link da caixa da Wiki.
+ * Nada é inventado: sem vínculo gravado, sem linha.
+ */
+export type GraphEdgeKind = 'mention' | 'board' | 'property' | 'wiki'
+
+/** Um card como nó do grafo (só o que a tela precisa desenhar). */
+export interface GraphNode {
+  id: string
+  title: string
+  typeId: string | null
+  /** Capa do card (mídia) — null usa a imagem base do tipo/ponto colorido. */
+  coverMediaId: string | null
+  /** Card secreto (selo 🔒 no modo do mestre; fora no modo jogador). */
+  secret: boolean
+  /** Quantas ligações o nó tem (tamanho do nó e corte em mundo grande). */
+  degree: number
+}
+
+/** Uma ligação entre dois cards, com os tipos de vínculo que a formam. */
+export interface GraphEdge {
+  sourceId: string
+  targetId: string
+  kinds: GraphEdgeKind[]
+}
+
+/** O grafo inteiro de um mundo, pronto para a tela organizar. */
+export interface WorldGraph {
+  nodes: GraphNode[]
+  edges: GraphEdge[]
+}
+
 /** Descrição de uma tag do mundo (tabela `tags`, v3) — o que a tag significa. */
 export interface TagMeta {
   tag: string

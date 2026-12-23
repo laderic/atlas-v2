@@ -4,7 +4,7 @@
  * usa `safeApi` (toast + estado de erro) e nunca deixa uma falha silenciosa
  * virar tela vazia (revisão, item 5).
  */
-import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, BookDesign, Card, ChapterImage, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, DiceRoll, DiceSelectionEntry, RollTable, RollTableResult, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioRepeatMode, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, WikiBlock, WikiBlockInput, WikiBlockPatch, World, WorldCalendar, WorldDocument, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
+import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, BookDesign, Card, ChapterImage, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, DiceRoll, DiceSelectionEntry, RollTable, RollTableResult, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioRepeatMode, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, WikiBlock, WikiBlockInput, WikiBlockPatch, World, WorldGraph, WorldCalendar, WorldDocument, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
 import type { ImportV1Summary } from './services/importV1'
 import type { BackupReminderState, SaveImportSummary } from './services/backup'
 import type { UpdateState } from './services/updater'
@@ -193,6 +193,8 @@ export const CHANNELS = {
   wikiBlocksUpdate: 'atlas:wiki-blocks:update',
   wikiBlocksRemove: 'atlas:wiki-blocks:remove',
   wikiBlocksReorder: 'atlas:wiki-blocks:reorder',
+  /** Grafo de relações do mundo (0.6.30): nós e ligações reais. */
+  graphWorld: 'atlas:graph:world',
   /** Canal síncrono (sendSync) para o flush do autosave no beforeunload. */
   cardsUpdateSync: 'atlas:cards:update-sync',
   /** Exportações de leitura (Fase 4, 0.5.0): livro em PDF/EPUB e wiki em PDF. */
@@ -385,6 +387,11 @@ export interface AtlasApi {
     remove: (id: string) => Promise<IpcResult<WikiBlock>>
     /** Reordena os blocos do card; devolve a lista já na ordem nova. */
     reorder: (cardId: string, orderedIds: string[]) => Promise<IpcResult<WikiBlock[]>>
+  }
+  /** Grafo de relações (0.6.30). */
+  graph: {
+    /** Nós (cards) e linhas (ligações reais) do mundo; no modo jogador, sem segredo. */
+    world: (worldId: string) => Promise<IpcResult<WorldGraph>>
   }
   backup: {
     now: () => Promise<IpcResult<{ path: string; createdAt: number }>>
