@@ -25,6 +25,7 @@ module.exports = {
         'accent-ink': 'var(--accent-ink)',
         'accent-text': 'var(--accent-text)',
         tag: 'var(--tag)',
+        mention: 'var(--mention)',
         danger: 'var(--danger)',
         'on-danger': 'var(--on-danger)',
       },
