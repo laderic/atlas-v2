@@ -188,7 +188,10 @@ ano opcional), que alimenta os aniversários da linha do tempo.
 - **Grade de calendário e eras (0.6.36):** aba **Calendário** com o mês
   desenhado em grade — eventos e aniversários dentro dos dias, navegar
   entre meses, voltar para a data atual do mundo e clicar num dia para
-  preparar um evento novo. Em **Configurar calendário**, **eras** com
+  preparar um evento novo. Para anos distantes, **"Ir para"** (ano
+  absoluto ou da era, tipo 501 11E), **busca pelo nome** do evento ou
+  aniversário e saltos de ±1/±10/±100 anos pulam direto ao mês certo,
+  com o dia destacado. Em **Configurar calendário**, **eras** com
   sigla e nome (Primeira Era, Segunda Era…): a data passa a mostrar o
   ano dentro da era ("ano 501 11E"), com era regressiva para os anos de
   antes, e **calendários prontos** (gregoriano e um de fantasia) para
@@ -602,7 +605,10 @@ Drive, with no account and no server.
   and a "+N" badge when too many gather. A **calendar grid tab (0.6.36)**
   draws the month with events and birthdays inside the days, and
   **eras** (First Era, Second Era…) make dates show the year inside the
-  era ("year 501 11E"), with ready-made calendars to start from. Quests
+  era ("year 501 11E"), with ready-made calendars to start from. For
+  far-off years, **"Go to"** (absolute or era year, like 501 11E),
+  **search by name** and ±1/±10/±100 year jumps land straight on the
+  right month, with the day highlighted. Quests
   and campaign sessions included.
 - **Writing:** books with chapters, word count, safe autosave, chapter
   revisions (up to 5 per chapter). A spellchecker underlines misspelled

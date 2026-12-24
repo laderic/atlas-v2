@@ -10,6 +10,25 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.37 — Ir direto ao mês certo na grade do calendário (2026-12-24)
+
+### Novo
+
+- **"Ir para" na grade do calendário** (pedido do laderic: em mundo de anos longos, passar mês a mês apertando o botão não serve): na aba **Calendário** da Linha do tempo, digite o **dia (opcional), o mês e o ano** e aperte **Ir** (ou Enter) para pular direto àquele mês, com o dia digitado **destacado** na grade. O ano pode ser o **absoluto** (7501) ou o **ano dentro da era** — pelo seletor ("Ano da era 11E") ou digitando do jeito que a data aparece na tela (**501 11E**). Ano fora da era ou texto que não é ano mostra aviso e **não pula** para o mês errado.
+- **Busca de evento/aniversário na grade**: campo de busca pelo nome (sem diferenciar acento nem maiúscula — "coroacao" acha "A coroação"), com lista de resultados mostrando a data de cada achado; clicar num resultado leva a grade ao mês dele e destaca o dia. Aniversário sem ano conhecido pula para o mês, no ano que está na tela. No **modo jogador**, a busca só enxerga o que o jogador pode ver — trecho secreto não aparece nem é achado.
+- **Saltos rápidos de ano**: botões **−100, −10, −1, +1, +10 e +100 anos** ao lado de mês anterior/seguinte e "Hoje no mundo".
+- **Tutorial**: o passo da grade de calendário agora menciona o "Ir para", a busca e os saltos (continua com 27 passos; quem já fez não é interrompido).
+
+### Limitações
+
+- A busca mostra até 12 resultados por vez, os que começam com o texto buscado primeiro; refine o nome se houver muitos achados.
+- Sem migração: é só navegação na grade — banco, save .zip e backup não mudam. Mobile sem tela nova, núcleo/banco/save compatíveis.
+
+### Testes
+
+- Núcleo **645/645** (10 novos em `v0637.test.ts`: ano de era virando ano absoluto inclusive era regressiva, ano fora da era recusado, campo digitado aceitando "501 11E" e recusando texto, busca sem acento com ordem e limite, textos pt/en), mobile **60/60**, typechecks desktop e mobile verdes.
+- Sonda no app empacotado com cliques/teclas reais **20/20**: digitar 120 e cair em Janeiro do ano 120 de uma vez, voltar digitando "501 11E" com o dia destacado, seletor de era (ano 1 da 11E), ano inválido avisando sem pular, saltos ±100 anos, busca "coroacao" levando ao mês do evento com destaque, busca de aniversariante levando ao mês/ano dele e modo jogador sem vazar o trecho secreto na busca.
+
 ## 0.6.36 — Markdown e grade de calendário com eras (2026-12-24)
 
 ### Novo
