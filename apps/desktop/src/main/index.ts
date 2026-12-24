@@ -68,7 +68,10 @@ import {
   createWorld,
   ensureBoard,
   exportBackupZip,
+  exportMarkdownZip,
   exportWorldZip,
+  importMarkdownPaths,
+  type MarkdownDuplicateMode,
   exportXlsxBuffer,
   fillPdfBytes,
   getBoard,
@@ -421,6 +424,7 @@ function registerIpc(): void {
     CHANNELS.tablesCreate, CHANNELS.tablesUpdate, CHANNELS.tablesRemove, CHANNELS.tablesDuplicate,
     CHANNELS.wikiBlocksCreate, CHANNELS.wikiBlocksUpdate, CHANNELS.wikiBlocksRemove, CHANNELS.wikiBlocksReorder,
     CHANNELS.backupNow, CHANNELS.backupImport,
+    CHANNELS.markdownImportFilesDialog, CHANNELS.markdownImportFolderDialog,
     CHANNELS.mapsCreate, CHANNELS.mapsUpdate, CHANNELS.mapsRemove,
     CHANNELS.pinsAdd, CHANNELS.pinsMove, CHANNELS.pinsRemove,
     CHANNELS.stampsAdd, CHANNELS.stampsUpdate, CHANNELS.stampsRemove, CHANNELS.stampsRestore,
@@ -1100,6 +1104,55 @@ function registerIpc(): void {
       if (choice.canceled || !choice.filePath) return ok({ cancelled: true })
       const path = exportWorldZip(db, mediaDir(), worldId, choice.filePath, { playerCopy: true })
       return ok({ cancelled: false, path })
+    } catch (err) {
+      return fail(err)
+    }
+  })
+
+  // Markdown (0.6.36): exportar cards como .md num .zip (no modo
+  // jogador sai filtrado) e importar notas .md/.zip/pasta virando
+  // cards. Importar é escrita: recusado no modo jogador acima.
+  handle(CHANNELS.markdownExportDialog, async (_e, worldId: string) => {
+    try {
+      const world = getWorld(db, worldId)
+      if (!world) throw new Error('world-not-found')
+      const stamp = new Date().toISOString().slice(0, 10)
+      const safeName = stripSecretText(world.name).replace(/[\/:*?"<>|]/g, '-').trim() || 'mundo'
+      const choice = await dialog.showSaveDialog({
+        title: mainT('main.dialog.exportMarkdown', { name: stripSecretText(world.name) }),
+        defaultPath: `atlas-${safeName}-markdown-${stamp}.zip`,
+        filters: [{ name: mainT('main.dialog.filter.zip'), extensions: ['zip'] }],
+      })
+      if (choice.canceled || !choice.filePath) return ok({ cancelled: true })
+      const summary = exportMarkdownZip(db, mediaDir(), worldId, choice.filePath, poW(worldId))
+      return ok({ cancelled: false, summary })
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.markdownImportFilesDialog, async (_e, worldId: string, duplicate: MarkdownDuplicateMode) => {
+    try {
+      if (!getWorld(db, worldId)) throw new Error('world-not-found')
+      const choice = await dialog.showOpenDialog({
+        title: mainT('main.dialog.importMarkdown'),
+        properties: ['openFile', 'multiSelections'],
+        filters: [{ name: mainT('main.dialog.filter.markdown'), extensions: ['md', 'markdown', 'zip'] }],
+      })
+      if (choice.canceled || choice.filePaths.length === 0) return ok({ cancelled: true })
+      return ok({ cancelled: false, summary: importMarkdownPaths(db, worldId, choice.filePaths, duplicate) })
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.markdownImportFolderDialog, async (_e, worldId: string, duplicate: MarkdownDuplicateMode) => {
+    try {
+      if (!getWorld(db, worldId)) throw new Error('world-not-found')
+      const choice = await dialog.showOpenDialog({
+        title: mainT('main.dialog.importMarkdownFolder'),
+        properties: ['openDirectory'],
+      })
+      if (choice.canceled || choice.filePaths.length === 0) return ok({ cancelled: true })
+      return ok({ cancelled: false, summary: importMarkdownPaths(db, worldId, choice.filePaths, duplicate) })
     } catch (err) {
       return fail(err)
     }
