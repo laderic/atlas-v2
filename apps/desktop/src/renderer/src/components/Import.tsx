@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { ImportV1Summary, SaveImportSummary } from '@atlas/core'
+import type { SaveImportSummary } from '@atlas/core'
 import { translateError } from '@atlas/core/locales'
 import { useLocale, useT } from '../store/locale'
 import { useUi } from '../store/ui'
@@ -18,7 +18,8 @@ import { useWorkspace } from '../store/workspace'
  * substitui todos os mundos atuais (com backup de segurança antes); o save
  * de um mundo só mescla — entra sem apagar nada, e se o mundo já existe
  * ele é pulado.
- * IMPORTAR DA V1 (0.2.3): os mundos do Atlas antigo, sem apagar nada.
+ * (A importação do Atlas v1 saiu na 0.6.31: o app antigo foi
+ * apagado e ninguém mais tem acesso a ele.)
  */
 export function Import() {
   const t = useT()
@@ -26,43 +27,12 @@ export function Import() {
   const load = useWorkspace((s) => s.load)
   const worlds = useWorkspace((s) => s.worlds)
   const showToast = useUi((s) => s.showToast)
-  const [busy, setBusy] = useState<'json' | 'db' | 'save' | 'export' | 'export-world' | 'export-player' | null>(null)
-  const [summary, setSummary] = useState<ImportV1Summary | null>(null)
+  const [busy, setBusy] = useState<'save' | 'export' | 'export-world' | 'export-player' | null>(null)
   const [saveSummary, setSaveSummary] = useState<SaveImportSummary | null>(null)
   const [exportedPath, setExportedPath] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [exportWorldId, setExportWorldId] = useState('')
-  const jsonInput = useRef<HTMLInputElement>(null)
-  const dbInput = useRef<HTMLInputElement>(null)
   const saveInput = useRef<HTMLInputElement>(null)
-
-  const runImport = async (kind: 'json' | 'db', file: File) => {
-    setBusy(kind)
-    setError(null)
-    setSummary(null)
-    setSaveSummary(null)
-    try {
-      const result =
-        kind === 'json'
-          ? await window.atlas.backup.importLegacyJson(await file.text())
-          : await window.atlas.backup.importLegacyDb(window.atlas.media.getPathForFile(file))
-      if (!result.ok) throw new Error(result.error.message)
-      setSummary(result.data)
-      showToast(
-        t(result.data.worldsImported === 1 ? 'import.legacy.toast.one' : 'import.legacy.toast.other', {
-          worlds: result.data.worldsImported,
-          cards: result.data.cardsImported,
-        }),
-      )
-      await load()
-    } catch (err) {
-      const message = translateError(locale, err instanceof Error ? err.message : String(err))
-      setError(message)
-      showToast(t('import.legacy.failed', { message }))
-    } finally {
-      setBusy(null)
-    }
-  }
 
   const runExport = async (worldId: string | null) => {
     setBusy(worldId ? 'export-world' : 'export')
@@ -227,56 +197,6 @@ export function Import() {
         </div>
       )}
 
-      <div className="flex flex-col gap-3 rounded-xl border border-line bg-panel p-4">
-        <h3 className="font-medium">{t('import.importJsonTitle')}</h3>
-        <p className="text-sm text-muted">{t('import.importJsonDescription')}</p>
-        <div>
-          <input
-            ref={jsonInput}
-            type="file"
-            accept=".json,application/json"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              if (file) void runImport('json', file)
-              e.target.value = ''
-            }}
-          />
-          <button
-            className="rounded bg-accent px-4 py-2 font-medium text-accent-ink disabled:opacity-50"
-            disabled={busy !== null}
-            onClick={() => jsonInput.current?.click()}
-          >
-            {busy === 'json' ? t('import.importing') : t('import.chooseJson')}
-          </button>
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-3 rounded-xl border border-line bg-panel p-4">
-        <h3 className="font-medium">{t('import.importDbTitle')}</h3>
-        <p className="text-sm text-muted">{t('import.importDbDescription')}</p>
-        <div>
-          <input
-            ref={dbInput}
-            type="file"
-            accept=".db"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              if (file) void runImport('db', file)
-              e.target.value = ''
-            }}
-          />
-          <button
-            className="rounded bg-accent px-4 py-2 font-medium text-accent-ink disabled:opacity-50"
-            disabled={busy !== null}
-            onClick={() => dbInput.current?.click()}
-          >
-            {busy === 'db' ? t('import.importing') : t('import.chooseDb')}
-          </button>
-        </div>
-      </div>
-
       {error && (
         <div className="rounded-xl border border-danger bg-raised p-4">
           <p className="font-medium text-danger">{t('import.errorTitle')}</p>
@@ -284,39 +204,6 @@ export function Import() {
         </div>
       )}
 
-      {summary && (
-        <div className="rounded-xl border border-line bg-panel p-4">
-          <h3 className="font-medium">{t('import.summaryTitle')}</h3>
-          <ul className="mt-2 list-disc pl-5 text-sm">
-            <li>
-              {summary.worldsSkipped > 0
-                ? t('import.summary.worldsSkipped', { count: summary.worldsImported, skipped: summary.worldsSkipped })
-                : t('import.summary.worlds', { count: summary.worldsImported })}
-            </li>
-            <li>{t('import.summary.cards', { count: summary.cardsImported })}</li>
-            <li>{t('import.summary.types', { count: summary.typesImported })}</li>
-            <li>{t('import.summary.folders', { count: summary.foldersImported })}</li>
-            <li>{t('import.summary.tags', { count: summary.tagsImported })}</li>
-            <li>{t('import.summary.media', { count: summary.mediaImported })}</li>
-            {summary.ignoredTables.length > 0 && (
-              <li>{t('import.summary.ignoredTables', { tables: summary.ignoredTables.join(', ') })}</li>
-            )}
-            {summary.skippedMedia.length > 0 && (
-              <li>
-                {t('import.summary.skippedMedia', { count: summary.skippedMedia.length })}
-                <ul className="mt-1 list-disc pl-5">
-                  {summary.skippedMedia.map((s) => (
-                    <li key={s.path}>
-                      {s.path} — {translateError(locale, s.reason)}
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            )}
-          </ul>
-          <p className="mt-2 text-xs text-muted">{t('import.summary.checkpoint', { checkpoint: summary.checkpoint })}</p>
-        </div>
-      )}
     </div>
   )
 }

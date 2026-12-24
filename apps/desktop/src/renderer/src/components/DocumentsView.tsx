@@ -7,6 +7,7 @@ import { usePlayerMode } from '../store/player'
 import { useUi } from '../store/ui'
 import { ConfirmDialog } from './ConfirmDialog'
 import { PdfViewer } from './PdfViewer'
+import { InlineMentionText } from './MentionHover'
 
 /**
  * Documentos do mundo (0.6.21, pedido do laderic): ferramenta na barra
@@ -23,7 +24,7 @@ import { PdfViewer } from './PdfViewer'
  *   texto extraído e legível. O botão de abrir no programa do sistema
  *   fica para quem quiser o original.
  */
-export function DocumentsView({ worldId }: { worldId: string }) {
+export function DocumentsView({ worldId, onOpenCard, onOpenTag }: { worldId: string; onOpenCard: (id: string) => void; onOpenTag: (tag: string) => void }) {
   const t = useT()
   const readOnly = usePlayerMode()
   const locale = useLocale((s) => s.locale)
@@ -165,7 +166,7 @@ export function DocumentsView({ worldId }: { worldId: string }) {
         </div>
         {open.kind === 'pdf' && <PdfViewer filePath={open.filePath} onOpenExternal={() => void openExternal(open)} />}
         {open.kind === 'image' && <DocumentImage doc={open} />}
-        {(open.kind === 'text' || open.kind === 'word') && <DocumentText doc={open} />}
+        {(open.kind === 'text' || open.kind === 'word') && <DocumentText doc={open} onOpenCard={onOpenCard} onOpenTag={onOpenTag} />}
       </div>
     )
   }
@@ -331,7 +332,7 @@ function DocumentImage({ doc }: { doc: WorldDocument }) {
 }
 
 /** Texto do documento (.txt/.md/.docx), legível, com títulos do Word. */
-function DocumentText({ doc }: { doc: WorldDocument }) {
+function DocumentText({ doc, onOpenCard, onOpenTag }: { doc: WorldDocument; onOpenCard: (id: string) => void; onOpenTag: (tag: string) => void }) {
   const t = useT()
   const [text, setText] = useState<string | null>(null)
   const [error, setError] = useState(false)
@@ -380,7 +381,9 @@ function DocumentText({ doc }: { doc: WorldDocument }) {
               }
               return (
                 <p key={i} className="mb-3 whitespace-pre-wrap leading-relaxed">
-                  {block}
+                  {/* Menção azul e tag laranja em linha, com cartãozinho
+                      no hover (0.6.31) — igual ao resto do Atlas. */}
+                  <InlineMentionText text={block} onOpenCard={onOpenCard} onOpenTag={onOpenTag} />
                 </p>
               )
             })}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Card, CardContent, CardVersion, CharacterSheet, MediaItem, WorldCalendar } from '@atlas/core'
-import { addMention, asDoc, cardBaseImagePath, docText, extractTags, findTrigger, inventoryCandidates, inventoryOf, normalizeTag, removeMention, replaceRange, setBodyText, setTags, SHEET_TEMPLATES, templateAppliesToCardType, templateCardTypeNames, type TextTrigger, type TiptapNode } from '@atlas/core/browser'
+import { addMention, asDoc, docInlineSegments, cardBaseImagePath, docText, extractTags, findTrigger, inventoryCandidates, inventoryOf, normalizeTag, removeMention, replaceRange, setBodyText, setTags, SHEET_TEMPLATES, templateAppliesToCardType, templateCardTypeNames, type TextTrigger, type TiptapNode } from '@atlas/core/browser'
 import { useCardAutosave } from '../lib/autosave'
 import { isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
@@ -12,6 +12,7 @@ import { ConfirmButton, ConfirmDialog } from './ConfirmDialog'
 import { DateFieldInput } from './DateFieldInput'
 import { ImportByLink } from './ImportByLink'
 import { MediaLibrary } from './MediaLibrary'
+import { MentionLink, MentionTextarea } from './MentionHover'
 import { PrintSheet } from './PrintSheet'
 
 /**
@@ -361,34 +362,40 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
     }
   }
 
-  /* ---- leitura do texto: @ azul e # laranja, clicáveis (0.2.3) ---- */
+  /* ---- texto único: @ azul e # laranja no próprio texto (0.6.31) ---- */
 
-  // O textarea não aceita cor nem link, então o texto aparece colorido
-  // logo abaixo dele: menção azul (abre o card) e tag laranja (filtra os
-  // cards pela tag), como um hyperlink.
+  // Antes eram dois textos: o textarea em cima e a "Leitura" colorida
+  // embaixo repetindo tudo. Agora é um texto só — o editor pinta a
+  // menção azul e a tag laranja no lugar, e passar o mouse abre o
+  // cartãozinho. A leitura separada só continua no modo jogador
+  // (só leitura, sem textarea).
   const renderPreviewNode = (node: TiptapNode, key: number) => {
     if (node.type === 'mention') {
       const id = String(node.attrs?.id ?? '')
       const label = String(node.attrs?.label ?? '')
       return (
-        <button key={key} className="font-medium text-blue-400 underline hover:text-blue-300" title={t('cardeditor.openMentionCard', { label })} onClick={() => id && onOpenCard(id)}>
-          @{label}
-        </button>
+        <MentionLink
+          key={key}
+          target={{ kind: 'card', cardId: id }}
+          label={label}
+          currentCardId={card.id}
+          onOpenCard={onOpenCard}
+          onOpenTag={onOpenTag}
+        />
       )
     }
     if (node.type === 'tagMention') {
       const label = normalizeTag(String(node.attrs?.label ?? ''))
       if (!label) return null
-      const description = tagMeta.find((m) => m.tag === label)?.description
       return (
-        <button
+        <MentionLink
           key={key}
-          className="font-medium text-orange-400 underline hover:text-orange-300"
-          title={description ? `#${label} — ${description}` : t('cardeditor.viewCardsWithTag', { label })}
-          onClick={() => onOpenTag(label)}
-        >
-          #{label}
-        </button>
+          target={{ kind: 'tag', tag: label }}
+          label={`#${label}`}
+          currentCardId={card.id}
+          onOpenCard={onOpenCard}
+          onOpenTag={onOpenTag}
+        />
       )
     }
     if (node.type === 'text') {
@@ -745,11 +752,16 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
           </button>
           <span className="text-xs text-muted">{t('cardeditor.secretExcerpt.hint')}</span>
         </span>
-        <textarea
+        <MentionTextarea
           ref={textRef}
           spellCheck
           lang={locale}
-          className="min-h-40 rounded-lg bg-panel px-4 py-3 font-serif text-base leading-relaxed text-ink outline-none"
+          segments={docInlineSegments(doc)}
+          currentCardId={card.id}
+          onOpenCard={onOpenCard}
+          onOpenTag={onOpenTag}
+          boxClassName="rounded-lg bg-panel"
+          className="min-h-40 px-4 py-3 font-serif text-base leading-relaxed"
           value={docText(doc)}
           onChange={(e) => {
             onBodyChange(e.target.value)
@@ -819,7 +831,11 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
       </label>
       )}
 
-      {/* Leitura (0.2.3): o texto com @ em azul e # em laranja, clicáveis. */}
+      {!readOnly && <p className="-mt-2 text-xs text-muted">{t('cardeditor.readingHint')}</p>}
+
+      {/* Modo jogador: sem textarea, o texto único é a leitura — menção
+          azul e tag laranja em linha, com cartãozinho no hover. */}
+      {readOnly && (
       <div>
         <span className="text-sm text-muted">{t('cardeditor.reading')}</span>
         <div className="mt-1 whitespace-pre-wrap rounded-lg bg-panel px-4 py-3 font-serif text-base leading-relaxed">
@@ -835,6 +851,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
         </div>
         <p className="mt-1 text-xs text-muted">{t('cardeditor.readingHint')}</p>
       </div>
+      )}
 
       <div>
         <span className="text-sm text-muted">{t('cardeditor.tags')}</span>

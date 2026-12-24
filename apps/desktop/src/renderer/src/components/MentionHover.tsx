@@ -1,0 +1,567 @@
+import { forwardRef, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import type { Card } from '@atlas/core'
+import {
+  cardBaseImagePath,
+  docText,
+  extractTags,
+  mentionSummaryText,
+  parseInlineMentions,
+  type InlineSegment,
+  setBodyText,
+} from '@atlas/core/browser'
+import { useCardAutosave } from '../lib/autosave'
+import { isVideoMedia, mediaUrl } from '../lib/media'
+import { useT } from '../store/locale'
+import { usePlayerMode } from '../store/player'
+import { useWorkspace } from '../store/workspace'
+
+/**
+ * Menção em linha com cartãozinho no hover (0.6.31, pedido do laderic
+ * a partir da referência do app "The Autor"): um texto só — nada de
+ * editor em cima e leitura embaixo repetindo o mesmo texto. A menção
+ * fica azul e a tag laranja no próprio texto; passar o mouse abre um
+ * cartãozinho flutuante (foto ou imagem base, tipo, nome, resumo,
+ * Editar aqui / Abrir card; na tag, quantos cards e a lista curta).
+ *
+ * - `MentionLink`: menção clicável nas superfícies de leitura (Wiki,
+ *   documento de texto, card em modo jogador). Clique abre como antes.
+ * - `MentionTextarea`: o editor de texto único — um textarea
+ *   transparente sobre um fundo que pinta o MESMO texto com as cores
+ *   no mesmo lugar (mesma fonte, respiro e quebra de linha). Editar
+ *   continua igual (@/# com sugestão), mas a cor e o hover já estão
+ *   no texto que se está escrevendo.
+ * - Modo jogador: card secreto não está na lista de cards da tela,
+ *   então a menção não vira link nem cartão; o resumo sai limpo de
+ *   trecho secreto em qualquer modo e o Editar aqui some.
+ */
+
+export type MentionTarget = { kind: 'card'; cardId: string } | { kind: 'tag'; tag: string }
+
+const POPUP_WIDTH = 320
+
+function popupPosition(rect: DOMRect, tall: boolean): { left: number; top: number } {
+  const height = tall ? 380 : 250
+  const left = Math.max(8, Math.min(rect.left, window.innerWidth - POPUP_WIDTH - 8))
+  const below = rect.bottom + 6
+  const top = below + height <= window.innerHeight - 8 ? below : Math.max(8, rect.top - height - 6)
+  return { left, top }
+}
+
+/** Mini editor do "Editar aqui": título e texto, autosave igual ao editor. */
+function QuickEdit({ card }: { card: Card }) {
+  const t = useT()
+  const patchCardLocal = useWorkspace((s) => s.patchCardLocal)
+  const { stage } = useCardAutosave(card.id)
+  const [title, setTitle] = useState(card.title)
+  const [text, setText] = useState(() => docText(card.content))
+  return (
+    <div className="flex flex-col gap-2">
+      <input
+        className="rounded bg-raised px-2.5 py-1.5 font-serif text-base text-ink outline-none"
+        value={title}
+        aria-label={t('mention.editTitleAria')}
+        onChange={(e) => {
+          setTitle(e.target.value)
+          if (e.target.value.trim()) {
+            stage({ title: e.target.value })
+            patchCardLocal(card.id, { title: e.target.value })
+          }
+        }}
+      />
+      <textarea
+        className="min-h-28 resize-y rounded bg-raised px-2.5 py-2 font-serif text-sm leading-relaxed text-ink outline-none"
+        value={text}
+        aria-label={t('mention.editTextAria')}
+        onChange={(e) => {
+          setText(e.target.value)
+          const content = setBodyText(card.content, e.target.value)
+          stage({ content })
+          patchCardLocal(card.id, { content })
+        }}
+      />
+    </div>
+  )
+}
+
+export function MentionPopup({
+  target,
+  anchorRect,
+  currentCardId,
+  onOpenCard,
+  onOpenTag,
+  onMouseEnter,
+  onMouseLeave,
+  onClose,
+}: {
+  target: MentionTarget
+  anchorRect: DOMRect
+  /** Card aberto na tela (se for ele mesmo, não oferece Editar aqui). */
+  currentCardId?: string | null
+  onOpenCard: (id: string) => void
+  onOpenTag: (tag: string) => void
+  onMouseEnter: () => void
+  onMouseLeave: () => void
+  onClose: () => void
+}) {
+  const t = useT()
+  const readOnly = usePlayerMode()
+  const cards = useWorkspace((s) => s.cards)
+  const cardTypes = useWorkspace((s) => s.cardTypes)
+  const media = useWorkspace((s) => s.media)
+  const ensureMediaItems = useWorkspace((s) => s.ensureMediaItems)
+  const tagMeta = useWorkspace((s) => s.tagMeta)
+  const [editing, setEditing] = useState(false)
+
+  const card = target.kind === 'card' ? cards.find((c) => c.id === target.cardId) : undefined
+
+  useEffect(() => {
+    if (card?.coverMediaId) void ensureMediaItems([card.coverMediaId])
+  }, [card?.coverMediaId, ensureMediaItems])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  // Card sumiu da lista (apagado, ou secreto no modo jogador): sem cartão.
+  if (target.kind === 'card' && !card) return null
+
+  const pos = popupPosition(anchorRect, editing)
+  const type = card ? cardTypes.find((ct) => ct.id === card.typeId) : undefined
+  const cover = card?.coverMediaId ? media.find((m) => m.id === card.coverMediaId) : undefined
+  const baseImage = card ? cardBaseImagePath(type) : null
+  const summary = card ? mentionSummaryText(card.content) : ''
+
+  const tagCards =
+    target.kind === 'tag' ? cards.filter((c) => extractTags(c.content).includes(target.tag)) : []
+  const tagDescription =
+    target.kind === 'tag' ? tagMeta.find((m) => m.tag === target.tag)?.description : undefined
+
+  return createPortal(
+    <div
+      data-mention-popup
+      role="dialog"
+      aria-label={card ? card.title : `#${target.kind === 'tag' ? target.tag : ''}`}
+      className="fixed z-[70] rounded-xl border border-line bg-panel p-3 shadow-lg"
+      style={{ left: pos.left, top: pos.top, width: POPUP_WIDTH }}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={() => {
+        if (!editing) onMouseLeave()
+      }}
+    >
+      <button
+        className="absolute right-2 top-2 rounded-full px-1.5 text-muted hover:text-ink"
+        aria-label={t('common.close')}
+        onClick={onClose}
+      >
+        ✕
+      </button>
+      {card ? (
+        <div className="flex flex-col gap-2">
+          <div className="flex items-start gap-3 pr-5">
+            {cover ? (
+              isVideoMedia(cover) ? (
+                <video src={mediaUrl(cover.filePath)} className="h-16 w-16 shrink-0 rounded-lg object-cover" preload="metadata" muted />
+              ) : (
+                <img src={mediaUrl(cover.filePath)} alt="" className="h-16 w-16 shrink-0 rounded-lg object-cover" />
+              )
+            ) : baseImage ? (
+              <img src={baseImage} alt="" data-card-base-image className="h-16 w-16 shrink-0 rounded-lg object-cover" />
+            ) : (
+              <span
+                className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg font-serif text-3xl"
+                style={{ background: type?.color ?? 'var(--raised)' }}
+                aria-hidden
+              >
+                {card.title.trim().charAt(0).toUpperCase() || '?'}
+              </span>
+            )}
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-muted">
+                {type?.name ?? t('common.noType')}
+              </p>
+              <p className="font-serif text-lg font-medium leading-tight">{card.title}</p>
+              {card.secret && (
+                <span className="mt-1 inline-block rounded-full bg-raised px-2 py-0.5 text-xs font-medium">
+                  {t('mention.secretBadge')}
+                </span>
+              )}
+            </div>
+          </div>
+          {editing ? (
+            <QuickEdit card={card} />
+          ) : (
+            <p className="text-sm leading-relaxed text-muted">{summary || t('mention.noSummary')}</p>
+          )}
+          <div className="flex gap-2">
+            {!readOnly && currentCardId !== card.id && (
+              <button
+                className="flex-1 rounded-lg border border-line px-3 py-1.5 text-sm font-medium hover:bg-raised"
+                onClick={() => setEditing((v) => !v)}
+              >
+                ✎ {t('mention.editHere')}
+              </button>
+            )}
+            <button
+              className="flex-1 rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-accent-ink"
+              onClick={() => {
+                onClose()
+                onOpenCard(card.id)
+              }}
+            >
+              {t('mention.openCard')} →
+            </button>
+          </div>
+        </div>
+      ) : target.kind === 'tag' ? (
+        <div className="flex flex-col gap-2">
+          <p className="pr-5 font-serif text-lg font-medium leading-tight text-tag">#{target.tag}</p>
+          {tagDescription && <p className="text-sm leading-relaxed text-muted">{tagDescription}</p>}
+          <p className="text-xs font-semibold uppercase tracking-widest text-muted">
+            {tagCards.length === 0
+              ? t('mention.tagNone')
+              : tagCards.length === 1
+                ? t('mention.tagCountOne')
+                : t('mention.tagCount', { count: tagCards.length })}
+          </p>
+          {tagCards.length > 0 && (
+            <ul className="flex flex-col">
+              {tagCards.slice(0, 6).map((c) => (
+                <li key={c.id}>
+                  <button
+                    className="w-full truncate rounded px-2 py-1 text-left text-sm hover:bg-raised"
+                    onClick={() => {
+                      onClose()
+                      onOpenCard(c.id)
+                    }}
+                  >
+                    {c.title}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <button
+            className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-accent-ink"
+            onClick={() => {
+              onClose()
+              onOpenTag(target.tag)
+            }}
+          >
+            {t('mention.tagSeeCards')} →
+          </button>
+        </div>
+      ) : null}
+    </div>,
+    document.body,
+  )
+}
+
+/** Estado do cartãozinho: abre com uma pausa curta, fecha com folga. */
+function useHoverPopup() {
+  const [open, setOpen] = useState<{ target: MentionTarget; rect: DOMRect } | null>(null)
+  const timer = useRef<number | undefined>(undefined)
+  // Mouse dentro do cartão: o "sair da menção" pode chegar depois do
+  // "entrar no cartão" (o cartão é portal, fora do texto) — sem esta
+  // trava, mover o mouse para dentro do cartão fechava ele.
+  const insidePopup = useRef(false)
+  const clear = () => window.clearTimeout(timer.current)
+  const scheduleOpen = (target: MentionTarget, rect: DOMRect, delay = 250) => {
+    clear()
+    timer.current = window.setTimeout(() => setOpen({ target, rect }), delay)
+  }
+  const scheduleClose = (delay = 300) => {
+    clear()
+    timer.current = window.setTimeout(() => {
+      if (!insidePopup.current) setOpen(null)
+    }, delay)
+  }
+  const enterPopup = () => {
+    insidePopup.current = true
+    clear()
+  }
+  const leavePopup = () => {
+    insidePopup.current = false
+    scheduleClose()
+  }
+  const closeNow = () => {
+    clear()
+    insidePopup.current = false
+    setOpen(null)
+  }
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  return { open, scheduleOpen, scheduleClose, closeNow, cancel: clear, enterPopup, leavePopup }
+}
+
+/**
+ * Menção/tag clicável na leitura, com o cartãozinho no hover. Se o
+ * card não está na lista da tela (apagado ou secreto no modo
+ * jogador), vira texto comum — sem link, sem cartão.
+ */
+export function MentionLink({
+  target,
+  label,
+  currentCardId,
+  onOpenCard,
+  onOpenTag,
+}: {
+  target: MentionTarget
+  label: string
+  currentCardId?: string | null
+  onOpenCard: (id: string) => void
+  onOpenTag: (tag: string) => void
+}) {
+  const cards = useWorkspace((s) => s.cards)
+  const { open, scheduleOpen, scheduleClose, closeNow, enterPopup, leavePopup } = useHoverPopup()
+  const exists = target.kind === 'tag' || cards.some((c) => c.id === target.cardId)
+  if (!exists) return <span>{label}</span>
+  return (
+    <>
+      <button
+        type="button"
+        data-mention-link={target.kind}
+        className={
+          target.kind === 'card'
+            ? 'font-medium text-mention underline decoration-1 underline-offset-4 hover:brightness-125'
+            : 'font-medium text-tag underline decoration-dotted underline-offset-4 hover:brightness-125'
+        }
+        onMouseEnter={(e) => scheduleOpen(target, e.currentTarget.getBoundingClientRect())}
+        onMouseLeave={() => scheduleClose()}
+        onFocus={(e) => scheduleOpen(target, e.currentTarget.getBoundingClientRect(), 0)}
+        onBlur={() => scheduleClose(0)}
+        onClick={() => {
+          closeNow()
+          if (target.kind === 'card') onOpenCard(target.cardId)
+          else onOpenTag(target.tag)
+        }}
+      >
+        {label}
+      </button>
+      {open && (
+        <MentionPopup
+          target={open.target}
+          anchorRect={open.rect}
+          currentCardId={currentCardId}
+          onOpenCard={onOpenCard}
+          onOpenTag={onOpenTag}
+          onMouseEnter={enterPopup}
+          onMouseLeave={leavePopup}
+          onClose={closeNow}
+        />
+      )}
+    </>
+  )
+}
+
+/** Texto puro com menções/tags em linha (capítulo, documento de texto). */
+export function InlineMentionText({
+  text,
+  currentCardId,
+  onOpenCard,
+  onOpenTag,
+}: {
+  text: string
+  currentCardId?: string | null
+  onOpenCard: (id: string) => void
+  onOpenTag: (tag: string) => void
+}) {
+  const cards = useWorkspace((s) => s.cards)
+  const segments = parseInlineMentions(text, cards)
+  return (
+    <>
+      {segments.map((seg, i) =>
+        seg.kind === 'text' ? (
+          <span key={i}>{seg.text}</span>
+        ) : seg.kind === 'mention' ? (
+          <MentionLink
+            key={i}
+            target={{ kind: 'card', cardId: seg.cardId }}
+            label={seg.label}
+            currentCardId={currentCardId}
+            onOpenCard={onOpenCard}
+            onOpenTag={onOpenTag}
+          />
+        ) : (
+          <MentionLink
+            key={i}
+            target={{ kind: 'tag', tag: seg.tag }}
+            label={seg.text}
+            currentCardId={currentCardId}
+            onOpenCard={onOpenCard}
+            onOpenTag={onOpenTag}
+          />
+        ),
+      )}
+    </>
+  )
+}
+
+/**
+ * O fundo pintado do editor de texto único: o mesmo texto, com menção
+ * azul e tag laranja. `segments` vem de quem chama (nós do documento
+ * do card, preservando o id; ou texto puro do capítulo). Trecho
+ * secreto `||…||` ganha destaque sem mudar a largura (sem respiro
+ * extra), para não desalinhar do textarea.
+ */
+export type BackdropSegment = InlineSegment
+
+export function backdropFromPlainText(
+  text: string,
+  cards: readonly { id: string; title: string }[],
+): BackdropSegment[] {
+  return parseInlineMentions(text, cards)
+}
+
+function BackdropText({ text }: { text: string }) {
+  const parts = text.split('||')
+  if (parts.length === 1) return <>{text}</>
+  return (
+    <>
+      {parts.map((part, i) =>
+        i % 2 === 1 ? (
+          <mark key={i} className="rounded-sm bg-raised text-ink">
+            {part}
+          </mark>
+        ) : (
+          <span key={i}>{part}</span>
+        ),
+      )}
+    </>
+  )
+}
+
+interface MentionTextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
+  segments: BackdropSegment[]
+  /** Classes da caixa (fundo, cantos, altura) — o texto usa as do textarea. */
+  boxClassName?: string
+  currentCardId?: string | null
+  onOpenCard: (id: string) => void
+  onOpenTag: (tag: string) => void
+}
+
+/**
+ * Editor de texto único (0.6.31): textarea transparente sobre o fundo
+ * pintado. Passar o mouse sobre uma menção/tag no texto abre o
+ * cartãozinho (o acerto é pela posição do trecho pintado); clicar
+ * continua colocando o cursor para editar — abrir é pelo cartão.
+ */
+export const MentionTextarea = forwardRef<HTMLTextAreaElement, MentionTextareaProps>(
+  function MentionTextarea(
+    { segments, boxClassName = '', currentCardId, onOpenCard, onOpenTag, className = '', onScroll, onChange, ...rest },
+    ref,
+  ) {
+    const backdropRef = useRef<HTMLDivElement | null>(null)
+    const { open, scheduleOpen, scheduleClose, closeNow, cancel, enterPopup, leavePopup } = useHoverPopup()
+    const hoverKey = useRef<string | null>(null)
+    const raf = useRef<number | undefined>(undefined)
+
+    const onMouseMove = (e: React.MouseEvent) => {
+      if (raf.current) return
+      const { clientX, clientY } = e
+      raf.current = window.requestAnimationFrame(() => {
+        raf.current = undefined
+        const spans = backdropRef.current?.querySelectorAll<HTMLElement>('[data-backdrop-mention]')
+        let found: { target: MentionTarget; rect: DOMRect; key: string } | null = null
+        spans?.forEach((span) => {
+          if (found) return
+          for (const rect of span.getClientRects()) {
+            if (clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) {
+              const cardId = span.dataset.cardId
+              const tag = span.dataset.tag
+              found = {
+                target: cardId ? { kind: 'card', cardId } : { kind: 'tag', tag: tag ?? '' },
+                rect,
+                key: cardId ?? `#${tag}`,
+              }
+              break
+            }
+          }
+        })
+        if (found) {
+          const f: { target: MentionTarget; rect: DOMRect; key: string } = found
+          if (hoverKey.current !== f.key) {
+            hoverKey.current = f.key
+            scheduleOpen(f.target, f.rect)
+          } else {
+            cancel()
+          }
+        } else if (hoverKey.current !== null) {
+          hoverKey.current = null
+          scheduleClose()
+        }
+      })
+    }
+
+    return (
+      <div className={`relative ${boxClassName}`} onMouseMove={onMouseMove} onMouseLeave={() => { hoverKey.current = null; scheduleClose() }}>
+        <div
+          ref={backdropRef}
+          aria-hidden
+          className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-ink ${className}`}
+        >
+          {segments.map((seg, i) =>
+            seg.kind === 'text' ? (
+              <span key={i}>
+                <BackdropText text={seg.text} />
+              </span>
+            ) : seg.kind === 'mention' ? (
+              <span
+                key={i}
+                data-backdrop-mention
+                data-card-id={seg.cardId}
+                className="text-mention underline decoration-1 underline-offset-4"
+              >
+                {seg.text}
+              </span>
+            ) : (
+              <span
+                key={i}
+                data-backdrop-mention
+                data-tag={seg.tag}
+                className="text-tag underline decoration-dotted underline-offset-4"
+              >
+                {seg.text}
+              </span>
+            ),
+          )}
+          {/* Linha final vazia: o fundo acompanha a altura do texto. */}
+          {'\n'}
+        </div>
+        <textarea
+          ref={ref}
+          {...rest}
+          className={`mention-editor-textarea relative block h-full w-full bg-transparent outline-none ${className}`}
+          onScroll={(e) => {
+            const el = e.currentTarget
+            if (backdropRef.current) {
+              backdropRef.current.scrollTop = el.scrollTop
+              backdropRef.current.scrollLeft = el.scrollLeft
+            }
+            closeNow()
+            onScroll?.(e)
+          }}
+          onChange={(e) => {
+            closeNow()
+            onChange?.(e)
+          }}
+        />
+        {open && (
+          <MentionPopup
+            target={open.target}
+            anchorRect={open.rect}
+            currentCardId={currentCardId}
+            onOpenCard={onOpenCard}
+            onOpenTag={onOpenTag}
+            onMouseEnter={enterPopup}
+            onMouseLeave={leavePopup}
+            onClose={closeNow}
+          />
+        )}
+      </div>
+    )
+  },
+)

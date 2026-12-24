@@ -9,6 +9,7 @@ import { usePlayerMode } from '../store/player'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { ConfirmDialog } from './ConfirmDialog'
+import { MentionLink } from './MentionHover'
 
 /**
  * Wiki do mundo (Fase 3, 0.4.0; refeita na 0.4.1 no estilo da wiki do
@@ -304,25 +305,31 @@ function WikiArticle({
     if (node.type === 'mention') {
       const id = String(node.attrs?.id ?? '')
       const label = String(node.attrs?.label ?? '')
-      const exists = cards.some((c) => c.id === id)
+      // Menção azul em linha com cartãozinho no hover (0.6.31); clicar
+      // continua abrindo o artigo, como antes.
       return (
-        <button
+        <MentionLink
           key={key}
-          className="font-medium text-ink underline decoration-accent decoration-1 underline-offset-4 hover:text-accent-text"
-          title={exists ? t('wiki.article.openArticle', { label }) : label}
-          onClick={() => exists && onOpenArticle(id)}
-        >
-          {label}
-        </button>
+          target={{ kind: 'card', cardId: id }}
+          label={label}
+          currentCardId={card.id}
+          onOpenCard={onOpenArticle}
+          onOpenTag={onFilterTag}
+        />
       )
     }
     if (node.type === 'tagMention') {
       const label = normalizeTag(String(node.attrs?.label ?? ''))
       if (!label) return null
       return (
-        <button key={key} className="font-medium text-tag underline decoration-dotted underline-offset-4 hover:underline" title={t('wiki.article.filterTag', { tag: label })} onClick={() => onFilterTag(label)}>
-          #{label}
-        </button>
+        <MentionLink
+          key={key}
+          target={{ kind: 'tag', tag: label }}
+          label={`#${label}`}
+          currentCardId={card.id}
+          onOpenCard={onOpenArticle}
+          onOpenTag={onFilterTag}
+        />
       )
     }
     if (node.type === 'text') {

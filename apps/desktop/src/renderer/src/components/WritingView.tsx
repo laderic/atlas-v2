@@ -7,6 +7,7 @@ import { useLocale, useT } from '../store/locale'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { ConfirmDialog } from './ConfirmDialog'
+import { MentionTextarea, backdropFromPlainText } from './MentionHover'
 
 // Diagramação e capa (0.6.17): carregada sob demanda — traz o pdf-lib
 // (medidor de fontes) e não pesa a abertura do editor.
@@ -18,59 +19,6 @@ const BookDesignView = lazy(() => import('./BookDesignView').then((m) => ({ defa
  * texto simples, autosave seguro, contador de palavras e revisões
  * (snapshots com data, que podem ser restaurados — e apagados).
  */
-
-/** Menções `@Título` e tags `#tag` do texto, clicáveis, na leitura do capítulo. */
-function ChapterReading({ text, onOpenCard, onOpenTag }: { text: string; onOpenCard: (id: string) => void; onOpenTag: (tag: string) => void }) {
-  const t = useT()
-  const cards = useWorkspace((s) => s.cards)
-  const parts = useMemo(() => {
-    const titles = cards.map((c) => c.title).filter((t) => t !== '').sort((a, b) => b.length - a.length)
-    const escaped = titles.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-    const pattern = escaped.length > 0 ? new RegExp(`@(${escaped.join('|')})|#([\\p{L}\\p{N}_-]+)`, 'gu') : /#([\p{L}\p{N}_-]+)/gu
-    const out: { key: number; node: React.ReactNode }[] = []
-    let last = 0
-    let key = 0
-    for (const m of text.matchAll(pattern)) {
-      const idx = m.index ?? 0
-      if (idx > last) out.push({ key: key++, node: text.slice(last, idx) })
-      if (m[1] !== undefined) {
-        const card = cards.find((c) => c.title === m[1])
-        out.push({
-          key: key++,
-          node: card ? (
-            <button className="font-medium text-blue-400 underline hover:text-blue-300" title={t('writing.mention.openCard', { title: card.title })} onClick={() => onOpenCard(card.id)}>
-              @{m[1]}
-            </button>
-          ) : (
-            `@${m[1]}`
-          ),
-        })
-      } else {
-        const tag = normalizeTag(m[2] ?? '')
-        out.push({
-          key: key++,
-          node: (
-            <button className="font-medium text-orange-400 underline hover:text-orange-300" title={t('writing.mention.openTag', { tag })} onClick={() => onOpenTag(tag)}>
-              #{tag}
-            </button>
-          ),
-        })
-      }
-      last = idx + m[0].length
-    }
-    if (last < text.length) out.push({ key: key++, node: text.slice(last) })
-    return out
-  }, [text, cards, onOpenCard, onOpenTag])
-
-  if (text === '') return <span className="text-muted">{t('writing.reading.empty')}</span>
-  return (
-    <>
-      {parts.map((p) => (
-        <span key={p.key}>{p.node}</span>
-      ))}
-    </>
-  )
-}
 
 function ChapterEditor({
   chapter,
@@ -326,14 +274,20 @@ function ChapterEditor({
         </p>
       )}
       <label className="relative flex min-h-0 flex-1 flex-col">
-        <textarea
+        {/* Texto único (0.6.31): menção azul e tag laranja no próprio
+            texto, cartãozinho no hover — sem leitura repetida embaixo. */}
+        <MentionTextarea
           ref={textRef}
           spellCheck
           lang={locale}
+          segments={backdropFromPlainText(text, cards)}
+          onOpenCard={onOpenCard}
+          onOpenTag={onOpenTag}
+          boxClassName={focus ? 'flex min-h-0 flex-1' : 'flex min-h-64 flex-1 rounded-lg bg-panel'}
           className={
             focus
-              ? 'min-h-0 flex-1 resize-none bg-transparent px-2 py-4 font-serif text-lg leading-loose outline-none focus-visible:outline-none'
-              : 'min-h-64 flex-1 resize-y rounded-lg bg-panel px-4 py-3 font-serif text-base leading-relaxed outline-none'
+              ? 'min-h-0 flex-1 resize-none px-2 py-4 font-serif text-lg leading-loose focus-visible:outline-none'
+              : 'min-h-64 flex-1 resize-none px-4 py-3 font-serif text-base leading-relaxed'
           }
           value={text}
           onChange={(e) => {
@@ -425,14 +379,7 @@ function ChapterEditor({
           <span aria-live="polite">{SAVE_LABEL[status] ?? ''}</span>
         </p>
       )}
-      {/* Leitura: o texto com @ em azul e # em laranja, clicáveis. */}
-      <div className={focus ? 'hidden' : undefined}>
-        <span className="text-sm text-muted">{t('writing.reading.title')}</span>
-        <div className="mt-1 whitespace-pre-wrap rounded-lg bg-panel px-4 py-3 font-serif text-base leading-relaxed">
-          <ChapterReading text={text} onOpenCard={onOpenCard} onOpenTag={onOpenTag} />
-        </div>
-        <p className="mt-1 text-xs text-muted">{t('writing.reading.hint')}</p>
-      </div>
+      {!focus && <p className="text-xs text-muted">{t('writing.reading.hint')}</p>}
       <div className={focus ? 'hidden' : undefined}>
         <button className="rounded border border-line px-3 py-1.5 text-sm" onClick={() => void (async () => { await reloadRevisions(); setShowRevisions((v) => !v) })()}>
           {showRevisions ? t('writing.revisions.hide') : t('writing.revisions.show', { count: revisions.length })}
