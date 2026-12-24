@@ -1,4 +1,12 @@
-import type { CardBirthdayValue, FantasyDate, FantasyEra, FantasyMoon, WorldCalendar } from '../types'
+import type {
+  CardBirthday,
+  CardBirthdayValue,
+  FantasyDate,
+  FantasyEra,
+  FantasyMoon,
+  TimelineEvent,
+  WorldCalendar,
+} from '../types'
 import type { Locale } from '../locales'
 import { translate } from '../locales'
 
@@ -380,4 +388,121 @@ export function shiftCalendarMonth(
   const nextYear = Math.floor(index / total)
   if (nextYear < 1) return { year: 1, month: 0 }
   return { year: nextYear, month: index - nextYear * total }
+}
+
+/**
+ * "Ir para" da grade (0.6.37): converte o ano digitado em ano absoluto.
+ * Sem era escolhida, o número é o ano absoluto de sempre. Com era, é o
+ * ano dentro dela (era normal: `startYear + ano - 1`; regressiva:
+ * `startYear - ano`). Devolve null quando o ano cai fora da era (ex.:
+ * ano 9999 de uma era que já acabou) ou antes do ano 1 — a tela avisa
+ * em vez de pular para um mês errado.
+ */
+export function absoluteYearFromEraYear(
+  calendar: WorldCalendar,
+  yearInEra: number,
+  eraAbbr: string | null,
+): number | null {
+  if (!Number.isInteger(yearInEra) || yearInEra < 1) return null
+  if (!eraAbbr) return yearInEra
+  const era = (calendar.eras ?? []).find((e) => e.abbr === eraAbbr)
+  if (!era) return null
+  const absolute = era.backward ? era.startYear - yearInEra : era.startYear + yearInEra - 1
+  if (absolute < 1) return null
+  const found = eraForYear(calendar, absolute)
+  if (!found || found.era.abbr !== era.abbr || found.yearInEra !== yearInEra) return null
+  return absolute
+}
+
+/**
+ * Lê o campo de ano do "Ir para" (0.6.37): aceita só o número ("7501",
+ * ano absoluto ou da era escolhida no seletor) e também o jeito que a
+ * data aparece na tela ("501 11E"), que vence o seletor. Número com
+ * separador de milhar ("7.501" / "7,501") também vale. Qualquer outra
+ * coisa devolve null.
+ */
+export function parseGoToYearInput(
+  calendar: WorldCalendar,
+  text: string,
+  selectedEraAbbr: string | null,
+): number | null {
+  const trimmed = text.trim()
+  if (trimmed === '') return null
+  const withEra = /^(\d[\d.,]*)\s+(\S+)$/.exec(trimmed)
+  if (withEra) {
+    const yearInEra = Number(withEra[1].replace(/[.,]/g, ''))
+    const era = (calendar.eras ?? []).find(
+      (e) => e.abbr.toLocaleLowerCase() === withEra[2].toLocaleLowerCase(),
+    )
+    if (!era) return null
+    return absoluteYearFromEraYear(calendar, yearInEra, era.abbr)
+  }
+  if (!/^\d[\d.,]*$/.test(trimmed)) return null
+  const year = Number(trimmed.replace(/[.,]/g, ''))
+  return absoluteYearFromEraYear(calendar, year, selectedEraAbbr)
+}
+
+/** Um achado da busca da grade: evento ou aniversário, com a data dele. */
+export interface CalendarSearchHit {
+  kind: 'event' | 'birthday'
+  /** Id do evento, ou do card do aniversariante. */
+  id: string
+  title: string
+  day: number
+  month: number
+  /** Ano do evento/nascimento; null = aniversário sem ano conhecido. */
+  year: number | null
+}
+
+function foldForSearch(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase()
+    .trim()
+}
+
+/**
+ * Busca da grade (0.6.37): acha evento ou aniversariante pelo nome, sem
+ * diferenciar maiúsculas nem acentos ("coroacao" acha "A coroação").
+ * Quem começa com o texto buscado vem primeiro; depois, ordem
+ * cronológica (aniversário sem ano por último). A lista que entra já
+ * vem filtrada pela origem — no modo jogador, segredo nem chega aqui.
+ */
+export function searchCalendarEntries(
+  events: TimelineEvent[],
+  birthdays: CardBirthday[],
+  query: string,
+  limit = 12,
+): CalendarSearchHit[] {
+  const needle = foldForSearch(query)
+  if (needle === '') return []
+  const hits: CalendarSearchHit[] = []
+  for (const event of events) {
+    if (foldForSearch(event.title).includes(needle)) {
+      hits.push({ kind: 'event', id: event.id, title: event.title, day: event.day, month: event.month, year: event.year })
+    }
+  }
+  for (const birthday of birthdays) {
+    if (foldForSearch(birthday.title).includes(needle)) {
+      hits.push({
+        kind: 'birthday',
+        id: birthday.cardId,
+        title: birthday.title,
+        day: birthday.day,
+        month: birthday.month,
+        year: birthday.year,
+      })
+    }
+  }
+  const rank = (hit: CalendarSearchHit) => (foldForSearch(hit.title).startsWith(needle) ? 0 : 1)
+  hits.sort(
+    (a, b) =>
+      rank(a) - rank(b) ||
+      (a.year ?? Number.POSITIVE_INFINITY) - (b.year ?? Number.POSITIVE_INFINITY) ||
+      a.month - b.month ||
+      a.day - b.day ||
+      a.title.localeCompare(b.title),
+  )
+  return hits.slice(0, Math.max(0, limit))
 }
