@@ -9,7 +9,6 @@ import { SCHEMA_V1 } from '@atlas/core/db/schema'
 import { readTables, readWorldTables, verifyBackupZip } from '@atlas/core/services/backup'
 import { createCardVersion, getCardVersion, latestCardVersion, listCardVersions, maybeCreateCardVersion, removeCardVersion, snapshotOf } from '@atlas/core/services/cardVersions'
 import { docFromText, docText } from '@atlas/core/services/content'
-import { importLegacyV1Db } from '@atlas/core/services/importV1'
 import { searchCards } from '@atlas/core/services/links'
 import { createCard, createCardType, createWorld, getCard, listCards, rebuildSearchIndex, removeCard, searchIndexIsHealthy, updateCard } from '@atlas/core/services/store'
 
@@ -283,49 +282,6 @@ describe('reconstruir o índice de busca', () => {
     expect(rebuildSearchIndex(db)).toBe(1)
     expect(searchIndexIsHealthy(db)).toBe(true)
     expect(searchCards(db, world.id, 'errante').map((c) => c.id)).toContain(card.id)
-    db.close()
-  })
-})
-
-describe('importação resistente — link quebrado e arquivo sem cópia não derrubam a importação', () => {
-  it('importa o atlas.db da v1 pulando a mídia problemática e avisando o que foi ignorado', async () => {
-    const db = openTestDb()
-    const dataDir = mkdtempSync(join(tmpdir(), 'atlas-v062-imp-'))
-    const v1Root = mkdtempSync(join(tmpdir(), 'atlas-v062-v1db-'))
-    const v1Path = join(v1Root, 'atlas.db')
-    const mediaDir = join(v1Root, 'media')
-    mkdirSync(join(mediaDir, 'aa'), { recursive: true })
-    mkdirSync(join(mediaDir, 'bb'), { recursive: true })
-    mkdirSync(join(mediaDir, 'cc'), { recursive: true })
-    writeFileSync(join(mediaDir, 'aa', 'boa.png'), 'png-boa')
-    // Link quebrado: aponta para um arquivo que não existe.
-    symlinkSync(join(mediaDir, 'bb', 'alvo-ausente.png'), join(mediaDir, 'bb', 'quebrada.png'))
-    // Uma pasta onde era esperado um arquivo: a cópia falha (EISDIR).
-    mkdirSync(join(mediaDir, 'cc', 'pasta.png'))
-
-    const v1 = new Database(v1Path)
-    v1.exec(`
-      CREATE TABLE worlds (id TEXT PRIMARY KEY, name TEXT, description TEXT, cover_media_id TEXT, theme TEXT, settings TEXT, created_at INTEGER, updated_at INTEGER);
-      CREATE TABLE cards (id TEXT PRIMARY KEY, world_id TEXT, type_id TEXT, folder_id TEXT, title TEXT, content TEXT, properties TEXT, cover_media_id TEXT, image_id TEXT, created_at INTEGER, updated_at INTEGER);
-      CREATE TABLE media (id TEXT PRIMARY KEY, world_id TEXT, file_path TEXT, type TEXT, name TEXT, hash TEXT, size INTEGER, folder_id TEXT);
-    `)
-    v1.prepare(`INSERT INTO worlds VALUES ('w1', 'Reino Velho', NULL, NULL, 'dark', NULL, 1, 1)`).run()
-    v1.prepare(`INSERT INTO cards VALUES ('c1', 'w1', NULL, NULL, 'Aria', ?, '{}', NULL, NULL, 1, 1)`).run(JSON.stringify({ type: 'doc', content: [{ type: 'paragraph' }] }))
-    v1.prepare(`INSERT INTO media VALUES ('m1', 'w1', 'aa/boa.png', 'image/png', 'boa.png', 'h1', 7, NULL)`).run()
-    v1.prepare(`INSERT INTO media VALUES ('m2', 'w1', 'bb/quebrada.png', 'image/png', 'quebrada.png', 'h2', 0, NULL)`).run()
-    v1.prepare(`INSERT INTO media VALUES ('m3', 'w1', 'cc/pasta.png', 'image/png', 'pasta.png', 'h3', 0, NULL)`).run()
-    v1.close()
-
-    const summary = await importLegacyV1Db(db, dataDir, v1Path)
-    expect(summary.worldsImported).toBe(1)
-    expect(summary.cardsImported).toBe(1)
-    // Só a mídia boa foi copiada; as duas problemáticas foram ignoradas com motivo.
-    expect(summary.mediaImported).toBe(1)
-    expect(summary.skippedMedia).toHaveLength(2)
-    const broken = summary.skippedMedia.find((s) => s.path === 'bb/quebrada.png')
-    expect(broken?.reason).toBe('midia-link-quebrado')
-    const dirEntry = summary.skippedMedia.find((s) => s.path === 'cc/pasta.png')
-    expect(dirEntry?.reason).toBe('midia-copia-falhou')
     db.close()
   })
 })

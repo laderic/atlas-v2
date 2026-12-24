@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runMigrations } from '@atlas/core/db/migrations'
 import { SCHEMA_V1 } from '@atlas/core/db/schema'
-import { autoBackup, exportBackupZip, latestAutoBackup, readTables, restoreBackupZip, restoreLegacyJson, verifyBackupZip } from '@atlas/core/services/backup'
+import { autoBackup, exportBackupZip, latestAutoBackup, readTables, restoreBackupZip, verifyBackupZip } from '@atlas/core/services/backup'
 import { getMeta } from '@atlas/core/db/connection'
 import { storeMedia } from '@atlas/core/services/media'
 import { createCard, createWorld, listCards, listWorlds } from '@atlas/core/services/store'
@@ -153,32 +153,3 @@ describe('banco do Atlas antigo, sem a tabela meta (0.2.1)', () => {
   })
 })
 
-describe('compatibilidade com o Atlas antigo (JSON v1)', () => {
-  it('restaura um backup JSON v1 e rejeita um JSON com base64 inválido', async () => {
-    const db = openTestDb()
-    const dataDir = mkdtempSync(join(tmpdir(), 'atlas-data-'))
-    const { world } = seed(db, join(dataDir, 'media'))
-    const legacy = JSON.stringify({
-      format: 'atlas-backup',
-      version: 1,
-      tables: {
-        meta: [],
-        worlds: [{ id: world.id, name: 'Mundo Antigo', description: null, theme: 'dark', settings: '{}', created_at: 1, updated_at: 1 }],
-        media: [],
-        folders: [],
-        card_types: [],
-        cards: [],
-        card_links: [],
-      },
-      mediaFiles: [],
-    })
-    db.prepare(`DELETE FROM worlds`).run()
-    await restoreLegacyJson(db, dataDir, legacy)
-    expect(listWorlds(db)[0].name).toBe('Mundo Antigo')
-
-    const bad = JSON.stringify({ tables: { meta: [], worlds: [], media: [], folders: [], card_types: [], cards: [], card_links: [] }, mediaFiles: [{ path: 'x.png', data: '!!!não-base64!!!' }] })
-    await expect(restoreLegacyJson(db, dataDir, bad)).rejects.toThrow(/backup-midia-base64-invalido/)
-    expect(listWorlds(db)).toHaveLength(1)
-    db.close()
-  })
-})

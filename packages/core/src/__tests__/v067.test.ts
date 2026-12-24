@@ -201,7 +201,6 @@ describe('0.6.7 — textos principais nos dois idiomas', () => {
   it('translateError traduz os códigos novos da 0.6.7 nos dois idiomas', () => {
     const codes = [
       'backup-invalido',
-      'backup-json-invalido',
       'backup-manifest-ausente',
       'backup-formato-invalido',
       'backup-versao-nao-suportada',
@@ -209,13 +208,9 @@ describe('0.6.7 — textos principais nos dois idiomas', () => {
       'backup-mundo-sem-id',
       'backup-tabelas-ausentes',
       'backup-tabela-ausente',
-      'backup-midia-base64-invalido',
       'backup-zip-invalido',
       'midia-fora-da-pasta',
       'midia-arquivo-nao-encontrado',
-      'midia-link-quebrado',
-      'midia-sem-origem',
-      'midia-copia-falhou',
       'pasta-caminho-incompleto',
       'pasta-ja-atual',
       'pasta-dentro-da-atual',
