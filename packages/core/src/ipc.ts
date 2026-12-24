@@ -5,7 +5,6 @@
  * virar tela vazia (revisão, item 5).
  */
 import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, BookDesign, Card, ChapterImage, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, DiceRoll, DiceSelectionEntry, RollTable, RollTableResult, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioRepeatMode, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, WikiBlock, WikiBlockInput, WikiBlockPatch, World, WorldGraph, WorldCalendar, WorldDocument, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
-import type { ImportV1Summary } from './services/importV1'
 import type { BackupReminderState, SaveImportSummary } from './services/backup'
 import type { UpdateState } from './services/updater'
 import type { XlsxImportWarning } from './services/excelSheet'
@@ -155,8 +154,6 @@ export const CHANNELS = {
   backupExportPlayerWorldDialog: 'atlas:backup:export-player-world-dialog',
   /** Liga/desliga o modo jogador num mundo (0.6.28); null desliga. */
   playerModeSet: 'atlas:player-mode:set',
-  backupImportLegacyJson: 'atlas:backup:import-legacy-json',
-  backupImportLegacyDb: 'atlas:backup:import-legacy-db',
   mediaGet: 'atlas:media:get',
   mediaList: 'atlas:media:list',
   mediaStore: 'atlas:media:store',
@@ -404,10 +401,6 @@ export interface AtlasApi {
     exportWorldDialog: (worldId: string) => Promise<IpcResult<{ cancelled: boolean; path?: string }>>
     /** Cópia do jogador (0.6.28): save do mundo sem nenhum segredo. */
     exportPlayerWorldDialog: (worldId: string) => Promise<IpcResult<{ cancelled: boolean; path?: string }>>
-    /** Importa um backup JSON da v1 (Atlas antigo), sem apagar nada. */
-    importLegacyJson: (raw: string) => Promise<IpcResult<ImportV1Summary>>
-    /** Importa direto o atlas.db da v1, sem apagar nada. */
-    importLegacyDb: (dbPath: string) => Promise<IpcResult<ImportV1Summary>>
   }
   /** Mapas (Fase 2, 0.3.0). */
   maps: {
