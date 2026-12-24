@@ -10,6 +10,8 @@ import {
   formatTimelineDuration,
   layoutBirthdayTimeline,
   layoutTimelineBars,
+  parseGoToYearInput,
+  searchCalendarEntries,
   shiftCalendarMonth,
   timelineEventDurationDays,
   timelineEventEnd,
@@ -71,6 +73,15 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
   // Grade do calendário (0.6.36): mês mostrado, começa na data atual.
   const [gridYear, setGridYear] = useState<number | null>(null)
   const [gridMonth, setGridMonth] = useState<number | null>(null)
+  // "Ir para" + busca da grade (0.6.37): pular direto a um ano distante
+  // ou ao mês de um evento/aniversário, sem passar mês a mês.
+  const [goDay, setGoDay] = useState('')
+  const [goMonth, setGoMonth] = useState<number | null>(null)
+  const [goYear, setGoYear] = useState('')
+  const [goEra, setGoEra] = useState('')
+  const [goInvalid, setGoInvalid] = useState(false)
+  const [gridSearch, setGridSearch] = useState('')
+  const [gridHighlight, setGridHighlight] = useState<{ day: number; month: number; year: number } | null>(null)
   const [birthdayZoom, setBirthdayZoom] = useState(1)
   const [birthdaysExpanded, setBirthdaysExpanded] = useState(false)
   const birthdayScrollRef = useRef<HTMLDivElement | null>(null)
@@ -1150,7 +1161,40 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
           const next = shiftCalendarMonth(calendar, shownYear, shownMonth, delta)
           setGridYear(next.year)
           setGridMonth(next.month)
+          setGridHighlight(null)
         }
+        const jumpYears = (delta: number) => {
+          setGridYear(Math.max(1, shownYear + delta))
+          setGridMonth(shownMonth)
+          setGridHighlight(null)
+        }
+        const eras = calendar.eras ?? []
+        const goTo = () => {
+          const year = parseGoToYearInput(calendar, goYear, goEra === '' ? null : goEra)
+          if (year === null) {
+            setGoInvalid(true)
+            return
+          }
+          const month = Math.min(goMonth ?? shownMonth, calendar.months.length - 1)
+          const dayText = goDay.trim()
+          const day = dayText === '' ? null : Number(dayText)
+          if (day !== null && (!Number.isInteger(day) || day < 1 || day > calendar.months[month].days)) {
+            setGoInvalid(true)
+            return
+          }
+          setGoInvalid(false)
+          setGridYear(year)
+          setGridMonth(month)
+          setGridHighlight(day === null ? null : { day, month, year })
+        }
+        const searchHits = searchCalendarEntries(events, birthdays, gridSearch)
+        const goToHit = (hit: (typeof searchHits)[number]) => {
+          const year = hit.year ?? shownYear
+          setGridYear(year)
+          setGridMonth(hit.month)
+          setGridHighlight({ day: hit.day, month: hit.month, year })
+        }
+        const inputClass = 'rounded border border-line bg-raised px-2 py-1.5 text-sm'
         return (
           <section aria-label={t('timeline.tabs.calendar')} className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1158,7 +1202,18 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
                 {calendar.months[shownMonth]?.name} ·{' '}
                 {era ? `${era.yearInEra} ${era.era.abbr} — ${era.era.name}` : shownYear}
               </h3>
-              <div className="flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1">
+                {[-100, -10, -1].map((delta) => (
+                  <button
+                    key={delta}
+                    className="rounded border border-line px-2 py-1.5 text-xs text-muted"
+                    onClick={() => jumpYears(delta)}
+                    aria-label={t('timeline.grid.jumpBackAria', { count: -delta })}
+                    title={t('timeline.grid.jumpBackAria', { count: -delta })}
+                  >
+                    {t('timeline.grid.jumpYears', { delta })}
+                  </button>
+                ))}
                 <button className="rounded border border-line px-2.5 py-1.5 text-sm" onClick={() => move(-1)} aria-label={t('timeline.grid.prevMonth')} title={t('timeline.grid.prevMonth')}>
                   ‹
                 </button>
@@ -1168,6 +1223,7 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
                     onClick={() => {
                       setGridYear(calendar.currentDate!.year)
                       setGridMonth(calendar.currentDate!.month)
+                      setGridHighlight(null)
                     }}
                   >
                     {t('timeline.grid.today')}
@@ -1176,6 +1232,108 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
                 <button className="rounded border border-line px-2.5 py-1.5 text-sm" onClick={() => move(1)} aria-label={t('timeline.grid.nextMonth')} title={t('timeline.grid.nextMonth')}>
                   ›
                 </button>
+                {[1, 10, 100].map((delta) => (
+                  <button
+                    key={delta}
+                    className="rounded border border-line px-2 py-1.5 text-xs text-muted"
+                    onClick={() => jumpYears(delta)}
+                    aria-label={t('timeline.grid.jumpForwardAria', { count: delta })}
+                    title={t('timeline.grid.jumpForwardAria', { count: delta })}
+                  >
+                    {t('timeline.grid.jumpYears', { delta: `+${delta}` })}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
+              <form
+                className="flex flex-wrap items-center gap-1.5"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  goTo()
+                }}
+              >
+                <span className="text-sm font-medium">{t('timeline.grid.goTo')}</span>
+                <input
+                  className={`${inputClass} w-16`}
+                  inputMode="numeric"
+                  value={goDay}
+                  onChange={(e) => setGoDay(e.target.value)}
+                  placeholder={t('timeline.grid.goToDayPlaceholder')}
+                  aria-label={t('timeline.grid.goToDayAria')}
+                />
+                <select
+                  className={inputClass}
+                  value={goMonth ?? shownMonth}
+                  onChange={(e) => setGoMonth(Number(e.target.value))}
+                  aria-label={t('timeline.grid.goToMonthAria')}
+                >
+                  {calendar.months.map((m, i) => (
+                    <option key={i} value={i}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  className={`${inputClass} w-28`}
+                  value={goYear}
+                  onChange={(e) => {
+                    setGoYear(e.target.value)
+                    setGoInvalid(false)
+                  }}
+                  placeholder={eras.length > 0 ? t('timeline.grid.goToYearEraPlaceholder') : t('timeline.grid.goToYearPlaceholder')}
+                  aria-label={t('timeline.grid.goToYearAria')}
+                />
+                {eras.length > 0 && (
+                  <select
+                    className={inputClass}
+                    value={goEra}
+                    onChange={(e) => setGoEra(e.target.value)}
+                    aria-label={t('timeline.grid.goToEraAria')}
+                  >
+                    <option value="">{t('timeline.grid.goToAbsoluteYear')}</option>
+                    {eras.map((e) => (
+                      <option key={`${e.abbr}-${e.startYear}`} value={e.abbr}>
+                        {t('timeline.grid.goToEraOption', { abbr: e.abbr, name: e.name })}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <button type="submit" className="rounded bg-accent px-3 py-1.5 text-sm font-medium text-accent-ink">
+                  {t('timeline.grid.goToButton')}
+                </button>
+                {goInvalid && <span className="text-xs text-danger">{t('timeline.grid.goToInvalid')}</span>}
+              </form>
+              <div className="relative min-w-56 flex-1 sm:max-w-xs">
+                <input
+                  className={`${inputClass} w-full`}
+                  value={gridSearch}
+                  onChange={(e) => setGridSearch(e.target.value)}
+                  placeholder={t('timeline.grid.searchPlaceholder')}
+                  aria-label={t('timeline.grid.searchAria')}
+                />
+                {gridSearch.trim() !== '' && (
+                  <ul className="absolute inset-x-0 top-full z-10 mt-1 max-h-72 overflow-y-auto rounded-xl border border-line bg-panel p-1 shadow-lg">
+                    {searchHits.length === 0 && (
+                      <li className="px-2 py-1.5 text-sm text-muted">{t('timeline.grid.searchEmpty')}</li>
+                    )}
+                    {searchHits.map((hit) => (
+                      <li key={`${hit.kind}-${hit.id}`}>
+                        <button
+                          className="flex w-full items-baseline justify-between gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-raised"
+                          onClick={() => goToHit(hit)}
+                        >
+                          <span className="truncate font-medium">{hit.title}</span>
+                          <span className="shrink-0 text-xs text-muted">
+                            {t(hit.kind === 'birthday' ? 'timeline.grid.searchBirthdayDate' : 'timeline.grid.searchEventDate', {
+                              date: formatFantasyDateShort(calendar, { day: hit.day, month: hit.month, year: hit.year }, locale),
+                            })}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </div>
             <p className="text-xs text-muted">{t('timeline.grid.hint')}</p>
@@ -1199,11 +1357,17 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
                           calendar.currentDate?.day === day &&
                           calendar.currentDate?.month === shownMonth &&
                           calendar.currentDate?.year === shownYear
+                        const isHighlighted =
+                          day !== null &&
+                          gridHighlight?.day === day &&
+                          gridHighlight?.month === shownMonth &&
+                          gridHighlight?.year === shownYear
                         return (
                           <td key={di} className="h-24 border border-line align-top">
                             {day !== null && (
                               <div
-                                className={`flex h-full flex-col gap-1 p-1 ${isToday ? 'bg-accent/10' : ''} ${readOnly ? '' : 'cursor-pointer'}`}
+                                data-grid-day={day}
+                                className={`flex h-full flex-col gap-1 p-1 ${isToday ? 'bg-accent/10' : ''} ${isHighlighted ? 'bg-accent/20 ring-2 ring-inset ring-accent' : ''} ${readOnly ? '' : 'cursor-pointer'}`}
                                 title={readOnly ? undefined : t('timeline.grid.newEventOnDay')}
                                 onClick={() => {
                                   if (readOnly) return
