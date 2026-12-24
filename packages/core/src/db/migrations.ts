@@ -420,6 +420,21 @@ CREATE INDEX IF NOT EXISTS idx_card_versions_card ON card_versions (card_id, cre
   updated_at INTEGER NOT NULL
 );`,
   },
+  // v24 (0.6.34): linha do tempo visual — evento com duração (fim
+  // opcional), cor própria e capa própria. Colunas novas em
+  // `timeline_events`, todas anuláveis: evento antigo continua pontual,
+  // sem cor e sem capa. O `ensure0634` repete a garantia em toda
+  // abertura, para bancos cujo `user_version` já passou de 24 sem as
+  // colunas (banco antigo restaurado/importado).
+  {
+    version: 24,
+    // Sem ALTER aqui: num banco estilo v1 (user_version = 10) as
+    // migrações rodam antes dos ensures e a `timeline_events` pode
+    // nem existir ainda (ou ser a legada) — quem adiciona as colunas
+    // é o `ensure0634`, em JS, na abertura, depois do
+    // `ensurePhase3Tables` (mesmo padrão da v14/v15).
+    sql: `-- v24 (0.6.34): ver ensure0634 em migrations.ts.`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -1000,4 +1015,35 @@ export function ensure0629(db: SqliteDatabase): void {
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 )`)
+}
+
+/**
+ * Garante a 0.6.34 (migração v24) em qualquer banco: as colunas de
+ * duração, cor e capa do evento da linha do tempo. Idempotente: roda
+ * em toda abertura. Evento antigo nasce pontual, sem cor e sem capa.
+ * Só mexe na tabela no formato atual (com `world_id`) — a tabela
+ * legada da v1 é renomeada pelo `ensurePhase3Tables` antes.
+ */
+export function ensure0634(db: SqliteDatabase): void {
+  const tableExists =
+    (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'timeline_events'`).get() as { n: number }).n > 0
+  if (!tableExists) return
+  const cols = (db.pragma('table_info(timeline_events)') as { name: string }[]).map((c) => c.name)
+  if (!cols.includes('world_id')) return
+  if (!cols.includes('end_day')) db.exec(`ALTER TABLE timeline_events ADD COLUMN end_day INTEGER`)
+  if (!cols.includes('end_month')) db.exec(`ALTER TABLE timeline_events ADD COLUMN end_month INTEGER`)
+  if (!cols.includes('end_year')) db.exec(`ALTER TABLE timeline_events ADD COLUMN end_year INTEGER`)
+  if (!cols.includes('color')) db.exec(`ALTER TABLE timeline_events ADD COLUMN color TEXT`)
+  if (!cols.includes('cover_media_id')) {
+    // Sem a tabela `media` (banco mínimo/legado), a coluna nasce sem
+    // FK — com FK para tabela inexistente, qualquer INSERT no evento
+    // quebraria com "no such table: main.media".
+    const mediaExists =
+      (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'media'`).get() as { n: number }).n > 0
+    db.exec(
+      mediaExists
+        ? `ALTER TABLE timeline_events ADD COLUMN cover_media_id TEXT REFERENCES media(id) ON DELETE SET NULL`
+        : `ALTER TABLE timeline_events ADD COLUMN cover_media_id TEXT`,
+    )
+  }
 }

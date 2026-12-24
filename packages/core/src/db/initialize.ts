@@ -18,6 +18,7 @@ import {
   ensure0627,
   ensure0628,
   ensure0629,
+  ensure0634,
   ensure061Tables,
   ensure062,
   ensure068,
@@ -117,6 +118,8 @@ export function initializeDatabase(db: SqliteDatabase): void {
   ensure0628(db)
   // Blocos da caixa de informações da Wiki (0.6.29).
   ensure0629(db)
+  // Evento com duração, cor e capa na linha do tempo (0.6.34).
+  ensure0634(db)
   if (!checkIntegrity(db)) {
     throw new IntegrityError()
   }
