@@ -6,6 +6,7 @@
  */
 import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, BookDesign, Card, ChapterImage, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, DiceRoll, DiceSelectionEntry, RollTable, RollTableResult, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioRepeatMode, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, WikiBlock, WikiBlockInput, WikiBlockPatch, World, WorldGraph, WorldCalendar, WorldDocument, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
 import type { BackupReminderState, SaveImportSummary } from './services/backup'
+import type { MarkdownDuplicateMode, MarkdownExportSummary, MarkdownImportSummary } from './services/markdown'
 import type { UpdateState } from './services/updater'
 import type { XlsxImportWarning } from './services/excelSheet'
 
@@ -152,6 +153,12 @@ export const CHANNELS = {
   backupExportWorldDialog: 'atlas:backup:export-world-dialog',
   /** Exporta a cópia do jogador de UM mundo, sem segredos (0.6.28). */
   backupExportPlayerWorldDialog: 'atlas:backup:export-player-world-dialog',
+  /** Exporta os cards de UM mundo como Markdown num .zip (0.6.36). */
+  markdownExportDialog: 'atlas:markdown:export-dialog',
+  /** Importa notas Markdown de arquivos .md/.zip escolhidos (0.6.36). */
+  markdownImportFilesDialog: 'atlas:markdown:import-files-dialog',
+  /** Importa notas Markdown de uma pasta inteira (0.6.36). */
+  markdownImportFolderDialog: 'atlas:markdown:import-folder-dialog',
   /** Liga/desliga o modo jogador num mundo (0.6.28); null desliga. */
   playerModeSet: 'atlas:player-mode:set',
   mediaGet: 'atlas:media:get',
@@ -401,6 +408,20 @@ export interface AtlasApi {
     exportWorldDialog: (worldId: string) => Promise<IpcResult<{ cancelled: boolean; path?: string }>>
     /** Cópia do jogador (0.6.28): save do mundo sem nenhum segredo. */
     exportPlayerWorldDialog: (worldId: string) => Promise<IpcResult<{ cancelled: boolean; path?: string }>>
+  }
+  /** Markdown (0.6.36): exportar cards e importar notas estilo Obsidian. */
+  markdown: {
+    exportDialog: (
+      worldId: string,
+    ) => Promise<IpcResult<{ cancelled: boolean; summary?: MarkdownExportSummary }>>
+    importFilesDialog: (
+      worldId: string,
+      duplicate: MarkdownDuplicateMode,
+    ) => Promise<IpcResult<{ cancelled: boolean; summary?: MarkdownImportSummary }>>
+    importFolderDialog: (
+      worldId: string,
+      duplicate: MarkdownDuplicateMode,
+    ) => Promise<IpcResult<{ cancelled: boolean; summary?: MarkdownImportSummary }>>
   }
   /** Mapas (Fase 2, 0.3.0). */
   maps: {

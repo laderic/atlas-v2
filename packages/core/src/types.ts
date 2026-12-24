@@ -517,11 +517,31 @@ export interface FantasyMoon {
   cycleDays: number
 }
 
+/**
+ * Uma era do calendário (0.6.36): sigla e nome (ex.: "1E", "Primeira
+ * Era") a partir de um ano absoluto do mundo. A data passa a mostrar o
+ * ano dentro da era: ano absoluto 7501 com era começando em 7001 vira
+ * "ano 501 11E". Era `backward` é a de antes: cobre os anos ANTES do
+ * `startYear` contando para trás (ano 99 com começo em 100 = "ano 1 AE",
+ * ano 1 = "ano 99 AE") — estilo "antes da era".
+ */
+export interface FantasyEra {
+  /** Sigla curta mostrada na data (ex.: "1E", "AE"). */
+  abbr: string
+  name: string
+  /** Ano absoluto em que a era começa (na regressiva, o ano em que ela acaba). */
+  startYear: number
+  /** Contagem regressiva para os anos antes do começo. */
+  backward?: boolean
+}
+
 /** Calendário de fantasia de um mundo (configuração editável). */
 export interface WorldCalendar {
   months: FantasyMonth[]
   weekdays: string[]
   moons: FantasyMoon[]
+  /** Eras do mundo (0.6.36) — sem eras, as datas ficam como sempre foram. */
+  eras?: FantasyEra[]
   /** Data atual do mundo (0.4.4): o "hoje" do calendário — serve para
    * calcular quantos dias faltam para cada aniversário. Sem ela, a seção
    * de aniversários mostra só a data, sem a contagem. */
