@@ -124,8 +124,6 @@ const api: AtlasApi = {
     exportDialog: () => ipcRenderer.invoke(CHANNELS.backupExportDialog),
     exportWorldDialog: (worldId) => ipcRenderer.invoke(CHANNELS.backupExportWorldDialog, worldId),
     exportPlayerWorldDialog: (worldId) => ipcRenderer.invoke(CHANNELS.backupExportPlayerWorldDialog, worldId),
-    importLegacyJson: (raw) => ipcRenderer.invoke(CHANNELS.backupImportLegacyJson, raw),
-    importLegacyDb: (dbPath) => ipcRenderer.invoke(CHANNELS.backupImportLegacyDb, dbPath),
   },
   maps: {
     list: (worldId) => ipcRenderer.invoke(CHANNELS.mapsList, worldId),
