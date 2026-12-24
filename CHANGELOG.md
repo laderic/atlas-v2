@@ -10,6 +10,28 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.35 — Capa por miniaturas, título sempre visível, aniversários em linha separada e tutorial atualizado (2026-12-24)
+
+### Corrigido
+
+- **Capa escolhida vendo a imagem** (print do laderic testando a 0.6.34: "capa de evento deve aparecer uma interface semelhante ao da biblioteca, só o título da imagem é ruim, no card também"): a capa do **evento** saiu da lista de títulos e agora abre a **biblioteca com grade de miniaturas** — busca, filtro, enviar imagem nova ou importar por link dentro do próprio seletor, imagem atual destacada e botão de ficar sem capa. O mesmo seletor vale para a **capa do card** e ganhou botão também no **banner do mundo** (antes só dava para enviar arquivo). Bloco da Wiki, imagem do livro, fundo de mapa e quadro já escolhiam por miniatura e continuam iguais.
+- **Título do evento sempre visível na vista horizontal** (outro print dele: o evento pequeno virava uma marquinha sem nome): quando o nome não cabe dentro da barra, ele aparece **escrito ao lado da marca** — à direita, ou à esquerda perto da borda — em qualquer zoom, e clicar no nome abre o evento igual à barra. O título ao lado também conta como espaço: eventos vizinhos **descem de faixa** em vez de um nome ficar por cima do outro.
+
+### Novo
+
+- **Aniversários em linha do tempo separada** (referência que ele mandou): a Linha do tempo ganhou abas **Eventos / Aniversários**. Na de aniversários, cada personagem é um **ponto no ano em que nasceu**, com **etiqueta em pílula de foto + nome** ligada ao ponto por uma linhazinha, **empilhada em alturas diferentes** quando as datas são próximas. Juntando gente demais, o excedente vira um **selo "+N"** — clicar mostra todos, com botão de recolher. Zoom com botões e Ctrl+roda, marcas de ano no eixo, clicar na etiqueta abre o card, e a lista de aniversários (quantos dias faltam, idade) continua embaixo. Quem não tem ano de nascimento aparece só na lista, com aviso. **Modo jogador**: personagem secreto não aparece na linha nem na lista.
+- **Tutorial atualizado** (lembrete dele: "lembre-se de atualizar o tutorial com novas funções"): o passeio foi de 20 para **25 passos curtos e puláveis**, com as funções desde a 0.6.26 — **geradores e tabelas, modo jogador com segredos, Wiki nova com blocos, grafo de relações, menção com cartãozinho, linha do tempo visual, aniversários em linha separada e capa por miniaturas** — em português e inglês. Quem já fez o tutorial **não é interrompido**; rever pelo botão mostra o tour atualizado.
+
+### Limitações
+
+- A etiqueta de aniversário mostra foto e nome; a data completa está no balãozinho ao passar o mouse e na lista abaixo.
+- Grade de calendário mensal e eras/calendários prontos continuam para uma próxima rodada, como combinado.
+
+### Testes
+
+- Núcleo **624/624** (9 novos em `v0635.test.ts`: título dentro/fora da barra, título sem sobrepor o vizinho descendo de faixa, título à esquerda na borda, zoom trazendo o título para dentro, linha de aniversários com etiquetas empilhadas sem cruzar, selo +N e expandir mostrando todos, sem ano fora do eixo, textos pt/en e passos novos do tutorial; teste do tutorial da 0.6.26 acompanhou a renumeração); mobile **60/60**; typechecks do desktop e do mobile verdes. Sem migração nova; banco e save intactos.
+- Sonda no app empacotado com cliques reais: capa do evento escolhida **pela grade de miniaturas** (sem lista de títulos), capa do card idem, vista horizontal com o evento pontual mostrando **o título visível ao lado da marca** e o longo com o título na barra, aba de aniversários separada com etiquetas de foto+nome empilhadas, selo +N expandindo, clique na etiqueta abrindo o card, modo jogador sem aniversário secreto, tutorial abrindo com **25 passos** e passando pelos novos — capturas conferidas de perto.
+
 ## 0.6.34 — Linha do tempo visual: cards, duração e barras (2026-12-24)
 
 ### Novo

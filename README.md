@@ -176,10 +176,15 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   **duração** (começo e fim — guerra, era, viagem), **cor própria** e
   **card ligado** (clicar abre o card). A **vista horizontal** mostra os
   eventos como **barras** sobre a grade do tempo, em faixas separadas onde
-  se sobrepõem, com zoom que comprime milênios ou aproxima nos dias.
-- **Aniversários:** a linha do tempo lista os aniversários dos personagens
-  (campo Nascimento), com quantos dias faltam e a idade que farão — a
-  partir da data atual do mundo, que você define no calendário.
+  se sobrepõem, com zoom que comprime milênios ou aproxima nos dias — e o
+  **nome do evento sempre visível**, dentro da barra ou ao lado da marca.
+  A capa do evento (e a do card e a do mundo) é escolhida na **grade de
+  miniaturas da biblioteca**, vendo a imagem, não só o título.
+- **Aniversários em linha separada (0.6.35):** aba própria na Linha do
+  tempo — cada personagem é um ponto no ano em que nasceu, com etiqueta
+  de foto + nome empilhada sem sobrepor e selo "+N" quando junta gente
+  demais (clicar mostra todos). A lista continua mostrando quantos dias
+  faltam e a idade que farão, a partir da data atual do mundo.
 - **Quests e sessões** (seção Eventos): quests com status Ativa, Concluída
   ou Falhada e cards ligados; registro de sessões de campanha com data,
   resumo e quest ligada.
@@ -395,7 +400,7 @@ ano opcional), que alimenta os aniversários da linha do tempo.
 
 ### Tutorial guiado
 
-- Guia passo a passo das áreas principais (16 passos): cada passo abre a
+- Guia passo a passo das áreas principais (25 passos, atualizado na 0.6.35 com as funções novas): cada passo abre a
   seção que ensina e destaca onde clicar, com spotlight. Dá para voltar,
   pular a qualquer momento (botão "Pular" ou tecla Esc) e rever quando
   quiser, pelo botão "Ver tutorial" na tela Sobre e em Configurações. Na
@@ -574,8 +579,13 @@ Drive, with no account and no server.
   the **time gap written** between them ("1,437 years later"), optional
   **duration** (start and end), **own color** and **linked card** (click to
   open). The **horizontal view** shows events as **bars** in separate lanes
-  where they overlap, with zoom from millennia down to days. Character
-  birthdays, quests and campaign sessions included.
+  where they overlap, with zoom from millennia down to days — and the
+  **event name always visible**, inside the bar or beside the mark. Event,
+  card and world covers are picked from the **library thumbnail grid**,
+  seeing the image, not just its title. Birthdays get their **own timeline tab (0.6.35)**: a point per character
+  in their birth year, photo-and-name labels stacked without overlapping
+  and a "+N" badge when too many gather. Quests and campaign sessions
+  included.
 - **Writing:** books with chapters, word count, safe autosave, chapter
   revisions (up to 5 per chapter). A spellchecker underlines misspelled
   words, with suggestions on right-click.
@@ -664,7 +674,7 @@ Drive, with no account and no server.
   it is break time (or back to focus); if music is playing in the Radio,
   it pauses for the chime and resumes on its own. The sound can be turned
   off in the Pomodoro settings.
-- **Guided tutorial:** a 16-step tour of the app, with a spotlight on each
+- **Guided tutorial:** a 25-step tour of the app, updated in 0.6.35 with the new features,, with a spotlight on each
   step.
 - **Themes:** Dark, Light and Parchment.
 - **Import and export:** world saves as `.zip` files, book PDF/EPUB, wiki
