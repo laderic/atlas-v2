@@ -185,6 +185,14 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   de foto + nome empilhada sem sobrepor e selo "+N" quando junta gente
   demais (clicar mostra todos). A lista continua mostrando quantos dias
   faltam e a idade que farão, a partir da data atual do mundo.
+- **Grade de calendário e eras (0.6.36):** aba **Calendário** com o mês
+  desenhado em grade — eventos e aniversários dentro dos dias, navegar
+  entre meses, voltar para a data atual do mundo e clicar num dia para
+  preparar um evento novo. Em **Configurar calendário**, **eras** com
+  sigla e nome (Primeira Era, Segunda Era…): a data passa a mostrar o
+  ano dentro da era ("ano 501 11E"), com era regressiva para os anos de
+  antes, e **calendários prontos** (gregoriano e um de fantasia) para
+  começar sem digitar mês por mês.
 - **Quests e sessões** (seção Eventos): quests com status Ativa, Concluída
   ou Falhada e cards ligados; registro de sessões de campanha com data,
   resumo e quest ligada.
@@ -400,7 +408,7 @@ ano opcional), que alimenta os aniversários da linha do tempo.
 
 ### Tutorial guiado
 
-- Guia passo a passo das áreas principais (25 passos, atualizado na 0.6.35 com as funções novas): cada passo abre a
+- Guia passo a passo das áreas principais (27 passos, atualizado na 0.6.36 com as funções novas): cada passo abre a
   seção que ensina e destaca onde clicar, com spotlight. Dá para voltar,
   pular a qualquer momento (botão "Pular" ou tecla Esc) e rever quando
   quiser, pelo botão "Ver tutorial" na tela Sobre e em Configurações. Na
@@ -443,6 +451,13 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   só mescla na importação — entra sem apagar o que já existe.
 - **Exportar livro em PDF e EPUB**, **wiki em PDF** e **mapa em PNG** (ver
   as seções acima).
+- **Markdown (0.6.36):** exporte os cards de um mundo como arquivos
+  **.md num .zip** (um por card, com tipo, tags, propriedades, menções
+  como **[[links]]** e capas na pasta `anexos/`) para abrir no Obsidian
+  e afins — no modo jogador sai sem segredos. E **importe notas .md**,
+  um .zip de notas ou uma pasta inteira: cada nota vira um card,
+  [[links]] viram menções, #tags viram tags e título repetido segue a
+  sua escolha (pular, atualizar ou criar outro).
 
 ### Seus dados e backup
 
@@ -584,8 +599,11 @@ Drive, with no account and no server.
   card and world covers are picked from the **library thumbnail grid**,
   seeing the image, not just its title. Birthdays get their **own timeline tab (0.6.35)**: a point per character
   in their birth year, photo-and-name labels stacked without overlapping
-  and a "+N" badge when too many gather. Quests and campaign sessions
-  included.
+  and a "+N" badge when too many gather. A **calendar grid tab (0.6.36)**
+  draws the month with events and birthdays inside the days, and
+  **eras** (First Era, Second Era…) make dates show the year inside the
+  era ("year 501 11E"), with ready-made calendars to start from. Quests
+  and campaign sessions included.
 - **Writing:** books with chapters, word count, safe autosave, chapter
   revisions (up to 5 per chapter). A spellchecker underlines misspelled
   words, with suggestions on right-click.
@@ -674,11 +692,15 @@ Drive, with no account and no server.
   it is break time (or back to focus); if music is playing in the Radio,
   it pauses for the chime and resumes on its own. The sound can be turned
   off in the Pomodoro settings.
-- **Guided tutorial:** a 25-step tour of the app, updated in 0.6.35 with the new features,, with a spotlight on each
+- **Guided tutorial:** a 27-step tour of the app, updated in 0.6.36 with the new features, with a spotlight on each
   step.
 - **Themes:** Dark, Light and Parchment.
 - **Import and export:** world saves as `.zip` files, book PDF/EPUB, wiki
-  PDF and map PNG export.
+  PDF and map PNG export. **Markdown (0.6.36):** export a world's cards
+  as **.md files in a .zip** (one per card, mentions as **[[links]]**,
+  covers in `anexos/`) for Obsidian and friends — filtered in player
+  mode — and **import .md notes**, a notes .zip or a whole folder, each
+  note becoming a card with mentions and tags.
 - **Data and backup:** automatic backups (7 most recent), atomic restore,
   a custom data folder, and a search-index rebuild.
 - **Updates and what's new:** **Settings → Update** checks for a new

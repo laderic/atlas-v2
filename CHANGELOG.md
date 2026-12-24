@@ -10,6 +10,29 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.36 — Markdown e grade de calendário com eras (2026-12-24)
+
+### Novo
+
+- **Importar/exportar Markdown** (item 1 da lista dos concorrentes, escolha do laderic junto com o item 2): na tela **Importar ou Exportar**, a seção **Markdown (Obsidian e afins)** exporta os cards de um mundo como **arquivos .md num .zip** — um por card, com frontmatter (título, tipo, tags), propriedades legíveis, texto com menções virando **[[links]]** e tags #tag, e as capas na pasta **`anexos/`** referenciadas no arquivo. No **modo jogador a exportação sai filtrada**: card secreto e trecho `||…||` não entram.
+- **Importar notas Markdown**: arquivos **.md** (vários de uma vez), um **.zip de notas** ou uma **pasta inteira** viram cards — título do frontmatter, do primeiro `# Título` ou do nome do arquivo; **[[links]] viram menções** quando o card existe ou entra junto na mesma importação; **#tags viram tags**; frontmatter simples (**tipo/type, tags**) é respeitado. Título repetido segue a escolha na tela: **pular, atualizar ou criar outro**. Arquivo ruim entra na lista de falhas do resumo e **não derruba a importação inteira**. No modo jogador, importar é recusado (só leitura).
+- **Grade de calendário** (a outra metade do reel do LegendKeeper): aba **Calendário** na Linha do tempo com o **mês desenhado em grade** — dias da semana do calendário do mundo, **eventos e aniversários dentro dos dias**, navegar mês anterior/seguinte, voltar para a **data atual do mundo**, clicar num evento abre o card ligado (ou a edição) e clicar num dia prepara um evento novo naquela data. Evento com duração aparece no dia em que começa dentro do mês.
+- **Eras**: em **Configurar calendário**, lista de eras com **sigla, nome e ano em que começa** (ex.: 1E Primeira Era, 11E Décima Primeira Era) — a data passa a mostrar o **ano dentro da era** ("ano 501 11E") na linha do tempo, nos aniversários e na grade. **Era regressiva** cobre os anos de antes, contando para trás. Mundo sem eras continua exatamente como antes.
+- **Calendários prontos**: botões para aplicar um calendário **gregoriano** (o real) ou um **de fantasia** (13 meses de 28 dias, duas luas) no rascunho da configuração — eras e data atual ficam, e só vale depois de salvar.
+- **Tutorial atualizado**: de 25 para **27 passos**, com a grade de calendário/eras e o Markdown. Quem já fez não é interrompido.
+
+### Limitações
+
+- Markdown exporta os **cards** do mundo (não mapas, quadros, livros nem fichas); a capa vai em `anexos/`, mas imagens dentro do texto do card não existem no modelo atual. Importar não traz imagens das notas — `![[imagem]]` fica como texto.
+- Na importação, a formatação Markdown (negrito, listas, títulos internos) fica **como texto** no card; o que vira estrutura é título, tipo, tags e [[links]]. Link para card que não existe fica escrito `[[Nome]]`, sem inventar card.
+- A grade mostra o evento no dia em que ele começa dentro do mês (não pinta todos os dias da duração).
+- Sem migração nova: as eras moram na configuração do calendário do mundo (JSON), viajam no save .zip e no backup, e save antigo importa sem eras. Mobile sem tela nova, núcleo/banco/save compatíveis.
+
+### Testes
+
+- Núcleo **635/635** (11 novos em `v0636.test.ts`: exportar .md com frontmatter/[[menção]]/#tag/capa em anexos, modo jogador sem segredo, importar com links entre notas e tipo do frontmatter, título repetido nos três modos, pasta e .zip de notas com arquivo ruim sem derrubar, era formatando a data e regressiva, grade com o dia 1 no dia da semana certo, presets válidos, eras no save e configuração antiga sem quebrar, textos e passos novos; testes do tutorial da 0.6.26/0.6.35 acompanharam a renumeração); mobile **60/60**; typechecks do desktop e do mobile verdes.
+- Sonda no app empacotado com cliques reais: exportar Markdown e conferir o arquivo, importar .md de exemplo virando card com menção, abrir a grade e navegar meses, configurar era e ver a data com sigla, modo jogador sem segredo — capturas conferidas.
+
 ## 0.6.35 — Capa por miniaturas, título sempre visível, aniversários em linha separada e tutorial atualizado (2026-12-24)
 
 ### Corrigido
