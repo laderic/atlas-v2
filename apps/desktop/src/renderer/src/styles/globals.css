@@ -26,6 +26,8 @@
   --accent-text: #93cdb6;
   /* Laranja das #tags — um tom por tema, para ler bem sobre o fundo. */
   --tag: #e8a33d;
+  /* Azul das @menções (0.6.31) — um tom por tema, como o laranja da tag. */
+  --mention: #7db4f0;
   --danger: #e07a6b;
   /* Texto sobre fundo --danger (branco sobre o vermelho claro não lia). */
   --on-danger: #200f0c;
@@ -62,6 +64,7 @@ html[data-theme='light'] {
   --accent-ink: #ffffff;
   --accent-text: #2e6a55;
   --tag: #8f5c05;
+  --mention: #1d4ed8;
   --danger: #b4442f;
   --on-danger: #ffffff;
   color-scheme: light;
@@ -78,6 +81,7 @@ html[data-theme='parchment'] {
   --accent-ink: #fdf6e3;
   --accent-text: #6b4e22;
   --tag: #7d5510;
+  --mention: #1e40af;
   --danger: #a03a24;
   --on-danger: #ffffff;
   color-scheme: light;
@@ -300,3 +304,10 @@ body {
 .textLayer br::selection {
   background: transparent;
 }
+
+/* Editor de texto único (0.6.31): o textarea fica transparente sobre o
+   fundo que pinta menção azul/tag laranja no mesmo lugar — um texto só,
+   editável, com a cor no próprio texto. */
+.mention-editor-textarea { color: transparent; caret-color: var(--text); }
+.mention-editor-textarea::selection { background: color-mix(in srgb, var(--mention) 35%, transparent); color: transparent; }
+.mention-editor-textarea::placeholder { color: var(--muted); }
