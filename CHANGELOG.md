@@ -10,6 +10,28 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.31 — Menção em linha com cartãozinho e fim da importação da v1 (2026-12-23)
+
+### Novo
+
+- **Um texto só, com a menção colorida no próprio texto** (pedido do laderic a partir da referência do app "The Autor"): antes eram **dois textos** — o editor em cima e um bloco "Leitura" embaixo repetindo tudo só para a menção ficar clicável. Agora o card e o capítulo têm **um texto único editável**: a **menção fica azul** e a **tag laranja** no lugar, enquanto escreve. **Passar o mouse** sobre a menção abre um **cartãozinho flutuante** no estilo da referência (tema pergaminho do Atlas): **foto de capa ou imagem base do tipo**, **tipo em caixa-alta**, **nome**, **resumo curto** e os botões **Editar aqui** (título e texto editáveis no próprio cartão, com o mesmo autosave, sem sair da tela) e **Abrir card**. O cartão não pisca ao mover o mouse para dentro dele, some ao tirar o mouse, **Esc fecha** e ele não sai da tela nas bordas. Na **tag**, o cartão mostra a descrição (se tiver), **quantos cards têm a tag** e a lista curta clicável. Vale no **card**, no **capítulo** (inclusive no modo foco), na **Wiki** e no **documento de texto**; clicar na menção continua abrindo o card/artigo e na tag continua indo para a tela de Tags. No editor, clicar continua colocando o cursor para editar — abrir é pelo cartão.
+- **Modo jogador**: menção a card secreto **não vira link nem cartão** em nenhuma superfície, o resumo do cartão sai **limpo de trecho secreto** em qualquer modo, o botão **Editar aqui some** no modo jogador e a menção `@CardSecreto` em texto puro (capítulo) **sai inteira** da leitura do jogador e da cópia exportada — o nome do segredo não aparece.
+
+### Removido
+
+- **Importação do Atlas antigo (v1)**: as opções "backup JSON da v1" e "banco atlas.db da v1" saíram da tela **Importar ou Exportar**, junto com o importador, os canais internos e os textos — o Atlas v1 foi apagado do GitHub e ninguém mais tem acesso a ele (decisão do laderic). **Nada muda** para quem já usa: importar **save .zip** (completo e de um mundo), **cópia do jogador**, **backup automático** e os **mundos já importados** continuam exatamente iguais, e o banco não foi tocado (sem migração nova).
+
+### Limitações
+
+- No editor, a cor da menção/tag é pintada num fundo alinhado ao texto; o corretor ortográfico continua funcionando, mas o sublinhado dele pode ficar menos visível sobre a menção colorida.
+- "Editar aqui" edita título e texto do card; tipo, pasta, propriedades e capa continuam no editor do card (botão Abrir card).
+- A sensação do hover com os mundos dele no Windows só o teste do laderic prova; aqui foi verificado no app empacotado com mouse real.
+
+### Testes
+
+- 6 testes novos no núcleo (`v0631.test.ts`: separar menção/tag do texto puro com título mais longo primeiro e juntar de volta igual, card fora da lista — secreto no modo jogador — não virando menção, fundo do editor espelhando o texto editável com o id da menção, resumo do cartão limpo de segredo e sem `@`, menção secreta saindo do texto puro, textos pt/en). Testes do importador da v1 removidos junto com ele.
+- Sonda no app empacotado com mouse real: card sem bloco de leitura duplicado, menção azul e tag laranja no texto único, hover abrindo o cartão (foto base, tipo, resumo sem segredo), mover o mouse para dentro sem fechar, Editar aqui salvando, Esc fechando, cartão da tag com contagem, Abrir card, capítulo e Wiki com hover, modo jogador sem nome/link/cartão do segredo e sem Editar aqui. Capturas conferidas.
+
 ## 0.6.30 — Grafo de relações (2026-12-23)
 
 ### Novo

@@ -84,8 +84,11 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   contagem de cards.
 - **@menções e #tags:** digite `@` no texto para mencionar outro card e `#`
   para marcar uma tag. A menção vira link (e backlink: o card mencionado
-  mostra quem menciona ele) e a tag vira filtro. Na leitura, a menção é
-  azul e clicável, a tag é laranja e clicável.
+  mostra quem menciona ele) e a tag vira filtro. É **um texto só**: a
+  menção fica azul e a tag laranja no próprio texto (no card, no
+  capítulo, na Wiki e no documento de texto), e **passar o mouse abre
+  um cartãozinho** com foto, tipo, resumo e os botões Editar aqui e
+  Abrir card — na tag, quantos cards têm ela.
 - **Busca:** busca por título, texto e tags (sem acento), com filtros por
   tipo, pasta e tag. **Ctrl+K** abre a paleta de comandos: buscar cards,
   trocar de mundo, criar card e fazer backup.
@@ -427,9 +430,6 @@ ano opcional), que alimenta os aniversários da linha do tempo.
 - **Salvar mundos em arquivo (.zip):** exporte todos os mundos ou só um
   mundo, para guardar ou passar para outro computador. O save de um mundo
   só mescla na importação — entra sem apagar o que já existe.
-- **Importar do Atlas antigo (v1):** pelo backup JSON ou pelo banco
-  `atlas.db` — traz mundos, cards, pastas, tipos, tags e menções. Antes
-  de importar, o app faz um backup automático de segurança.
 - **Exportar livro em PDF e EPUB**, **wiki em PDF** e **mapa em PNG** (ver
   as seções acima).
 
@@ -545,7 +545,9 @@ Drive, with no account and no server.
   highlighted and pinned cards, and recent cards.
 - **Cards:** the building blocks of a world — characters, places, magic,
   creatures and more. **14 fixed card types**, each with its own fields,
-  plus folders, @mentions and #tags with backlinks, full-text search
+  plus folders, @mentions and #tags with backlinks (blue mention and
+  orange tag right in the one text, with a hover card showing photo,
+  type and summary), full-text search
   (Ctrl+K), Canon/Draft status, version history (up to 5 versions per
   card), covers, inventory and printable card sheets.
 - **Maps:** image maps with pins linked to cards (the pin shows the card's
@@ -654,9 +656,8 @@ Drive, with no account and no server.
 - **Guided tutorial:** a 16-step tour of the app, with a spotlight on each
   step.
 - **Themes:** Dark, Light and Parchment.
-- **Import and export:** world saves as `.zip` files, import from the old
-  Atlas v1 (JSON backup or `atlas.db`), book PDF/EPUB, wiki PDF and map
-  PNG export.
+- **Import and export:** world saves as `.zip` files, book PDF/EPUB, wiki
+  PDF and map PNG export.
 - **Data and backup:** automatic backups (7 most recent), atomic restore,
   a custom data folder, and a search-index rebuild.
 - **Updates and what's new:** **Settings → Update** checks for a new
