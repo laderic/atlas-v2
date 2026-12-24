@@ -459,7 +459,17 @@ export default function App() {
                 }}
               />
             ) : section === 'documentos' ? (
-              <DocumentsView worldId={activeWorld.id} />
+              <DocumentsView
+                worldId={activeWorld.id}
+                onOpenCard={(id) => {
+                  selectCard(id)
+                  setSection('cards')
+                }}
+                onOpenTag={(tag) => {
+                  setSelectedTag(tag)
+                  setSection('tags')
+                }}
+              />
             ) : section === 'dados' ? (
               <DiceView worldId={activeWorld.id} />
             ) : section === 'biblioteca' ? (
