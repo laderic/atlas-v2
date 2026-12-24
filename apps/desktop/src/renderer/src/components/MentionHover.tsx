@@ -29,8 +29,9 @@ import { useWorkspace } from '../store/workspace'
  * - `MentionTextarea`: o editor de texto único — um textarea
  *   transparente sobre um fundo que pinta o MESMO texto com as cores
  *   no mesmo lugar (mesma fonte, respiro e quebra de linha). Editar
- *   continua igual (@/# com sugestão), mas a cor e o hover já estão
- *   no texto que se está escrevendo.
+ *   continua igual (@/# com sugestão), a cor e o hover já estão no
+ *   texto que se está escrevendo e clicar na menção abre o card/tag
+ *   como hyperlink (0.6.32).
  * - Modo jogador: card secreto não está na lista de cards da tela,
  *   então a menção não vira link nem cartão; o resumo sai limpo de
  *   trecho secreto em qualquer modo e o Editar aqui some.
@@ -265,16 +266,26 @@ export function MentionPopup({
 function useHoverPopup() {
   const [open, setOpen] = useState<{ target: MentionTarget; rect: DOMRect } | null>(null)
   const timer = useRef<number | undefined>(undefined)
+  // Alvo já agendado ou aberto: mover o mouse DENTRO da menção gera
+  // vários mousemove — reagendar/cancelar a cada um fazia o cartão
+  // nunca abrir no uso real (0.6.32, print do laderic). A sonda antiga
+  // posicionava o mouse de uma vez e esperava parado, por isso passava.
+  const pendingKey = useRef<string | null>(null)
+  const targetKey = (target: MentionTarget) => (target.kind === 'card' ? target.cardId : `#${target.tag}`)
   // Mouse dentro do cartão: o "sair da menção" pode chegar depois do
   // "entrar no cartão" (o cartão é portal, fora do texto) — sem esta
   // trava, mover o mouse para dentro do cartão fechava ele.
   const insidePopup = useRef(false)
   const clear = () => window.clearTimeout(timer.current)
-  const scheduleOpen = (target: MentionTarget, rect: DOMRect, delay = 250) => {
+  const scheduleOpen = (target: MentionTarget, rect: DOMRect, delay = 160) => {
+    const key = targetKey(target)
+    if (pendingKey.current === key) return
+    pendingKey.current = key
     clear()
     timer.current = window.setTimeout(() => setOpen({ target, rect }), delay)
   }
   const scheduleClose = (delay = 300) => {
+    pendingKey.current = null
     clear()
     timer.current = window.setTimeout(() => {
       if (!insidePopup.current) setOpen(null)
@@ -290,6 +301,7 @@ function useHoverPopup() {
   }
   const closeNow = () => {
     clear()
+    pendingKey.current = null
     insidePopup.current = false
     setOpen(null)
   }
@@ -446,49 +458,67 @@ interface MentionTextareaProps extends React.TextareaHTMLAttributes<HTMLTextArea
 /**
  * Editor de texto único (0.6.31): textarea transparente sobre o fundo
  * pintado. Passar o mouse sobre uma menção/tag no texto abre o
- * cartãozinho (o acerto é pela posição do trecho pintado); clicar
- * continua colocando o cursor para editar — abrir é pelo cartão.
+ * cartãozinho (o acerto é pela posição do trecho pintado) e clicar
+ * nela funciona como hyperlink: vai para o card/tag (0.6.32, pedido
+ * do laderic). Clicar fora da menção continua colocando o cursor para
+ * editar, e arrastar para selecionar texto não navega.
  */
 export const MentionTextarea = forwardRef<HTMLTextAreaElement, MentionTextareaProps>(
   function MentionTextarea(
-    { segments, boxClassName = '', currentCardId, onOpenCard, onOpenTag, className = '', onScroll, onChange, ...rest },
+    { segments, boxClassName = '', currentCardId, onOpenCard, onOpenTag, className = '', onScroll, onChange, onMouseDown, onMouseUp, ...rest },
     ref,
   ) {
     const backdropRef = useRef<HTMLDivElement | null>(null)
-    const { open, scheduleOpen, scheduleClose, closeNow, cancel, enterPopup, leavePopup } = useHoverPopup()
+    const { open, scheduleOpen, scheduleClose, closeNow, enterPopup, leavePopup } = useHoverPopup()
     const hoverKey = useRef<string | null>(null)
+    const [overMention, setOverMention] = useState(false)
     const raf = useRef<number | undefined>(undefined)
+    // Última posição do mouse: o rAF processa a MAIS RECENTE, nunca
+    // descarta o evento final do movimento (descartar fazia o hover
+    // não disparar quando o mouse parava sobre a menção — 0.6.32).
+    const latestPos = useRef<{ x: number; y: number } | null>(null)
+    const pressRef = useRef<{ x: number; y: number; time: number; key: string; target: MentionTarget } | null>(null)
+
+    const hitAt = (
+      clientX: number,
+      clientY: number,
+    ): { target: MentionTarget; rect: DOMRect; key: string } | null => {
+      const spans = backdropRef.current?.querySelectorAll<HTMLElement>('[data-backdrop-mention]')
+      let found: { target: MentionTarget; rect: DOMRect; key: string } | null = null
+      spans?.forEach((span) => {
+        if (found) return
+        for (const rect of span.getClientRects()) {
+          if (clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) {
+            const cardId = span.dataset.cardId
+            const tag = span.dataset.tag
+            found = {
+              target: cardId ? { kind: 'card', cardId } : { kind: 'tag', tag: tag ?? '' },
+              rect,
+              key: cardId ?? `#${tag}`,
+            }
+            break
+          }
+        }
+      })
+      return found
+    }
 
     const onMouseMove = (e: React.MouseEvent) => {
+      latestPos.current = { x: e.clientX, y: e.clientY }
       if (raf.current) return
-      const { clientX, clientY } = e
       raf.current = window.requestAnimationFrame(() => {
         raf.current = undefined
-        const spans = backdropRef.current?.querySelectorAll<HTMLElement>('[data-backdrop-mention]')
-        let found: { target: MentionTarget; rect: DOMRect; key: string } | null = null
-        spans?.forEach((span) => {
-          if (found) return
-          for (const rect of span.getClientRects()) {
-            if (clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) {
-              const cardId = span.dataset.cardId
-              const tag = span.dataset.tag
-              found = {
-                target: cardId ? { kind: 'card', cardId } : { kind: 'tag', tag: tag ?? '' },
-                rect,
-                key: cardId ?? `#${tag}`,
-              }
-              break
-            }
-          }
-        })
+        const pos = latestPos.current
+        if (!pos) return
+        const found = hitAt(pos.x, pos.y)
+        setOverMention(!!found)
         if (found) {
-          const f: { target: MentionTarget; rect: DOMRect; key: string } = found
-          if (hoverKey.current !== f.key) {
-            hoverKey.current = f.key
-            scheduleOpen(f.target, f.rect)
-          } else {
-            cancel()
+          if (hoverKey.current !== found.key) {
+            hoverKey.current = found.key
+            scheduleOpen(found.target, found.rect)
           }
+          // Mesmo alvo: não cancela nem reagenda — o cartão abre na
+          // pausa curta mesmo com o mouse se mexendo dentro da menção.
         } else if (hoverKey.current !== null) {
           hoverKey.current = null
           scheduleClose()
@@ -497,7 +527,7 @@ export const MentionTextarea = forwardRef<HTMLTextAreaElement, MentionTextareaPr
     }
 
     return (
-      <div className={`relative ${boxClassName}`} onMouseMove={onMouseMove} onMouseLeave={() => { hoverKey.current = null; scheduleClose() }}>
+      <div className={`relative ${boxClassName}`} onMouseMove={onMouseMove} onMouseLeave={() => { hoverKey.current = null; setOverMention(false); scheduleClose() }}>
         <div
           ref={backdropRef}
           aria-hidden
@@ -534,7 +564,33 @@ export const MentionTextarea = forwardRef<HTMLTextAreaElement, MentionTextareaPr
         <textarea
           ref={ref}
           {...rest}
+          style={{ ...(rest.style ?? {}), cursor: overMention ? 'pointer' : undefined }}
           className={`mention-editor-textarea relative block h-full w-full bg-transparent outline-none ${className}`}
+          onMouseDown={(e) => {
+            pressRef.current = null
+            if (e.button === 0) {
+              const hit = hitAt(e.clientX, e.clientY)
+              if (hit) pressRef.current = { x: e.clientX, y: e.clientY, time: Date.now(), key: hit.key, target: hit.target }
+            }
+            onMouseDown?.(e)
+          }}
+          onMouseUp={(e) => {
+            const press = pressRef.current
+            pressRef.current = null
+            onMouseUp?.(e)
+            // Clique (sem arrastar) na menção = hyperlink. Arrastar
+            // para selecionar, clique longo ou soltar fora não navega.
+            if (!press || e.button !== 0) return
+            if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6) return
+            if (Date.now() - press.time > 600) return
+            const hit = hitAt(e.clientX, e.clientY)
+            if (!hit || hit.key !== press.key) return
+            hoverKey.current = null
+            setOverMention(false)
+            closeNow()
+            if (press.target.kind === 'card') onOpenCard(press.target.cardId)
+            else onOpenTag(press.target.tag)
+          }}
           onScroll={(e) => {
             const el = e.currentTarget
             if (backdropRef.current) {
