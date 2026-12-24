@@ -170,9 +170,9 @@ describe('0.6.35 — tutorial com as funções novas', () => {
       [5, 'Modo jogador', 'Player mode'],
       [8, 'vista horizontal', 'horizontal view'],
       [9, 'Aniversários', 'Birthdays'],
-      [11, 'Grafo de relações', 'Relation graph'],
-      [17, 'Geradores e tabelas', 'Generators and tables'],
-      [20, 'Adicionar bloco', 'Add block'],
+      [12, 'Grafo de relações', 'Relation graph'],
+      [18, 'Geradores e tabelas', 'Generators and tables'],
+      [21, 'Adicionar bloco', 'Add block'],
     ]
     for (const [n, pt, en] of checks) {
       const ptAll = translate('pt-BR', `tutorial.step.${n}.title`) + ' ' + translate('pt-BR', `tutorial.step.${n}.text`)
@@ -182,6 +182,6 @@ describe('0.6.35 — tutorial com as funções novas', () => {
     }
     expect(translate('pt-BR', 'tutorial.step.3.text')).toContain('miniaturas')
     expect(translate('en', 'tutorial.step.3.text')).toContain('thumbnail')
-    expect(translate('pt-BR', 'tutorial.step.25.title')).toBe('Pronto!')
+    expect(translate('pt-BR', 'tutorial.step.27.title')).toBe('Pronto!')
   })
 })
