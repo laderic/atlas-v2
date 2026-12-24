@@ -104,7 +104,7 @@ export function renameWorldMedia(db: SqliteDatabase, id: string, name: string): 
   return { ...item, name: clean }
 }
 
-export type MediaUsage = 'world-cover' | 'card-cover' | 'map-background' | 'board-image' | 'sheet-file' | 'book-cover' | 'book-back' | 'chapter-image' | 'document' | 'wiki-block'
+export type MediaUsage = 'world-cover' | 'card-cover' | 'map-background' | 'board-image' | 'sheet-file' | 'book-cover' | 'book-back' | 'chapter-image' | 'document' | 'wiki-block' | 'timeline-event'
 
 /**
  * Onde a imagem está em uso. A biblioteca do celular usa isto para
@@ -147,6 +147,13 @@ export function mediaUsage(db: SqliteDatabase, id: string): MediaUsage[] {
   // Bloco de imagem da caixa da Wiki (0.6.29).
   if (tableExists('wiki_blocks') && has(`SELECT id FROM wiki_blocks WHERE media_id = ?`)) {
     usage.push('wiki-block')
+  }
+  // Capa de evento da linha do tempo (0.6.34).
+  const eventCols = tableExists('timeline_events')
+    ? (db.pragma('table_info(timeline_events)') as { name: string }[]).map((c) => c.name)
+    : []
+  if (eventCols.includes('cover_media_id') && has(`SELECT id FROM timeline_events WHERE cover_media_id = ?`)) {
+    usage.push('timeline-event')
   }
   return usage
 }

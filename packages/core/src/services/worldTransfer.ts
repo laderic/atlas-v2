@@ -16,7 +16,7 @@
  * religadas, reindexação — é uma só, nos dois lados.
  */
 import type { SqliteDatabase } from '../db/database'
-import { ensure0610, ensure0611, ensure0617, ensure061Tables, ensure0621, ensure0624, ensure0627, ensure0629, ensure068, ensureBaseSchema, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
+import { ensure0610, ensure0611, ensure0617, ensure061Tables, ensure0621, ensure0624, ensure0627, ensure0629, ensure0634, ensure068, ensureBaseSchema, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
 import { indexCard, rowToCard, syncCardLinks } from './store'
 import { stripSecretContent, stripSecretMentions, stripSecretText, stripSecretValue } from './secrets'
 import { extractTags } from './content'
@@ -281,6 +281,7 @@ export function importWorldManifest(
   ensure0624(db)
   ensure0627(db)
   ensure0629(db)
+  ensure0634(db)
   const tables = manifest.tables
   const rowsOf = (t: string): Record<string, unknown>[] => (Array.isArray(tables[t]) ? tables[t] : [])
   const worldId = String(manifest.worldId ?? '')
@@ -346,7 +347,26 @@ export function importWorldManifest(
     for (const row of rowsOf('world_calendars')) {
       calendarUpsert.run(String(row.world_id ?? ''), String(row.config ?? '{}'), Number(row.updated_at ?? Date.now()))
     }
-    importSaveRows(db, 'timeline_events', rowsOf('timeline_events'))
+    // Eventos (0.6.34): capa/card que não vieram no save viram null,
+    // sem derrubar a importação por FK; save antigo sem as colunas
+    // novas entra pontual, sem cor e sem capa.
+    importSaveRows(
+      db,
+      'timeline_events',
+      rowsOf('timeline_events').map((row) => ({
+        ...row,
+        cover_media_id:
+          typeof row.cover_media_id === 'string' &&
+          (db.prepare(`SELECT COUNT(*) AS n FROM media WHERE id = ?`).get(row.cover_media_id) as { n: number }).n > 0
+            ? row.cover_media_id
+            : null,
+        card_id:
+          typeof row.card_id === 'string' &&
+          (db.prepare(`SELECT COUNT(*) AS n FROM cards WHERE id = ?`).get(row.card_id) as { n: number }).n > 0
+            ? row.card_id
+            : null,
+      })),
+    )
     importSaveRows(db, 'quests', rowsOf('quests'))
     importSaveRows(db, 'quest_cards', rowsOf('quest_cards'))
     importSaveRows(db, 'sessions', rowsOf('sessions'))
@@ -615,6 +635,8 @@ export function filterTablesForPlayer(
           title: stripSecretText(String(r.title ?? '')),
           description: stripSecretText(String(r.description ?? '')),
           card_id: r.card_id && secretIds.has(String(r.card_id)) ? null : r.card_id,
+          // Capa de evento ligado a card secreto sai junto (0.6.34).
+          cover_media_id: r.card_id && secretIds.has(String(r.card_id)) ? null : r.cover_media_id,
         }
       : r,
   )
@@ -723,6 +745,7 @@ export function filterTablesForPlayer(
   for (const r of out.character_sheets) if (inWorld(r)) ref(r.file_media_id)
   for (const r of out.documents) if (inWorld(r)) ref(r.media_id)
   for (const r of out.wiki_blocks) if (publicCardIds.has(String(r.card_id))) ref(r.media_id)
+  for (const r of out.timeline_events) if (inWorld(r)) ref(r.cover_media_id)
   out.media = rowsOf('media')
     .filter((r) => !inWorld(r) || referenced.has(String(r.id)))
     .map((r) => (inWorld(r) ? { ...r, name: stripSecretText(String(r.name ?? '')) } : r))
