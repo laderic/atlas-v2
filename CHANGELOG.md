@@ -10,6 +10,24 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.32 — Cartãozinho da menção abrindo de verdade e clique como hyperlink (2026-12-23)
+
+### Corrigido
+
+- **Passar o mouse na menção agora abre o cartãozinho no uso real** (o laderic testou a 0.6.31 no PC dele e não abria): no editor do card e no capítulo, mexer o mouse dentro da menção cancelava a abertura antes dela acontecer — só abria se o mouse chegasse e ficasse perfeitamente parado, que foi como a sonda antiga testava. Agora o movimento natural até a menção (e a tremidinha em cima dela) abre o cartão numa pausa curta, mover para dentro do cartão não fecha, tirar o mouse fecha e **Esc fecha** — no card, no capítulo (inclusive foco), na Wiki e no documento, para menção azul e tag laranja. O cursor vira mãozinha sobre a menção, como link.
+- **Clicar na menção funciona como hyperlink**: clique na menção azul **vai para o card** e na tag laranja **vai para a tela de Tags**, também dentro do editor do card e do capítulo (antes, no editor, clicar só colocava o cursor). Clicar fora da menção continua colocando o cursor para editar, e **arrastar para selecionar texto não navega**. Para editar o nome dentro de uma menção, clique ao lado dela e use as setas do teclado.
+- **Modo jogador** continua igual: menção a card secreto sem link nem cartão, e o cartão de card público sem o botão Editar aqui.
+
+### Limitações
+
+- Como clicar na menção navega, não dá para posicionar o cursor clicando bem no meio do nome dela; clique ao lado e entre com as setas.
+- A sensação no Windows com os mundos dele só o teste do laderic prova; aqui foi reproduzido o defeito no pacote da 0.6.31 e conferida a correção no pacote novo, com movimento de mouse natural.
+
+### Testes
+
+- Sonda no app empacotado com **movimento de mouse natural** (caminho em vários passos com tremida e pausas, mexendo dentro da menção): na 0.6.31 o cartão **não abria** no editor/capítulo/tag e o clique não navegava (12/18); na 0.6.32, **20/20** — hover abre no card, tag, capítulo, Wiki e modo jogador, mover para dentro não fecha, tirar fecha, arrastar selecionando não navega, clique fora só coloca o cursor, clique na menção vai para o card, clique na tag vai para Tags, segredo fora no modo jogador, sem erros de console. Capturas conferidas.
+- Núcleo 609/609 e mobile 60/60; typechecks do desktop e do mobile verdes. Sem migração nova; banco e save intactos.
+
 ## 0.6.31 — Menção em linha com cartãozinho e fim da importação da v1 (2026-12-23)
 
 ### Novo

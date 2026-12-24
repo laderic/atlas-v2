@@ -88,7 +88,8 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   menção fica azul e a tag laranja no próprio texto (no card, no
   capítulo, na Wiki e no documento de texto), e **passar o mouse abre
   um cartãozinho** com foto, tipo, resumo e os botões Editar aqui e
-  Abrir card — na tag, quantos cards têm ela.
+  Abrir card — na tag, quantos cards têm ela. **Clicar na menção**
+  abre o card (e na tag, a tela de Tags), como um hyperlink.
 - **Busca:** busca por título, texto e tags (sem acento), com filtros por
   tipo, pasta e tag. **Ctrl+K** abre a paleta de comandos: buscar cards,
   trocar de mundo, criar card e fazer backup.
@@ -547,7 +548,7 @@ Drive, with no account and no server.
   creatures and more. **14 fixed card types**, each with its own fields,
   plus folders, @mentions and #tags with backlinks (blue mention and
   orange tag right in the one text, with a hover card showing photo,
-  type and summary), full-text search
+  type and summary; clicking a mention opens the card), full-text search
   (Ctrl+K), Canon/Draft status, version history (up to 5 versions per
   card), covers, inventory and printable card sheets.
 - **Maps:** image maps with pins linked to cards (the pin shows the card's
