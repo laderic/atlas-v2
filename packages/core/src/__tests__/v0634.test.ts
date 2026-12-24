@@ -104,7 +104,9 @@ describe('0.6.34 — linha do tempo visual', () => {
       ev({ id: 'depois', year: 7501 }),
     ]
     const layout = layoutTimelineBars(calendar, events, { widthPx: 1000, zoom: 1 })
-    expect(layout.lanes).toBe(2)
+    // 0.6.35: o título ao lado da marca também ocupa espaço na faixa,
+    // então são 3 faixas (antes 2) — nenhum título sobrepõe o vizinho.
+    expect(layout.lanes).toBe(3)
     const byId = new Map(layout.bars.map((b) => [b.eventId, b]))
     expect(byId.get('era')!.lane).not.toBe(byId.get('guerra')!.lane)
     expect(byId.get('era')!.lane).not.toBe(byId.get('queda')!.lane)
@@ -114,10 +116,12 @@ describe('0.6.34 — linha do tempo visual', () => {
     expect(layout.ticks[0].label).toContain('Ano')
 
     const zoomed = layoutTimelineBars(calendar, events, { widthPx: 1000, zoom: 4 })
-    expect(zoomed.widthPx).toBe(layout.widthPx * 4)
+    expect(zoomed.widthPx).toBeGreaterThanOrEqual(layout.widthPx * 4)
     expect(zoomed.bars.find((b) => b.eventId === 'era')!.width).toBeCloseTo(byId.get('era')!.width * 4, 0)
-    // Milênios comprimidos no zoom 1: tudo cabe na largura dada.
-    expect(layout.widthPx).toBe(1000)
+    // Milênios comprimidos no zoom 1: cabe na largura dada, com uma
+    // folguinha para o título ao lado da última marca (0.6.35).
+    expect(layout.widthPx).toBeGreaterThanOrEqual(1000)
+    expect(layout.widthPx).toBeLessThan(1150)
   })
 
   it('criar/editar evento com duração, cor, capa e card ligado; fim antes do começo é recusado', () => {
