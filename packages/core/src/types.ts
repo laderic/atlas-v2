@@ -544,6 +544,17 @@ export interface TimelineEvent {
   day: number
   month: number
   year: number
+  /**
+   * Fim do evento (0.6.34, migração v24): guerra, era, viagem — evento
+   * com duração. Os três juntos ou nenhum (evento pontual).
+   */
+  endDay: number | null
+  endMonth: number | null
+  endYear: number | null
+  /** Cor própria do evento (0.6.34), `#rrggbb` ou null (cor do tema). */
+  color: string | null
+  /** Capa própria do evento (0.6.34); sem ela, vale a capa do card ligado. */
+  coverMediaId: string | null
   /** Card ligado ao evento (opcional) — clicar no evento abre o card. */
   cardId: string | null
   createdAt: number
@@ -556,6 +567,11 @@ export type TimelineEventInput = {
   day: number
   month: number
   year: number
+  endDay?: number | null
+  endMonth?: number | null
+  endYear?: number | null
+  color?: string | null
+  coverMediaId?: string | null
   cardId?: string | null
 }
 
