@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Card, CardBirthday, TimelineEvent, WorldCalendar } from '@atlas/core'
 import {
+  calendarMonthGrid,
+  calendarPresets,
   cardBaseImagePath,
+  eraForYear,
   formatFantasyDate,
   formatFantasyDateShort,
   formatTimelineDuration,
   layoutBirthdayTimeline,
   layoutTimelineBars,
+  shiftCalendarMonth,
   timelineEventDurationDays,
   timelineEventEnd,
   timelineGapLabel,
@@ -63,7 +67,10 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
   // Vista da linha do tempo: vertical (cards) ou horizontal (barras).
   const [viewMode, setViewMode] = useState<'vertical' | 'horizontal'>('vertical')
   // Linha separada de aniversários (0.6.35): aba própria, fora dos eventos.
-  const [tab, setTab] = useState<'events' | 'birthdays'>('events')
+  const [tab, setTab] = useState<'events' | 'birthdays' | 'calendar'>('events')
+  // Grade do calendário (0.6.36): mês mostrado, começa na data atual.
+  const [gridYear, setGridYear] = useState<number | null>(null)
+  const [gridMonth, setGridMonth] = useState<number | null>(null)
   const [birthdayZoom, setBirthdayZoom] = useState(1)
   const [birthdaysExpanded, setBirthdaysExpanded] = useState(false)
   const birthdayScrollRef = useRef<HTMLDivElement | null>(null)
@@ -298,6 +305,14 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
         >
           {t('timeline.tabs.birthdays')} ({birthdays.length})
         </button>
+        <button
+          role="tab"
+          aria-selected={tab === 'calendar'}
+          className={`rounded-full px-4 py-1.5 text-sm ${tab === 'calendar' ? 'bg-accent font-medium text-accent-ink' : 'border border-line'}`}
+          onClick={() => setTab('calendar')}
+        >
+          {t('timeline.tabs.calendar')}
+        </button>
       </div>
 
       {showCalendar && calendarDraft && (
@@ -404,6 +419,110 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
               onClick={() => setCalendarDraft({ ...calendarDraft, moons: [...calendarDraft.moons, { name: t('timeline.calendar.newMoon'), cycleDays: 28 }] })}
             >
               {t('timeline.calendar.addMoon')}
+            </button>
+          </div>
+          <div>
+            <span className="text-sm text-muted">{t('timeline.calendar.presetsLabel')}</span>
+            <p className="text-xs text-muted">{t('timeline.calendar.presetsHint')}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {calendarPresets(locale).map((preset) => (
+                <button
+                  key={preset.id}
+                  className="rounded border border-line px-3 py-1.5 text-sm"
+                  onClick={() =>
+                    setCalendarDraft({
+                      ...calendarDraft,
+                      months: preset.months,
+                      weekdays: preset.weekdays,
+                      moons: preset.moons,
+                    })
+                  }
+                >
+                  {t(`timeline.calendar.preset.${preset.id}`)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <span className="text-sm text-muted">{t('timeline.calendar.erasLabel')}</span>
+            <p className="text-xs text-muted">{t('timeline.calendar.erasHint')}</p>
+            <div className="mt-2 flex flex-col gap-2">
+              {(calendarDraft.eras ?? []).map((era, i) => (
+                <div key={i} className="flex flex-wrap items-center gap-2">
+                  <input
+                    className="w-20 rounded bg-raised px-3 py-2 text-sm outline-none"
+                    value={era.abbr}
+                    onChange={(e) => {
+                      const eras = (calendarDraft.eras ?? []).map((x, j) => (j === i ? { ...x, abbr: e.target.value } : x))
+                      setCalendarDraft({ ...calendarDraft, eras })
+                    }}
+                    aria-label={t('timeline.calendar.eraAbbrAria', { n: i + 1 })}
+                  />
+                  <input
+                    className="min-w-0 flex-1 rounded bg-raised px-3 py-2 text-sm outline-none"
+                    value={era.name}
+                    onChange={(e) => {
+                      const eras = (calendarDraft.eras ?? []).map((x, j) => (j === i ? { ...x, name: e.target.value } : x))
+                      setCalendarDraft({ ...calendarDraft, eras })
+                    }}
+                    aria-label={t('timeline.calendar.eraNameAria', { n: i + 1 })}
+                  />
+                  <input
+                    className="w-24 rounded bg-raised px-3 py-2 text-sm outline-none"
+                    type="number"
+                    min={1}
+                    value={era.startYear}
+                    onChange={(e) => {
+                      const startYear = Math.max(1, Number(e.target.value) || 1)
+                      const eras = (calendarDraft.eras ?? []).map((x, j) => (j === i ? { ...x, startYear } : x))
+                      setCalendarDraft({ ...calendarDraft, eras })
+                    }}
+                    aria-label={t('timeline.calendar.eraStartAria', { n: i + 1 })}
+                  />
+                  <label className="flex items-center gap-1.5 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={era.backward === true}
+                      onChange={(e) => {
+                        const eras = (calendarDraft.eras ?? []).map((x, j) =>
+                          j === i ? { ...x, backward: e.target.checked } : x,
+                        )
+                        setCalendarDraft({ ...calendarDraft, eras })
+                      }}
+                    />
+                    {t('timeline.calendar.eraBackward')}
+                  </label>
+                  <button
+                    className="rounded border border-line px-2 py-1 text-sm text-danger"
+                    onClick={() =>
+                      setCalendarDraft({ ...calendarDraft, eras: (calendarDraft.eras ?? []).filter((_, j) => j !== i) })
+                    }
+                    aria-label={t('timeline.calendar.removeEraAria', { name: era.name })}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+            <button
+              className="mt-2 rounded border border-line px-3 py-1.5 text-sm"
+              onClick={() => {
+                const eras = calendarDraft.eras ?? []
+                const n = eras.length + 1
+                setCalendarDraft({
+                  ...calendarDraft,
+                  eras: [
+                    ...eras,
+                    {
+                      abbr: t('timeline.calendar.newEraAbbr', { n }),
+                      name: t('timeline.calendar.newEraName', { n }),
+                      startYear: eras.length > 0 ? Math.max(...eras.map((e) => e.startYear)) + 100 : 1,
+                    },
+                  ],
+                })
+              }}
+            >
+              {t('timeline.calendar.addEra')}
             </button>
           </div>
           <div>
@@ -1007,6 +1126,141 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
         )}
       </section>
       )}
+
+      {tab === 'calendar' && (() => {
+        const shownYear = gridYear ?? calendar.currentDate?.year ?? events[0]?.year ?? 1
+        const shownMonth = Math.min(gridMonth ?? calendar.currentDate?.month ?? events[0]?.month ?? 0, calendar.months.length - 1)
+        const grid = calendarMonthGrid(calendar, shownYear, shownMonth)
+        const era = eraForYear(calendar, shownYear)
+        const monthStart = { day: 1, month: shownMonth, year: shownYear }
+        const monthEnd = { day: grid.monthDays, month: shownMonth, year: shownYear }
+        const dayNumber = (d: { day: number; month: number; year: number }) =>
+          (d.year - 1) * calendar.months.reduce((sum, m) => sum + m.days, 0) +
+          calendar.months.slice(0, d.month).reduce((sum, m) => sum + m.days, 0) +
+          d.day
+        const eventsOnDay = (day: number) =>
+          events.filter((event) => {
+            const end = timelineEventEnd(event) ?? event
+            const start = Math.max(dayNumber(event), dayNumber(monthStart))
+            const finish = Math.min(dayNumber(end), dayNumber(monthEnd))
+            return start <= finish && dayNumber({ day, month: shownMonth, year: shownYear }) === start
+          })
+        const birthdaysOnDay = (day: number) => birthdays.filter((b) => b.month === shownMonth && b.day === day)
+        const move = (delta: number) => {
+          const next = shiftCalendarMonth(calendar, shownYear, shownMonth, delta)
+          setGridYear(next.year)
+          setGridMonth(next.month)
+        }
+        return (
+          <section aria-label={t('timeline.tabs.calendar')} className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-serif text-lg">
+                {calendar.months[shownMonth]?.name} ·{' '}
+                {era ? `${era.yearInEra} ${era.era.abbr} — ${era.era.name}` : shownYear}
+              </h3>
+              <div className="flex items-center gap-1">
+                <button className="rounded border border-line px-2.5 py-1.5 text-sm" onClick={() => move(-1)} aria-label={t('timeline.grid.prevMonth')} title={t('timeline.grid.prevMonth')}>
+                  ‹
+                </button>
+                {calendar.currentDate && (
+                  <button
+                    className="rounded border border-line px-2.5 py-1.5 text-sm"
+                    onClick={() => {
+                      setGridYear(calendar.currentDate!.year)
+                      setGridMonth(calendar.currentDate!.month)
+                    }}
+                  >
+                    {t('timeline.grid.today')}
+                  </button>
+                )}
+                <button className="rounded border border-line px-2.5 py-1.5 text-sm" onClick={() => move(1)} aria-label={t('timeline.grid.nextMonth')} title={t('timeline.grid.nextMonth')}>
+                  ›
+                </button>
+              </div>
+            </div>
+            <p className="text-xs text-muted">{t('timeline.grid.hint')}</p>
+            <div className="overflow-x-auto rounded-xl border border-line bg-panel p-2">
+              <table className="w-full table-fixed border-collapse">
+                <thead>
+                  <tr>
+                    {calendar.weekdays.map((weekday) => (
+                      <th key={weekday} className="px-1 py-1.5 text-left text-xs font-medium text-muted">
+                        {weekday}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {grid.weeks.map((week, wi) => (
+                    <tr key={wi}>
+                      {week.map((day, di) => {
+                        const isToday =
+                          day !== null &&
+                          calendar.currentDate?.day === day &&
+                          calendar.currentDate?.month === shownMonth &&
+                          calendar.currentDate?.year === shownYear
+                        return (
+                          <td key={di} className="h-24 border border-line align-top">
+                            {day !== null && (
+                              <div
+                                className={`flex h-full flex-col gap-1 p-1 ${isToday ? 'bg-accent/10' : ''} ${readOnly ? '' : 'cursor-pointer'}`}
+                                title={readOnly ? undefined : t('timeline.grid.newEventOnDay')}
+                                onClick={() => {
+                                  if (readOnly) return
+                                  setEditingId(null)
+                                  setDay(day)
+                                  setMonth(shownMonth)
+                                  setYear(shownYear)
+                                  setTab('events')
+                                  window.scrollTo({ top: 0, behavior: 'smooth' })
+                                }}
+                              >
+                                <span className={`text-xs ${isToday ? 'font-bold text-accent' : 'text-muted'}`}>{day}</span>
+                                {eventsOnDay(day).map((event) => (
+                                  <button
+                                    key={event.id}
+                                    className="truncate rounded px-1.5 py-0.5 text-left text-[11px] font-medium text-white"
+                                    style={{ backgroundColor: event.color ?? '#5d7a4a' }}
+                                    title={`${event.title} — ${formatFantasyDate(calendar, event, locale)}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      if (event.cardId) onOpenCard(event.cardId)
+                                      else if (!readOnly) {
+                                        startEdit(event)
+                                        setTab('events')
+                                      }
+                                    }}
+                                  >
+                                    {event.title}
+                                  </button>
+                                ))}
+                                {birthdaysOnDay(day).map((b) => (
+                                  <button
+                                    key={b.cardId}
+                                    className="truncate rounded border border-line bg-raised px-1.5 py-0.5 text-left text-[11px]"
+                                    title={t('timeline.grid.birthdayAria', { title: b.title })}
+                                    aria-label={t('timeline.grid.birthdayAria', { title: b.title })}
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      onOpenCard(b.cardId)
+                                    }}
+                                  >
+                                    🎂 {b.title}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </td>
+                        )
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )
+      })()}
 
       {tab === 'birthdays' && (
       <section aria-label={t('timeline.birthdays.title', { count: birthdays.length })}>
