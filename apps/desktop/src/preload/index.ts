@@ -125,6 +125,13 @@ const api: AtlasApi = {
     exportWorldDialog: (worldId) => ipcRenderer.invoke(CHANNELS.backupExportWorldDialog, worldId),
     exportPlayerWorldDialog: (worldId) => ipcRenderer.invoke(CHANNELS.backupExportPlayerWorldDialog, worldId),
   },
+  markdown: {
+    exportDialog: (worldId) => ipcRenderer.invoke(CHANNELS.markdownExportDialog, worldId),
+    importFilesDialog: (worldId, duplicate) =>
+      ipcRenderer.invoke(CHANNELS.markdownImportFilesDialog, worldId, duplicate),
+    importFolderDialog: (worldId, duplicate) =>
+      ipcRenderer.invoke(CHANNELS.markdownImportFolderDialog, worldId, duplicate),
+  },
   maps: {
     list: (worldId) => ipcRenderer.invoke(CHANNELS.mapsList, worldId),
     create: (input) => ipcRenderer.invoke(CHANNELS.mapsCreate, input),
