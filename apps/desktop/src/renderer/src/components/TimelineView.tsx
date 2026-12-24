@@ -1,10 +1,25 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Card, CardBirthday, TimelineEvent, WorldCalendar } from '@atlas/core'
-import { formatFantasyDate, formatFantasyDateShort } from '@atlas/core/browser'
+import {
+  cardBaseImagePath,
+  formatFantasyDate,
+  formatFantasyDateShort,
+  formatTimelineDuration,
+  layoutTimelineBars,
+  timelineEventDurationDays,
+  timelineEventEnd,
+  timelineGapLabel,
+} from '@atlas/core/browser'
+import { isPdfMedia, isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { useLocale, useT } from '../store/locale'
+import { usePlayerMode } from '../store/player'
 import { useWorkspace } from '../store/workspace'
 import { ConfirmDialog } from './ConfirmDialog'
+import { TypeFallback } from '../lib/typeGlyphs'
+
+/** Cores prontas do evento (0.6.34) — tons que combinam com o pergaminho. */
+const EVENT_COLORS = ['#b5542d', '#c9a227', '#5d7a4a', '#3e6b7e', '#6b4e8e', '#8e3b54', '#4a4a55']
 
 /**
  * Linha do tempo (Fase 3, 0.4.0): calendário de fantasia configurável do
@@ -15,6 +30,10 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
   const t = useT()
   const locale = useLocale((s) => s.locale)
   const cards = useWorkspace((s) => s.cards)
+  const cardTypes = useWorkspace((s) => s.cardTypes)
+  const media = useWorkspace((s) => s.media)
+  const ensureMediaItems = useWorkspace((s) => s.ensureMediaItems)
+  const readOnly = usePlayerMode()
   const [calendar, setCalendar] = useState<WorldCalendar | null>(null)
   const [events, setEvents] = useState<TimelineEvent[]>([])
   const [birthdays, setBirthdays] = useState<CardBirthday[]>([])
@@ -24,13 +43,25 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
   const [calendarDraft, setCalendarDraft] = useState<WorldCalendar | null>(null)
   const [eventToDelete, setEventToDelete] = useState<TimelineEvent | null>(null)
 
-  // Novo evento.
+  // Novo evento / editar evento (0.6.34: duração, cor e capa próprios).
+  const [editingId, setEditingId] = useState<string | null>(null)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [day, setDay] = useState(1)
   const [month, setMonth] = useState(0)
   const [year, setYear] = useState(1)
+  const [hasEnd, setHasEnd] = useState(false)
+  const [endDay, setEndDay] = useState(1)
+  const [endMonth, setEndMonth] = useState(0)
+  const [endYear, setEndYear] = useState(1)
+  const [color, setColor] = useState('')
+  const [coverId, setCoverId] = useState('')
   const [cardId, setCardId] = useState('')
+  // Vista da linha do tempo: vertical (cards) ou horizontal (barras).
+  const [viewMode, setViewMode] = useState<'vertical' | 'horizontal'>('vertical')
+  const [zoom, setZoom] = useState(1)
+  const barsScrollRef = useRef<HTMLDivElement | null>(null)
+  const [barsWidth, setBarsWidth] = useState(900)
 
   const loadBirthdays = useCallback(async () => {
     try {
@@ -70,6 +101,18 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
     void load()
   }, [load])
 
+  // Largura real da vista horizontal (o zoom estica além dela e rola).
+  useEffect(() => {
+    if (viewMode !== 'horizontal') return
+    const el = barsScrollRef.current
+    if (!el) return
+    const update = () => setBarsWidth(Math.max(320, el.clientWidth - 2))
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [viewMode, events.length])
+
   // Os aniversários vêm das propriedades dos cards — se um card muda (ex.:
   // a data de nascimento foi editada no editor), recarrega a lista.
   useEffect(() => {
@@ -79,6 +122,19 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
 
   const monthDays = calendar?.months[month]?.days ?? 30
   const cardsById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards])
+  const mediaById = useMemo(() => new Map(media.map((m) => [m.id, m])), [media])
+  const coverOptions = useMemo(
+    () => media.filter((m) => !isPdfMedia(m) && m.type !== 'document'),
+    [media],
+  )
+  // Capas dos eventos e dos cards ligados podem não estar na lista do
+  // mundo — busca por id, como a lista de cards faz (0.6.6).
+  useEffect(() => {
+    void ensureMediaItems([
+      ...events.map((e) => e.coverMediaId),
+      ...events.map((e) => (e.cardId ? cardsById.get(e.cardId)?.coverMediaId : null)),
+    ])
+  }, [events, cardsById, media, ensureMediaItems])
   // O próximo aniversário é o que está a menos dias da data atual do mundo.
   const nextBirthdayId = useMemo(() => {
     let best: CardBirthday | null = null
@@ -102,25 +158,64 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
     await loadBirthdays()
   }
 
-  const createEvent = async () => {
-    if (!title.trim()) return
-    const created = await safeCall(t('timeline.events.createError'), () =>
-      window.atlas.timeline.create(worldId, {
-        title: title.trim(),
-        description,
-        day,
-        month,
-        year,
-        cardId: cardId === '' ? null : cardId,
-      }),
-    )
-    setEvents((prev) => [...prev, created].sort((a, b) => {
-      // A lista vem ordenada do banco; reordena localmente pela data.
-      return a.year - b.year || a.month - b.month || a.day - b.day
-    }))
+  const sortEvents = (list: TimelineEvent[]) =>
+    [...list].sort((a, b) => a.year - b.year || a.month - b.month || a.day - b.day)
+
+  const resetForm = () => {
+    setEditingId(null)
     setTitle('')
     setDescription('')
+    setHasEnd(false)
+    setColor('')
+    setCoverId('')
     setCardId('')
+  }
+
+  const startEdit = (event: TimelineEvent) => {
+    setEditingId(event.id)
+    setTitle(event.title)
+    setDescription(event.description)
+    setDay(event.day)
+    setMonth(event.month)
+    setYear(event.year)
+    const end = timelineEventEnd(event)
+    setHasEnd(end !== null)
+    setEndDay(end?.day ?? event.day)
+    setEndMonth(end?.month ?? event.month)
+    setEndYear(end?.year ?? event.year)
+    setColor(event.color ?? '')
+    setCoverId(event.coverMediaId ?? '')
+    setCardId(event.cardId ?? '')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const saveEvent = async () => {
+    if (!title.trim() || readOnly) return
+    const input = {
+      title: title.trim(),
+      description,
+      day,
+      month,
+      year,
+      endDay: hasEnd ? endDay : null,
+      endMonth: hasEnd ? endMonth : null,
+      endYear: hasEnd ? endYear : null,
+      color: color === '' ? null : color,
+      coverMediaId: coverId === '' ? null : coverId,
+      cardId: cardId === '' ? null : cardId,
+    }
+    if (editingId) {
+      const updated = await safeCall(t('timeline.events.updateError'), () =>
+        window.atlas.timeline.update(editingId, input),
+      )
+      setEvents((prev) => sortEvents(prev.map((e) => (e.id === updated.id ? updated : e))))
+    } else {
+      const created = await safeCall(t('timeline.events.createError'), () =>
+        window.atlas.timeline.create(worldId, input),
+      )
+      setEvents((prev) => sortEvents([...prev, created]))
+    }
+    resetForm()
   }
 
   const deleteEvent = async () => {
@@ -156,6 +251,7 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
             {calendar.moons.length > 0 && ` · ${calendar.moons.map((m) => t('timeline.summary.moon', { name: m.name, days: m.cycleDays })).join(', ')}`}
           </p>
         </div>
+        {!readOnly && (
         <button
           className="rounded border border-line px-3 py-2 text-sm"
           onClick={() => {
@@ -165,6 +261,7 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
         >
           {showCalendar ? t('timeline.calendar.close') : t('timeline.calendar.configure')}
         </button>
+        )}
       </div>
 
       {showCalendar && calendarDraft && (
@@ -356,8 +453,9 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
         </section>
       )}
 
-      <section className="flex flex-col gap-2 rounded-xl border border-line bg-panel p-4" aria-label={t('timeline.events.newTitle')}>
-        <h3 className="font-serif text-lg">{t('timeline.events.newTitle')}</h3>
+      {!readOnly && (
+      <section className="flex flex-col gap-2 rounded-xl border border-line bg-panel p-4" aria-label={editingId ? t('timeline.events.editTitle') : t('timeline.events.newTitle')}>
+        <h3 className="font-serif text-lg">{editingId ? t('timeline.events.editTitle') : t('timeline.events.newTitle')}</h3>
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm">
             <span className="text-muted">{t('timeline.events.titleLabel')}</span>
@@ -368,6 +466,7 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
               placeholder={t('timeline.events.titlePlaceholder')}
             />
           </label>
+          <span className="pb-2 text-sm font-medium text-muted">{t('timeline.events.startLabel')}</span>
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-muted">{t('timeline.date.day')}</span>
             <input
@@ -410,6 +509,72 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
               aria-label={t('timeline.events.yearAria')}
             />
           </label>
+        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={hasEnd}
+            onChange={(e) => {
+              setHasEnd(e.target.checked)
+              if (e.target.checked && endYear < year) {
+                setEndDay(day)
+                setEndMonth(month)
+                setEndYear(year)
+              }
+            }}
+          />
+          {t('timeline.events.hasEnd')}
+        </label>
+        {hasEnd && (
+          <div className="flex flex-wrap items-end gap-2">
+            <span className="pb-2 text-sm font-medium text-muted">{t('timeline.events.endLabel')}</span>
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="text-muted">{t('timeline.date.day')}</span>
+              <input
+                className="w-20 rounded bg-raised px-3 py-2 outline-none"
+                type="number"
+                min={1}
+                max={calendar.months[endMonth]?.days ?? 30}
+                value={endDay}
+                onChange={(e) =>
+                  setEndDay(Math.max(1, Math.min(calendar.months[endMonth]?.days ?? 30, Number(e.target.value) || 1)))
+                }
+                aria-label={t('timeline.events.endDayAria')}
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="text-muted">{t('timeline.date.month')}</span>
+              <select
+                className="rounded bg-raised px-3 py-2 outline-none"
+                value={endMonth}
+                onChange={(e) => {
+                  const m = Number(e.target.value)
+                  setEndMonth(m)
+                  setEndDay((d) => Math.min(d, calendar.months[m]?.days ?? 30))
+                }}
+                aria-label={t('timeline.events.endMonthAria')}
+              >
+                {calendar.months.map((m, i) => (
+                  <option key={i} value={i}>
+                    {m.name} ({t('timeline.date.daysInMonth', { count: m.days })})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="text-muted">{t('timeline.date.year')}</span>
+              <input
+                className="w-24 rounded bg-raised px-3 py-2 outline-none"
+                type="number"
+                min={1}
+                value={endYear}
+                onChange={(e) => setEndYear(Math.max(1, Number(e.target.value) || 1))}
+                aria-label={t('timeline.events.endYearAria')}
+              />
+            </label>
+          </div>
+        )}
+        <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-muted">{t('timeline.events.linkedCardLabel')}</span>
             <select
@@ -426,13 +591,54 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
               ))}
             </select>
           </label>
-          <button
-            className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-ink disabled:opacity-40"
-            disabled={!title.trim()}
-            onClick={() => void createEvent()}
-          >
-            {t('timeline.events.add')}
-          </button>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-muted">{t('timeline.events.coverLabel')}</span>
+            <select
+              className="max-w-56 rounded bg-raised px-3 py-2 outline-none"
+              value={coverId}
+              onChange={(e) => setCoverId(e.target.value)}
+              aria-label={t('timeline.events.coverAria')}
+            >
+              <option value="">{t('timeline.events.coverNone')}</option>
+              {coverOptions.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="flex flex-col gap-1 text-sm">
+            <span className="text-muted">{t('timeline.events.colorLabel')}</span>
+            <div className="flex items-center gap-1.5 pb-1">
+              <button
+                type="button"
+                className={`flex h-7 w-7 items-center justify-center rounded-full border text-xs ${color === '' ? 'border-accent ring-2 ring-accent' : 'border-line'}`}
+                onClick={() => setColor('')}
+                aria-label={t('timeline.events.colorNone')}
+                title={t('timeline.events.colorNone')}
+              >
+                ∅
+              </button>
+              {EVENT_COLORS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  className={`h-7 w-7 rounded-full border ${color === c ? 'border-accent ring-2 ring-accent' : 'border-line'}`}
+                  style={{ background: c }}
+                  onClick={() => setColor(c)}
+                  aria-label={t('timeline.events.colorAria', { color: c })}
+                  title={c}
+                />
+              ))}
+              <input
+                type="color"
+                className="h-7 w-9 cursor-pointer rounded border border-line bg-raised"
+                value={color === '' ? '#b5542d' : color}
+                onChange={(e) => setColor(e.target.value)}
+                aria-label={t('timeline.events.colorLabel')}
+              />
+            </div>
+          </div>
         </div>
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-muted">{t('timeline.events.descriptionLabel')}</span>
@@ -445,44 +651,264 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
             placeholder={t('timeline.events.descriptionPlaceholder')}
           />
         </label>
+        <div className="flex gap-2">
+          <button
+            className="rounded bg-accent px-4 py-2 text-sm font-medium text-accent-ink disabled:opacity-40"
+            disabled={!title.trim()}
+            onClick={() => void saveEvent()}
+          >
+            {editingId ? t('timeline.events.save') : t('timeline.events.add')}
+          </button>
+          {editingId && (
+            <button className="rounded border border-line px-4 py-2 text-sm" onClick={resetForm}>
+              {t('timeline.events.cancel')}
+            </button>
+          )}
+        </div>
       </section>
+      )}
 
       <section aria-label={t('timeline.events.title', { count: events.length })}>
-        <h3 className="mb-2 font-serif text-lg">{t('timeline.events.title', { count: events.length })}</h3>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-serif text-lg">{t('timeline.events.title', { count: events.length })}</h3>
+          {events.length > 0 && (
+            <div className="flex items-center gap-1" role="group" aria-label={t('timeline.view.groupAria')}>
+              <button
+                className={`rounded px-3 py-1.5 text-sm ${viewMode === 'vertical' ? 'bg-accent font-medium text-accent-ink' : 'border border-line'}`}
+                onClick={() => setViewMode('vertical')}
+                aria-pressed={viewMode === 'vertical'}
+              >
+                {t('timeline.view.vertical')}
+              </button>
+              <button
+                className={`rounded px-3 py-1.5 text-sm ${viewMode === 'horizontal' ? 'bg-accent font-medium text-accent-ink' : 'border border-line'}`}
+                onClick={() => setViewMode('horizontal')}
+                aria-pressed={viewMode === 'horizontal'}
+              >
+                {t('timeline.view.horizontal')}
+              </button>
+              {viewMode === 'horizontal' && (
+                <>
+                  <button
+                    className="rounded border border-line px-2.5 py-1.5 text-sm"
+                    onClick={() => setZoom((z) => Math.max(1, z / 1.6))}
+                    aria-label={t('timeline.view.zoomOut')}
+                    title={t('timeline.view.zoomOut')}
+                  >
+                    −
+                  </button>
+                  <button
+                    className="rounded border border-line px-2.5 py-1.5 text-sm"
+                    onClick={() => setZoom((z) => Math.min(200, z * 1.6))}
+                    aria-label={t('timeline.view.zoomIn')}
+                    title={t('timeline.view.zoomIn')}
+                  >
+                    +
+                  </button>
+                  <button
+                    className="rounded border border-line px-2.5 py-1.5 text-sm"
+                    onClick={() => setZoom(1)}
+                    aria-label={t('timeline.view.zoomFit')}
+                    title={t('timeline.view.zoomFit')}
+                  >
+                    ⛶
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
         {events.length === 0 ? (
           <p className="text-sm text-muted">{t('timeline.events.empty')}</p>
-        ) : (
-          <ol className="flex flex-col gap-0 border-l-2 border-line pl-0">
-            {events.map((event) => {
+        ) : viewMode === 'vertical' ? (
+          <ol className="relative flex flex-col" aria-label={t('timeline.view.vertical')}>
+            {events.map((event, index) => {
               const linked = event.cardId ? cardsById.get(event.cardId) : undefined
+              const linkedType = linked ? cardTypes.find((ct) => ct.id === linked.typeId) : undefined
+              const cover =
+                (event.coverMediaId ? mediaById.get(event.coverMediaId) : undefined) ??
+                (linked?.coverMediaId ? mediaById.get(linked.coverMediaId) : undefined)
+              const baseImage = !cover && linked ? cardBaseImagePath(linkedType) : null
+              const end = timelineEventEnd(event)
+              const durationDays = timelineEventDurationDays(calendar, event)
+              const accent = event.color ?? linkedType?.color ?? 'var(--accent)'
+              const previous = index > 0 ? events[index - 1] : null
               return (
-                <li key={event.id} className="relative flex gap-3 pb-4 pl-5">
-                  <span className="absolute -left-[7px] top-1.5 h-3 w-3 rounded-full border-2 border-accent bg-panel" aria-hidden />
-                  <div className="flex min-w-0 flex-1 flex-col gap-1 rounded-xl border border-line bg-panel p-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-medium">{event.title}</p>
-                        <p className="text-sm text-muted">{formatFantasyDate(calendar, event, locale)}</p>
-                      </div>
-                      <button
-                        className="shrink-0 rounded border border-line px-2 py-1 text-xs text-danger"
-                        onClick={() => setEventToDelete(event)}
-                        aria-label={t('timeline.events.deleteAria', { title: event.title })}
-                      >
-                        {t('timeline.delete')}
-                      </button>
-                    </div>
-                    {event.description && <p className="whitespace-pre-wrap text-sm">{event.description}</p>}
-                    {linked && (
-                      <button className="self-start text-sm text-accent hover:underline" onClick={() => onOpenCard(linked.id)}>
-                        → {linked.title}
-                      </button>
+                <li key={event.id} className="relative flex gap-3 pb-5 sm:gap-4">
+                  {/* Data e salto à esquerda do eixo */}
+                  <div className="w-28 shrink-0 pt-3 text-right sm:w-40">
+                    <p className="text-sm font-medium leading-tight">
+                      {formatFantasyDateShort(calendar, event, locale)}
+                    </p>
+                    {previous && (
+                      <p className="mt-1 text-xs italic text-muted">
+                        {timelineGapLabel(calendar, previous, event, locale)}
+                      </p>
                     )}
                   </div>
+                  {/* Eixo com marcador em losango */}
+                  <div className="relative flex w-5 shrink-0 justify-center" aria-hidden>
+                    <span className="absolute inset-y-0 w-0.5 bg-line" />
+                    <span
+                      className="relative mt-4 h-3 w-3 rotate-45 border-2 bg-panel"
+                      style={{ borderColor: accent }}
+                    />
+                  </div>
+                  {/* Card do evento */}
+                  <article
+                    className="min-w-0 flex-1 overflow-hidden rounded-xl border border-line bg-panel"
+                    style={{ borderTop: `3px solid ${accent}` }}
+                  >
+                    {(cover || baseImage) && (
+                      <button
+                        className="block w-full"
+                        onClick={() => (linked ? onOpenCard(linked.id) : !readOnly && startEdit(event))}
+                        aria-label={linked ? t('timeline.events.openCardAria', { title: event.title }) : t('timeline.events.editAria', { title: event.title })}
+                      >
+                        {cover && isVideoMedia(cover) ? (
+                          <video src={mediaUrl(cover.filePath)} className="h-36 w-full object-cover" preload="metadata" muted />
+                        ) : (
+                          <img
+                            src={cover ? mediaUrl(cover.filePath) : baseImage!}
+                            alt=""
+                            className="h-36 w-full object-cover"
+                            loading="lazy"
+                          />
+                        )}
+                      </button>
+                    )}
+                    <div className="flex flex-col gap-1 p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex min-w-0 items-start gap-2">
+                          <span
+                            className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm"
+                            style={{ background: accent, color: '#fff8ec' }}
+                            aria-hidden
+                          >
+                            {linkedType ? (
+                              <TypeFallback icon={linkedType.icon} initial={event.title.trim().charAt(0).toUpperCase() || '?'} size={16} />
+                            ) : (
+                              '◆'
+                            )}
+                          </span>
+                          <div className="min-w-0">
+                            <button
+                              className="text-left font-serif text-lg font-medium leading-tight hover:underline"
+                              onClick={() => (linked ? onOpenCard(linked.id) : !readOnly && startEdit(event))}
+                              aria-label={linked ? t('timeline.events.openCardAria', { title: event.title }) : t('timeline.events.editAria', { title: event.title })}
+                            >
+                              {event.title}
+                            </button>
+                            <p className="text-sm text-muted">
+                              {formatFantasyDate(calendar, event, locale)}
+                              {end && (
+                                <>
+                                  {' – '}
+                                  {formatFantasyDate(calendar, end, locale)}
+                                  {durationDays > 0 && (
+                                    <span className="font-medium text-ink">
+                                      {' ('}
+                                      {formatTimelineDuration(calendar, durationDays, locale)}
+                                      {')'}
+                                    </span>
+                                  )}
+                                </>
+                              )}
+                            </p>
+                          </div>
+                        </div>
+                        {!readOnly && (
+                          <div className="flex shrink-0 gap-1">
+                            <button
+                              className="rounded border border-line px-2 py-1 text-xs"
+                              onClick={() => startEdit(event)}
+                              aria-label={t('timeline.events.editAria', { title: event.title })}
+                            >
+                              ✎
+                            </button>
+                            <button
+                              className="rounded border border-line px-2 py-1 text-xs text-danger"
+                              onClick={() => setEventToDelete(event)}
+                              aria-label={t('timeline.events.deleteAria', { title: event.title })}
+                            >
+                              {t('timeline.delete')}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                      {event.description && <p className="whitespace-pre-wrap text-sm">{event.description}</p>}
+                      {linked && (
+                        <button className="self-start text-sm text-accent hover:underline" onClick={() => onOpenCard(linked.id)}>
+                          → {t('timeline.events.linkedCard', { title: linked.title })}
+                        </button>
+                      )}
+                    </div>
+                  </article>
                 </li>
               )
             })}
           </ol>
+        ) : (
+          <div>
+            <p className="mb-2 text-xs text-muted">{t('timeline.view.horizontalHint')}</p>
+            <div
+              ref={barsScrollRef}
+              className="overflow-x-auto rounded-xl border border-line bg-panel"
+              aria-label={t('timeline.view.horizontal')}
+              onWheel={(e) => {
+                if (!e.ctrlKey) return
+                e.preventDefault()
+                setZoom((z) => Math.max(1, Math.min(200, z * (e.deltaY < 0 ? 1.25 : 0.8))))
+              }}
+            >
+              {(() => {
+                const layout = layoutTimelineBars(calendar, events, { widthPx: barsWidth, zoom, locale })
+                const byId = new Map(events.map((e) => [e.id, e]))
+                const laneHeight = 44
+                const height = 34 + Math.max(1, layout.lanes) * laneHeight + 10
+                return (
+                  <div className="relative" style={{ width: layout.widthPx, height }}>
+                    {layout.ticks.map((tick) => (
+                      <div key={tick.day} className="absolute inset-y-0" style={{ left: tick.x }} aria-hidden>
+                        <span className="absolute inset-y-0 border-l border-dashed border-line opacity-70" />
+                        <span className="absolute left-1 top-1 whitespace-nowrap text-[11px] text-muted">{tick.label}</span>
+                      </div>
+                    ))}
+                    {layout.bars.map((bar) => {
+                      const event = byId.get(bar.eventId)!
+                      const linked = event.cardId ? cardsById.get(event.cardId) : undefined
+                      const linkedType = linked ? cardTypes.find((ct) => ct.id === linked.typeId) : undefined
+                      const accent = event.color ?? linkedType?.color ?? 'var(--accent)'
+                      const end = timelineEventEnd(event)
+                      const durationDays = timelineEventDurationDays(calendar, event)
+                      const label = end && durationDays > 0
+                        ? `${event.title} (${formatTimelineDuration(calendar, durationDays, locale)})`
+                        : event.title
+                      return (
+                        <button
+                          key={bar.eventId}
+                          className="absolute flex items-center overflow-hidden rounded-md px-2 text-left text-xs font-medium text-white shadow-sm hover:brightness-110"
+                          style={{
+                            left: bar.x,
+                            width: bar.width,
+                            top: 30 + bar.lane * laneHeight,
+                            height: 30,
+                            background: accent,
+                            minWidth: 10,
+                          }}
+                          title={`${event.title} — ${formatFantasyDate(calendar, event, locale)}${end ? ` – ${formatFantasyDate(calendar, end, locale)}` : ''}`}
+                          aria-label={linked ? t('timeline.events.openCardAria', { title: event.title }) : t('timeline.events.editAria', { title: event.title })}
+                          onClick={() => (linked ? onOpenCard(linked.id) : !readOnly && startEdit(event))}
+                        >
+                          <span className="truncate">{bar.width >= 56 ? label : ''}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                )
+              })()}
+            </div>
+          </div>
         )}
       </section>
 
