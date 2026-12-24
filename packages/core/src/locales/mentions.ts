@@ -11,7 +11,7 @@ export const ptMentions = {
   'mention.tagCount': '{count} cards com esta tag',
   'mention.tagNone': 'Nenhum card com esta tag ainda.',
   'mention.tagSeeCards': 'Ver os cards',
-  'mention.hoverHint': 'Passe o mouse numa menção azul ou numa tag laranja para ver o cartãozinho.',
+  'mention.hoverHint': 'Passe o mouse numa menção azul ou numa tag laranja para ver o cartãozinho; clique para abrir.',
 } as const
 
 export const enMentions = {
@@ -25,5 +25,5 @@ export const enMentions = {
   'mention.tagCount': '{count} cards with this tag',
   'mention.tagNone': 'No cards with this tag yet.',
   'mention.tagSeeCards': 'See the cards',
-  'mention.hoverHint': 'Hover a blue mention or an orange tag to see its little card.',
+  'mention.hoverHint': 'Hover a blue mention or an orange tag to see its little card; click to open it.',
 } as const
