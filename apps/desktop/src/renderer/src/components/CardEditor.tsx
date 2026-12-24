@@ -324,7 +324,18 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
     restoreCursor(pos)
   }
 
-  /** Marca a seleção como trecho secreto `||…||` (0.6.28). */
+  /**
+   * Marca a seleção como trecho secreto `||…||` (0.6.28).
+   *
+   * A marcação entra como edição NATIVA do textarea
+   * (`execCommand('insertText')`), não trocando o valor pelo React:
+   * escrever no `value` por código apaga a pilha de desfazer do
+   * Chromium, e o Ctrl+Z não voltava ao texto de antes da marcação
+   * (defeito achado pelo laderic na 0.6.32). Como edição nativa, ela
+   * dispara o `onChange` normal (autosave igual), um Ctrl+Z desfaz a
+   * marcação inteira de uma vez e o Ctrl+Y refaz. Se o comando não
+   * funcionar, cai no caminho antigo de trocar o documento.
+   */
   const markSecretExcerpt = () => {
     const el = textRef.current
     const body = docText(doc)
@@ -332,6 +343,16 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
     const end = el?.selectionEnd ?? body.length
     const selected = body.slice(start, end)
     const wrapped = selected ? `||${selected}||` : '||  ||'
+    if (el) {
+      el.focus()
+      el.setSelectionRange(start, end)
+      if (document.execCommand('insertText', false, wrapped)) {
+        // Com seleção, o cursor já cai depois do `||` final; sem
+        // seleção, volta para o meio dos marcadores, pronto p/ digitar.
+        if (!selected) restoreCursor(start + 3)
+        return
+      }
+    }
     stageContent(setBodyText(doc, replaceRange(body, start, end, wrapped)))
     restoreCursor(selected ? end + 4 : start + 3)
   }
