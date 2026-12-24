@@ -10,6 +10,17 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.33 — Ctrl+Z desfaz a marcação de trecho secreto (2026-12-23)
+
+### Corrigido
+
+- **Ctrl+Z agora desfaz a marcação de trecho secreto até o texto inicial** (o laderic testou a 0.6.32 e achou: depois de selecionar um pedaço e clicar em **Marcar trecho secreto**, o Ctrl+Z não voltava ao texto de antes). A marcação era feita trocando o texto por código, o que apagava a pilha de desfazer do editor. Agora ela entra como uma edição normal do texto: **um Ctrl+Z tira os `|| ||` de uma vez**, voltando ao texto exatamente como estava, e o **Ctrl+Y refaz** a marcação. O salvamento automático continua igual — marcar, desfazer e refazer salvam do mesmo jeito.
+
+### Testes
+
+- Sonda no app empacotado com teclado e mouse reais: selecionar o trecho com Shift+setas, clicar em Marcar trecho secreto, conferir os `|| ||` e o salvamento, **Ctrl+Z voltando ao texto inicial exato**, **Ctrl+Y reaplicando**, Ctrl+Z de novo, marcar outra vez e desfazer — **14/14**, sem erros de console. Capturas conferidas.
+- Núcleo 609/609 e mobile 60/60; typechecks do desktop e do mobile verdes. Sem migração nova; banco e save intactos.
+
 ## 0.6.32 — Cartãozinho da menção abrindo de verdade e clique como hyperlink (2026-12-23)
 
 ### Corrigido
