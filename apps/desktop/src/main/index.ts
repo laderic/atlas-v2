@@ -91,8 +91,6 @@ import {
   getWorld,
   getWorldHome,
   getWorldStats,
-  importLegacyV1Db,
-  importLegacyV1Json,
   importSaveZip,
   importMediaFromUrl,
   importXlsxBuffer,
@@ -422,7 +420,7 @@ function registerIpc(): void {
     CHANNELS.diceClearHistory,
     CHANNELS.tablesCreate, CHANNELS.tablesUpdate, CHANNELS.tablesRemove, CHANNELS.tablesDuplicate,
     CHANNELS.wikiBlocksCreate, CHANNELS.wikiBlocksUpdate, CHANNELS.wikiBlocksRemove, CHANNELS.wikiBlocksReorder,
-    CHANNELS.backupNow, CHANNELS.backupImport, CHANNELS.backupImportLegacyJson, CHANNELS.backupImportLegacyDb,
+    CHANNELS.backupNow, CHANNELS.backupImport,
     CHANNELS.mapsCreate, CHANNELS.mapsUpdate, CHANNELS.mapsRemove,
     CHANNELS.pinsAdd, CHANNELS.pinsMove, CHANNELS.pinsRemove,
     CHANNELS.stampsAdd, CHANNELS.stampsUpdate, CHANNELS.stampsRemove, CHANNELS.stampsRestore,
@@ -1126,20 +1124,6 @@ function registerIpc(): void {
   handle(CHANNELS.backupReminder, () => {
     try {
       return ok(startupBackupReminder ?? backupReminderState(db))
-    } catch (err) {
-      return fail(err)
-    }
-  })
-  handle(CHANNELS.backupImportLegacyJson, async (_e, raw: string) => {
-    try {
-      return ok(await importLegacyV1Json(db, dataDir(), raw))
-    } catch (err) {
-      return fail(err)
-    }
-  })
-  handle(CHANNELS.backupImportLegacyDb, async (_e, v1DbPath: string) => {
-    try {
-      return ok(await importLegacyV1Db(db, dataDir(), v1DbPath))
     } catch (err) {
       return fail(err)
     }
