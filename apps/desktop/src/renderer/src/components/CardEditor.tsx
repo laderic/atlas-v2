@@ -11,7 +11,7 @@ import { useWorkspace } from '../store/workspace'
 import { ConfirmButton, ConfirmDialog } from './ConfirmDialog'
 import { DateFieldInput } from './DateFieldInput'
 import { ImportByLink } from './ImportByLink'
-import { MediaLibrary } from './MediaLibrary'
+import { MediaPickerModal } from './MediaPickerModal'
 import { MentionLink, MentionTextarea } from './MentionHover'
 import { PrintSheet } from './PrintSheet'
 
@@ -724,38 +724,16 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
           editor (a grade de 5 colunas, a barra de pastas de 288px e o
           importar-por-link não cabiam e ficavam cortados). */}
       {showCoverLibrary && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t('cardeditor.coverLibraryAria')}
-          onClick={() => setShowCoverLibrary(false)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') setShowCoverLibrary(false)
+        <MediaPickerModal
+          title={t('cardeditor.coverLibraryTitle')}
+          currentId={card.coverMediaId}
+          onPick={(item) => {
+            if (item) setCover(item.id)
+            setShowCoverLibrary(false)
           }}
-        >
-          <div
-            className="flex h-[85vh] w-[min(1024px,94vw)] flex-col gap-4 overflow-hidden rounded-xl border border-line bg-panel p-5 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex shrink-0 items-center justify-between gap-3">
-              <h2 className="font-serif text-xl">{t('cardeditor.coverLibraryTitle')}</h2>
-              <button className="rounded border border-line px-3 py-1.5 text-sm" onClick={() => setShowCoverLibrary(false)}>
-                {t('common.close')}
-              </button>
-            </div>
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              <MediaLibrary
-                onPick={(item) => {
-                  setCover(item.id)
-                  setShowCoverLibrary(false)
-                }}
-              />
-            </div>
-          </div>
-        </div>
+          onClose={() => setShowCoverLibrary(false)}
+        />
       )}
-
       {!readOnly && (
       <label className="relative flex flex-col gap-1 text-sm">
         <span className="flex flex-wrap items-center gap-2">

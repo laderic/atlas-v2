@@ -29,7 +29,17 @@ const TYPE_FILTERS: TypeFilter[] = ['all', 'image', 'gif', 'video', 'pdf']
  * Em modo `pick`, clicar numa mídia escolhe ela (para a capa do card) em
  * vez de só mostrar os detalhes.
  */
-export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void }) {
+export function MediaLibrary({
+  onPick,
+  pickable,
+  currentId,
+}: {
+  onPick?: (item: MediaItem) => void
+  /** No modo escolher (0.6.35), só mostra o que pode virar capa aqui. */
+  pickable?: (item: MediaItem) => boolean
+  /** Imagem já escolhida, destacada na grade. */
+  currentId?: string | null
+}) {
   const t = useT()
   const { media, mediaFolders, loadMedia, loadMediaFolders, createMediaFolder, moveMediaItem, removeMediaItem, renameMediaItem, activeWorldId } = useWorkspace()
   const [uploading, setUploading] = useState(false)
@@ -86,21 +96,22 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
     }
   }
 
+  const shownMedia = useMemo(() => (pickable ? media.filter(pickable) : media), [media, pickable])
   const countsByFolder = useMemo(() => {
     const map = new Map<string | null, number>()
-    for (const m of media) map.set(m.folderId ?? null, (map.get(m.folderId ?? null) ?? 0) + 1)
+    for (const m of shownMedia) map.set(m.folderId ?? null, (map.get(m.folderId ?? null) ?? 0) + 1)
     return map
-  }, [media])
+  }, [shownMedia])
 
   const visible = useMemo(() => {
-    let list = media
+    let list = shownMedia
     if (folderFilter === '') list = list.filter((m) => !m.folderId)
     else if (folderFilter) list = list.filter((m) => m.folderId === folderFilter)
     if (typeFilter !== 'all') list = list.filter((m) => (typeFilter === 'pdf' ? isPdfMedia(m) : !isPdfMedia(m) && mediaKind(m) === typeFilter))
     const q = nameQuery.trim().toLowerCase()
     if (q) list = list.filter((m) => m.name.toLowerCase().includes(q))
     return list
-  }, [media, folderFilter, typeFilter, nameQuery])
+  }, [shownMedia, folderFilter, typeFilter, nameQuery])
 
   const submitNewFolder = async () => {
     if (!newFolderName.trim() || !activeWorldId) return
@@ -114,7 +125,7 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="font-serif text-2xl">{t('media.title')}</h2>
         <span className="text-sm text-muted">
-          {t(media.length === 1 ? 'media.files.one' : 'media.files.other', { shown: visible.length, total: media.length })}
+          {t(shownMedia.length === 1 ? 'media.files.one' : 'media.files.other', { shown: visible.length, total: shownMedia.length })}
         </span>
         <span className="flex-1" />
         <input
@@ -150,7 +161,7 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
 
       {/* Filtro por tipo + busca por nome */}
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('media.filterByType')}>
-        {TYPE_FILTERS.map((f) => (
+        {TYPE_FILTERS.filter((f) => !pickable || f !== 'pdf').map((f) => (
           <button
             key={f}
             className={`rounded-full px-3 py-1.5 text-sm ${typeFilter === f ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
@@ -189,7 +200,7 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
             className={`rounded px-3 py-2 text-left text-sm ${folderFilter === null ? 'bg-raised font-medium' : 'hover:bg-raised'}`}
             onClick={() => setFolderFilter(null)}
           >
-            {t('media.allFolders', { count: media.length })}
+            {t('media.allFolders', { count: shownMedia.length })}
           </button>
           <button
             className={`rounded px-3 py-2 text-left text-sm ${folderFilter === '' ? 'bg-raised font-medium' : 'hover:bg-raised'}`}
@@ -341,7 +352,7 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
 
         {visible.length === 0 ? (
           <p className="flex-1 py-8 text-center text-sm text-muted">
-            {media.length === 0 ? t('media.empty') : t('media.emptyFilter')}
+            {shownMedia.length === 0 ? t('media.empty') : t('media.emptyFilter')}
           </p>
         ) : (
           <ul className="grid min-h-0 flex-1 auto-rows-max grid-cols-5 content-start gap-3 overflow-auto pr-1">
@@ -352,12 +363,12 @@ export function MediaLibrary({ onPick }: { onPick?: (item: MediaItem) => void })
               return (
                 <li
                   key={item.id}
-                  className={`overflow-hidden rounded-xl border bg-panel ${selectedId === item.id ? 'border-accent ring-1 ring-accent' : 'border-line'}`}
+                  className={`overflow-hidden rounded-xl border bg-panel ${selectedId === item.id || currentId === item.id ? 'border-accent ring-2 ring-accent' : 'border-line'}`}
                 >
                   <button
                     className="block w-full text-left"
                     title={onPick ? t('media.useAsCover', { name: item.name }) : item.name}
-                    aria-pressed={selectedId === item.id}
+                    aria-pressed={selectedId === item.id || currentId === item.id}
                     onClick={() => {
                       if (onPick) onPick(item)
                       else setSelectedId((cur) => (cur === item.id ? null : item.id))

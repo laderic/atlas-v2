@@ -14,8 +14,9 @@ interface TutorialStep {
 
 /**
  * Tutorial guiado (0.6.1, item já combinado com o laderic; atualizado na
- * 0.6.26 com terreno/carimbos, Documentos, Dados e imagem base dos
- * cards): um passeio passo a passo pelas áreas principais do app. Cada
+ * 0.6.26 e na 0.6.35 — geradores/tabelas, modo jogador com segredos,
+ * Wiki com blocos, grafo, menção com cartãozinho, linha do tempo visual,
+ * aniversários em linha separada e capa por miniaturas): um passeio passo a passo pelas áreas principais do app. Cada
  * passo abre a seção que ensina e destaca o botão dela na barra lateral
  * com um spotlight (um "buraco de luz" sobre o botão, o resto
  * escurecido). Dá para voltar um passo, pular a qualquer momento (botão
@@ -37,23 +38,28 @@ function buildSteps(t: (key: string) => string): TutorialStep[] {
     step(1),
     step(2, 'mundos', 'mundos'),
     step(3, 'cards', 'cards'),
-    step(4, 'mapas', 'mapas'),
-    step(5, 'mapas', 'mapas'),
-    step(6, 'timeline', 'timeline'),
-    step(7, 'quadros', 'quadros'),
-    step(8, 'escrita', 'escrita'),
-    step(9, 'fichas', 'fichas'),
-    step(10, 'documentos', 'documentos'),
-    step(11, 'dados', 'dados'),
-    step(12, 'dados', 'dados'),
-    step(13, 'tags', 'tags'),
-    step(14, 'eventos', 'eventos'),
-    step(15, 'wiki', 'wiki'),
-    step(16, 'metas', 'metas'),
-    step(17, 'radio', 'radio'),
-    step(18, 'importar', 'importar'),
-    step(19, 'configuracoes', 'configuracoes'),
-    step(20),
+    step(4, 'cards', 'cards'),
+    step(5, 'cards', 'cards'),
+    step(6, 'mapas', 'mapas'),
+    step(7, 'mapas', 'mapas'),
+    step(8, 'timeline', 'timeline'),
+    step(9, 'timeline', 'timeline'),
+    step(10, 'quadros', 'quadros'),
+    step(11, 'grafo', 'grafo'),
+    step(12, 'escrita', 'escrita'),
+    step(13, 'fichas', 'fichas'),
+    step(14, 'documentos', 'documentos'),
+    step(15, 'dados', 'dados'),
+    step(16, 'dados', 'dados'),
+    step(17, 'dados', 'dados'),
+    step(18, 'tags', 'tags'),
+    step(19, 'eventos', 'eventos'),
+    step(20, 'wiki', 'wiki'),
+    step(21, 'metas', 'metas'),
+    step(22, 'radio', 'radio'),
+    step(23, 'importar', 'importar'),
+    step(24, 'configuracoes', 'configuracoes'),
+    step(25),
   ]
 }
 

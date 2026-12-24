@@ -5,6 +5,7 @@ import {
   formatFantasyDate,
   formatFantasyDateShort,
   formatTimelineDuration,
+  layoutBirthdayTimeline,
   layoutTimelineBars,
   timelineEventDurationDays,
   timelineEventEnd,
@@ -16,6 +17,7 @@ import { useLocale, useT } from '../store/locale'
 import { usePlayerMode } from '../store/player'
 import { useWorkspace } from '../store/workspace'
 import { ConfirmDialog } from './ConfirmDialog'
+import { MediaPickerModal } from './MediaPickerModal'
 import { TypeFallback } from '../lib/typeGlyphs'
 
 /** Cores prontas do evento (0.6.34) — tons que combinam com o pergaminho. */
@@ -56,9 +58,16 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
   const [endYear, setEndYear] = useState(1)
   const [color, setColor] = useState('')
   const [coverId, setCoverId] = useState('')
+  const [showCoverPicker, setShowCoverPicker] = useState(false)
   const [cardId, setCardId] = useState('')
   // Vista da linha do tempo: vertical (cards) ou horizontal (barras).
   const [viewMode, setViewMode] = useState<'vertical' | 'horizontal'>('vertical')
+  // Linha separada de aniversários (0.6.35): aba própria, fora dos eventos.
+  const [tab, setTab] = useState<'events' | 'birthdays'>('events')
+  const [birthdayZoom, setBirthdayZoom] = useState(1)
+  const [birthdaysExpanded, setBirthdaysExpanded] = useState(false)
+  const birthdayScrollRef = useRef<HTMLDivElement | null>(null)
+  const [birthdayWidth, setBirthdayWidth] = useState(900)
   const [zoom, setZoom] = useState(1)
   const barsScrollRef = useRef<HTMLDivElement | null>(null)
   const [barsWidth, setBarsWidth] = useState(900)
@@ -113,6 +122,17 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
     return () => observer.disconnect()
   }, [viewMode, events.length])
 
+  useEffect(() => {
+    if (tab !== 'birthdays') return
+    const el = birthdayScrollRef.current
+    if (!el) return
+    const update = () => setBirthdayWidth(Math.max(320, el.clientWidth - 2))
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [tab, birthdays.length])
+
   // Os aniversários vêm das propriedades dos cards — se um card muda (ex.:
   // a data de nascimento foi editada no editor), recarrega a lista.
   useEffect(() => {
@@ -123,18 +143,15 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
   const monthDays = calendar?.months[month]?.days ?? 30
   const cardsById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards])
   const mediaById = useMemo(() => new Map(media.map((m) => [m.id, m])), [media])
-  const coverOptions = useMemo(
-    () => media.filter((m) => !isPdfMedia(m) && m.type !== 'document'),
-    [media],
-  )
   // Capas dos eventos e dos cards ligados podem não estar na lista do
   // mundo — busca por id, como a lista de cards faz (0.6.6).
   useEffect(() => {
     void ensureMediaItems([
+      ...birthdays.map((b) => cardsById.get(b.cardId)?.coverMediaId),
       ...events.map((e) => e.coverMediaId),
       ...events.map((e) => (e.cardId ? cardsById.get(e.cardId)?.coverMediaId : null)),
     ])
-  }, [events, cardsById, media, ensureMediaItems])
+  }, [events, birthdays, cardsById, media, ensureMediaItems])
   // O próximo aniversário é o que está a menos dias da data atual do mundo.
   const nextBirthdayId = useMemo(() => {
     let best: CardBirthday | null = null
@@ -262,6 +279,25 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
           {showCalendar ? t('timeline.calendar.close') : t('timeline.calendar.configure')}
         </button>
         )}
+      </div>
+
+      <div className="flex items-center gap-1" role="tablist" aria-label={t('timeline.tabs.aria')}>
+        <button
+          role="tab"
+          aria-selected={tab === 'events'}
+          className={`rounded-full px-4 py-1.5 text-sm ${tab === 'events' ? 'bg-accent font-medium text-accent-ink' : 'border border-line'}`}
+          onClick={() => setTab('events')}
+        >
+          {t('timeline.tabs.events')}
+        </button>
+        <button
+          role="tab"
+          aria-selected={tab === 'birthdays'}
+          className={`rounded-full px-4 py-1.5 text-sm ${tab === 'birthdays' ? 'bg-accent font-medium text-accent-ink' : 'border border-line'}`}
+          onClick={() => setTab('birthdays')}
+        >
+          {t('timeline.tabs.birthdays')} ({birthdays.length})
+        </button>
       </div>
 
       {showCalendar && calendarDraft && (
@@ -453,7 +489,7 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
         </section>
       )}
 
-      {!readOnly && (
+      {tab === 'events' && !readOnly && (
       <section className="flex flex-col gap-2 rounded-xl border border-line bg-panel p-4" aria-label={editingId ? t('timeline.events.editTitle') : t('timeline.events.newTitle')}>
         <h3 className="font-serif text-lg">{editingId ? t('timeline.events.editTitle') : t('timeline.events.newTitle')}</h3>
         <div className="flex flex-wrap items-end gap-2">
@@ -591,22 +627,55 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
               ))}
             </select>
           </label>
-          <label className="flex flex-col gap-1 text-sm">
+          <div className="flex flex-col gap-1 text-sm">
             <span className="text-muted">{t('timeline.events.coverLabel')}</span>
-            <select
-              className="max-w-56 rounded bg-raised px-3 py-2 outline-none"
-              value={coverId}
-              onChange={(e) => setCoverId(e.target.value)}
-              aria-label={t('timeline.events.coverAria')}
-            >
-              <option value="">{t('timeline.events.coverNone')}</option>
-              {coverOptions.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-          </label>
+            <div className="flex items-center gap-2">
+              {coverId && mediaById.get(coverId) ? (
+                isVideoMedia(mediaById.get(coverId)!) ? (
+                  <video
+                    src={mediaUrl(mediaById.get(coverId)!.filePath)}
+                    className="h-10 w-14 shrink-0 rounded-md border border-line object-cover"
+                    preload="metadata"
+                    muted
+                  />
+                ) : (
+                  <img
+                    src={mediaUrl(mediaById.get(coverId)!.filePath)}
+                    alt=""
+                    className="h-10 w-14 shrink-0 rounded-md border border-line object-cover"
+                  />
+                )
+              ) : (
+                <span className="flex h-10 w-14 shrink-0 items-center justify-center rounded-md border border-dashed border-line text-muted" aria-hidden>
+                  ◆
+                </span>
+              )}
+              <div className="flex min-w-0 flex-col items-start gap-0.5">
+                <span className="max-w-48 truncate text-xs text-muted">
+                  {coverId && mediaById.get(coverId) ? mediaById.get(coverId)!.name : t('timeline.events.coverNone')}
+                </span>
+                <span className="flex gap-1.5">
+                  <button
+                    type="button"
+                    className="rounded bg-raised px-3 py-1.5 text-sm"
+                    onClick={() => setShowCoverPicker(true)}
+                    aria-label={t('timeline.events.coverAria')}
+                  >
+                    {t('timeline.events.coverChoose')}
+                  </button>
+                  {coverId && (
+                    <button
+                      type="button"
+                      className="rounded border border-line px-3 py-1.5 text-sm text-muted hover:text-danger"
+                      onClick={() => setCoverId('')}
+                    >
+                      {t('timeline.events.coverRemove')}
+                    </button>
+                  )}
+                </span>
+              </div>
+            </div>
+          </div>
           <div className="flex flex-col gap-1 text-sm">
             <span className="text-muted">{t('timeline.events.colorLabel')}</span>
             <div className="flex items-center gap-1.5 pb-1">
@@ -668,6 +737,7 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
       </section>
       )}
 
+      {tab === 'events' && (
       <section aria-label={t('timeline.events.title', { count: events.length })}>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-serif text-lg">{t('timeline.events.title', { count: events.length })}</h3>
@@ -880,28 +950,53 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
                       const linkedType = linked ? cardTypes.find((ct) => ct.id === linked.typeId) : undefined
                       const accent = event.color ?? linkedType?.color ?? 'var(--accent)'
                       const end = timelineEventEnd(event)
-                      const durationDays = timelineEventDurationDays(calendar, event)
-                      const label = end && durationDays > 0
-                        ? `${event.title} (${formatTimelineDuration(calendar, durationDays, locale)})`
-                        : event.title
+                      const openEvent = () => (linked ? onOpenCard(linked.id) : !readOnly && startEdit(event))
+                      const barTitle = `${event.title} — ${formatFantasyDate(calendar, event, locale)}${end ? ` – ${formatFantasyDate(calendar, end, locale)}` : ''}`
+                      const barAria = linked
+                        ? t('timeline.events.openCardAria', { title: event.title })
+                        : t('timeline.events.editAria', { title: event.title })
                       return (
-                        <button
-                          key={bar.eventId}
-                          className="absolute flex items-center overflow-hidden rounded-md px-2 text-left text-xs font-medium text-white shadow-sm hover:brightness-110"
-                          style={{
-                            left: bar.x,
-                            width: bar.width,
-                            top: 30 + bar.lane * laneHeight,
-                            height: 30,
-                            background: accent,
-                            minWidth: 10,
-                          }}
-                          title={`${event.title} — ${formatFantasyDate(calendar, event, locale)}${end ? ` – ${formatFantasyDate(calendar, end, locale)}` : ''}`}
-                          aria-label={linked ? t('timeline.events.openCardAria', { title: event.title }) : t('timeline.events.editAria', { title: event.title })}
-                          onClick={() => (linked ? onOpenCard(linked.id) : !readOnly && startEdit(event))}
-                        >
-                          <span className="truncate">{bar.width >= 56 ? label : ''}</span>
-                        </button>
+                        <span key={bar.eventId}>
+                          <button
+                            className="absolute flex items-center overflow-hidden rounded-md px-2 text-left text-xs font-medium text-white shadow-sm hover:brightness-110"
+                            style={{
+                              left: bar.x,
+                              width: bar.width,
+                              top: 30 + bar.lane * laneHeight,
+                              height: 30,
+                              background: accent,
+                              minWidth: 10,
+                            }}
+                            title={barTitle}
+                            aria-label={barAria}
+                            onClick={openEvent}
+                          >
+                            {bar.labelSide === 'inside' && <span className="truncate">{bar.label}</span>}
+                          </button>
+                          {/* Título fora da barra (0.6.35): evento curto
+                              continua com o nome visível ao lado da marca. */}
+                          {bar.labelSide !== 'inside' && (
+                            <button
+                              className="absolute flex items-center whitespace-nowrap rounded bg-panel/85 px-1 text-left text-xs font-medium text-ink hover:underline"
+                              style={{
+                                left:
+                                  bar.labelSide === 'right'
+                                    ? bar.x + bar.width + 6
+                                    : bar.x - 6 - bar.labelWidth,
+                                width: bar.labelWidth,
+                                top: 30 + bar.lane * laneHeight,
+                                height: 30,
+                              }}
+                              title={barTitle}
+                              aria-label={barAria}
+                              onClick={openEvent}
+                            >
+                              <span className={bar.labelSide === 'left' ? 'ml-auto truncate' : 'truncate'}>
+                                {bar.label}
+                              </span>
+                            </button>
+                          )}
+                        </span>
                       )
                     })}
                   </div>
@@ -911,9 +1006,145 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
           </div>
         )}
       </section>
+      )}
 
+      {tab === 'birthdays' && (
       <section aria-label={t('timeline.birthdays.title', { count: birthdays.length })}>
         <h3 className="mb-2 font-serif text-lg">{t('timeline.birthdays.title', { count: birthdays.length })}</h3>
+        {birthdays.some((b) => b.year !== null) && (
+          <div className="mb-4">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-muted">{t('timeline.birthdays.timelineHint')}</p>
+              <div className="flex items-center gap-1">
+                {birthdaysExpanded && (
+                  <button
+                    className="rounded border border-line px-2.5 py-1.5 text-sm"
+                    onClick={() => setBirthdaysExpanded(false)}
+                  >
+                    {t('timeline.birthdays.collapse')}
+                  </button>
+                )}
+                <button
+                  className="rounded border border-line px-2.5 py-1.5 text-sm"
+                  onClick={() => setBirthdayZoom((z) => Math.max(1, z / 1.6))}
+                  aria-label={t('timeline.view.zoomOut')}
+                  title={t('timeline.view.zoomOut')}
+                >
+                  −
+                </button>
+                <button
+                  className="rounded border border-line px-2.5 py-1.5 text-sm"
+                  onClick={() => setBirthdayZoom((z) => Math.min(200, z * 1.6))}
+                  aria-label={t('timeline.view.zoomIn')}
+                  title={t('timeline.view.zoomIn')}
+                >
+                  +
+                </button>
+                <button
+                  className="rounded border border-line px-2.5 py-1.5 text-sm"
+                  onClick={() => setBirthdayZoom(1)}
+                  aria-label={t('timeline.view.zoomFit')}
+                  title={t('timeline.view.zoomFit')}
+                >
+                  ⛶
+                </button>
+              </div>
+            </div>
+            <div
+              ref={birthdayScrollRef}
+              className="overflow-x-auto rounded-xl border border-line bg-panel"
+              aria-label={t('timeline.tabs.birthdays')}
+              onWheel={(e) => {
+                if (!e.ctrlKey) return
+                e.preventDefault()
+                setBirthdayZoom((z) => Math.max(1, Math.min(200, z * (e.deltaY < 0 ? 1.25 : 0.8))))
+              }}
+            >
+              {(() => {
+                const layout = layoutBirthdayTimeline(calendar, birthdays, {
+                  widthPx: birthdayWidth,
+                  zoom: birthdayZoom,
+                  locale,
+                  maxRows: birthdaysExpanded ? Number.POSITIVE_INFINITY : 6,
+                })
+                const byId = new Map(birthdays.map((b) => [b.cardId, b]))
+                const rowHeight = 42
+                const axisY = 16 + Math.max(1, layout.rows) * rowHeight
+                const height = axisY + 34
+                return (
+                  <div className="relative" style={{ width: layout.widthPx, height }}>
+                    {layout.ticks.map((tick) => (
+                      <div key={tick.day} className="absolute" style={{ left: tick.x, top: axisY }} aria-hidden>
+                        <span className="absolute h-2 border-l border-line" />
+                        <span className="absolute left-1 top-2.5 whitespace-nowrap text-[11px] text-muted">{tick.label}</span>
+                      </div>
+                    ))}
+                    <span className="absolute inset-x-0 border-t border-line" style={{ top: axisY }} aria-hidden />
+                    {layout.points
+                      .filter((point) => !point.hidden)
+                      .map((point) => {
+                        const b = byId.get(point.cardId)!
+                        const card = cardsById.get(b.cardId)
+                        const type = card ? cardTypes.find((ct) => ct.id === card.typeId) : undefined
+                        const cover = card?.coverMediaId ? mediaById.get(card.coverMediaId) : undefined
+                        const baseImage = !cover ? cardBaseImagePath(type) : null
+                        const labelTop = axisY - (point.row + 1) * rowHeight + 6
+                        return (
+                          <span key={point.cardId}>
+                            <span
+                              className="absolute border-l border-dashed border-line"
+                              style={{ left: point.x, top: labelTop + 30, height: axisY - labelTop - 30 }}
+                              aria-hidden
+                            />
+                            <span
+                              className="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel bg-accent"
+                              style={{ left: point.x, top: axisY }}
+                              aria-hidden
+                            />
+                            <button
+                              className="absolute flex h-[30px] items-center gap-1.5 rounded-full border border-line bg-raised py-0.5 pl-0.5 pr-2.5 text-xs font-medium shadow-sm hover:border-accent"
+                              style={{ left: point.labelLeft, top: labelTop, width: point.labelWidth }}
+                              title={`${b.title} — ${formatFantasyDate(calendar, { day: b.day, month: b.month, year: b.year ?? 1 }, locale)}`}
+                              aria-label={t('timeline.birthdays.openCardAria', { title: b.title })}
+                              onClick={() => onOpenCard(b.cardId)}
+                            >
+                              {cover && !isVideoMedia(cover) ? (
+                                <img src={mediaUrl(cover.filePath)} alt="" className="h-6 w-6 shrink-0 rounded-full object-cover" loading="lazy" />
+                              ) : baseImage ? (
+                                <img src={baseImage} alt="" className="h-6 w-6 shrink-0 rounded-full object-cover" loading="lazy" />
+                              ) : (
+                                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent text-[11px] text-accent-ink" aria-hidden>
+                                  {b.title.trim().charAt(0).toUpperCase() || '?'}
+                                </span>
+                              )}
+                              <span className="truncate">{b.title}</span>
+                            </button>
+                          </span>
+                        )
+                      })}
+                    {layout.badges.map((badge) => (
+                      <button
+                        key={badge.cardIds.join('-')}
+                        className="absolute flex h-[26px] -translate-x-1/2 items-center rounded-full bg-ink px-2.5 text-xs font-semibold text-panel shadow-sm hover:brightness-125"
+                        style={{ left: badge.x, top: axisY - (badge.row + 1) * rowHeight + 8 }}
+                        aria-label={t('timeline.birthdays.moreAria', { count: badge.count })}
+                        title={t('timeline.birthdays.moreAria', { count: badge.count })}
+                        onClick={() => setBirthdaysExpanded(true)}
+                      >
+                        +{badge.count}
+                      </button>
+                    ))}
+                  </div>
+                )
+              })()}
+            </div>
+            {birthdays.some((b) => b.year === null) && (
+              <p className="mt-2 text-xs text-muted">
+                {t('timeline.birthdays.noYear', { count: birthdays.filter((b) => b.year === null).length })}
+              </p>
+            )}
+          </div>
+        )}
         {birthdays.length === 0 ? (
           <p className="text-sm text-muted">
             {t('timeline.birthdays.empty')}
@@ -951,6 +1182,20 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
           </p>
         )}
       </section>
+      )}
+
+      {showCoverPicker && (
+        <MediaPickerModal
+          title={t('timeline.events.coverPickerTitle')}
+          currentId={coverId === '' ? null : coverId}
+          noneLabel={t('timeline.events.coverNone')}
+          onPick={(item) => {
+            setCoverId(item ? item.id : '')
+            setShowCoverPicker(false)
+          }}
+          onClose={() => setShowCoverPicker(false)}
+        />
+      )}
 
       {eventToDelete !== null && (
         <ConfirmDialog

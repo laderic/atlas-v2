@@ -5,6 +5,7 @@ import { mediaUrl } from '../lib/media'
 import { useT } from '../store/locale'
 import { useWorkspace } from '../store/workspace'
 import { usePlayerMode } from '../store/player'
+import { MediaPickerModal } from './MediaPickerModal'
 
 /**
  * Banner da home do mundo (direção Campfire): imagem de capa quando há uma,
@@ -16,6 +17,7 @@ export function WorldBanner({ world }: { world: World }) {
   const readOnly = usePlayerMode()
   const updateWorld = useWorkspace((s) => s.updateWorld)
   const [coverUrl, setCoverUrl] = useState<string | null>(null)
+  const [showLibrary, setShowLibrary] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -72,6 +74,12 @@ export function WorldBanner({ world }: { world: World }) {
         >
           {coverUrl ? t('home.banner.changeCover') : t('home.banner.addCover')}
         </button>
+        <button
+          className="rounded bg-black/50 px-3 py-1.5 text-sm text-white backdrop-blur hover:bg-black/70"
+          onClick={() => setShowLibrary(true)}
+        >
+          {t('home.banner.chooseFromLibrary')}
+        </button>
         {coverUrl && (
           <button
             className="rounded bg-black/50 px-3 py-1.5 text-sm text-white backdrop-blur hover:bg-black/70"
@@ -81,6 +89,18 @@ export function WorldBanner({ world }: { world: World }) {
           </button>
         )}
       </div>)}
+      {showLibrary && (
+        <MediaPickerModal
+          title={t('home.banner.libraryTitle')}
+          currentId={world.coverMediaId}
+          noneLabel={world.coverMediaId ? t('home.banner.removeCover') : undefined}
+          onPick={(item) => {
+            setShowLibrary(false)
+            void updateWorld(world.id, { coverMediaId: item ? item.id : null })
+          }}
+          onClose={() => setShowLibrary(false)}
+        />
+      )}
     </div>
   )
 }
