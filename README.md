@@ -170,8 +170,13 @@ ano opcional), que alimenta os aniversários da linha do tempo.
 - **Calendário de fantasia configurável:** nomes e duração dos meses, dias
   da semana e luas (com nome e ciclo em dias). Um mundo novo já nasce com
   12 meses de 30 dias, semana de 7 dias e 1 lua de 28 dias.
-- **Eventos** com título, data de fantasia, descrição e card ligado
-  (opcional), em lista cronológica com o dia da semana.
+- **Linha do tempo visual (0.6.34):** os eventos viram **cards com capa**
+  (própria ou do card ligado) num eixo vertical, com a data e o **salto de
+  tempo escrito** entre um e outro ("1.437 anos depois"). Evento pode ter
+  **duração** (começo e fim — guerra, era, viagem), **cor própria** e
+  **card ligado** (clicar abre o card). A **vista horizontal** mostra os
+  eventos como **barras** sobre a grade do tempo, em faixas separadas onde
+  se sobrepõem, com zoom que comprime milênios ou aproxima nos dias.
 - **Aniversários:** a linha do tempo lista os aniversários dos personagens
   (campo Nascimento), com quantos dias faltam e a idade que farão — a
   partir da data atual do mundo, que você define no calendário.
@@ -564,8 +569,13 @@ Drive, with no account and no server.
   the line. Text, photo and blank-card items can be **resized by dragging
   the edge or corner**; photos keep their proportions and are shown
   whole, without distortion or cropping.
-- **Timeline:** a configurable fantasy calendar (months, weekdays, moons),
-  events, character birthdays, quests and campaign sessions.
+- **Visual timeline (0.6.34):** a configurable fantasy calendar (months,
+  weekdays, moons) with events as **cards with covers** on a vertical axis,
+  the **time gap written** between them ("1,437 years later"), optional
+  **duration** (start and end), **own color** and **linked card** (click to
+  open). The **horizontal view** shows events as **bars** in separate lanes
+  where they overlap, with zoom from millennia down to days. Character
+  birthdays, quests and campaign sessions included.
 - **Writing:** books with chapters, word count, safe autosave, chapter
   revisions (up to 5 per chapter). A spellchecker underlines misspelled
   words, with suggestions on right-click.

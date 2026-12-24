@@ -10,6 +10,27 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.34 — Linha do tempo visual: cards, duração e barras (2026-12-24)
+
+### Novo
+
+- **Linha do tempo visual** (referência: reel do LegendKeeper que o laderic mandou, escolha dele "Faz a linha do tempo visual completa"): os eventos viram **cards num eixo vertical** com marcador em losango, a **data à esquerda do eixo** e o **salto de tempo escrito** entre um evento e o anterior ("1.437 anos depois", "5 meses depois", "no mesmo dia"), calculado pelo **calendário de fantasia do mundo**. Cada card tem **imagem de capa** (capa própria do evento ou a do card ligado; sem foto, a imagem base do tipo), ícone, título, data e descrição — no tema pergaminho do Atlas. Evento antigo sem capa continua aparecendo normal, sem imagem quebrada.
+- **Evento com duração**: no criar/editar, marcar **"Evento com duração (tem fim)"** e escolher a data do fim — guerra de **2 anos**, era de **504 anos**. A duração aparece escrita no card ("Sexta, 1 de Janeiro, ano 2560 – Quinta, 1 de Janeiro, ano 2562 (2 anos)"). Fim antes do começo é recusado com aviso. Evento pontual continua igual.
+- **Vista horizontal de duração e sobreposição**: alternador **Vertical/Horizontal** nos eventos. Na horizontal, cada evento vira uma **barra sobre a grade do tempo** (marcas de ano tracejadas), os longos ocupam faixas compridas, os pontuais viram marcas curtas e os que **se sobrepõem ficam em faixas separadas**, sem esconder um ao outro. **Zoom** com botões −/+/⛶ (e Ctrl+roda do mouse) comprime milênios na tela ou aproxima até os dias, rolando para o lado.
+- **Evento ligado a card com cor própria**: no formulário, **card ligado**, **capa do evento** (da biblioteca de imagens) e **cor do evento** (cores prontas ou cor livre) — a cor aparece no marcador, no topo do card e na barra. **Clicar no evento abre o card ligado** (na vertical e na horizontal); sem card, clicar abre a edição. Agora também dá para **editar um evento** existente (botão ✎), não só criar e apagar.
+- **Modo jogador**: trecho `||secreto||` do título/descrição some, evento ligado a **card secreto perde o vínculo e a capa** na vista do jogador e na **cópia exportada** (a imagem nem viaja no arquivo), e a tela fica **só leitura** (sem formulário nem configurar calendário). Aniversários, missões, sessões e o calendário (meses, dias da semana, luas, data atual) continuam como estavam. Passo da linha do tempo do **tutorial atualizado**.
+
+### Limitações
+
+- Na vista horizontal com milênios na tela, um evento curto (2 anos numa história de 5.000) vira uma marquinha sem nome dentro — o nome está no balãozinho ao passar o mouse e aparece ao aproximar o zoom. É a compressão honesta da escala.
+- A capa do evento é escolhida entre as imagens já na biblioteca do mundo; para uma imagem nova, adicione antes na Galeria/Biblioteca.
+- Grade de calendário mensal e eras/calendários prontos (do mesmo vídeo) ficam para uma próxima rodada, como combinado.
+
+### Testes
+
+- Núcleo **615/615** (6 novos em `v0634.test.ts`: migração v24 e ensure idempotente, duração/salto escritos em pt/en, barras com sobreposição em faixas e zoom, criar/editar com duração/cor/capa/card e recusas, save levando tudo, save antigo sem as colunas importando pontual, modo jogador e cópia sem vazar card/capa/trecho secretos, textos pt/en); mobile **60/60**; typechecks do desktop e do mobile verdes. Migração **v24** (colunas anuláveis em `timeline_events`; evento antigo continua pontual, sem cor e sem capa).
+- Sonda no app empacotado com cliques reais: criar evento com duração/cor/capa/card ligado **pela tela**, card com capa e "(2 anos)", salto "4.436 anos depois", alternar para horizontal e ver as barras, zoom esticando, enquadrar, clicar na barra e abrir o card ligado, modo jogador sem card/trecho secretos e sem formulário, sair e o formulário voltar — **18/18**, sem erros de console. Capturas conferidas.
+
 ## 0.6.33 — Ctrl+Z desfaz a marcação de trecho secreto (2026-12-23)
 
 ### Corrigido
