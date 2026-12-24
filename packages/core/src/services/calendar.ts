@@ -1,4 +1,4 @@
-import type { CardBirthdayValue, FantasyDate, FantasyMoon, WorldCalendar } from '../types'
+import type { CardBirthdayValue, FantasyDate, FantasyEra, FantasyMoon, WorldCalendar } from '../types'
 import type { Locale } from '../locales'
 import { translate } from '../locales'
 
@@ -77,19 +77,65 @@ export function fantasyWeekday(calendar: WorldCalendar, date: FantasyDate): stri
 }
 
 /**
+ * Era de um ano absoluto (0.6.36) e o ano dentro dela. Era normal cobre
+ * do `startYear` até a próxima era normal começar; ano dentro dela é
+ * `year - startYear + 1`. Era regressiva (`backward`) cobre os anos
+ * ANTES do `startYear`, contando para trás: `startYear - year` (ano 99
+ * com começo em 100 = ano 1 da era de antes). Sem era para o ano,
+ * devolve null e a data fica como sempre foi.
+ */
+export function eraForYear(
+  calendar: WorldCalendar,
+  year: number,
+): { era: FantasyEra; yearInEra: number } | null {
+  const eras = calendar.eras ?? []
+  if (eras.length === 0 || !Number.isInteger(year) || year < 1) return null
+  // Era normal mais recente que já começou vence.
+  let best: FantasyEra | null = null
+  for (const era of eras) {
+    if (era.backward) continue
+    if (era.startYear <= year && (best === null || era.startYear > best.startYear)) best = era
+  }
+  if (best) return { era: best, yearInEra: year - best.startYear + 1 }
+  // Nenhuma era normal começou: vale a regressiva cujo começo está
+  // mais perto (o menor startYear ainda no futuro).
+  let back: FantasyEra | null = null
+  for (const era of eras) {
+    if (!era.backward) continue
+    if (era.startYear > year && (back === null || era.startYear < back.startYear)) back = era
+  }
+  if (back) return { era: back, yearInEra: back.startYear - year }
+  return null
+}
+
+/** "ano 501 11E" / "year 501 11E" — sem era, o ano absoluto de sempre. */
+function yearLabel(calendar: WorldCalendar, year: number, locale: Locale): string {
+  const found = eraForYear(calendar, year)
+  if (!found) return locale === 'en' ? `year ${year}` : `ano ${year}`
+  return locale === 'en'
+    ? `year ${found.yearInEra} ${found.era.abbr}`
+    : `ano ${found.yearInEra} ${found.era.abbr}`
+}
+
+/**
  * "15 de Março, ano 342" — com o dia da semana quando o calendário tem.
  * Em inglês (0.6.7): "Sunday, March 15, year 342". Os nomes de mês e de
  * dia da semana são os do calendário (conteúdo do mundo) — o idioma só
  * muda o formato. Sem `locale`, o português fica exatamente como antes.
+ * Com eras (0.6.36), o ano vira o ano dentro da era: "ano 501 11E".
  */
 export function formatFantasyDate(calendar: WorldCalendar, date: FantasyDate, locale: Locale = 'pt-BR'): string {
   const month = calendar.months[date.month]
   const monthName = month ? month.name : locale === 'en' ? `Month ${date.month + 1}` : `Mês ${date.month + 1}`
   const weekday = fantasyWeekday(calendar, date)
   if (locale === 'en') {
-    return weekday ? `${weekday}, ${monthName} ${date.day}, year ${date.year}` : `${monthName} ${date.day}, year ${date.year}`
+    return weekday
+      ? `${weekday}, ${monthName} ${date.day}, ${yearLabel(calendar, date.year, locale)}`
+      : `${monthName} ${date.day}, ${yearLabel(calendar, date.year, locale)}`
   }
-  return weekday ? `${weekday}, ${date.day} de ${monthName}, ano ${date.year}` : `${date.day} de ${monthName}, ano ${date.year}`
+  return weekday
+    ? `${weekday}, ${date.day} de ${monthName}, ${yearLabel(calendar, date.year, locale)}`
+    : `${date.day} de ${monthName}, ${yearLabel(calendar, date.year, locale)}`
 }
 
 /**
@@ -106,9 +152,9 @@ export function formatFantasyDateShort(
   const month = calendar.months[date.month]
   const monthName = month ? month.name : locale === 'en' ? `Month ${date.month + 1}` : `Mês ${date.month + 1}`
   if (locale === 'en') {
-    return date.year ? `${monthName} ${date.day}, year ${date.year}` : `${monthName} ${date.day}`
+    return date.year ? `${monthName} ${date.day}, ${yearLabel(calendar, date.year, locale)}` : `${monthName} ${date.day}`
   }
-  return date.year ? `${date.day} de ${monthName}, ano ${date.year}` : `${date.day} de ${monthName}`
+  return date.year ? `${date.day} de ${monthName}, ${yearLabel(calendar, date.year, locale)}` : `${date.day} de ${monthName}`
 }
 
 /**
@@ -216,10 +262,35 @@ export function parseCalendarConfig(raw: unknown): WorldCalendar {
     }
     if (isValidFantasyDate({ months: monthsOut, weekdays: [], moons: [] }, candidate)) currentDate = candidate
   }
+  // Eras (0.6.36): sigla e nome não vazios, ano de começo inteiro ≥ 1;
+  // ordenadas pelo começo e sem repetir sigla+começo. Configuração
+  // antiga sem o campo continua sem era nenhuma.
+  const erasRaw = Array.isArray(obj.eras)
+    ? (obj.eras as unknown[])
+        .map((e) => {
+          if (typeof e !== 'object' || e === null) return null
+          const ee = e as Record<string, unknown>
+          const abbr = typeof ee.abbr === 'string' ? ee.abbr.trim().slice(0, 12) : ''
+          const name = typeof ee.name === 'string' ? ee.name.trim().slice(0, 80) : ''
+          const startYear =
+            typeof ee.startYear === 'number' && Number.isFinite(ee.startYear) ? Math.floor(ee.startYear) : 0
+          if (!abbr || !name || startYear < 1) return null
+          const era: FantasyEra = { abbr, name, startYear }
+          if (ee.backward === true) era.backward = true
+          return era
+        })
+        .filter((e): e is FantasyEra => e !== null)
+    : []
+  const eras: FantasyEra[] = []
+  for (const era of erasRaw.sort((a, b) => a.startYear - b.startYear)) {
+    if (!eras.some((e) => e.abbr === era.abbr && e.startYear === era.startYear)) eras.push(era)
+    if (eras.length >= 50) break
+  }
   return {
     months: monthsOut,
     weekdays: weekdays.length > 0 ? weekdays : fallback.weekdays,
     moons,
+    ...(eras.length > 0 ? { eras } : {}),
     currentDate,
   }
 }
@@ -228,4 +299,85 @@ export function parseCalendarConfig(raw: unknown): WorldCalendar {
 export function countWords(text: string): number {
   const words = text.split(/\s+/).filter((w) => w !== '')
   return words.length
+}
+
+/**
+ * Calendários prontos (0.6.36): ponto de partida para configurar o
+ * mundo sem digitar mês por mês. Aplicar um preset troca meses, dias
+ * da semana e luas — eras e data atual do mundo ficam como estão
+ * (quem aplica decide). Nomes genéricos, sem copiar sistema de
+ * terceiros: o gregoriano é o calendário real e o de fantasia é
+ * inventado aqui (13 meses de 28 dias, duas luas).
+ */
+export interface CalendarPreset {
+  id: 'gregorian' | 'fantasy'
+  months: { name: string; days: number }[]
+  weekdays: string[]
+  moons: FantasyMoon[]
+}
+
+export function calendarPresets(locale: Locale = 'pt-BR'): CalendarPreset[] {
+  const monthNames = locale === 'en' ? DEFAULT_MONTH_NAMES_EN : DEFAULT_MONTH_NAMES
+  const weekdays = locale === 'en' ? DEFAULT_WEEKDAYS_EN : DEFAULT_WEEKDAYS
+  const gregorianDays = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+  const fantasyNames =
+    locale === 'en'
+      ? ['Dawn', 'Sowing', 'Bloom', 'Sun', 'Harvest', 'Gold', 'Mist', 'Rain', 'Wind', 'Ember', 'Frost', 'Night', 'Turning']
+      : ['Alvorada', 'Semeadura', 'Flores', 'Sol', 'Colheita', 'Ouro', 'Névoa', 'Chuva', 'Vento', 'Brasa', 'Geada', 'Noite', 'Virada']
+  return [
+    {
+      id: 'gregorian',
+      months: monthNames.map((name, i) => ({ name, days: gregorianDays[i] })),
+      weekdays: [...weekdays],
+      moons: [{ name: locale === 'en' ? 'Moon' : 'Lua', cycleDays: 29 }],
+    },
+    {
+      id: 'fantasy',
+      months: fantasyNames.map((name) => ({ name, days: 28 })),
+      weekdays: [...weekdays],
+      moons: [
+        { name: locale === 'en' ? 'Greater Moon' : 'Lua Maior', cycleDays: 28 },
+        { name: locale === 'en' ? 'Lesser Moon' : 'Lua Menor', cycleDays: 14 },
+      ],
+    },
+  ]
+}
+
+/**
+ * Grade de um mês (0.6.36, vista de calendário): semanas de células na
+ * ordem dos dias da semana do calendário — `null` é o espaço vazio
+ * antes do dia 1 / depois do último dia. O dia 1 do ano 1 cai no
+ * primeiro dia da semana, como em `fantasyWeekday`.
+ */
+export function calendarMonthGrid(
+  calendar: WorldCalendar,
+  year: number,
+  month: number,
+): { weeks: (number | null)[][]; monthDays: number } {
+  const monthDays = calendar.months[month]?.days ?? 0
+  const columns = Math.max(1, calendar.weekdays.length)
+  if (monthDays < 1 || year < 1) return { weeks: [], monthDays: 0 }
+  const offset = ((fantasyDayNumber(calendar, { day: 1, month, year }) % columns) + columns) % columns
+  const cells: (number | null)[] = []
+  for (let i = 0; i < offset; i++) cells.push(null)
+  for (let d = 1; d <= monthDays; d++) cells.push(d)
+  while (cells.length % columns !== 0) cells.push(null)
+  const weeks: (number | null)[][] = []
+  for (let i = 0; i < cells.length; i += columns) weeks.push(cells.slice(i, i + columns))
+  return { weeks, monthDays }
+}
+
+/** Mês anterior/seguinte na grade, virando o ano (nunca antes do ano 1). */
+export function shiftCalendarMonth(
+  calendar: WorldCalendar,
+  year: number,
+  month: number,
+  delta: number,
+): { year: number; month: number } {
+  const total = calendar.months.length
+  if (total < 1) return { year, month }
+  const index = year * total + month + delta
+  const nextYear = Math.floor(index / total)
+  if (nextYear < 1) return { year: 1, month: 0 }
+  return { year: nextYear, month: index - nextYear * total }
 }
