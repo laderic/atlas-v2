@@ -3,7 +3,7 @@ import type { Book, BookDesign, Chapter, ChapterImage, ChapterRevision } from '.
 import { normalizeBookDesign } from './bookDesign'
 import { countWords } from './calendar'
 import { newId } from './store'
-import { stripSecretText, type PlayerViewOptions } from './secrets'
+import { secretCardTitles, stripSecretMentions, stripSecretText, type PlayerViewOptions } from './secrets'
 
 /**
  * Escrita (Fase 3, 0.4.0): livros por mundo, com capítulos de texto simples
@@ -165,8 +165,15 @@ export function listChapters(db: SqliteDatabase, bookId: string, opts?: PlayerVi
   const rows = db.prepare(`SELECT * FROM chapters WHERE book_id = ? ORDER BY position, created_at`).all(bookId) as Record<string, unknown>[]
   const chapters = rows.map(rowToChapter)
   if (!opts?.playerMode) return chapters
-  // Trecho ||…|| no capítulo também é segredo no modo jogador.
-  return chapters.map((c) => ({ ...c, title: stripSecretText(c.title), content: stripSecretText(c.content) }))
+  // Trecho ||…|| no capítulo também é segredo no modo jogador, e a
+  // menção `@CardSecreto` sai inteira (0.6.31) — o nome não aparece.
+  const book = getBook(db, bookId)
+  const secretTitles = book ? secretCardTitles(db, book.worldId) : []
+  return chapters.map((c) => ({
+    ...c,
+    title: stripSecretText(c.title),
+    content: stripSecretMentions(stripSecretText(c.content), secretTitles),
+  }))
 }
 
 export function getChapter(db: SqliteDatabase, id: string): Chapter | null {

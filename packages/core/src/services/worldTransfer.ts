@@ -18,7 +18,7 @@
 import type { SqliteDatabase } from '../db/database'
 import { ensure0610, ensure0611, ensure0617, ensure061Tables, ensure0621, ensure0624, ensure0627, ensure0629, ensure068, ensureBaseSchema, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
 import { indexCard, rowToCard, syncCardLinks } from './store'
-import { stripSecretContent, stripSecretText, stripSecretValue } from './secrets'
+import { stripSecretContent, stripSecretMentions, stripSecretText, stripSecretValue } from './secrets'
 import { extractTags } from './content'
 
 export const BACKUP_FORMAT = 'atlas-backup'
@@ -647,9 +647,16 @@ export function filterTablesForPlayer(
   const chapterIds = new Set(
     rowsOf('chapters').filter((r) => bookIds.has(String(r.book_id))).map((r) => String(r.id)),
   )
+  const secretTitles = rowsOf('cards')
+    .filter((r) => inWorld(r) && secretIds.has(String(r.id)))
+    .map((r) => String(r.title ?? ''))
   out.chapters = rowsOf('chapters').map((r) =>
     bookIds.has(String(r.book_id))
-      ? { ...r, title: stripSecretText(String(r.title ?? '')), content: stripSecretText(String(r.content ?? '')) }
+      ? {
+          ...r,
+          title: stripSecretText(String(r.title ?? '')),
+          content: stripSecretMentions(stripSecretText(String(r.content ?? '')), secretTitles),
+        }
       : r,
   )
   // Histórico fora: revisão/versão antiga pode conter o segredo.

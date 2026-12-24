@@ -21,8 +21,8 @@
  * origem (núcleo/main), não só esconder na tela — busca, menções,
  * quadro, pins e exportações passam pelo mesmo filtro.
  */
-import type { Card } from '../types'
-import { stripSecretContent } from './content'
+import type { Card, CardContent } from '../types'
+import { docText, stripSecretContent } from './content'
 
 export { stripSecretContent }
 
@@ -66,8 +66,29 @@ export function stripSecretText(text: string): string {
     .trim()
 }
 
-/** Remove trechos secretos de qualquer valor (strings, listas, objetos). */
-export function stripSecretValue<T>(value: T): T {
+/**
+ * Resumo curto do card para o cartãozinho da menção (0.6.31): as
+ * primeiras linhas do texto, SEM trecho secreto em nenhum modo — o
+ * cartão é uma espiada rápida ao passar o mouse, e segredo não vaza
+ * numa espiada (no modo jogador o texto já chega limpo do main, e
+ * aqui a limpeza é a segunda trava). Menções viram o nome puro, sem
+ * o `@`, para ler como frase.
+ */
+export function mentionSummaryText(
+  content: CardContent | null | undefined,
+  maxLength = 220,
+): string {
+  const clean = stripSecretText(docText(content))
+    .replace(/@(?=\S)/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (clean.length <= maxLength) return clean
+  const cut = clean.slice(0, maxLength)
+  const lastSpace = cut.lastIndexOf(' ')
+  return `${(lastSpace > maxLength * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`
+}
+
+/** Remove trechos secretos de qualquer valor (strings, listas, objetos). */export function stripSecretValue<T>(value: T): T {
   if (typeof value === 'string') return stripSecretText(value) as T
   if (Array.isArray(value)) return value.map((v) => stripSecretValue(v)) as T
   if (value && typeof value === 'object') {
@@ -115,6 +136,22 @@ export function playerCards(cards: Card[], secretCardIds: ReadonlySet<string>): 
   return out
 }
 
+/**
+ * Remove menções `@Título` a cards secretos de um texto puro
+ * (capítulo, 0.6.31): no documento do card a menção é um nó e sai
+ * inteira; no capítulo ela é texto, e o nome do segredo não pode
+ * ficar aparecendo no modo jogador nem na cópia exportada. Texto
+ * livre citando o nome sem o `@` continua sendo responsabilidade de
+ * quem escreve (marcar com `||…||`), como desde a 0.6.28.
+ */
+export function stripSecretMentions(text: string, secretTitles: readonly string[]): string {
+  let out = text
+  for (const title of [...secretTitles].filter(Boolean).sort((a, b) => b.length - a.length)) {
+    out = out.split(`@${title}`).join('')
+  }
+  return out.replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+([.,;:!?])/g, '$1')
+}
+
 import type { SqliteDatabase } from '../db/database'
 
 /** Ids dos cards secretos de um mundo (ou de todos, sem `worldId`). */
@@ -129,6 +166,16 @@ export function secretCardIds(db: SqliteDatabase, worldId?: string): Set<string>
       : db.prepare(`SELECT id FROM cards WHERE secret = 1`).all()
   ) as { id: string }[]
   return new Set(rows.map((r) => String(r.id)))
+}
+
+/** Títulos dos cards secretos de um mundo (para limpar `@Título` de texto puro). */
+export function secretCardTitles(db: SqliteDatabase, worldId: string): string[] {
+  const cols = db.pragma('table_info(cards)') as { name: string }[]
+  if (!cols.some((c) => c.name === 'secret')) return []
+  const rows = db
+    .prepare(`SELECT title FROM cards WHERE world_id = ? AND secret = 1`)
+    .all(worldId) as { title: string }[]
+  return rows.map((r) => String(r.title)).filter(Boolean)
 }
 
 /**

@@ -499,6 +499,92 @@ export function replaceRange(text: string, start: number, end: number, replaceme
   return text.slice(0, start) + replacement + text.slice(end)
 }
 
+/* -------- menções em linha num texto puro (0.6.31) -------- */
+
+/**
+ * Um pedaço de texto puro já separado para a tela pintar num texto só:
+ * texto comum, menção `@Título` (azul, com o id do card) ou tag
+ * `#tag` (laranja). É a mesma regra da leitura antiga do capítulo,
+ * agora no núcleo para capítulo, documento de texto e o fundo do
+ * editor pintarem igual — e para o modo jogador funcionar sozinho:
+ * card secreto não está na lista de cards, então `@Segredo` não casa
+ * com título nenhum e fica texto comum, sem link nem cartãozinho.
+ */
+export type InlineSegment =
+  | { kind: 'text'; text: string }
+  | { kind: 'mention'; text: string; cardId: string; label: string }
+  | { kind: 'tag'; text: string; tag: string }
+
+export function parseInlineMentions(
+  text: string,
+  cards: readonly { id: string; title: string }[],
+): InlineSegment[] {
+  if (text === '') return []
+  const byTitle = new Map<string, string>()
+  for (const c of cards) {
+    if (c.title !== '' && !byTitle.has(c.title)) byTitle.set(c.title, c.id)
+  }
+  const titles = [...byTitle.keys()].sort((a, b) => b.length - a.length)
+  const escaped = titles.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const pattern =
+    escaped.length > 0
+      ? new RegExp(`@(${escaped.join('|')})|#([\\p{L}\\p{N}_-]+)`, 'gu')
+      : /#([\p{L}\p{N}_-]+)/gu
+  const out: InlineSegment[] = []
+  let last = 0
+  for (const m of text.matchAll(pattern)) {
+    const idx = m.index ?? 0
+    if (idx > last) out.push({ kind: 'text', text: text.slice(last, idx) })
+    if (m[1] !== undefined) {
+      out.push({ kind: 'mention', text: m[0], cardId: byTitle.get(m[1])!, label: m[1] })
+    } else {
+      const tag = normalizeTag(m[2] ?? '')
+      out.push(tag ? { kind: 'tag', text: m[0], tag } : { kind: 'text', text: m[0] })
+    }
+    last = idx + m[0].length
+  }
+  if (last < text.length) out.push({ kind: 'text', text: text.slice(last) })
+  return out
+}
+
+/**
+ * Os mesmos pedaços, mas a partir do documento do card (0.6.31): o
+ * fundo pintado do editor de texto único. Espelha o `docText` linha a
+ * linha (mesmo texto, mesmas quebras, parágrafo final só de tags
+ * fora), mas a menção carrega o id do nó — título repetido ou rótulo
+ * antigo não troca o card do cartãozinho.
+ */
+export function docInlineSegments(
+  content: CardContent | TiptapNode | null | undefined,
+): InlineSegment[] {
+  const doc = asDoc(content)
+  const tags = tagParagraph(doc)
+  const lines: InlineSegment[][] = []
+  for (const p of doc.content ?? []) {
+    if (p.type !== 'paragraph' || p === tags) continue
+    const line: InlineSegment[] = []
+    for (const n of p.content ?? []) {
+      if (n.type === 'text') {
+        if (n.text) line.push({ kind: 'text', text: n.text })
+      } else if (n.type === 'mention') {
+        const label = String(n.attrs?.label ?? '')
+        line.push({ kind: 'mention', text: `@${label}`, cardId: String(n.attrs?.id ?? ''), label })
+      } else if (n.type === 'tagMention') {
+        const label = String(n.attrs?.label ?? '')
+        line.push({ kind: 'tag', text: `#${label}`, tag: normalizeTag(label) })
+      }
+    }
+    lines.push(line)
+  }
+  while (lines.length > 1 && lines[lines.length - 1]!.length === 0) lines.pop()
+  const out: InlineSegment[] = []
+  lines.forEach((line, i) => {
+    if (i > 0) out.push({ kind: 'text', text: '\n' })
+    out.push(...line)
+  })
+  return out
+}
+
 /* ---------------- trechos secretos ||…|| (0.6.28) ---------------- */
 
 /**
