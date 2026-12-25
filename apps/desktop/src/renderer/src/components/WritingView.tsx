@@ -8,6 +8,7 @@ import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { ConfirmDialog } from './ConfirmDialog'
 import { MentionTextarea, backdropFromPlainText } from './MentionHover'
+import { RepeatedWordsPanel } from './RepeatedWordsPanel'
 
 // Diagramação e capa (0.6.17): carregada sob demanda — traz o pdf-lib
 // (medidor de fontes) e não pesa a abertura do editor.
@@ -268,10 +269,13 @@ function ChapterEditor({
         )}
       </div>
       {!focus && (
-        <p className="text-sm text-muted">
-          {words} {words === 1 ? t('common.words.one') : t('common.words.other')}
-          {revisions.length > 0 && ` · ${revisions.length} ${revisions.length === 1 ? t('writing.revisions.count.one') : t('writing.revisions.count.other')}`}
-        </p>
+        <div className="flex items-start gap-3">
+          <p className="flex-1 text-sm text-muted">
+            {words} {words === 1 ? t('common.words.one') : t('common.words.other')}
+            {revisions.length > 0 && ` · ${revisions.length} ${revisions.length === 1 ? t('writing.revisions.count.one') : t('writing.revisions.count.other')}`}
+          </p>
+          <RepeatedWordsPanel text={text} />
+        </div>
       )}
       <label className="relative flex min-h-0 flex-1 flex-col">
         {/* Texto único (0.6.31): menção azul e tag laranja no próprio

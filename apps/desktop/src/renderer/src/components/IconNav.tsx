@@ -14,7 +14,7 @@ import { useT } from '../store/locale'
  * Escrever livros, Eventos (quests/sessões) e Wiki. Na 0.6.1 entram Metas
  * diárias e Rádio (antes desabilitados).
  */
-export type NavSection = 'mundos' | 'cards' | 'mapas' | 'timeline' | 'quadros' | 'escrita' | 'fichas' | 'documentos' | 'dados' | 'pomodoro' | 'metas' | 'radio' | 'galeria' | 'biblioteca' | 'tags' | 'eventos' | 'wiki' | 'grafo' | 'importar' | 'configuracoes' | 'sobre'
+export type NavSection = 'mundos' | 'cards' | 'mapas' | 'timeline' | 'quadros' | 'escrita' | 'fichas' | 'documentos' | 'dados' | 'pomodoro' | 'metas' | 'radio' | 'galeria' | 'biblioteca' | 'tags' | 'eventos' | 'wiki' | 'grafo' | 'estatisticas' | 'revisao' | 'idiomas' | 'importar' | 'configuracoes' | 'sobre'
 
 interface NavItem {
   id: NavSection | string
@@ -112,6 +112,27 @@ const WORLD_ITEMS: NavItem[] = [
         <circle cx="18" cy="14" r="2" />
       </>,
     ),
+  },
+  {
+    // Estatísticas do mundo (0.6.38): o retrato do que já foi feito.
+    id: 'estatisticas',
+    labelKey: 'nav.estatisticas',
+    available: true,
+    icon: icon('M4 20V10|M10 20V4|M16 20v-7|M22 20H2'),
+  },
+  {
+    // Revisão do mundo (0.6.39): contradições e árvore de família.
+    id: 'revisao',
+    labelKey: 'nav.revisao',
+    available: true,
+    icon: icon('M12 3v3|M12 18v3|M5.6 5.6l2.2 2.2|M16.2 16.2l2.2 2.2|M3 12h3|M18 12h3|M5.6 18.4l2.2-2.2|M16.2 7.8l2.2-2.2|M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z'),
+  },
+  {
+    // Língua inventada (0.6.39): dicionário, alfabeto e tradutor.
+    id: 'idiomas',
+    labelKey: 'nav.idiomas',
+    available: true,
+    icon: icon('M4 5h9|M8.5 3v2c0 4-2.5 7.5-5.5 9|M5.5 8.5c1.5 3 4.5 5.5 7.5 6.5|M13 21l4.5-10L22 21|M14.8 17h5.4'),
   },
   {
     id: 'eventos',

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { MapPath, MapPin, MapStamp, PathStyle, TerrainGrid, TerrainKind, TerrainPoint, WorldMap } from '@atlas/core'
+import type { MapFog, MapPath, MapPin, MapRegion, MapStamp, PathStyle, TerrainGrid, TerrainKind, TerrainPoint, WorldMap } from '@atlas/core'
 import {
   PATH_STYLES,
   TERRAIN_KINDS,
@@ -26,6 +26,8 @@ import {
   toggleStampSelection,
   terrainLabel,
   terrainCodeForKind,
+  paintFog,
+  fogHiddenCount,
 } from '@atlas/core/browser'
 import { MAP_STAMP_CATEGORIES, stampUrl } from '../lib/mapStamps'
 import { drawMapPath, pathSvgD } from '../lib/mapPathsCanvas'
@@ -35,6 +37,7 @@ import { drawTerrainGrid } from '../lib/terrainGridCanvas'
 import { useLocale, useT } from '../store/locale'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
+import { usePlayerMode } from '../store/player'
 import { ImportByLink } from './ImportByLink'
 import { LoadingState } from './LoadingState'
 
@@ -122,6 +125,7 @@ function MapPathShape({
  */
 export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string; onOpenCard: (id: string) => void; focusMapId?: string | null }) {
   const t = useT()
+  const readOnly = usePlayerMode()
   const locale = useLocale((s) => s.locale)
   const { cards, cardTypes, media, addMediaItem, loadMedia, ensureMediaItems } = useWorkspace()
   const [maps, setMaps] = useState<WorldMap[]>([])
@@ -239,6 +243,21 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     terrainTool === 'mark'
   const terrainCanvasRef = useRef<HTMLCanvasElement>(null)
   // Posição otimista enquanto um pin/carimbo é arrastado.
+  // Mapa aninhado, regiões e névoa (0.6.39): trilha mundo > cidade >
+  // masmorra, polígonos nomeados e a névoa que esconde do jogador.
+  const [trail, setTrail] = useState<string[]>([])
+  const [regions, setRegions] = useState<MapRegion[]>([])
+  const [showRegions, setShowRegions] = useState(true)
+  const [regionDraft, setRegionDraft] = useState<{ x: number; y: number }[] | null>(null)
+  const [regionName, setRegionName] = useState('')
+  const [regionColor, setRegionColor] = useState('#b5542d')
+  const [regionCardId, setRegionCardId] = useState('')
+  const [selectedRegionId, setSelectedRegionId] = useState<string | null>(null)
+  const [fog, setFog] = useState<MapFog | null>(null)
+  const [fogTool, setFogTool] = useState<'paint' | 'erase' | null>(null)
+  const [fogBrush, setFogBrush] = useState(0.09)
+  const fogDraftRef = useRef<MapFog | null>(null)
+  const fogCanvasRef = useRef<HTMLCanvasElement>(null)
   const [dragPos, setDragPos] = useState<{ id: string; kind: 'pin' | 'stamp'; x: number; y: number } | null>(null)
 
   const activeMap = maps.find((m) => m.id === activeMapId) ?? null
@@ -302,10 +321,12 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     let cancelled = false
     void (async () => {
       try {
-        const [p, s, pa] = await Promise.all([
+        const [p, s, pa, rg, fg] = await Promise.all([
           safeCall(t('maps.pins.loadError'), () => window.atlas.maps.pins(activeMapId)),
           safeCall(t('maps.stamps.loadError'), () => window.atlas.maps.stamps(activeMapId)),
           safeCall(t('maps.paths.loadError'), () => window.atlas.maps.paths(activeMapId)),
+          safeCall(t('maps.pins.loadError'), () => window.atlas.maps.regions(activeMapId)),
+          safeCall(t('maps.pins.loadError'), () => window.atlas.maps.fog(activeMapId)),
         ])
         // A grade só existe em mapa desenhado: em mapa de imagem o
         // `terrainGrid` falha — e o erro NÃO pode derrubar os pins e os
@@ -323,6 +344,8 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
           setPins(p)
           setStamps(s)
           setPaths(pa)
+          setRegions(rg)
+          setFog(fg)
           setTerrainGrid(grid)
         }
       } catch {
@@ -352,6 +375,10 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     stampBrushRef.current = null
     setMapUndo([])
     setPinMenu(null)
+    setRegionDraft(null)
+    setSelectedRegionId(null)
+    setFogTool(null)
+    fogDraftRef.current = null
     setPan({ x: 0, y: 0 })
     setZoom(1)
     return () => {
@@ -375,6 +402,50 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     })
     return () => cancelAnimationFrame(raf)
   }, [terrainGrid, draftGrid, activeMap])
+
+  // Névoa (0.6.39): desenhada num canvas acima de tudo (inclusive pins).
+  // Mestre vê translúcida para editar; jogador vê opaca — esconde mesmo.
+  useEffect(() => {
+    const canvas = fogCanvasRef.current
+    if (!canvas || !activeMap || !fog) return
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    ctx.clearRect(0, 0, canvas.width, canvas.height)
+    const cellW = canvas.width / fog.cols
+    const cellH = canvas.height / fog.rows
+    // Desenha as células num canvas temporário e borra a borda: névoa
+    // de verdade, não grade quadriculada. O miolo continua opaco no
+    // modo jogador (desenha duas vezes para fechar o borrão).
+    const tmp = document.createElement('canvas')
+    tmp.width = canvas.width
+    tmp.height = canvas.height
+    const tctx = tmp.getContext('2d')
+    if (!tctx) return
+    tctx.fillStyle = readOnly ? 'rgba(38, 32, 28, 1)' : 'rgba(74, 62, 96, 0.55)'
+    for (let row = 0; row < fog.rows; row++) {
+      for (let col = 0; col < fog.cols; col++) {
+        if (fog.data[row * fog.cols + col] === '1') {
+          tctx.fillRect(col * cellW - 0.5, row * cellH - 0.5, cellW + 1, cellH + 1)
+        }
+      }
+    }
+    ctx.filter = 'blur(9px)'
+    ctx.drawImage(tmp, 0, 0)
+    ctx.drawImage(tmp, 0, 0)
+    ctx.filter = 'none'
+  }, [fog, activeMap, readOnly])
+
+  /** Entra no mapa aninhado que o pin abre (0.6.39), guardando a trilha. */
+  const openNestedMap = (pin: MapPin) => {
+    if (!pin.targetMapId || !activeMapId) return
+    if (!maps.some((m) => m.id === pin.targetMapId)) return
+    setTrail((prev) => {
+      const base = prev.length > 0 && prev[prev.length - 1] === activeMapId ? prev : [activeMapId]
+      return [...base, pin.targetMapId as string]
+    })
+    setActiveMapId(pin.targetMapId)
+    setPinMenu(null)
+  }
 
   const createDrawnMap = async () => {
     const name = newMapName.trim()
@@ -613,6 +684,22 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     }
     if (action === 'ignore') return
     setPinMenu(null)
+    // Região e névoa (0.6.39) vencem as outras ferramentas enquanto
+    // estão na mão — o clique marca o canto / pinta a névoa.
+    if (regionDraft !== null && activeMap) {
+      const point = pointFromEvent(e)
+      if (point) setRegionDraft([...regionDraft, point])
+      return
+    }
+    if (fogTool && activeMap && fog) {
+      const point = pointFromEvent(e)
+      if (!point) return
+      const painted = paintFog(fog, point.x, point.y, fogBrush, fogTool === 'erase')
+      fogDraftRef.current = painted
+      setFog(painted)
+      ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+      return
+    }
     // Caminho (0.3.4): vale em mapa desenhado e de imagem — começa o traçado.
     if (action === 'path' && pathStyle && activeMap) {
       const point = pointFromEvent(e)
@@ -686,6 +773,14 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
       if (hover) setHoverPoint(hover)
     }
     // Traçado de caminho em andamento (0.3.4): um ponto a cada ~4 px de mapa.
+    if (fogDraftRef.current && fogTool) {
+      const point = pointFromEvent(e)
+      if (!point) return
+      const painted = paintFog(fogDraftRef.current, point.x, point.y, fogBrush, fogTool === 'erase')
+      fogDraftRef.current = painted
+      setFog(painted)
+      return
+    }
     const draft = pathDraftRef.current
     if (draft && activeMap) {
       const point = pointFromEvent(e)
@@ -739,6 +834,14 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   }
 
   const onMapPointerUp = (e: React.PointerEvent) => {
+    if (fogDraftRef.current) {
+      const done = fogDraftRef.current
+      fogDraftRef.current = null
+      void safeCall(t('maps.pins.loadError'), () => window.atlas.maps.saveFog(done))
+        .then((saved) => setFog(saved))
+        .catch(() => undefined)
+      return
+    }
     const paint = paintRef.current
     paintRef.current = null
     if (paint) {
@@ -974,7 +1077,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     if (e.button !== 0) return
     // Com uma ferramenta de desenho na mão (0.3.6), o clique vai para o
     // mapa — não abre o menu do pin nem arrasta o pin: a ferramenta age.
-    if (mapToolActive) return
+    if (mapToolActive || regionDraft !== null || fogTool) return
     e.stopPropagation()
     setPinMenu(null)
     pinDrag.current = { id: pin.id, startX: e.clientX, startY: e.clientY, origX: pin.x, origY: pin.y, moved: false }
@@ -1017,7 +1120,9 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
         setPinMenu(null)
         setSelectedPinId(pin.id)
         setSelectedStampIds([])
-        onOpenCard(pin.cardId)
+        // Pin com mapa aninhado (0.6.39): 2 cliques entram no mapa.
+        if (pin.targetMapId) openNestedMap(pin)
+        else onOpenCard(pin.cardId)
         return
       }
       pinClickRef.current = {
@@ -1051,7 +1156,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     // Com uma ferramenta de desenho na mão (0.3.6), o clique vai para o
     // mapa — não arrasta o carimbo: a ferramenta age, mesmo clicando em
     // cima dele.
-    if (mapToolActive) return
+    if (mapToolActive || regionDraft !== null || fogTool) return
     e.stopPropagation()
     stampDrag.current = { id: stamp.id, startX: e.clientX, startY: e.clientY, origX: stamp.x, origY: stamp.y, moved: false, shift: e.shiftKey }
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
@@ -1332,7 +1437,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                   className={`min-w-0 flex-1 rounded px-3 py-2 text-left text-sm ${
                     map.id === activeMapId ? 'bg-raised font-medium' : 'hover:bg-raised'
                   }`}
-                  onClick={() => setActiveMapId(map.id)}
+                  onClick={() => { setTrail([map.id]); setActiveMapId(map.id) }}
                 >
                   <span className="block truncate">{map.name}</span>
                   <span className="block text-xs text-muted">{map.kind === 'drawn' ? t('maps.kind.drawn') : t('maps.kind.image')}</span>
@@ -1873,6 +1978,180 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
               </span>
             </div>
 
+            {/* Trilha do mapa aninhado (0.6.39): mundo > cidade > masmorra */}
+            {trail.length > 1 && (
+              <nav className="flex flex-wrap items-center gap-1 text-sm" aria-label="trilha">
+                {trail.map((id, i) => {
+                  const m = maps.find((x) => x.id === id)
+                  if (!m) return null
+                  return (
+                    <span key={`${id}-${i}`} className="flex items-center gap-1">
+                      {i > 0 && <span className="text-muted">›</span>}
+                      <button
+                        className={`rounded px-2 py-0.5 ${i === trail.length - 1 ? 'bg-raised font-medium' : 'text-muted hover:text-accent'}`}
+                        onClick={() => {
+                          setTrail(trail.slice(0, i + 1))
+                          setActiveMapId(id)
+                        }}
+                      >
+                        {m.name}
+                      </button>
+                    </span>
+                  )
+                })}
+              </nav>
+            )}
+
+            {/* Regiões e névoa (0.6.39) */}
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-3 py-2 text-sm">
+              <span className="font-medium">{t('maps.regions.title')}</span>
+              <label className="flex items-center gap-1.5">
+                <input type="checkbox" checked={showRegions} onChange={(e) => setShowRegions(e.target.checked)} />
+                {t('maps.regions.show')}
+              </label>
+              {!readOnly && regionDraft === null && (
+                <button
+                  className="rounded bg-raised px-3 py-1.5 hover:text-accent"
+                  onClick={() => {
+                    setRegionDraft([])
+                    setFogTool(null)
+                    setTerrainKind(null)
+                    setTerrainEraser(false)
+                    setPathStyle(null)
+                    setSelectedStampAsset(null)
+                    setAddPinMode(false)
+                  }}
+                >
+                  {t('maps.regions.draw')}
+                </button>
+              )}
+              {!readOnly && regionDraft !== null && (
+                <>
+                  <span className="text-muted">{t('maps.regions.drawing', { count: regionDraft.length })}</span>
+                  <input
+                    className="w-40 rounded bg-raised px-2 py-1.5 outline-none"
+                    placeholder={t('maps.regions.namePlaceholder')}
+                    aria-label={t('maps.regions.namePlaceholder')}
+                    value={regionName}
+                    onChange={(e) => setRegionName(e.target.value)}
+                  />
+                  <input type="color" value={regionColor} onChange={(e) => setRegionColor(e.target.value)} aria-label={t('maps.regions.title')} className="h-8 w-10 cursor-pointer rounded bg-raised" />
+                  <select
+                    className="rounded bg-raised px-2 py-1.5 outline-none"
+                    value={regionCardId}
+                    onChange={(e) => setRegionCardId(e.target.value)}
+                    aria-label={t('maps.regions.card')}
+                  >
+                    <option value="">{t('maps.regions.noCard')}</option>
+                    {cards.map((c) => (
+                      <option key={c.id} value={c.id}>{c.title}</option>
+                    ))}
+                  </select>
+                  <button
+                    className="rounded bg-accent px-3 py-1.5 text-accent-ink disabled:opacity-50"
+                    disabled={regionDraft.length < 3 || !regionName.trim()}
+                    onClick={async () => {
+                      try {
+                        const region = await safeCall(t('maps.pin.addError'), () =>
+                          window.atlas.maps.createRegion({
+                            mapId: activeMap.id,
+                            name: regionName.trim(),
+                            color: regionColor,
+                            points: regionDraft,
+                            cardId: regionCardId || null,
+                          }),
+                        )
+                        setRegions((prev) => [...prev, region])
+                        setRegionDraft(null)
+                        setRegionName('')
+                        setRegionCardId('')
+                        setShowRegions(true)
+                      } catch {
+                        // toast já mostrado
+                      }
+                    }}
+                  >
+                    {t('maps.regions.finish')}
+                  </button>
+                  <button className="rounded bg-raised px-3 py-1.5" onClick={() => setRegionDraft(null)}>
+                    {t('maps.regions.cancel')}
+                  </button>
+                </>
+              )}
+              <span className="mx-1 h-5 w-px bg-line" aria-hidden />
+              <span className="font-medium">{t('maps.fog.title')}</span>
+              {!readOnly && (
+                <>
+                  <button
+                    className={`rounded px-3 py-1.5 ${fogTool === 'paint' ? 'bg-accent text-accent-ink' : 'bg-raised hover:text-accent'}`}
+                    onClick={() => {
+                      setFogTool(fogTool === 'paint' ? null : 'paint')
+                      setRegionDraft(null)
+                      setTerrainKind(null)
+                      setTerrainEraser(false)
+                      setPathStyle(null)
+                      setSelectedStampAsset(null)
+                      setAddPinMode(false)
+                    }}
+                  >
+                    {t('maps.fog.paint')}
+                  </button>
+                  <button
+                    className={`rounded px-3 py-1.5 ${fogTool === 'erase' ? 'bg-accent text-accent-ink' : 'bg-raised hover:text-accent'}`}
+                    onClick={() => setFogTool(fogTool === 'erase' ? null : 'erase')}
+                  >
+                    {t('maps.fog.erase')}
+                  </button>
+                  <input
+                    type="range"
+                    min={0.03}
+                    max={0.25}
+                    step={0.01}
+                    value={fogBrush}
+                    onChange={(e) => setFogBrush(Number(e.target.value))}
+                    aria-label={t('maps.fog.brush')}
+                    className="w-24"
+                  />
+                </>
+              )}
+              {fog && fogHiddenCount(fog) > 0 && (
+                <span className="text-xs text-muted">{t('maps.fog.hidden', { count: fogHiddenCount(fog) })}</span>
+              )}
+              {!readOnly && <span className="w-full text-xs text-muted">{t('maps.fog.hint')}</span>}
+            </div>
+
+            {selectedRegionId && (() => {
+              const region = regions.find((r) => r.id === selectedRegionId)
+              if (!region) return null
+              const linked = region.cardId ? cardById.get(region.cardId) : undefined
+              return (
+                <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-panel px-3 py-2 text-sm">
+                  <span className="h-4 w-4 rounded" style={{ backgroundColor: region.color }} aria-hidden />
+                  <span className="font-medium">{region.name}</span>
+                  {linked && (
+                    <button className="rounded bg-raised px-3 py-1.5 hover:text-accent" onClick={() => onOpenCard(linked.id)}>
+                      {linked.title}
+                    </button>
+                  )}
+                  {!readOnly && (
+                    <button
+                      className="rounded bg-raised px-3 py-1.5 text-danger"
+                      onClick={async () => {
+                        await safeCall(t('maps.pin.removeError'), () => window.atlas.maps.removeRegion(region.id))
+                        setRegions((prev) => prev.filter((r) => r.id !== region.id))
+                        setSelectedRegionId(null)
+                      }}
+                    >
+                      {t('maps.regions.delete')}
+                    </button>
+                  )}
+                  <button className="text-muted hover:text-ink" onClick={() => setSelectedRegionId(null)}>
+                    {t('maps.regions.cancel')}
+                  </button>
+                </div>
+              )
+            })()}
+
             {selectedStamp && stampDraft && (
               <div className="flex flex-wrap items-center gap-4 rounded-lg border border-line bg-panel px-3 py-2 text-sm">
                 <span className="font-medium">{t('maps.stamp.selected')}</span>
@@ -2162,6 +2441,69 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                   </svg>
                 )}
 
+                {/* Regiões nomeadas (0.6.39): polígono translúcido + nome */}
+                {(showRegions && regions.length > 0) || (regionDraft && regionDraft.length > 0) ? (
+                  <svg
+                    className="absolute inset-0 z-[8] h-full w-full"
+                    width={activeMap.width}
+                    height={activeMap.height}
+                    viewBox={`0 0 ${activeMap.width} ${activeMap.height}`}
+                    aria-hidden={!showRegions}
+                  >
+                    {showRegions &&
+                      regions.map((region) => {
+                        const pts = region.points.map((p) => `${p.x * activeMap.width},${p.y * activeMap.height}`).join(' ')
+                        const cx = region.points.reduce((sum, p) => sum + p.x, 0) / region.points.length
+                        const cy = region.points.reduce((sum, p) => sum + p.y, 0) / region.points.length
+                        return (
+                          <g key={region.id}>
+                            <polygon
+                              points={pts}
+                              fill={region.color}
+                              fillOpacity={selectedRegionId === region.id ? 0.42 : 0.26}
+                              stroke={region.color}
+                              strokeWidth={3}
+                              style={{ pointerEvents: regionDraft === null && !fogTool && !mapToolActive ? 'auto' : 'none', cursor: 'pointer' }}
+                              onPointerDown={(e) => {
+                                e.stopPropagation()
+                                setSelectedRegionId(region.id)
+                              }}
+                            />
+                            <text
+                              x={cx * activeMap.width}
+                              y={cy * activeMap.height}
+                              textAnchor="middle"
+                              fontSize={Math.max(20, activeMap.width / 55)}
+                              fontFamily="Georgia, serif"
+                              fill="#3d2c1e"
+                              stroke="#f3e9cf"
+                              strokeWidth={4}
+                              paintOrder="stroke"
+                              style={{ pointerEvents: 'none' }}
+                            >
+                              {region.name}
+                            </text>
+                          </g>
+                        )
+                      })}
+                    {regionDraft && regionDraft.length > 0 && (
+                      <g pointerEvents="none">
+                        <polyline
+                          points={regionDraft.map((p) => `${p.x * activeMap.width},${p.y * activeMap.height}`).join(' ')}
+                          fill={regionColor}
+                          fillOpacity={0.2}
+                          stroke={regionColor}
+                          strokeWidth={3}
+                          strokeDasharray="8 5"
+                        />
+                        {regionDraft.map((p, i) => (
+                          <circle key={i} cx={p.x * activeMap.width} cy={p.y * activeMap.height} r={8} fill={regionColor} stroke="#fff" strokeWidth={2} />
+                        ))}
+                      </g>
+                    )}
+                  </svg>
+                ) : null}
+
                 {/* Carimbos */}
                 {stamps.map((stamp) => {
                   const pos = stampPos(stamp)
@@ -2264,6 +2606,18 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                     </div>
                   )
                 })}
+                {/* Névoa (0.6.39): acima de pins e carimbos — no modo
+                    jogador esconde de verdade o que está embaixo. */}
+                {fog && fogHiddenCount(fog) > 0 && (
+                  <canvas
+                    ref={fogCanvasRef}
+                    width={activeMap.width}
+                    height={activeMap.height}
+                    className="pointer-events-none absolute inset-0 z-[35] h-full w-full"
+                    data-fog
+                    aria-hidden
+                  />
+                )}
               </div>
               <p className="pointer-events-none absolute bottom-2 left-3 z-40 text-xs text-muted">
                 {t('maps.footer')}
@@ -2300,12 +2654,50 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                 >
                   {t('maps.pin.openCard')}
                 </button>
+                {pin.targetMapId && maps.some((m) => m.id === pin.targetMapId) && (
+                  <button
+                    className="rounded px-2 py-1.5 text-left text-sm font-medium hover:bg-raised"
+                    onClick={() => openNestedMap(pin)}
+                  >
+                    {t('maps.nested.open')}: {maps.find((m) => m.id === pin.targetMapId)?.name}
+                  </button>
+                )}
+                {!readOnly && (
+                  <label className="flex flex-col gap-1 px-2 py-1 text-xs text-muted">
+                    {t('maps.nested.link')}
+                    <select
+                      className="rounded bg-raised px-2 py-1.5 text-sm text-ink outline-none"
+                      value={pin.targetMapId ?? ''}
+                      aria-label={t('maps.nested.link')}
+                      onChange={async (e) => {
+                        try {
+                          const updated = await safeCall(t('maps.pin.moveError'), () =>
+                            window.atlas.maps.setPinTarget(pin.id, e.target.value || null),
+                          )
+                          setPins((prev) => prev.map((p) => (p.id === updated.id ? updated : p)))
+                        } catch {
+                          // toast já mostrado
+                        }
+                      }}
+                    >
+                      <option value="">{t('maps.nested.none')}</option>
+                      {maps
+                        .filter((m) => m.id !== activeMapId)
+                        .map((m) => (
+                          <option key={m.id} value={m.id}>{m.name}</option>
+                        ))}
+                    </select>
+                    <span>{t('maps.nested.hint')}</span>
+                  </label>
+                )}
+                {!readOnly && (
                 <button
                   className="rounded px-2 py-1.5 text-left text-sm text-danger hover:bg-raised"
                   onClick={() => void deletePin(pin)}
                 >
                   {t('maps.pin.delete')}
                 </button>
+                )}
                 <button
                   className="rounded px-2 py-1.5 text-left text-sm text-muted hover:bg-raised"
                   onClick={() => setPinMenu(null)}

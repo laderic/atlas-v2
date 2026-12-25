@@ -12,6 +12,7 @@ import { ConfirmButton, ConfirmDialog } from './ConfirmDialog'
 import { DateFieldInput } from './DateFieldInput'
 import { ImportByLink } from './ImportByLink'
 import { MediaPickerModal } from './MediaPickerModal'
+import { RepeatedWordsPanel } from './RepeatedWordsPanel'
 import { MentionLink, MentionTextarea } from './MentionHover'
 import { PrintSheet } from './PrintSheet'
 
@@ -831,6 +832,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
       )}
 
       {!readOnly && <p className="-mt-2 text-xs text-muted">{t('cardeditor.readingHint')}</p>}
+      {!readOnly && <RepeatedWordsPanel text={docText(doc)} />}
 
       {/* Modo jogador: sem textarea, o texto único é a leitura — menção
           azul e tag laranja em linha, com cartãozinho no hover. */}
