@@ -42,6 +42,8 @@ import { enSheets, ptSheets } from './sheets'
 // `sheetsData.ts` (modelos de ficha, dados do núcleo) exporta os mesmos
 // nomes que `sheets.ts` (tela de fichas) — importa com alias.
 import { enSheets as enSheetsData, ptSheets as ptSheetsData } from './sheetsData'
+import { enStatistics, ptStatistics } from './statistics'
+import { enReview, ptReview } from './review'
 import { enStamps, ptStamps } from './stamps'
 import { enTerrain, ptTerrain } from './terrain'
 import { enTimeline, ptTimeline } from './timeline'
@@ -98,6 +100,8 @@ export const pt = {
   ...ptSettings,
   ...ptSheets,
   ...ptSheetsData,
+  ...ptStatistics,
+  ...ptReview,
   ...ptStamps,
   ...ptTerrain,
   ...ptTimeline,
@@ -138,6 +142,8 @@ export const en: Record<TKey, string> = {
   ...enSettings,
   ...enSheets,
   ...enSheetsData,
+  ...enStatistics,
+  ...enReview,
   ...enStamps,
   ...enTerrain,
   ...enTimeline,
