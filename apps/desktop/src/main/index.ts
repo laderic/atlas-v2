@@ -36,6 +36,24 @@ import {
   listRollTables,
   listWikiBlocks,
   buildWorldGraph,
+  getWorldStatistics,
+  listContradictions,
+  dismissContradiction,
+  restoreContradiction,
+  buildFamilyTree,
+  listLanguageWords,
+  createLanguageWord,
+  updateLanguageWord,
+  removeLanguageWord,
+  listLanguageLetters,
+  setLanguageLetter,
+  removeLanguageLetter,
+  setMapPinTarget,
+  listMapRegions,
+  createMapRegion,
+  removeMapRegion,
+  getMapFog,
+  saveMapFog,
   listWorldWikiBlocks,
   rollOnTable,
   updateRollTable,
@@ -427,6 +445,10 @@ function registerIpc(): void {
     CHANNELS.markdownImportFilesDialog, CHANNELS.markdownImportFolderDialog,
     CHANNELS.mapsCreate, CHANNELS.mapsUpdate, CHANNELS.mapsRemove,
     CHANNELS.pinsAdd, CHANNELS.pinsMove, CHANNELS.pinsRemove,
+    CHANNELS.pinsSetTarget, CHANNELS.regionsCreate, CHANNELS.regionsRemove, CHANNELS.fogSave,
+    CHANNELS.reviewDismiss, CHANNELS.reviewRestore,
+    CHANNELS.languageWordCreate, CHANNELS.languageWordUpdate, CHANNELS.languageWordRemove,
+    CHANNELS.languageLetterSet, CHANNELS.languageLetterRemove,
     CHANNELS.stampsAdd, CHANNELS.stampsUpdate, CHANNELS.stampsRemove, CHANNELS.stampsRestore,
     CHANNELS.terrainGridSave,
     CHANNELS.pathsAdd, CHANNELS.pathsRemove, CHANNELS.pathsRestore,
@@ -973,6 +995,100 @@ function registerIpc(): void {
       return fail(err)
     }
   })
+  // Estatísticas do mundo (0.6.38): só leitura — totais, destaques e
+  // atividade. No modo jogador a contagem filtra na origem (card
+  // secreto fora de tudo), então a tela não precisa esconder nada.
+  handle(CHANNELS.statisticsWorld, (_e, worldId: string) => {
+    try {
+      return ok(getWorldStatistics(db, worldId, poW(worldId)))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Revisão do mundo (0.6.39): contradições e árvore de família, já
+  // filtradas no modo jogador; dispensar aviso é escrita (travada lá).
+  handle(CHANNELS.reviewContradictions, (_e, worldId: string) => {
+    try {
+      return ok(listContradictions(db, worldId, poW(worldId)))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.reviewDismiss, (_e, worldId: string, key: string) => {
+    try {
+      dismissContradiction(db, worldId, key)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.reviewRestore, (_e, worldId: string, key: string) => {
+    try {
+      restoreContradiction(db, worldId, key)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.reviewFamily, (_e, worldId: string) => {
+    try {
+      return ok(buildFamilyTree(db, worldId, poW(worldId)))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Língua inventada (0.6.39): dicionário e alfabeto do card de Idioma.
+  handle(CHANNELS.languageWords, (_e, worldId: string, cardId?: string | null) => {
+    try {
+      return ok(listLanguageWords(db, worldId, cardId, poW(worldId)))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.languageWordCreate, (_e, input: Parameters<typeof createLanguageWord>[1]) => {
+    try {
+      return ok(createLanguageWord(db, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.languageWordUpdate, (_e, id: string, patch: Parameters<typeof updateLanguageWord>[2]) => {
+    try {
+      return ok(updateLanguageWord(db, id, patch))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.languageWordRemove, (_e, id: string) => {
+    try {
+      removeLanguageWord(db, id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.languageLetters, (_e, worldId: string, cardId?: string | null) => {
+    try {
+      return ok(listLanguageLetters(db, worldId, cardId, poW(worldId)))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.languageLetterSet, (_e, input: Parameters<typeof setLanguageLetter>[1]) => {
+    try {
+      return ok(setLanguageLetter(db, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.languageLetterRemove, (_e, id: string) => {
+    try {
+      removeLanguageLetter(db, id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
   handle(CHANNELS.mediaStore, (_e, input: { worldId: string; filePath: string }) => {
     try {
       const ext = extname(input.filePath).toLowerCase()
@@ -1236,6 +1352,50 @@ function registerIpc(): void {
     try {
       removeMapPin(db, id)
       return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Mapa aninhado, regiões e névoa (0.6.39).
+  handle(CHANNELS.pinsSetTarget, (_e, pinId: string, targetMapId: string | null) => {
+    try {
+      return ok(setMapPinTarget(db, pinId, targetMapId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.regionsList, (_e, mapId: string) => {
+    try {
+      return ok(listMapRegions(db, mapId, po()))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.regionsCreate, (_e, input: Parameters<typeof createMapRegion>[1]) => {
+    try {
+      return ok(createMapRegion(db, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.regionsRemove, (_e, id: string) => {
+    try {
+      removeMapRegion(db, id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.fogGet, (_e, mapId: string) => {
+    try {
+      return ok(getMapFog(db, mapId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.fogSave, (_e, fog: Parameters<typeof saveMapFog>[1]) => {
+    try {
+      return ok(saveMapFog(db, fog))
     } catch (err) {
       return fail(err)
     }
