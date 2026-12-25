@@ -31,6 +31,15 @@ import {
   addDraftPoint,
   undoDraftPoint,
   redoDraftPoint,
+  startRegionEdit,
+  applyRegionEdit,
+  undoRegionEdit,
+  redoRegionEdit,
+  moveRegionPoint,
+  insertRegionPoint,
+  removeRegionPoint,
+  translateRegionPoints,
+  type RegionEditHistory,
 } from '@atlas/core/browser'
 import { MAP_STAMP_CATEGORIES, stampUrl } from '../lib/mapStamps'
 import { drawMapPath, pathSvgD } from '../lib/mapPathsCanvas'
@@ -260,6 +269,27 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   const [regionColor, setRegionColor] = useState('#b5542d')
   const [regionCardId, setRegionCardId] = useState('')
   const [selectedRegionId, setSelectedRegionId] = useState<string | null>(null)
+  // Editar zona pronta (0.6.44, pedido do laderic): alças nos vértices
+  // para diminuir/aumentar, clique na borda coloca ponto novo, arrastar
+  // a zona realoca. Cada ajuste fechado salva no banco e entra num
+  // histórico próprio (Ctrl+Z ajuste por ajuste); Esc volta ao original.
+  const [regionEdit, setRegionEdit] = useState<{
+    id: string
+    name: string
+    color: string
+    cardId: string
+    original: MapRegion
+    history: RegionEditHistory
+    selectedPoint: number | null
+  } | null>(null)
+  const [regionEditDragPoints, setRegionEditDragPoints] = useState<{ x: number; y: number }[] | null>(null)
+  const regionEditDragRef = useRef<{
+    kind: 'vertex' | 'move'
+    index: number
+    start: { x: number; y: number }
+    startPoints: { x: number; y: number }[]
+    moved: boolean
+  } | null>(null)
   const [fog, setFog] = useState<MapFog | null>(null)
   const [fogTool, setFogTool] = useState<'paint' | 'erase' | null>(null)
   const [fogBrush, setFogBrush] = useState(0.09)
@@ -386,6 +416,9 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     setRegionDraft(null)
     setRegionUndone([])
     setSelectedRegionId(null)
+    setRegionEdit(null)
+    setRegionEditDragPoints(null)
+    regionEditDragRef.current = null
     setFogTool(null)
     fogDraftRef.current = null
     setPan({ x: 0, y: 0 })
@@ -1037,6 +1070,157 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     setRegionDraft(next.points)
     setRegionUndone(next.undone)
   }
+
+  // --- Editar zona pronta (0.6.44) ---
+  const beginRegionEdit = (region: MapRegion) => {
+    if (readOnly) return
+    setRegionDraft(null)
+    setRegionUndone([])
+    setFogTool(null)
+    setTerrainKind(null)
+    setTerrainEraser(false)
+    setPathStyle(null)
+    setSelectedStampAsset(null)
+    setAddPinMode(false)
+    setPinMenu(null)
+    setShowRegions(true)
+    setSelectedRegionId(region.id)
+    setRegionEdit({
+      id: region.id,
+      name: region.name,
+      color: region.color,
+      cardId: region.cardId ?? '',
+      original: region,
+      history: startRegionEdit(region.points),
+      selectedPoint: null,
+    })
+    setRegionEditDragPoints(null)
+    regionEditDragRef.current = null
+  }
+
+  const saveRegionPatch = async (id: string, patch: { name?: string; color?: string; points?: { x: number; y: number }[]; cardId?: string | null }) => {
+    try {
+      const updated = await safeCall(t('maps.pin.addError'), () => window.atlas.maps.updateRegion(id, patch))
+      setRegions((prev) => prev.map((r) => (r.id === updated.id ? updated : r)))
+      return updated
+    } catch {
+      return null
+    }
+  }
+
+  /** Ajuste fechado na edição: entra no histórico e salva ao soltar. */
+  const applyRegionEditPoints = (points: { x: number; y: number }[], selectedPoint?: number | null) => {
+    if (!regionEdit) return
+    const history = applyRegionEdit(regionEdit.history, points)
+    setRegionEdit({
+      ...regionEdit,
+      history,
+      selectedPoint: selectedPoint !== undefined ? selectedPoint : regionEdit.selectedPoint,
+    })
+    if (history !== regionEdit.history) void saveRegionPatch(regionEdit.id, { points: history.present })
+  }
+
+  const undoRegionEditStep = () => {
+    if (!regionEdit || regionEdit.history.past.length === 0) return
+    const history = undoRegionEdit(regionEdit.history)
+    setRegionEdit({ ...regionEdit, history, selectedPoint: null })
+    void saveRegionPatch(regionEdit.id, { points: history.present })
+  }
+
+  const redoRegionEditStep = () => {
+    if (!regionEdit || regionEdit.history.future.length === 0) return
+    const history = redoRegionEdit(regionEdit.history)
+    setRegionEdit({ ...regionEdit, history, selectedPoint: null })
+    void saveRegionPatch(regionEdit.id, { points: history.present })
+  }
+
+  const deleteRegionEditPoint = () => {
+    if (!regionEdit || regionEdit.selectedPoint === null) return
+    const points = removeRegionPoint(regionEdit.history.present, regionEdit.selectedPoint)
+    if (points === regionEdit.history.present) return
+    applyRegionEditPoints(points, null)
+  }
+
+  /** Esc/cancelar: volta a zona ao que era quando a edição abriu. */
+  const cancelRegionEdit = () => {
+    if (!regionEdit) return
+    const original = regionEdit.original
+    setRegionEdit(null)
+    setRegionEditDragPoints(null)
+    regionEditDragRef.current = null
+    void saveRegionPatch(original.id, {
+      name: original.name,
+      color: original.color,
+      points: original.points,
+      cardId: original.cardId,
+    })
+  }
+
+  const finishRegionEdit = () => {
+    if (!regionEdit) return
+    const name = regionEdit.name.trim() || regionEdit.original.name
+    void saveRegionPatch(regionEdit.id, {
+      name,
+      color: regionEdit.color,
+      points: regionEdit.history.present,
+      cardId: regionEdit.cardId || null,
+    })
+    setRegionEdit(null)
+    setRegionEditDragPoints(null)
+    regionEditDragRef.current = null
+  }
+
+  /** Começa arrastar um vértice (diminuir/aumentar) ou a zona inteira (realocar). */
+  const onRegionEditPointerDown = (e: React.PointerEvent, kind: 'vertex' | 'move', index = -1) => {
+    if (e.button !== 0 || !regionEdit || readOnly) return
+    const point = pointFromEvent(e)
+    if (!point) return
+    e.stopPropagation()
+    e.preventDefault()
+    regionEditDragRef.current = {
+      kind,
+      index,
+      start: point,
+      startPoints: regionEdit.history.present,
+      moved: false,
+    }
+    if (kind === 'vertex') setRegionEdit({ ...regionEdit, selectedPoint: index })
+    ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
+  }
+
+  const onRegionEditPointerMove = (e: React.PointerEvent) => {
+    const drag = regionEditDragRef.current
+    if (!drag || !activeMap) return
+    const point = pointFromEvent(e)
+    if (!point) return
+    const distPx = Math.hypot((point.x - drag.start.x) * activeMap.width, (point.y - drag.start.y) * activeMap.height)
+    if (distPx > 3) drag.moved = true
+    if (!drag.moved) return
+    setRegionEditDragPoints(
+      drag.kind === 'vertex'
+        ? moveRegionPoint(drag.startPoints, drag.index, point)
+        : translateRegionPoints(drag.startPoints, point.x - drag.start.x, point.y - drag.start.y),
+    )
+  }
+
+  const onRegionEditPointerUp = () => {
+    const drag = regionEditDragRef.current
+    regionEditDragRef.current = null
+    const points = regionEditDragPoints
+    setRegionEditDragPoints(null)
+    if (!drag || !drag.moved || !points) return
+    applyRegionEditPoints(points, drag.kind === 'vertex' ? drag.index : undefined)
+  }
+
+  /** Clique numa borda: coloca um ponto novo ali, já selecionado. */
+  const onRegionEdgePointerDown = (e: React.PointerEvent, edgeIndex: number) => {
+    if (e.button !== 0 || !regionEdit || readOnly) return
+    const point = pointFromEvent(e)
+    if (!point) return
+    e.stopPropagation()
+    e.preventDefault()
+    applyRegionEditPoints(insertRegionPoint(regionEdit.history.present, edgeIndex, point), edgeIndex + 1)
+  }
   const undoMarkPoint = () => {
     const next = undoDraftPoint({ points: markPoints, undone: markUndone })
     setMarkPoints(next.points)
@@ -1062,6 +1246,11 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
         setRegionUndone([])
         return
       }
+      // Esc cancela a edição da zona voltando ao que era (0.6.44).
+      if (ev.key === 'Escape' && regionEdit !== null) {
+        cancelRegionEdit()
+        return
+      }
       if (ev.key === 'Escape' && markPoints.length > 0) {
         setMarkPoints([])
         setMarkUndone([])
@@ -1074,6 +1263,13 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
       // Esc limpa a seleção de carimbos sem apagar nada (0.6.20).
       if (ev.key === 'Escape' && selectedStampIds.length > 0) {
         setSelectedStampIds([])
+        return
+      }
+      // Delete/Backspace apaga o ponto selecionado da zona em edição
+      // (0.6.44), sem deixar a zona com menos de 3 pontos.
+      if ((ev.key === 'Delete' || ev.key === 'Backspace') && regionEdit !== null && regionEdit.selectedPoint !== null) {
+        ev.preventDefault()
+        deleteRegionEditPoint()
         return
       }
       // Delete/Backspace apaga os carimbos selecionados juntos (0.6.20);
@@ -1089,6 +1285,13 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
       const isRedo = key === 'y' || (key === 'z' && ev.shiftKey)
       if (!isUndo && !isRedo) return
       if (!activeMap) return
+      // Editando zona: o desfazer/refazer é do ajuste (0.6.44).
+      if (regionEdit !== null) {
+        ev.preventDefault()
+        if (isUndo) undoRegionEditStep()
+        else redoRegionEditStep()
+        return
+      }
       // Desenhando: o desfazer/refazer é do ponto, não do mapa inteiro.
       if (regionDraft !== null) {
         ev.preventDefault()
@@ -1112,7 +1315,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     // deleteSelectedStamps lê a seleção atual; selectedStampIds/stamps nas
     // dependências mantêm o ouvinte com os valores certos.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [undoMap, activeMap, markPoints, markUndone, regionDraft, regionUndone, selectedStampIds, stamps])
+  }, [undoMap, activeMap, markPoints, markUndone, regionDraft, regionUndone, regionEdit, selectedStampIds, stamps])
 
   const zoomAt = (factor: number) => {
     setZoom((z) => Math.min(4, Math.max(0.2, z * factor)))
@@ -1172,7 +1375,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     if (e.button !== 0) return
     // Com uma ferramenta de desenho na mão (0.3.6), o clique vai para o
     // mapa — não abre o menu do pin nem arrasta o pin: a ferramenta age.
-    if (mapToolActive || regionDraft !== null || fogTool) return
+    if (mapToolActive || regionDraft !== null || regionEdit !== null || fogTool) return
     e.stopPropagation()
     setPinMenu(null)
     pinDrag.current = { id: pin.id, startX: e.clientX, startY: e.clientY, origX: pin.x, origY: pin.y, moved: false }
@@ -1251,7 +1454,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     // Com uma ferramenta de desenho na mão (0.3.6), o clique vai para o
     // mapa — não arrasta o carimbo: a ferramenta age, mesmo clicando em
     // cima dele.
-    if (mapToolActive || regionDraft !== null || fogTool) return
+    if (mapToolActive || regionDraft !== null || regionEdit !== null || fogTool) return
     e.stopPropagation()
     stampDrag.current = { id: stamp.id, startX: e.clientX, startY: e.clientY, origX: stamp.x, origY: stamp.y, moved: false, shift: e.shiftKey }
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
@@ -2128,6 +2331,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                 <button
                   className="rounded bg-raised px-3 py-1.5 hover:text-accent"
                   onClick={() => {
+                    setRegionEdit(null)
                     setRegionDraft([])
                     setRegionUndone([])
                     setFogTool(null)
@@ -2258,7 +2462,77 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
               {!readOnly && <span className="w-full text-xs text-muted">{t('maps.fog.hint')}</span>}
             </div>
 
-            {selectedRegionId && (() => {
+            {regionEdit && (
+              <div data-region-edit-panel className="flex flex-wrap items-center gap-2 rounded-lg border border-accent bg-panel px-3 py-2 text-sm">
+                <span className="font-medium">{t('maps.regions.edit')}</span>
+                <input
+                  className="w-40 rounded bg-raised px-2 py-1.5 outline-none"
+                  placeholder={t('maps.regions.namePlaceholder')}
+                  aria-label={t('maps.regions.namePlaceholder')}
+                  value={regionEdit.name}
+                  onChange={(e) => setRegionEdit({ ...regionEdit, name: e.target.value })}
+                  onBlur={() => {
+                    const name = regionEdit.name.trim()
+                    if (name) void saveRegionPatch(regionEdit.id, { name })
+                  }}
+                />
+                <input
+                  type="color"
+                  value={regionEdit.color}
+                  onChange={(e) => setRegionEdit({ ...regionEdit, color: e.target.value })}
+                  onBlur={() => void saveRegionPatch(regionEdit.id, { color: regionEdit.color })}
+                  aria-label={t('maps.regions.title')}
+                  className="h-8 w-10 cursor-pointer rounded bg-raised"
+                />
+                <select
+                  className="rounded bg-raised px-2 py-1.5 outline-none"
+                  value={regionEdit.cardId}
+                  onChange={(e) => {
+                    setRegionEdit({ ...regionEdit, cardId: e.target.value })
+                    void saveRegionPatch(regionEdit.id, { cardId: e.target.value || null })
+                  }}
+                  aria-label={t('maps.regions.card')}
+                >
+                  <option value="">{t('maps.regions.noCard')}</option>
+                  {cards.map((c) => (
+                    <option key={c.id} value={c.id}>{c.title}</option>
+                  ))}
+                </select>
+                <button
+                  data-region-undo-edit
+                  className="rounded bg-raised px-3 py-1.5 disabled:opacity-50"
+                  disabled={regionEdit.history.past.length === 0}
+                  onClick={undoRegionEditStep}
+                >
+                  {t('maps.regions.undoEdit')}
+                </button>
+                <button
+                  data-region-redo-edit
+                  className="rounded bg-raised px-3 py-1.5 disabled:opacity-50"
+                  disabled={regionEdit.history.future.length === 0}
+                  onClick={redoRegionEditStep}
+                >
+                  {t('maps.regions.redoEdit')}
+                </button>
+                <button
+                  data-region-delete-point
+                  className="rounded bg-raised px-3 py-1.5 disabled:opacity-50"
+                  disabled={regionEdit.selectedPoint === null || regionEdit.history.present.length <= 3}
+                  onClick={deleteRegionEditPoint}
+                >
+                  {t('maps.regions.deletePoint')}
+                </button>
+                <button data-region-edit-done className="rounded bg-accent px-3 py-1.5 text-accent-ink" onClick={finishRegionEdit}>
+                  {t('maps.regions.editDone')}
+                </button>
+                <button data-region-edit-cancel className="rounded bg-raised px-3 py-1.5" onClick={cancelRegionEdit}>
+                  {t('maps.regions.editCancel')}
+                </button>
+                <span className="w-full text-xs text-muted">{t('maps.regions.editing')}</span>
+              </div>
+            )}
+
+            {!regionEdit && selectedRegionId && (() => {
               const region = regions.find((r) => r.id === selectedRegionId)
               if (!region) return null
               const linked = region.cardId ? cardById.get(region.cardId) : undefined
@@ -2269,6 +2543,15 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                   {linked && (
                     <button className="rounded bg-raised px-3 py-1.5 hover:text-accent" onClick={() => onOpenCard(linked.id)}>
                       {linked.title}
+                    </button>
+                  )}
+                  {!readOnly && (
+                    <button
+                      data-region-edit-button
+                      className="rounded bg-raised px-3 py-1.5 hover:text-accent"
+                      onClick={() => beginRegionEdit(region)}
+                    >
+                      {t('maps.regions.edit')}
                     </button>
                   )}
                   {!readOnly && (
@@ -2590,23 +2873,47 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                   >
                     {showRegions &&
                       regions.map((region) => {
-                        const pts = region.points.map((p) => `${p.x * activeMap.width},${p.y * activeMap.height}`).join(' ')
-                        const cx = region.points.reduce((sum, p) => sum + p.x, 0) / region.points.length
-                        const cy = region.points.reduce((sum, p) => sum + p.y, 0) / region.points.length
+                        const editing = regionEdit?.id === region.id
+                        const displayPoints = editing
+                          ? (regionEditDragPoints ?? regionEdit.history.present)
+                          : region.points
+                        const displayName = editing ? regionEdit.name : region.name
+                        const displayColor = editing ? regionEdit.color : region.color
+                        const pts = displayPoints.map((p) => `${p.x * activeMap.width},${p.y * activeMap.height}`).join(' ')
+                        const cx = displayPoints.reduce((sum, p) => sum + p.x, 0) / displayPoints.length
+                        const cy = displayPoints.reduce((sum, p) => sum + p.y, 0) / displayPoints.length
+                        const handleR = Math.max(9, activeMap.width / 110)
                         return (
                           <g key={region.id}>
                             <polygon
                               points={pts}
                               data-map-region={region.id}
                               data-region-card={region.cardId ?? ''}
-                              fill={region.color}
-                              fillOpacity={selectedRegionId === region.id ? 0.42 : 0.26}
-                              stroke={region.color}
-                              strokeWidth={3}
-                              style={{ pointerEvents: regionDraft === null && !fogTool && !mapToolActive ? 'auto' : 'none', cursor: 'pointer' }}
+                              fill={displayColor}
+                              fillOpacity={editing || selectedRegionId === region.id ? 0.42 : 0.26}
+                              stroke={displayColor}
+                              strokeWidth={editing ? 4 : 3}
+                              strokeDasharray={editing ? '10 6' : undefined}
+                              style={{
+                                pointerEvents:
+                                  regionDraft === null && !fogTool && !mapToolActive && (!regionEdit || editing)
+                                    ? 'auto'
+                                    : 'none',
+                                cursor: editing ? 'move' : 'pointer',
+                                touchAction: 'none',
+                              }}
                               onPointerDown={(e) => {
+                                if (editing) {
+                                  onRegionEditPointerDown(e, 'move')
+                                  return
+                                }
                                 e.stopPropagation()
                                 setSelectedRegionId(region.id)
+                              }}
+                              onPointerMove={editing ? onRegionEditPointerMove : undefined}
+                              onPointerUp={editing ? onRegionEditPointerUp : undefined}
+                              onDoubleClick={() => {
+                                if (!readOnly && !editing) beginRegionEdit(region)
                               }}
                             />
                             <text
@@ -2621,8 +2928,65 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                               paintOrder="stroke"
                               style={{ pointerEvents: 'none' }}
                             >
-                              {region.name}
+                              {displayName}
                             </text>
+                            {editing && (
+                              <g>
+                                {/* Bordas clicáveis: clique coloca ponto novo ali (0.6.44) */}
+                                {displayPoints.map((p, i) => {
+                                  const next = displayPoints[(i + 1) % displayPoints.length]
+                                  return (
+                                    <line
+                                      key={`edge-${i}`}
+                                      data-region-edge={i}
+                                      x1={p.x * activeMap.width}
+                                      y1={p.y * activeMap.height}
+                                      x2={next.x * activeMap.width}
+                                      y2={next.y * activeMap.height}
+                                      stroke="transparent"
+                                      strokeWidth={handleR * 1.6}
+                                      style={{ pointerEvents: 'stroke', cursor: 'copy', touchAction: 'none' }}
+                                      onPointerDown={(e) => onRegionEdgePointerDown(e, i)}
+                                    />
+                                  )
+                                })}
+                                {/* Alça central: arrastar realoca a zona inteira */}
+                                <circle
+                                  data-region-move-handle
+                                  cx={cx * activeMap.width}
+                                  cy={cy * activeMap.height}
+                                  r={handleR * 1.15}
+                                  fill="#fff7e0"
+                                  stroke={displayColor}
+                                  strokeWidth={3}
+                                  style={{ pointerEvents: 'auto', cursor: 'move', touchAction: 'none' }}
+                                  onPointerDown={(e) => onRegionEditPointerDown(e, 'move')}
+                                  onPointerMove={onRegionEditPointerMove}
+                                  onPointerUp={onRegionEditPointerUp}
+                                >
+                                  <title>{t('maps.regions.editing')}</title>
+                                </circle>
+                                {/* Alças dos vértices: arrastar diminui/aumenta */}
+                                {displayPoints.map((p, i) => (
+                                  <circle
+                                    key={`point-${i}`}
+                                    data-region-point={i}
+                                    cx={p.x * activeMap.width}
+                                    cy={p.y * activeMap.height}
+                                    r={regionEdit.selectedPoint === i ? handleR * 1.25 : handleR}
+                                    fill={regionEdit.selectedPoint === i ? displayColor : '#fff7e0'}
+                                    stroke={displayColor}
+                                    strokeWidth={3}
+                                    style={{ pointerEvents: 'auto', cursor: 'grab', touchAction: 'none' }}
+                                    onPointerDown={(e) => onRegionEditPointerDown(e, 'vertex', i)}
+                                    onPointerMove={onRegionEditPointerMove}
+                                    onPointerUp={onRegionEditPointerUp}
+                                  >
+                                    <title>{t('maps.regions.pointHint')}</title>
+                                  </circle>
+                                ))}
+                              </g>
+                            )}
                           </g>
                         )
                       })}
