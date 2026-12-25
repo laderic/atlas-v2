@@ -52,6 +52,7 @@ import {
   listMapRegions,
   createMapRegion,
   removeMapRegion,
+  updateMapRegion,
   getMapFog,
   saveMapFog,
   listWorldWikiBlocks,
@@ -445,7 +446,7 @@ function registerIpc(): void {
     CHANNELS.markdownImportFilesDialog, CHANNELS.markdownImportFolderDialog,
     CHANNELS.mapsCreate, CHANNELS.mapsUpdate, CHANNELS.mapsRemove,
     CHANNELS.pinsAdd, CHANNELS.pinsMove, CHANNELS.pinsRemove,
-    CHANNELS.pinsSetTarget, CHANNELS.regionsCreate, CHANNELS.regionsRemove, CHANNELS.fogSave,
+    CHANNELS.pinsSetTarget, CHANNELS.regionsCreate, CHANNELS.regionsRemove, CHANNELS.regionsUpdate, CHANNELS.fogSave,
     CHANNELS.reviewDismiss, CHANNELS.reviewRestore,
     CHANNELS.languageWordCreate, CHANNELS.languageWordUpdate, CHANNELS.languageWordRemove,
     CHANNELS.languageLetterSet, CHANNELS.languageLetterRemove,
@@ -1412,6 +1413,13 @@ function registerIpc(): void {
     try {
       removeMapRegion(db, id)
       return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.regionsUpdate, (_e, id: string, patch: Parameters<typeof updateMapRegion>[2]) => {
+    try {
+      return ok(updateMapRegion(db, id, patch))
     } catch (err) {
       return fail(err)
     }
