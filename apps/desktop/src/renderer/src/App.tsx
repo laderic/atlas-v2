@@ -28,6 +28,9 @@ import { QuestsView } from './components/QuestsView'
 import { RadioBar } from './components/RadioBar'
 import { RadioView } from './components/RadioView'
 import { SettingsView } from './components/SettingsView'
+import { StatisticsView } from './components/StatisticsView'
+import { ReviewView } from './components/ReviewView'
+import { LanguageView } from './components/LanguageView'
 import { TagsView } from './components/TagsView'
 import { TimelineView } from './components/TimelineView'
 import { Tutorial } from './components/Tutorial'
@@ -373,7 +376,7 @@ export default function App() {
                 modo que a prévia da mídia selecionada não cabia na altura
                 da janela e ficava cortada. Sem ele, a grade e a prévia
                 ganham esse espaço. */}
-            {section !== 'biblioteca' && section !== 'documentos' && section !== 'dados' && section !== 'grafo' && (
+            {section !== 'biblioteca' && section !== 'documentos' && section !== 'dados' && section !== 'grafo' && section !== 'estatisticas' && section !== 'revisao' && section !== 'idiomas' && (
               <div className={focusMode ? 'hidden' : 'contents'}>
                 <WorldBanner world={activeWorld} />
               </div>
@@ -441,6 +444,28 @@ export default function App() {
                   setSection('cards')
                 }}
               />
+            ) : section === 'estatisticas' ? (
+              <StatisticsView
+                worldId={activeWorld.id}
+                onOpenCard={(id) => {
+                  selectCard(id)
+                  setSection('cards')
+                }}
+                onOpenTag={(tag) => {
+                  setSelectedTag(tag)
+                  setSection('tags')
+                }}
+              />
+            ) : section === 'revisao' ? (
+              <ReviewView
+                worldId={activeWorld.id}
+                onOpenCard={(id) => {
+                  selectCard(id)
+                  setSection('cards')
+                }}
+              />
+            ) : section === 'idiomas' ? (
+              <LanguageView worldId={activeWorld.id} />
             ) : section === 'mapas' ? (
               <MapsView
                 worldId={activeWorld.id}
