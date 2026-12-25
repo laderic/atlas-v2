@@ -48,6 +48,7 @@ export function rowToLanguageWord(row: Record<string, unknown>): LanguageWord {
     meaning: String(row.meaning ?? ''),
     pronunciation: String(row.pronunciation ?? ''),
     wordClass: String(row.word_class ?? ''),
+    symbolMediaId: (row.symbol_media_id as string | null) ?? null,
   }
 }
 
@@ -78,7 +79,7 @@ export function listLanguageWords(
 
 export function createLanguageWord(
   db: SqliteDatabase,
-  input: { worldId: string; cardId?: string | null; word: string; meaning?: string; pronunciation?: string; wordClass?: string },
+  input: { worldId: string; cardId?: string | null; word: string; meaning?: string; pronunciation?: string; wordClass?: string; symbolMediaId?: string | null },
 ): LanguageWord {
   const word = input.word.trim()
   if (!word) throw new Error('palavra-vazia: a palavra da língua não pode ficar vazia')
@@ -90,26 +91,27 @@ export function createLanguageWord(
     meaning: (input.meaning ?? '').trim(),
     pronunciation: (input.pronunciation ?? '').trim(),
     wordClass: (input.wordClass ?? '').trim(),
+    symbolMediaId: input.symbolMediaId ?? null,
   }
   db.prepare(
-    `INSERT INTO language_words (id, world_id, card_id, word, meaning, pronunciation, word_class, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(entry.id, entry.worldId, entry.cardId, entry.word, entry.meaning, entry.pronunciation, entry.wordClass, now(), now())
+    `INSERT INTO language_words (id, world_id, card_id, word, meaning, pronunciation, word_class, symbol_media_id, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(entry.id, entry.worldId, entry.cardId, entry.word, entry.meaning, entry.pronunciation, entry.wordClass, entry.symbolMediaId, now(), now())
   return entry
 }
 
 export function updateLanguageWord(
   db: SqliteDatabase,
   id: string,
-  patch: Partial<Pick<LanguageWord, 'word' | 'meaning' | 'pronunciation' | 'wordClass'>>,
+  patch: Partial<Pick<LanguageWord, 'word' | 'meaning' | 'pronunciation' | 'wordClass' | 'symbolMediaId'>>,
 ): LanguageWord {
   const row = db.prepare(`SELECT * FROM language_words WHERE id = ?`).get(id) as Record<string, unknown> | undefined
   if (!row) throw new Error('palavra-not-found')
   const updated = { ...rowToLanguageWord(row), ...patch }
   if (!updated.word.trim()) throw new Error('palavra-vazia: a palavra da língua não pode ficar vazia')
   db.prepare(
-    `UPDATE language_words SET word = ?, meaning = ?, pronunciation = ?, word_class = ?, updated_at = ? WHERE id = ?`,
-  ).run(updated.word.trim(), updated.meaning, updated.pronunciation, updated.wordClass, now(), id)
+    `UPDATE language_words SET word = ?, meaning = ?, pronunciation = ?, word_class = ?, symbol_media_id = ?, updated_at = ? WHERE id = ?`,
+  ).run(updated.word.trim(), updated.meaning, updated.pronunciation, updated.wordClass, updated.symbolMediaId, now(), id)
   return { ...updated, word: updated.word.trim() }
 }
 

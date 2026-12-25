@@ -243,6 +243,19 @@ export function playerMediaIds(db: SqliteDatabase, worldId: string): Set<string>
       worldId,
     )
   }
+  // Símbolo de palavra do dicionário (0.6.42): só o de Idioma público.
+  if (tableExists('language_words')) {
+    const wordCols = (db.pragma('table_info(language_words)') as { name: string }[]).map((c) => c.name)
+    if (wordCols.includes('symbol_media_id')) {
+      add(
+        `SELECT w.symbol_media_id FROM language_words w
+         WHERE w.world_id = ? AND w.symbol_media_id IS NOT NULL
+           AND (w.card_id IS NULL OR w.card_id NOT IN (SELECT id FROM cards WHERE world_id = ?${cardCols.includes('secret') ? ' AND secret = 1' : ' AND 0'}))`,
+        worldId,
+        worldId,
+      )
+    }
+  }
   // Símbolo de letra do alfabeto próprio (0.6.39): só o de Idioma público.
   if (tableExists('language_letters')) {
     add(

@@ -16,7 +16,7 @@
  * religadas, reindexação — é uma só, nos dois lados.
  */
 import type { SqliteDatabase } from '../db/database'
-import { ensure0610, ensure0611, ensure0617, ensure061Tables, ensure0621, ensure0624, ensure0627, ensure0628, ensure0629, ensure0634, ensure0639, ensure068, ensureBaseSchema, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
+import { ensure0610, ensure0611, ensure0617, ensure061Tables, ensure0621, ensure0624, ensure0627, ensure0628, ensure0629, ensure0634, ensure0639, ensure0642, ensure068, ensureBaseSchema, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
 import { indexCard, rowToCard, syncCardLinks } from './store'
 import { stripSecretContent, stripSecretMentions, stripSecretText, stripSecretValue } from './secrets'
 import { extractTags } from './content'
@@ -303,6 +303,7 @@ export function importWorldManifest(
   ensure0634(db)
   ensure0628(db)
   ensure0639(db)
+  ensure0642(db)
   const tables = manifest.tables
   const rowsOf = (t: string): Record<string, unknown>[] => (Array.isArray(tables[t]) ? tables[t] : [])
   const worldId = String(manifest.worldId ?? '')
@@ -483,6 +484,9 @@ export function importWorldManifest(
           (db.prepare(`SELECT COUNT(*) AS n FROM cards WHERE id = ?`).get(row.card_id) as { n: number }).n > 0
             ? row.card_id
             : null,
+        // Símbolo da palavra (0.6.42): save antigo não tem a coluna;
+        // save com símbolo cuja imagem não veio importa sem símbolo.
+        symbol_media_id: bookMediaExists(row.symbol_media_id) ? row.symbol_media_id : null,
       })),
     )
     importSaveRows(
@@ -842,6 +846,7 @@ export function filterTablesForPlayer(
   for (const r of out.wiki_blocks) if (publicCardIds.has(String(r.card_id))) ref(r.media_id)
   for (const r of out.timeline_events) if (inWorld(r)) ref(r.cover_media_id)
   for (const r of out.language_letters) if (inWorld(r)) ref(r.media_id)
+  for (const r of out.language_words) if (inWorld(r)) ref(r.symbol_media_id)
   out.media = rowsOf('media')
     .filter((r) => !inWorld(r) || referenced.has(String(r.id)))
     .map((r) => (inWorld(r) ? { ...r, name: stripSecretText(String(r.name ?? '')) } : r))

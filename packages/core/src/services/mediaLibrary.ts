@@ -104,7 +104,7 @@ export function renameWorldMedia(db: SqliteDatabase, id: string, name: string): 
   return { ...item, name: clean }
 }
 
-export type MediaUsage = 'world-cover' | 'card-cover' | 'map-background' | 'board-image' | 'sheet-file' | 'book-cover' | 'book-back' | 'chapter-image' | 'document' | 'wiki-block' | 'timeline-event'
+export type MediaUsage = 'world-cover' | 'card-cover' | 'map-background' | 'board-image' | 'sheet-file' | 'book-cover' | 'book-back' | 'chapter-image' | 'document' | 'wiki-block' | 'timeline-event' | 'language-symbol'
 
 /**
  * Onde a imagem está em uso. A biblioteca do celular usa isto para
@@ -155,6 +155,16 @@ export function mediaUsage(db: SqliteDatabase, id: string): MediaUsage[] {
   if (eventCols.includes('cover_media_id') && has(`SELECT id FROM timeline_events WHERE cover_media_id = ?`)) {
     usage.push('timeline-event')
   }
+  // Símbolo de letra ou de palavra da língua inventada (0.6.39/0.6.42).
+  const letterSymbol =
+    tableExists('language_letters') && has(`SELECT id FROM language_letters WHERE media_id = ?`)
+  const wordCols = tableExists('language_words')
+    ? (db.pragma('table_info(language_words)') as { name: string }[]).map((c) => c.name)
+    : []
+  const wordSymbol =
+    wordCols.includes('symbol_media_id') &&
+    has(`SELECT id FROM language_words WHERE symbol_media_id = ?`)
+  if (letterSymbol || wordSymbol) usage.push('language-symbol')
   return usage
 }
 
