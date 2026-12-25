@@ -450,6 +450,14 @@ CREATE INDEX IF NOT EXISTS idx_card_versions_card ON card_versions (card_id, cre
     version: 26,
     sql: `-- v26 (0.6.42): ver ensure0642 em migrations.ts.`,
   },
+  // v27 (0.6.43): tabela antiga com coluna extra NOT NULL sem padrão
+  // (language_words.language_id) bloqueando o INSERT novo. Quem
+  // reconstrói no formato novo preservando as linhas é o
+  // `ensure0643`, em JS, na abertura.
+  {
+    version: 27,
+    sql: `-- v27 (0.6.43): ver ensure0643 em migrations.ts.`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -1245,5 +1253,345 @@ export function ensure0642(db: SqliteDatabase): void {
         ? `ALTER TABLE language_words ADD COLUMN symbol_media_id TEXT REFERENCES media(id) ON DELETE SET NULL`
         : `ALTER TABLE language_words ADD COLUMN symbol_media_id TEXT`,
     )
+  }
+}
+
+/**
+ * Garante a 0.6.43 (migração v27) em qualquer banco: nenhuma tabela
+ * criada pelos ensures fica bloqueada por coluna de formato antigo.
+ *
+ * A 0.6.40 completou as colunas que FALTAVAM nas tabelas da v25, mas o
+ * banco do laderic também tinha coluna que SOBRAVA: `language_words`
+ * com `language_id TEXT NOT NULL` sem padrão (formato de outra época).
+ * A língua abria, mas adicionar palavra quebrava com "NOT NULL
+ * constraint failed: language_words.language_id" — o código novo não
+ * conhece nem preenche a coluna antiga, e todo INSERT novo morre nela.
+ *
+ * A correção é geral e idempotente: para cada tabela dos ensures (e
+ * `board_nodes`/`timeline_events`, que ganharam colunas por ensure),
+ * se a tabela existente tem algo que bloqueia o INSERT no formato novo
+ * — coluna extra NOT NULL sem padrão, coluna do formato novo que virou
+ * NOT NULL sem padrão onde o formato novo aceita NULL ou tem padrão,
+ * chave primária diferente da do formato novo (o ON CONFLICT dos
+ * serviços depende dela) ou coluna de chave que falta — a tabela é
+ * RECONSTRUÍDA no formato novo preservando as linhas, como já era
+ * feito com `contradiction_dismissals`. Coluna que o formato antigo
+ * aceitava nula (ou nem tinha) continua aceitando nula na tabela
+ * reconstruída, para nenhuma linha antiga ser perdida; referência
+ * para linha que não existe mais vira NULL na cópia, pelo mesmo motivo.
+ * Tabela já no formato novo não é tocada.
+ */
+interface EnsureTableSpec {
+  columns: Record<string, string>
+  constraints?: string[]
+  indexes?: string[]
+}
+
+const ENSURE_TABLES_0643: Record<string, EnsureTableSpec> = {
+  character_sheets: {
+    columns: {
+      id: 'TEXT PRIMARY KEY',
+      world_id: 'TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE',
+      name: 'TEXT NOT NULL',
+      kind: `TEXT NOT NULL DEFAULT 'simples'`,
+      template_id: 'TEXT',
+      card_id: 'TEXT REFERENCES cards(id) ON DELETE SET NULL',
+      file_media_id: 'TEXT REFERENCES media(id) ON DELETE SET NULL',
+      data: `TEXT NOT NULL DEFAULT '{}'`,
+      created_at: 'INTEGER NOT NULL',
+      updated_at: 'INTEGER NOT NULL',
+    },
+  },
+  daily_goals: {
+    columns: {
+      date: 'TEXT PRIMARY KEY',
+      goal_id: 'TEXT NOT NULL',
+      baseline: 'TEXT NOT NULL',
+      completed: 'INTEGER NOT NULL DEFAULT 0',
+      completed_at: 'INTEGER',
+    },
+  },
+  radio_tracks: {
+    columns: {
+      id: 'TEXT PRIMARY KEY',
+      name: 'TEXT NOT NULL',
+      path: 'TEXT NOT NULL',
+      added_at: 'INTEGER NOT NULL',
+    },
+  },
+  card_versions: {
+    columns: {
+      id: 'TEXT PRIMARY KEY',
+      card_id: 'TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE',
+      title: 'TEXT NOT NULL',
+      content: 'TEXT NOT NULL',
+      properties: 'TEXT NOT NULL',
+      type_id: 'TEXT',
+      created_at: 'INTEGER NOT NULL',
+    },
+    indexes: ['CREATE INDEX IF NOT EXISTS idx_card_versions_card ON card_versions (card_id, created_at DESC)'],
+  },
+  board_nodes: {
+    columns: {
+      id: 'TEXT PRIMARY KEY',
+      board_id: 'TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE',
+      card_id: 'TEXT REFERENCES cards(id) ON DELETE CASCADE',
+      kind: `TEXT NOT NULL DEFAULT 'card'`,
+      text: 'TEXT',
+      media_id: 'TEXT REFERENCES media(id) ON DELETE SET NULL',
+      x: 'REAL NOT NULL',
+      y: 'REAL NOT NULL',
+      width: 'REAL',
+      height: 'REAL',
+    },
+    constraints: ['UNIQUE (board_id, card_id)'],
+  },
+  board_node_edges: {
+    columns: {
+      id: 'TEXT PRIMARY KEY',
+      board_id: 'TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE',
+      from_node_id: 'TEXT NOT NULL REFERENCES board_nodes(id) ON DELETE CASCADE',
+      to_node_id: 'TEXT NOT NULL REFERENCES board_nodes(id) ON DELETE CASCADE',
+      label: 'TEXT',
+    },
+    constraints: ['UNIQUE (board_id, from_node_id, to_node_id)', 'CHECK (from_node_id <> to_node_id)'],
+  },
+  chapter_images: {
+    columns: {
+      id: 'TEXT PRIMARY KEY',
+      chapter_id: 'TEXT NOT NULL REFERENCES chapters(id) ON DELETE CASCADE',
+      media_id: 'TEXT NOT NULL REFERENCES media(id) ON DELETE CASCADE',
+      page_index: 'INTEGER NOT NULL DEFAULT 0',
+      x_mm: 'REAL NOT NULL DEFAULT 20',
+      y_mm: 'REAL NOT NULL DEFAULT 30',
+      width_mm: 'REAL NOT NULL DEFAULT 60',
+      height_mm: 'REAL NOT NULL DEFAULT 45',
+      caption: `TEXT NOT NULL DEFAULT ''`,
+      created_at: 'INTEGER NOT NULL',
+      updated_at: 'INTEGER NOT NULL',
+    },
+  },
+  documents: {
+    columns: {
+      id: 'TEXT PRIMARY KEY',
+      world_id: 'TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE',
+      media_id: 'TEXT NOT NULL REFERENCES media(id) ON DELETE CASCADE',
+      name: 'TEXT NOT NULL',
+      kind: 'TEXT NOT NULL',
+      ext: 'TEXT NOT NULL',
+      size: 'INTEGER NOT NULL DEFAULT 0',
+      created_at: 'INTEGER NOT NULL',
+      updated_at: 'INTEGER NOT NULL',
+    },
+  },
+  dice_rolls: {
+    columns: {
+      id: 'TEXT PRIMARY KEY',
+      world_id: 'TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE',
+      modifier: 'INTEGER NOT NULL DEFAULT 0',
+      total: 'INTEGER',
+      items: `TEXT NOT NULL DEFAULT '[]'`,
+      label: 'TEXT',
+      created_at: 'INTEGER NOT NULL',
+    },
+  },
+  roll_tables: {
+    columns: {
+      id: 'TEXT PRIMARY KEY',
+      world_id: 'TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE',
+      name: 'TEXT NOT NULL',
+      items: `TEXT NOT NULL DEFAULT '[]'`,
+      created_at: 'INTEGER NOT NULL',
+      updated_at: 'INTEGER NOT NULL',
+    },
+  },
+  wiki_blocks: {
+    columns: {
+      id: 'TEXT PRIMARY KEY',
+      card_id: 'TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE',
+      kind: 'TEXT NOT NULL',
+      label: `TEXT NOT NULL DEFAULT ''`,
+      text: `TEXT NOT NULL DEFAULT ''`,
+      media_id: 'TEXT REFERENCES media(id) ON DELETE SET NULL',
+      target_card_id: 'TEXT REFERENCES cards(id) ON DELETE SET NULL',
+      position: 'INTEGER NOT NULL DEFAULT 0',
+      created_at: 'INTEGER NOT NULL',
+      updated_at: 'INTEGER NOT NULL',
+    },
+  },
+  timeline_events: {
+    columns: {
+      id: 'TEXT PRIMARY KEY',
+      world_id: 'TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE',
+      title: 'TEXT NOT NULL',
+      description: `TEXT NOT NULL DEFAULT ''`,
+      day: 'INTEGER NOT NULL',
+      month: 'INTEGER NOT NULL',
+      year: 'INTEGER NOT NULL',
+      card_id: 'TEXT REFERENCES cards(id) ON DELETE SET NULL',
+      created_at: 'INTEGER NOT NULL',
+      updated_at: 'INTEGER NOT NULL',
+      end_day: 'INTEGER',
+      end_month: 'INTEGER',
+      end_year: 'INTEGER',
+      color: 'TEXT',
+      cover_media_id: 'TEXT REFERENCES media(id) ON DELETE SET NULL',
+    },
+  },
+  contradiction_dismissals: {
+    columns: {
+      world_id: 'TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE',
+      key: 'TEXT NOT NULL',
+      created_at: 'INTEGER NOT NULL',
+    },
+    constraints: ['PRIMARY KEY (world_id, key)'],
+  },
+  map_regions: {
+    columns: {
+      id: 'TEXT PRIMARY KEY',
+      map_id: 'TEXT NOT NULL REFERENCES maps(id) ON DELETE CASCADE',
+      name: 'TEXT NOT NULL',
+      color: `TEXT NOT NULL DEFAULT '#b5542d'`,
+      points: `TEXT NOT NULL DEFAULT '[]'`,
+      card_id: 'TEXT REFERENCES cards(id) ON DELETE SET NULL',
+      created_at: 'INTEGER NOT NULL',
+      updated_at: 'INTEGER NOT NULL',
+    },
+  },
+  map_fog: {
+    columns: {
+      map_id: 'TEXT PRIMARY KEY REFERENCES maps(id) ON DELETE CASCADE',
+      cols: 'INTEGER NOT NULL',
+      rows: 'INTEGER NOT NULL',
+      data: 'TEXT NOT NULL',
+      updated_at: 'INTEGER NOT NULL',
+    },
+  },
+  language_words: {
+    columns: {
+      id: 'TEXT PRIMARY KEY',
+      world_id: 'TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE',
+      card_id: 'TEXT REFERENCES cards(id) ON DELETE CASCADE',
+      word: 'TEXT NOT NULL',
+      meaning: `TEXT NOT NULL DEFAULT ''`,
+      pronunciation: `TEXT NOT NULL DEFAULT ''`,
+      word_class: `TEXT NOT NULL DEFAULT ''`,
+      symbol_media_id: 'TEXT REFERENCES media(id) ON DELETE SET NULL',
+      created_at: 'INTEGER NOT NULL',
+      updated_at: 'INTEGER NOT NULL',
+    },
+  },
+  language_letters: {
+    columns: {
+      id: 'TEXT PRIMARY KEY',
+      world_id: 'TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE',
+      card_id: 'TEXT REFERENCES cards(id) ON DELETE CASCADE',
+      letter: 'TEXT NOT NULL',
+      symbol: `TEXT NOT NULL DEFAULT ''`,
+      media_id: 'TEXT REFERENCES media(id) ON DELETE SET NULL',
+      created_at: 'INTEGER NOT NULL',
+      updated_at: 'INTEGER NOT NULL',
+    },
+  },
+}
+
+export function ensure0643(db: SqliteDatabase): void {
+  const tableExists = (name: string) =>
+    (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ?`).get(name) as { n: number }).n > 0
+  type ColInfo = { name: string; notnull: number; dflt_value: unknown; pk: number }
+  const columnsOf = (name: string) => db.pragma(`table_info(${name})`) as ColInfo[]
+
+  const rebuilds: { table: string; spec: EnsureTableSpec; existing: ColInfo[] }[] = []
+  for (const [table, spec] of Object.entries(ENSURE_TABLES_0643)) {
+    if (!tableExists(table)) continue
+    // A timeline_events legada da v1 (sem world_id) é renomeada pelo
+    // ensurePhase3Tables antes; se ainda estiver aqui, não é a nossa.
+    if (table === 'timeline_events' && !columnsOf(table).some((c) => c.name === 'world_id')) continue
+    const existing = columnsOf(table)
+    const byName = new Map(existing.map((c) => [c.name, c]))
+    const canonicalPk = Object.entries(spec.columns)
+      .filter(([, ddl]) => /\bPRIMARY KEY\b/.test(ddl))
+      .map(([name]) => name)
+    const constraintPk = (spec.constraints ?? [])
+      .map((c) => c.match(/^PRIMARY KEY \(([^)]+)\)$/)?.[1]?.split(',').map((s) => s.trim()))
+      .find(Boolean)
+    const expectedPk = (constraintPk ?? canonicalPk).slice().sort()
+    const existingPk = existing.filter((c) => c.pk > 0).map((c) => c.name).sort()
+    const blocking =
+      // Coluna extra obrigatória sem padrão: o INSERT novo não a
+      // preenche e morre nela (o language_id do print).
+      existing.some(
+        (c) => !(c.name in spec.columns) && c.notnull === 1 && c.dflt_value === null && c.pk === 0,
+      ) ||
+      // Coluna do formato novo que o formato antigo travou em NOT NULL
+      // sem padrão, onde o formato novo aceita NULL ou tem padrão: o
+      // INSERT novo pode omiti-la e morreria nela.
+      Object.entries(spec.columns).some(([name, ddl]) => {
+        const col = byName.get(name)
+        if (!col || col.notnull !== 1 || col.dflt_value !== null || col.pk > 0) return false
+        return !/\bNOT NULL\b/.test(ddl) || /\bDEFAULT\b/.test(ddl)
+      }) ||
+      // Coluna de chave que falta não entra por ALTER TABLE.
+      Object.entries(spec.columns).some(
+        ([name, ddl]) => !byName.has(name) && /\b(PRIMARY KEY|UNIQUE)\b/.test(ddl),
+      ) ||
+      // Chave primária diferente: o ON CONFLICT dos serviços e a
+      // unicidade esperada dependem dela.
+      expectedPk.join(',') !== existingPk.join(',')
+    if (blocking) rebuilds.push({ table, spec, existing })
+  }
+  if (rebuilds.length === 0) return
+
+  // Reconstruir com foreign_keys ligado apagaria em cascata as linhas
+  // de quem referencia a tabela (ex.: board_node_edges → board_nodes).
+  // Desliga só durante a reconstrução, fora de transação (o pragma é
+  // ignorado dentro dela), e religa como estava.
+  const fkWasOn = (db.pragma('foreign_keys', { simple: true }) as number) === 1
+  if (fkWasOn) db.pragma('foreign_keys = OFF')
+  try {
+    db.transaction(() => {
+      for (const { table, spec, existing } of rebuilds) {
+        const byName = new Map(existing.map((c) => [c.name, c]))
+        const defs = Object.entries(spec.columns).map(([name, ddl]) => {
+          let def = ddl
+          // FK para tabela que ainda não existe quebraria todo INSERT.
+          const ref = def.match(/\bREFERENCES (\w+)\(/)?.[1]
+          if (ref && !tableExists(ref)) def = def.replace(/\s+REFERENCES \w+\([^)]*\)(\s+ON DELETE \w+( \w+)?)?/, '')
+          // Linha antiga não pode ser perdida: coluna que faltava ou
+          // aceitava NULL continua aceitando NULL na reconstruída.
+          const col = byName.get(name)
+          // Coluna de referência também relaxa: referência antiga para
+          // linha que não existe mais vira NULL na cópia (abaixo), e a
+          // linha antiga não pode ser perdida por isso.
+          if ((!col || col.notnull === 0 || /\bREFERENCES\b/.test(def)) && !/\bPRIMARY KEY\b/.test(def)) {
+            def = def.replace(/\s+NOT NULL\b/, '')
+          }
+          return `${name} ${def}`
+        })
+        const tmp = `${table}__atlas_new`
+        db.exec(`DROP TABLE IF EXISTS ${tmp}`)
+        db.exec(`CREATE TABLE ${tmp} (${[...defs, ...(spec.constraints ?? [])].join(',\n')})`)
+        const targetCols = Object.keys(spec.columns)
+        const sourceExprs = targetCols.map((name) => {
+          if (!byName.has(name)) return 'NULL'
+          const ref = spec.columns[name].match(/\bREFERENCES (\w+)\((\w+)\)/)
+          if (ref && tableExists(ref[1])) {
+            // Referência para linha que não existe mais vira NULL —
+            // a linha antiga fica, sem quebrar a cópia.
+            return `CASE WHEN ${name} IN (SELECT ${ref[2]} FROM ${ref[1]}) THEN ${name} ELSE NULL END`
+          }
+          return name
+        })
+        db.exec(
+          `INSERT OR IGNORE INTO ${tmp} (${targetCols.join(', ')})
+           SELECT ${sourceExprs.join(', ')} FROM ${table}`,
+        )
+        db.exec(`DROP TABLE ${table}`)
+        db.exec(`ALTER TABLE ${tmp} RENAME TO ${table}`)
+        for (const index of spec.indexes ?? []) db.exec(index)
+      }
+    })()
+  } finally {
+    if (fkWasOn) db.pragma('foreign_keys = ON')
   }
 }

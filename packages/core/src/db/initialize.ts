@@ -21,6 +21,7 @@ import {
   ensure0634,
   ensure0639,
   ensure0642,
+  ensure0643,
   ensure061Tables,
   ensure062,
   ensure068,
@@ -126,6 +127,7 @@ export function initializeDatabase(db: SqliteDatabase): void {
   ensure0639(db)
   // Símbolo próprio da palavra do dicionário (0.6.42).
   ensure0642(db)
+  ensure0643(db)
   if (!checkIntegrity(db)) {
     throw new IntegrityError()
   }
