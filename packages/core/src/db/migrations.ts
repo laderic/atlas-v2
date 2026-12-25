@@ -435,6 +435,13 @@ CREATE INDEX IF NOT EXISTS idx_card_versions_card ON card_versions (card_id, cre
     // `ensurePhase3Tables` (mesmo padrão da v14/v15).
     sql: `-- v24 (0.6.34): ver ensure0634 em migrations.ts.`,
   },
+  // v25 (0.6.39): contradições dispensadas, regiões e névoa do mapa,
+  // pin que abre outro mapa e língua inventada (dicionário e alfabeto).
+  // Mesmo padrão da v24: quem cria é o `ensure0639`, em JS, na abertura.
+  {
+    version: 25,
+    sql: `-- v25 (0.6.39): ver ensure0639 em migrations.ts.`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -1045,5 +1052,68 @@ export function ensure0634(db: SqliteDatabase): void {
         ? `ALTER TABLE timeline_events ADD COLUMN cover_media_id TEXT REFERENCES media(id) ON DELETE SET NULL`
         : `ALTER TABLE timeline_events ADD COLUMN cover_media_id TEXT`,
     )
+  }
+}
+
+/**
+ * Garante a 0.6.39 (migração v25) em qualquer banco: avisos de
+ * contradição dispensados, regiões nomeadas e névoa (fog of war) do
+ * mapa, pin que abre outro mapa (`map_pins.target_map_id`) e língua
+ * inventada (palavras do dicionário e letras do alfabeto, ligadas ao
+ * card de Idioma). Idempotente: roda em toda abertura. Tudo viaja no
+ * save do mundo e no backup.
+ */
+export function ensure0639(db: SqliteDatabase): void {
+  db.exec(`CREATE TABLE IF NOT EXISTS contradiction_dismissals (
+  world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (world_id, key)
+)`)
+  db.exec(`CREATE TABLE IF NOT EXISTS map_regions (
+  id TEXT PRIMARY KEY,
+  map_id TEXT NOT NULL REFERENCES maps(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  color TEXT NOT NULL DEFAULT '#b5542d',
+  points TEXT NOT NULL DEFAULT '[]',
+  card_id TEXT REFERENCES cards(id) ON DELETE SET NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+)`)
+  db.exec(`CREATE TABLE IF NOT EXISTS map_fog (
+  map_id TEXT PRIMARY KEY REFERENCES maps(id) ON DELETE CASCADE,
+  cols INTEGER NOT NULL,
+  rows INTEGER NOT NULL,
+  data TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+)`)
+  db.exec(`CREATE TABLE IF NOT EXISTS language_words (
+  id TEXT PRIMARY KEY,
+  world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  card_id TEXT REFERENCES cards(id) ON DELETE CASCADE,
+  word TEXT NOT NULL,
+  meaning TEXT NOT NULL DEFAULT '',
+  pronunciation TEXT NOT NULL DEFAULT '',
+  word_class TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+)`)
+  db.exec(`CREATE TABLE IF NOT EXISTS language_letters (
+  id TEXT PRIMARY KEY,
+  world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  card_id TEXT REFERENCES cards(id) ON DELETE CASCADE,
+  letter TEXT NOT NULL,
+  symbol TEXT NOT NULL DEFAULT '',
+  media_id TEXT REFERENCES media(id) ON DELETE SET NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+)`)
+  const pinsExist =
+    (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'map_pins'`).get() as { n: number }).n > 0
+  if (pinsExist) {
+    const cols = (db.pragma('table_info(map_pins)') as { name: string }[]).map((c) => c.name)
+    if (!cols.includes('target_map_id')) {
+      db.exec(`ALTER TABLE map_pins ADD COLUMN target_map_id TEXT REFERENCES maps(id) ON DELETE SET NULL`)
+    }
   }
 }

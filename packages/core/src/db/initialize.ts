@@ -19,6 +19,7 @@ import {
   ensure0628,
   ensure0629,
   ensure0634,
+  ensure0639,
   ensure061Tables,
   ensure062,
   ensure068,
@@ -120,6 +121,8 @@ export function initializeDatabase(db: SqliteDatabase): void {
   ensure0629(db)
   // Evento com duração, cor e capa na linha do tempo (0.6.34).
   ensure0634(db)
+  // Contradições, regiões/névoa do mapa e língua inventada (0.6.39).
+  ensure0639(db)
   if (!checkIntegrity(db)) {
     throw new IntegrityError()
   }
