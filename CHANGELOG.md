@@ -10,6 +10,16 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.43 — Adicionar palavra em banco antigo (2026-12-25)
+
+### Corrigido
+
+- **Adicionar palavra na língua inventada em mundo que já existia** (bug achado pelo laderic testando): a língua abria, mas ao adicionar a palavra o aviso mostrava "NOT NULL constraint failed: language_words.language_id" e o dicionário continuava vazio. O banco dele tinha a tabela `language_words` em formato de outra época, com uma coluna `language_id` obrigatória que o código novo não conhece nem preenche — completar as colunas que faltavam (0.6.40) não bastava, porque a coluna que sobrava bloqueava todo cadastro novo. Agora, na abertura, qualquer tabela das garantias automáticas (língua, letras, regiões, névoa, contradições dispensadas, blocos da Wiki, documentos, dados, tabelas próprias, imagens de capítulo, ligações e nós do quadro, fichas, metas, músicas do Rádio, versões de card e eventos da linha do tempo) que esteja em formato antigo bloqueando o cadastro novo é **reconstruída no formato novo preservando as linhas** — palavra antiga continua no dicionário e a nova entra. Vale também ao restaurar backup e importar mundo.
+
+### Testes
+
+- Teste novo em `v0643.test.ts`: banco antigo com coluna extra obrigatória sem padrão em todas as tabelas auditadas — adicionar a palavra "casa", letra, região, névoa e dispensar contradição salvam sem erro, o dado antigo fica, e abrir de novo não quebra nem duplica. Reproduzido antes da correção com o mesmo erro do print.
+
 ## 0.6.42 — Símbolo da língua recortado, inteiro ou desenhado (2026-12-25)
 
 ### Novo
