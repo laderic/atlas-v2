@@ -136,6 +136,16 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   desenha polígonos, retângulos e círculos para marcar áreas.
 - **Zoom, pan e desfazer:** roda do mouse para zoom, botão do meio do
   mouse para mover o mapa, Ctrl+Z para desfazer.
+- **Mapa aninhado (0.6.39):** um pin pode abrir outro mapa — a cidade
+  dentro do mundo, a masmorra dentro da cidade (2 cliques no pin entram;
+  a trilha no topo, mundo › cidade › masmorra, volta).
+- **Regiões (0.6.39):** desenhe áreas nomeadas e coloridas sobre o mapa
+  (clique nos cantos), com card ligado opcional; mostrar/ocultar quando
+  quiser.
+- **Névoa / fog of war (0.6.39):** pinte névoa sobre o que os jogadores
+  não podem ver, com pincel e borracha. No modo mestre ela fica
+  translúcida para editar; no **modo jogador esconde de verdade**
+  (inclusive pins) e vai junto na cópia do jogador.
 - **Exportar mapa em PNG.**
 
 ### Quadro (canvas livre)
@@ -253,6 +263,43 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   um ponto para afastar, passe o mouse para destacar os vizinhos e
   clique para abrir o card. Filtro por tipo, busca por nome e
   legenda das cores; no modo jogador, card secreto não aparece.
+
+### Estatísticas do mundo
+
+- O **retrato do que você já fez** (0.6.38), no ícone de barras da
+  barra lateral: **palavras escritas** (cards + capítulos), cards
+  (canon/rascunho/secretos), **ligações e menções**, **anos de
+  história** que a linha do tempo cobre, **cards por tipo** com barra,
+  **destaques** clicáveis (card mais ligado e mais mencionado, card
+  com mais palavras, tipo com mais cards, tag mais usada, personagem
+  mais velho, evento mais antigo e mais recente), **atividade** dos
+  últimos 7/30 dias e dos últimos 12 meses em gráfico, e a lista de
+  tudo que tem no mundo (mapas, pins, quadros, eventos, documentos,
+  imagens, fichas, livros, quests, sessões, tabelas, jogadas de
+  dados…). No **modo jogador** as estatísticas saem filtradas: card
+  secreto não entra em nenhuma contagem.
+
+### Revisão do mundo e língua inventada
+
+- **Contradições (0.6.39):** o Atlas cruza cards, textos e eventos e
+  aponta **furos prováveis sem IA** — morte antes do nascimento, idade
+  escrita que não bate, personagem em evento antes de nascer ou depois
+  de morrer, pai/mãe novo demais ou morto antes do filho, e aparência
+  diferente entre card e texto (olhos verdes × azuis). Clique leva ao
+  lugar; se foi de propósito, **dispense o aviso**.
+- **Árvore de família (0.6.39):** os campos **Pai, Mãe e Cônjuge** do
+  Personagem (novos, junto da **data de Morte**) viram a árvore desenhada
+  por gerações, com foto e nome — clique abre o card.
+- **Palavras repetidas (0.6.39):** botão discreto no card e no capítulo
+  lista as palavras repetidas demais no texto, com contagem, sinônimos
+  em português e os trechos onde aparecem. Nada de popup sozinho.
+- **Língua inventada (0.6.39):** **dicionário** (palavra, significado,
+  pronúncia, classe), **alfabeto próprio** (símbolo digitado ou imagem
+  por letra), **tradutor** frase a frase pelo dicionário (palavra sem
+  tradução fica marcada, nunca inventada) e **gerador de nomes** com as
+  sílabas da língua — tudo ligado ao card de Idioma.
+- No **modo jogador**, revisão, família e língua saem filtradas na
+  origem: segredo não vaza.
 
 ### Fichas de personagem
 
@@ -411,7 +458,7 @@ ano opcional), que alimenta os aniversários da linha do tempo.
 
 ### Tutorial guiado
 
-- Guia passo a passo das áreas principais (27 passos, atualizado na 0.6.36 com as funções novas): cada passo abre a
+- Guia passo a passo das áreas principais (31 passos, atualizado na 0.6.39 com as funções novas): cada passo abre a
   seção que ensina e destaca onde clicar, com spotlight. Dá para voltar,
   pular a qualquer momento (botão "Pular" ou tecla Esc) e rever quando
   quiser, pelo botão "Ver tutorial" na tela Sobre e em Configurações. Na
@@ -582,6 +629,13 @@ Drive, with no account and no server.
 - **Maps:** image maps with pins linked to cards (the pin shows the card's
   cover), and drawn parchment maps with a terrain brush whose coastline forms itself as you paint land, 100 hand-drawn
   stamps in 10 categories, freehand paths, and PNG export.
+  **Nested maps (0.6.39):** a pin can open another map — the city inside
+  the world, the dungeon inside the city — with a trail at the top to go
+  back. **Regions (0.6.39):** draw named, colored areas over the map with
+  an optional linked card, shown or hidden as you like. **Fog of war
+  (0.6.39):** paint fog over what players must not see; translucent for
+  the master to edit, truly hiding (pins included) in player mode, and
+  it travels in the player copy.
 - **Boards:** a free canvas where you can pull in existing cards and link
   them — a card-to-card link becomes a real relationship in the database.
   A **blank card** can be dropped on the board: double-click it to write
@@ -637,6 +691,32 @@ Drive, with no account and no server.
   dot to pull it away, hover to highlight neighbors, click to open
   the card. Filter by type, search by name, color legend included;
   in player mode, secret cards never appear.
+- **World statistics (0.6.38):** a portrait of what you have already
+  made, from the bar-chart icon in the sidebar: **words written**
+  (cards + chapters), cards (canon/draft/secret), **connections and
+  mentions**, **years of history** the timeline covers, **cards by
+  type** with bars, clickable **highlights** (most connected and most
+  mentioned card, longest card, biggest type, most used tag, oldest
+  character, oldest and newest event), **activity** over the last
+  7/30 days and 12 months as a chart, and everything in the world
+  (maps, pins, boards, events, documents, images, sheets, books,
+  quests, sessions, tables, dice rolls…). In **player mode** the
+  statistics are filtered: secret cards count nowhere.
+- **World review (0.6.39):** likely **contradictions without AI** —
+  death before birth, written age that does not add up, a character in
+  an event before birth or after death, a parent too young or dead
+  before the child, appearance differing between card and text (green
+  vs blue eyes) — each warning clickable and dismissible. The
+  **family tree** is drawn from the Character **Father/Mother/Spouse**
+  fields (new, with **Death** date), generations stacked, photo and
+  name, click to open. **Repeated words:** a discreet button on cards
+  and chapters lists overused words with counts, synonyms and snippets.
+- **Invented language (0.6.39):** **dictionary** (word, meaning,
+  pronunciation, class), **your own alphabet** (typed symbol or image
+  per letter), a phrase-by-phrase **translator** from the dictionary
+  (unknown words marked, never invented) and a **name generator** from
+  the language's syllables — all tied to the Language card. Player mode
+  filters review, family and language at the source.
 - **Character sheets:** ready-made templates, many field types,
   fillable-PDF and Excel import, spreadsheet formulas and `.xlsx` export.
 - **Documents:** a sidebar tool to keep reference files inside the
@@ -698,7 +778,7 @@ Drive, with no account and no server.
   it is break time (or back to focus); if music is playing in the Radio,
   it pauses for the chime and resumes on its own. The sound can be turned
   off in the Pomodoro settings.
-- **Guided tutorial:** a 27-step tour of the app, updated in 0.6.36 with the new features, with a spotlight on each
+- **Guided tutorial:** a 31-step tour of the app, updated in 0.6.39 with the new features, with a spotlight on each
   step.
 - **Themes:** Dark, Light and Parchment.
 - **Import and export:** world saves as `.zip` files, book PDF/EPUB, wiki

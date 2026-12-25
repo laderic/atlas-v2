@@ -10,6 +10,52 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.39 — Revisão do mundo, mapas aninhados e língua inventada (2026-12-25)
+
+### Novo
+
+- **Revisão do mundo — Contradições** (item 1 da comparação com concorrentes, sem IA): o Atlas cruza cards, textos e eventos e aponta **furos prováveis** — morte antes do nascimento, idade escrita que não bate com nascimento + data atual, personagem em evento antes de nascer ou depois de morrer, pai/mãe novo demais ou morto antes do filho nascer, e aparência diferente entre card e texto (olhos verdes no card, azuis no capítulo). Cada aviso mostra onde está, clique abre o card/lugar, e **"Foi de propósito"** dispensa o aviso (fica guardado no mundo). Regras poucas e honestas, sem falso positivo em massa.
+- **Árvore de família**: campos novos no Personagem — **Morte, Pai, Mãe, Cônjuge e Aparência** (mundos antigos ganham os campos sozinhos) — viram a árvore desenhada por **gerações empilhadas**, foto + nome + anos, cônjuge ao lado com linha tracejada, arrastar/zoom e clique abre o card. Personagem sem família não quebra nada.
+- **Palavras repetidas**: botão discreto no **card e no capítulo** lista as palavras repetidas demais no texto, com **contagem, sinônimos em português** (lista própria) e os trechos onde aparecem ao clicar. Nada de popup sozinho atrapalhando a escrita.
+- **Mapa aninhado** (item 3): um pin pode abrir outro mapa — cidade dentro do mundo, masmorra dentro da cidade. No menu do pin escolhe o mapa ligado; **2 cliques no pin entram** e a **trilha no topo** (mundo › cidade › masmorra) volta.
+- **Regiões do mapa**: desenhe **áreas nomeadas e coloridas** clicando nos cantos, com card ligado opcional; mostrar/ocultar regiões, clicar numa região mostra nome/card e dá para apagar.
+- **Névoa (fog of war)**: **pincel e borracha de névoa** com tamanho ajustável. No mestre ela fica translúcida para editar; no **modo jogador esconde de verdade** (inclusive pins, com borda borrada de névoa) e **vai junto na cópia do jogador**.
+- **Língua inventada** (item 6), ligada ao card de **Idioma**: **dicionário** (palavra, significado, pronúncia, classe, com busca), **alfabeto próprio** (símbolo digitado ou imagem da biblioteca por letra), **tradutor** frase a frase nos dois sentidos pelo dicionário (palavra sem tradução fica marcada em vermelho, nunca inventada) e **gerador de nomes** com as sílabas das palavras do dicionário.
+- **Modo jogador em tudo**: contradição, família, dicionário/alfabeto e regiões saem filtrados na origem — card secreto não gera aviso, não entra na árvore, língua secreta some e região de card secreto não aparece. Escritas novas travadas no modo jogador.
+- **Tutorial** com 3 passos novos (revisão/família, mapas aninhados/regiões/névoa, língua inventada) — **31 passos**; quem já fez não é interrompido.
+
+### Limitações
+
+- Migração **v25** idempotente (tabelas de dispensas, regiões, névoa, dicionário e alfabeto + mapa aninhado no pin); tudo viaja no save .zip/backup e **save antigo importa** sem as tabelas novas. Mobile sem telas novas, núcleo e save compatíveis.
+- Contradição de aparência lê a cor de olhos/cabelo da propriedade (campo Aparência) contra textos que mencionam o personagem pelo nome/menção — texto que não cita o nome não é cruzado. Idade só é conferida para personagem vivo.
+- Tradutor é palavra/expressão a palavra pelo dicionário (sem gramática); alfabeto é A–Z. Névoa é grade de 128 colunas com borda borrada — esconde, mas não é máscara vetorial.
+
+### Testes
+
+- Núcleo **659/659** (10 testes novos em `v0639.test.ts`: contradições achadas/dispensadas/restauradas e modo jogador sem segredo, gerações da família, palavra repetida com sinônimos, pin aninhado com validação, região + filtro do jogador, névoa pintar/apagar/salvar, dicionário/alfabeto/tradutor/nomes, save + save antigo + cópia do jogador, migração idempotente, textos pt/en e tutorial), mobile **60/60**, typechecks desktop e mobile verdes.
+- Sonda no app empacotado com cliques reais **25/25**: contradição achada e dispensada na tela, árvore desenhada, "casa" 12× com sinônimo no card, dicionário montado pela tela traduzindo "luz de escuridão segredo" → "sila na mor [segredo]", nomes gerados, região desenhada com 4 cliques, névoa pintada arrastando e salva (839 células), pin abrindo o mapa da cidade e trilha voltando, névoa opaca no modo jogador (pixel alfa 255), estatísticas da 0.6.38 seguindo vivas, sem erros de console.
+
+## 0.6.38 — Estatísticas do mundo (2026-12-25)
+
+### Novo
+
+- **Estatísticas do mundo** (pedido do laderic: "uma forma de ver estatisticas do mundo do que vc fez"): ícone de barras na barra lateral abre o retrato do que já foi feito — **palavras escritas** (cards + capítulos), **cards** (canon/rascunho/secretos), **ligações e menções** entre cards e **anos de história** que a linha do tempo cobre, em números grandes.
+- **Cards por tipo** com barra e palavras de cada tipo; **destaques clicáveis**: card mais ligado, mais mencionado e com mais palavras, tipo com mais cards, tag mais usada, **personagem mais velho** (com a idade na data atual do mundo), evento mais antigo e mais recente.
+- **Atividade**: cards criados/editados nos últimos 7 e 30 dias, gráfico de barras dos últimos 12 meses e os cards mexidos por último — só o que as datas guardadas provam, sem histórico inventado.
+- **Tudo que tem no mundo**: mapas, pins, quadros, eventos, aniversários, documentos, imagens, vídeos, tags, fichas, livros, capítulos, quests, sessões, tabelas próprias, jogadas de dados, pastas e tipos.
+- No **modo jogador** as estatísticas saem filtradas na origem: card secreto não entra em nenhuma contagem nem destaque, e palavra de trecho secreto não conta.
+- **Tutorial** com passo novo das estatísticas (28 passos; quem já fez não é interrompido).
+
+### Limitações
+
+- Sem migração nem tabela nova: é leitura do banco existente — save .zip e backup não mudam. Mobile sem tela nova, núcleo compatível.
+- Palavras contam o texto dos cards e dos capítulos (propriedades de texto não entram); atividade usa a data de criação/edição dos cards.
+
+### Testes
+
+- Núcleo com 4 testes novos em `v0638.test.ts` (contagens/palavras/por tipo/destaques, modo jogador sem segredo, mundo vazio e atividade criado × editado, textos pt/en e passo do tutorial), mobile **60/60**, typechecks desktop e mobile verdes.
+- Sonda no app empacotado com cliques reais **15/15**: tela abre com os números certos (7.381 anos de história), destaque clicado abre o card, modo jogador conta 3 cards e 0 secretos, tutorial com 28 passos e o passo 13 nas estatísticas, sem erros de console.
+
 ## 0.6.37 — Ir direto ao mês certo na grade do calendário (2026-12-24)
 
 ### Novo
