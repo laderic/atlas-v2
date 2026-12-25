@@ -613,6 +613,8 @@ export interface LanguageWord {
   meaning: string
   pronunciation: string
   wordClass: string
+  /** Símbolo próprio da palavra (0.6.42): imagem da biblioteca. */
+  symbolMediaId: string | null
 }
 
 /** Letra do alfabeto próprio: símbolo digitado ou imagem da biblioteca. */

@@ -171,6 +171,8 @@ export const CHANNELS = {
   mediaGet: 'atlas:media:get',
   mediaList: 'atlas:media:list',
   mediaStore: 'atlas:media:store',
+  /** Guarda imagem gerada no app (recorte/desenho de símbolo, 0.6.42). */
+  mediaStoreBytes: 'atlas:media:store-bytes',
   mediaImportUrl: 'atlas:media:import-url',
   mediaRemove: 'atlas:media:remove',
   mediaMove: 'atlas:media:move',
@@ -351,6 +353,8 @@ export interface AtlasApi {
     getPathForFile: (file: File) => string
     /** Importa um arquivo de imagem para a mídia do mundo (dedup por hash). */
     store: (input: { worldId: string; filePath: string }) => Promise<IpcResult<MediaItem>>
+    /** Guarda uma imagem PNG gerada no app (símbolo recortado/desenhado). */
+    storeBytes: (input: { worldId: string; name: string; dataBase64: string }) => Promise<IpcResult<MediaItem>>
     /** Baixa uma imagem, GIF ou vídeo de um link e salva na biblioteca. */
     importUrl: (input: { worldId: string; url: string }) => Promise<IpcResult<MediaItem>>
     /** Exclui uma mídia — falha se ela for capa de um mundo ou de um card. */
@@ -434,8 +438,8 @@ export interface AtlasApi {
   /** Língua inventada (0.6.39): dicionário e alfabeto do card de Idioma. */
   language: {
     words: (worldId: string, cardId?: string | null) => Promise<IpcResult<LanguageWord[]>>
-    createWord: (input: { worldId: string; cardId?: string | null; word: string; meaning?: string; pronunciation?: string; wordClass?: string }) => Promise<IpcResult<LanguageWord>>
-    updateWord: (id: string, patch: Partial<Pick<LanguageWord, 'word' | 'meaning' | 'pronunciation' | 'wordClass'>>) => Promise<IpcResult<LanguageWord>>
+    createWord: (input: { worldId: string; cardId?: string | null; word: string; meaning?: string; pronunciation?: string; wordClass?: string; symbolMediaId?: string | null }) => Promise<IpcResult<LanguageWord>>
+    updateWord: (id: string, patch: Partial<Pick<LanguageWord, 'word' | 'meaning' | 'pronunciation' | 'wordClass' | 'symbolMediaId'>>) => Promise<IpcResult<LanguageWord>>
     removeWord: (id: string) => Promise<IpcResult<void>>
     letters: (worldId: string, cardId?: string | null) => Promise<IpcResult<LanguageLetter[]>>
     setLetter: (input: { worldId: string; cardId?: string | null; letter: string; symbol?: string; mediaId?: string | null }) => Promise<IpcResult<LanguageLetter>>
