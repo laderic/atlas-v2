@@ -442,6 +442,14 @@ CREATE INDEX IF NOT EXISTS idx_card_versions_card ON card_versions (card_id, cre
     version: 25,
     sql: `-- v25 (0.6.39): ver ensure0639 em migrations.ts.`,
   },
+  // v26 (0.6.42): símbolo próprio da palavra do dicionário
+  // (`language_words.symbol_media_id`). Quem garante é o
+  // `ensure0642`, em JS, na abertura — inclusive em banco antigo
+  // cuja tabela já existia sem a coluna (lição da 0.6.40).
+  {
+    version: 26,
+    sql: `-- v26 (0.6.42): ver ensure0642 em migrations.ts.`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -1212,5 +1220,30 @@ export function ensure0639(db: SqliteDatabase): void {
     if (!cols.includes('target_map_id')) {
       db.exec(`ALTER TABLE map_pins ADD COLUMN target_map_id TEXT REFERENCES maps(id) ON DELETE SET NULL`)
     }
+  }
+}
+
+/**
+ * Garante a 0.6.42 (migração v26) em qualquer banco: a palavra do
+ * dicionário ganha símbolo próprio (`symbol_media_id`, imagem da
+ * biblioteca — recortada, inteira ou desenhada no app). Idempotente.
+ * Banco antigo pode ter `language_words` em formato anterior, sem a
+ * coluna: completa sem apagar dado (mesma lição da 0.6.40). A letra
+ * já tinha `media_id` desde a 0.6.39; o `ensure0639` continua
+ * garantindo as tabelas da língua inteiras.
+ */
+export function ensure0642(db: SqliteDatabase): void {
+  ensure0639(db)
+  const tableExists = (name: string) =>
+    (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ?`).get(name) as { n: number }).n > 0
+  if (!tableExists('language_words')) return
+  const cols = (db.pragma('table_info(language_words)') as { name: string }[]).map((c) => c.name)
+  if (!cols.includes('symbol_media_id')) {
+    const mediaExists = tableExists('media')
+    db.exec(
+      mediaExists
+        ? `ALTER TABLE language_words ADD COLUMN symbol_media_id TEXT REFERENCES media(id) ON DELETE SET NULL`
+        : `ALTER TABLE language_words ADD COLUMN symbol_media_id TEXT`,
+    )
   }
 }
