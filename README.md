@@ -141,7 +141,8 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   a trilha no topo, mundo › cidade › masmorra, volta).
 - **Regiões (0.6.39):** desenhe áreas nomeadas e coloridas sobre o mapa
   (clique nos cantos), com card ligado opcional; mostrar/ocultar quando
-  quiser.
+  quiser. Pelo menu do pin, **Criar zona deste card** (0.6.42) desenha
+  a zona já ligada àquele card.
 - **Névoa / fog of war (0.6.39):** pinte névoa sobre o que os jogadores
   não podem ver, com pincel e borracha. No modo mestre ela fica
   translúcida para editar; no **modo jogador esconde de verdade**
@@ -299,6 +300,15 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   por letra), **tradutor** frase a frase pelo dicionário (palavra sem
   tradução fica marcada, nunca inventada) e **gerador de nomes** com as
   sílabas da língua — tudo ligado ao card de Idioma.
+- **Símbolo recortado, inteiro ou desenhado (0.6.42):** o símbolo de
+  cada **letra** e de cada **palavra** do dicionário (um símbolo para
+  "lar", outro para "religião") pode ser **recortado de uma imagem**
+  (folha com vários símbolos: arraste o retângulo e pegue só o
+  pedaço), uma **imagem inteira** escolhida na grade de miniaturas da
+  biblioteca ou **desenhado por você** no editor de símbolos (pincel,
+  borracha, linha, retângulo, círculo, balde, cores, tamanhos,
+  desfazer/refazer, fundo transparente ou pergaminho). O símbolo
+  aparece no dicionário e no tradutor.
 - No **modo jogador**, revisão, família e língua saem filtradas na
   origem: segredo não vaza.
 
@@ -633,7 +643,9 @@ Drive, with no account and no server.
   **Nested maps (0.6.39):** a pin can open another map — the city inside
   the world, the dungeon inside the city — with a trail at the top to go
   back. **Regions (0.6.39):** draw named, colored areas over the map with
-  an optional linked card, shown or hidden as you like. **Fog of war
+  an optional linked card, shown or hidden as you like; from a pin's
+  menu, **Create zone for this card** (0.6.42) draws the zone already
+  linked to that card. **Fog of war
   (0.6.39):** paint fog over what players must not see; translucent for
   the master to edit, truly hiding (pins included) in player mode, and
   it travels in the player copy.
@@ -720,6 +732,15 @@ Drive, with no account and no server.
   (unknown words marked, never invented) and a **name generator** from
   the language's syllables — all tied to the Language card. Player mode
   filters review, family and language at the source.
+- **Cropped, whole or drawn symbols (0.6.42):** the symbol of each
+  **letter** and each dictionary **word** (a symbol for "home",
+  another for "religion") can be **cropped from an image** (a sheet
+  full of symbols: drag the rectangle and take just that part), a
+  **whole image** picked from the library thumbnail grid or **drawn
+  by you** in the symbol editor (brush, eraser, line, rectangle,
+  circle, fill bucket, colors, sizes, undo/redo, transparent or
+  parchment background). The symbol shows in the dictionary and the
+  translator.
 - **Character sheets:** ready-made templates, many field types,
   fillable-PDF and Excel import, spreadsheet formulas and `.xlsx` export.
 - **Documents:** a sidebar tool to keep reference files inside the

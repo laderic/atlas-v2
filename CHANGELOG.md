@@ -10,6 +10,24 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.42 — Símbolo da língua recortado, inteiro ou desenhado (2026-12-25)
+
+### Novo
+
+- **Editor de símbolos da língua inventada** (pedido do laderic): o símbolo de cada **letra** do alfabeto e de cada **palavra** do dicionário — um símbolo para "lar", outro para "religião" — pode vir de três jeitos. **Recortar de uma imagem**: escolha a imagem na grade de miniaturas da biblioteca (nunca pelo nome; dá para enviar imagem nova ali dentro) e **arraste o retângulo de recorte** sobre ela, movendo e ajustando pelo canto, para pegar só o pedaço do símbolo de uma folha cheia deles. **Imagem inteira direto**: a mesma imagem escolhida na grade vira o símbolo sem recorte. **Desenhar o símbolo**: editor de desenho próprio com **pincel, borracha, linha, retângulo, círculo, balde de preenchimento, cores (paleta + cor livre), tamanhos, desfazer/refazer (Ctrl+Z/Ctrl+Y), limpar e fundo transparente ou pergaminho**.
+- Recorte e desenho viram **imagem nova na biblioteca do mundo** e viajam no save/backup como qualquer imagem; a biblioteca não deixa apagar símbolo em uso. O símbolo aparece **junto da palavra no dicionário** e **no tradutor**, ao lado da palavra traduzida. Dá para escolher o símbolo já ao adicionar a palavra nova, trocar e tirar depois.
+- **Modo jogador** continua só leitura e filtrado na origem: palavra e símbolo de língua secreta não aparecem nem vão na cópia do jogador. Banco antigo sem a coluna nova do símbolo é completado na abertura, sem apagar palavra (mesma garantia da 0.6.40); save antigo sem símbolo importa como antes.
+- **Tutorial**: o passo da língua inventada menciona recortar, usar imagem inteira e desenhar o símbolo.
+- **Zona a partir do pin do card** (pedido do laderic): no menu do pin de um card no mapa, **Criar zona deste card** entra direto no desenho de região já **ligada àquele card**, com o nome do card e a cor do tipo pré-preenchidos. Ao fechar, a zona já nasce sendo do card — clicar nela mostra e abre o card, igual à região ligada manualmente. Ctrl+Z por ponto continua valendo no desenho. O passo de mapas do tutorial menciona o caminho.
+
+### Limitações
+
+- O recorte é retangular (sem recorte livre nem remoção de fundo); o desenho é um quadrado de 512×512 sem camadas nem texto. Trocar de aba no editor não apaga o desenho, mas fechar o editor descarta o que não foi usado.
+
+### Testes
+
+- Teste novo em `v0642.test.ts`: palavra guarda/troca/tira símbolo, banco antigo sem a coluna completado sem apagar a palavra, save levando o símbolo, cópia do jogador só com o de língua pública, save antigo e símbolo sem imagem importando, textos pt/en.
+
 ## 0.6.41 — Ctrl+Z na região e grafo na home do mundo (2026-12-25)
 
 ### Corrigido
