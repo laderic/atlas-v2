@@ -219,8 +219,8 @@ describe('0.6.30 — Grafo de relações', () => {
   })
 
   it('textos pt/en do grafo e da navegação', () => {
-    expect(translate('pt-BR', 'nav.grafo')).toBe('Grafo de relações')
-    expect(translate('en', 'nav.grafo')).toBe('Relationship graph')
+    expect(translate('pt-BR', 'graph.title')).toBe('Grafo de relações')
+    expect(translate('en', 'graph.title')).toBe('Relationship graph')
     expect(translate('pt-BR', 'graph.kind.mention')).toContain('Menção')
     expect(translate('en', 'graph.kind.wiki')).toContain('Wiki')
     expect(translate('pt-BR', 'graph.truncated', { shown: 250, total: 400 })).toContain('250')
