@@ -7,6 +7,7 @@ import { useT } from '../store/locale'
 import { usePlayerMode } from '../store/player'
 import { useWorkspace } from '../store/workspace'
 import { LoadingState } from './LoadingState'
+import { SymbolEditorModal } from './SymbolEditorModal'
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
 
@@ -20,7 +21,7 @@ const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
 export function LanguageView({ worldId }: { worldId: string }) {
   const t = useT()
   const readOnly = usePlayerMode()
-  const { cards, cardTypes, media, createCard, loadWorldData } = useWorkspace()
+  const { cards, cardTypes, media, createCard, loadWorldData, loadMedia } = useWorkspace()
   const languageType = cardTypes.find((type) => type.icon === 'languages')
   const languageCards = useMemo(
     () => cards.filter((c) => languageType && c.typeId === languageType.id),
@@ -35,6 +36,12 @@ export function LanguageView({ worldId }: { worldId: string }) {
   const [toInvented, setToInvented] = useState(true)
   const [names, setNames] = useState<string[]>([])
   const [loadFailed, setLoadFailed] = useState(false)
+  // Editor de símbolo (0.6.42): letra do alfabeto, palavra nova ou
+  // palavra que já está no dicionário.
+  const [symbolTarget, setSymbolTarget] = useState<
+    { kind: 'letter'; letter: string } | { kind: 'word'; word: LanguageWord } | { kind: 'draft' } | null
+  >(null)
+  const [draftSymbolId, setDraftSymbolId] = useState<string | null>(null)
 
   useEffect(() => {
     if (!cardId && languageCards.length > 0) setCardId(languageCards[0].id)
@@ -75,15 +82,15 @@ export function LanguageView({ worldId }: { worldId: string }) {
   const addWord = async () => {
     if (!cardId || !draft.word.trim()) return
     await safeCall(t('language.loadError'), () =>
-      window.atlas.language.createWord({ worldId, cardId, ...draft }),
+      window.atlas.language.createWord({ worldId, cardId, ...draft, symbolMediaId: draftSymbolId }),
     )
     setDraft({ word: '', meaning: '', pronunciation: '', wordClass: '' })
+    setDraftSymbolId(null)
     await load()
   }
 
   const letterOf = (letter: string) => letters.find((l) => l.letter.toUpperCase() === letter)
   const mediaById = new Map(media.map((m) => [m.id, m]))
-  const images = media.filter((m) => m.type === 'image')
 
   const visibleWords = (words ?? []).filter((w) => {
     const q = search.trim().toLowerCase()
@@ -147,6 +154,16 @@ export function LanguageView({ worldId }: { worldId: string }) {
                     <input className="rounded bg-raised px-3 py-2 text-sm outline-none" placeholder={t('language.meaning')} aria-label={t('language.meaning')} value={draft.meaning} onChange={(e) => setDraft({ ...draft, meaning: e.target.value })} />
                     <input className="rounded bg-raised px-3 py-2 text-sm outline-none" placeholder={t('language.pronunciation')} aria-label={t('language.pronunciation')} value={draft.pronunciation} onChange={(e) => setDraft({ ...draft, pronunciation: e.target.value })} />
                     <input className="rounded bg-raised px-3 py-2 text-sm outline-none" placeholder={t('language.wordClass')} aria-label={t('language.wordClass')} value={draft.wordClass} onChange={(e) => setDraft({ ...draft, wordClass: e.target.value })} />
+                    <button
+                      className="col-span-2 flex items-center justify-center gap-2 rounded bg-raised px-4 py-2 text-sm"
+                      onClick={() => setSymbolTarget({ kind: 'draft' })}
+                      data-word-symbol-draft
+                    >
+                      {draftSymbolId && mediaById.get(draftSymbolId) && (
+                        <img src={mediaUrl(mediaById.get(draftSymbolId)!.filePath)} alt="" className="h-6 w-6 object-contain" />
+                      )}
+                      {draftSymbolId ? t('language.symbol.change') : t('language.symbol.choose')}
+                    </button>
                     <button className="col-span-2 rounded bg-accent px-4 py-2 text-sm text-accent-ink disabled:opacity-50" disabled={!draft.word.trim()} onClick={() => void addWord()}>
                       {t('language.addWord')}
                     </button>
@@ -155,11 +172,28 @@ export function LanguageView({ worldId }: { worldId: string }) {
                 <div className="mt-3 flex max-h-[420px] flex-col overflow-auto">
                   {visibleWords.length === 0 && <p className="text-sm text-muted">{t('language.emptyWords')}</p>}
                   {visibleWords.map((w) => (
-                    <div key={w.id} className="flex items-baseline gap-2 border-b border-line/60 py-1.5 text-sm">
+                    <div key={w.id} className="flex items-center gap-2 border-b border-line/60 py-1.5 text-sm" data-language-word={w.word}>
+                      {w.symbolMediaId && mediaById.get(w.symbolMediaId) && (
+                        <img
+                          src={mediaUrl(mediaById.get(w.symbolMediaId)!.filePath)}
+                          alt=""
+                          className="h-8 w-8 shrink-0 object-contain"
+                          data-word-symbol
+                        />
+                      )}
                       <span className="font-serif text-base font-medium">{w.word}</span>
                       {w.pronunciation && <span className="text-muted">/{w.pronunciation}/</span>}
                       {w.wordClass && <span className="rounded-full bg-raised px-2 py-0.5 text-xs text-muted">{w.wordClass}</span>}
                       <span className="min-w-0 flex-1 truncate text-muted">{w.meaning}</span>
+                      {!readOnly && (
+                        <button
+                          className="shrink-0 rounded bg-raised px-2 py-0.5 text-xs"
+                          onClick={() => setSymbolTarget({ kind: 'word', word: w })}
+                          data-word-symbol-button
+                        >
+                          {w.symbolMediaId ? t('language.symbol.change') : t('language.symbol.choose')}
+                        </button>
+                      )}
                       {!readOnly && (
                         <button
                           className="text-muted hover:text-danger"
@@ -198,15 +232,24 @@ export function LanguageView({ worldId }: { worldId: string }) {
                   />
                   {translation.length > 0 && (
                     <p className="mt-3 font-serif text-xl leading-relaxed" data-translation>
-                      {translation.map((token, i) =>
-                        token.translated !== null ? (
-                          <span key={i}>{token.translated} </span>
+                      {translation.map((token, i) => {
+                        const entry = (words ?? []).find(
+                          (w) =>
+                            w.word.toLowerCase() === (toInvented ? token.translated : token.original)?.toLowerCase() ||
+                            w.meaning.toLowerCase() === (toInvented ? token.original : token.translated)?.toLowerCase(),
+                        )
+                        const symbol = entry?.symbolMediaId ? mediaById.get(entry.symbolMediaId) : undefined
+                        return token.translated !== null ? (
+                          <span key={i} className="inline-flex items-center gap-1 align-middle">
+                            {symbol && <img src={mediaUrl(symbol.filePath)} alt="" className="inline h-7 w-7 object-contain" data-translation-symbol />}
+                            {token.translated}{' '}
+                          </span>
                         ) : (
                           <span key={i} className="text-danger" title={t('language.unknown')}>
                             [{token.original}]{' '}
                           </span>
-                        ),
-                      )}
+                        )
+                      })}
                     </p>
                   )}
                   <div className="mt-4 border-t border-line pt-3">
@@ -260,25 +303,14 @@ export function LanguageView({ worldId }: { worldId: string }) {
                                   await load()
                                 }}
                               />
-                              <select
-                                className="w-full rounded bg-panel px-1 py-0.5 text-xs outline-none"
+                              <button
+                                className="w-full rounded bg-panel px-1 py-1 text-xs"
                                 aria-label={`${t('language.symbolImage')} ${letter}`}
-                                value={entry?.mediaId ?? ''}
-                                onChange={async (e) => {
-                                  if (!cardId) return
-                                  await safeCall(t('language.loadError'), () =>
-                                    window.atlas.language.setLetter({ worldId, cardId, letter, symbol: entry?.symbol ?? '', mediaId: e.target.value || null }),
-                                  )
-                                  await load()
-                                }}
+                                onClick={() => setSymbolTarget({ kind: 'letter', letter })}
+                                data-letter-symbol-button={letter}
                               >
-                                <option value="">{t('language.noImage')}</option>
-                                {images.map((m) => (
-                                  <option key={m.id} value={m.id}>
-                                    {m.name}
-                                  </option>
-                                ))}
-                              </select>
+                                {entry?.mediaId ? t('language.symbol.change') : t('language.symbol.choose')}
+                              </button>
                             </>
                           )}
                         </div>
@@ -290,6 +322,55 @@ export function LanguageView({ worldId }: { worldId: string }) {
             </div>
           )}
         </>
+      )}
+
+      {symbolTarget && cardId && (
+        <SymbolEditorModal
+          worldId={worldId}
+          title={
+            symbolTarget.kind === 'letter'
+              ? t('language.symbol.forLetter', { letter: symbolTarget.letter })
+              : symbolTarget.kind === 'word'
+                ? t('language.symbol.forWord', { word: symbolTarget.word.word })
+                : t('language.symbol.choose')
+          }
+          currentId={
+            symbolTarget.kind === 'letter'
+              ? (letterOf(symbolTarget.letter)?.mediaId ?? null)
+              : symbolTarget.kind === 'word'
+                ? symbolTarget.word.symbolMediaId
+                : draftSymbolId
+          }
+          onClose={() => setSymbolTarget(null)}
+          onPick={async (mediaId) => {
+            const target = symbolTarget
+            setSymbolTarget(null)
+            // Símbolo recortado/desenhado entrou na biblioteca agora:
+            // recarrega a lista para a miniatura aparecer na tela.
+            await loadMedia(worldId)
+            if (target.kind === 'draft') {
+              setDraftSymbolId(mediaId)
+              return
+            }
+            if (target.kind === 'letter') {
+              const entry = letterOf(target.letter)
+              await safeCall(t('language.loadError'), () =>
+                window.atlas.language.setLetter({
+                  worldId,
+                  cardId,
+                  letter: target.letter,
+                  symbol: entry?.symbol ?? '',
+                  mediaId,
+                }),
+              )
+            } else {
+              await safeCall(t('language.loadError'), () =>
+                window.atlas.language.updateWord(target.word.id, { symbolMediaId: mediaId }),
+              )
+            }
+            await load()
+          }}
+        />
       )}
     </div>
   )

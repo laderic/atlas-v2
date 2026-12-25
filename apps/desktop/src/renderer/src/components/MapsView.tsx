@@ -1010,6 +1010,27 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     setRegionDraft(next.points)
     setRegionUndone(next.undone)
   }
+  // Zona a partir do pin (0.6.42, pedido do laderic): clicar no pin
+  // de um card e criar a zona dele — o desenho de região já entra
+  // ligado àquele card, com nome e cor do tipo pré-preenchidos.
+  const startRegionForCard = (cardId: string) => {
+    const card = cardById.get(cardId)
+    if (!card) return
+    const typeColor = cardTypes.find((ty) => ty.id === card.typeId)?.color
+    setRegionDraft([])
+    setRegionUndone([])
+    setRegionName(card.title)
+    setRegionCardId(card.id)
+    if (typeColor && /^#[0-9a-fA-F]{6}$/.test(typeColor)) setRegionColor(typeColor)
+    setShowRegions(true)
+    setFogTool(null)
+    setTerrainKind(null)
+    setTerrainEraser(false)
+    setPathStyle(null)
+    setSelectedStampAsset(null)
+    setAddPinMode(false)
+    setPinMenu(null)
+  }
   const redoRegionPoint = () => {
     if (regionDraft === null) return
     const next = redoDraftPoint({ points: regionDraft, undone: regionUndone })
@@ -2576,6 +2597,8 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                           <g key={region.id}>
                             <polygon
                               points={pts}
+                              data-map-region={region.id}
+                              data-region-card={region.cardId ?? ''}
                               fill={region.color}
                               fillOpacity={selectedRegionId === region.id ? 0.42 : 0.26}
                               stroke={region.color}
@@ -2771,6 +2794,15 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                 >
                   {t('maps.pin.openCard')}
                 </button>
+                {!readOnly && (
+                  <button
+                    className="rounded px-2 py-1.5 text-left text-sm font-medium hover:bg-raised"
+                    data-pin-create-zone
+                    onClick={() => startRegionForCard(card.id)}
+                  >
+                    {t('maps.regions.fromPin')}
+                  </button>
+                )}
                 {pin.targetMapId && maps.some((m) => m.id === pin.targetMapId) && (
                   <button
                     className="rounded px-2 py-1.5 text-left text-sm font-medium hover:bg-raised"
