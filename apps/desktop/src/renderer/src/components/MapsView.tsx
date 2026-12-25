@@ -283,6 +283,8 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     selectedPoint: number | null
   } | null>(null)
   const [regionEditDragPoints, setRegionEditDragPoints] = useState<{ x: number; y: number }[] | null>(null)
+  // Ponto sob o mouse na edição (0.6.45): destaca só um pouquinho.
+  const [regionEditHoverPoint, setRegionEditHoverPoint] = useState<number | null>(null)
   const regionEditDragRef = useRef<{
     kind: 'vertex' | 'move'
     index: number
@@ -418,6 +420,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     setSelectedRegionId(null)
     setRegionEdit(null)
     setRegionEditDragPoints(null)
+    setRegionEditHoverPoint(null)
     regionEditDragRef.current = null
     setFogTool(null)
     fogDraftRef.current = null
@@ -1095,6 +1098,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
       selectedPoint: null,
     })
     setRegionEditDragPoints(null)
+    setRegionEditHoverPoint(null)
     regionEditDragRef.current = null
   }
 
@@ -1147,6 +1151,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     const original = regionEdit.original
     setRegionEdit(null)
     setRegionEditDragPoints(null)
+    setRegionEditHoverPoint(null)
     regionEditDragRef.current = null
     void saveRegionPatch(original.id, {
       name: original.name,
@@ -1167,6 +1172,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     })
     setRegionEdit(null)
     setRegionEditDragPoints(null)
+    setRegionEditHoverPoint(null)
     regionEditDragRef.current = null
   }
 
@@ -2851,10 +2857,10 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                             key={i}
                             cx={p.x * activeMap.width}
                             cy={p.y * activeMap.height}
-                            r={i === 0 ? 10 : 5}
+                            r={i === 0 ? 6 : 3.5}
                             fill={i === 0 ? '#b3541e' : '#4a3428'}
                             stroke="#fff"
-                            strokeWidth={1.5}
+                            strokeWidth={1.2}
                           />
                         ))}
                       </g>
@@ -2882,7 +2888,12 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                         const pts = displayPoints.map((p) => `${p.x * activeMap.width},${p.y * activeMap.height}`).join(' ')
                         const cx = displayPoints.reduce((sum, p) => sum + p.x, 0) / displayPoints.length
                         const cy = displayPoints.reduce((sum, p) => sum + p.y, 0) / displayPoints.length
-                        const handleR = Math.max(9, activeMap.width / 110)
+                        // 0.6.45 (pedido do laderic): ponto visual bem
+                        // menor para acertar a ponta sem tapar o desenho;
+                        // o alvo de clique/arrasto continua generoso,
+                        // invisível, por baixo.
+                        const handleR = Math.max(3.5, activeMap.width / 320)
+                        const handleHitR = Math.max(15, activeMap.width / 90)
                         return (
                           <g key={region.id}>
                             <polygon
@@ -2944,47 +2955,74 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                                       x2={next.x * activeMap.width}
                                       y2={next.y * activeMap.height}
                                       stroke="transparent"
-                                      strokeWidth={handleR * 1.6}
+                                      strokeWidth={handleHitR * 1.4}
                                       style={{ pointerEvents: 'stroke', cursor: 'copy', touchAction: 'none' }}
                                       onPointerDown={(e) => onRegionEdgePointerDown(e, i)}
                                     />
                                   )
                                 })}
-                                {/* Alça central: arrastar realoca a zona inteira */}
-                                <circle
+                                {/* Alça central: arrastar realoca a zona inteira.
+                                    Alvo invisível generoso + visual pequeno. */}
+                                <g
                                   data-region-move-handle
-                                  cx={cx * activeMap.width}
-                                  cy={cy * activeMap.height}
-                                  r={handleR * 1.15}
-                                  fill="#fff7e0"
-                                  stroke={displayColor}
-                                  strokeWidth={3}
                                   style={{ pointerEvents: 'auto', cursor: 'move', touchAction: 'none' }}
                                   onPointerDown={(e) => onRegionEditPointerDown(e, 'move')}
                                   onPointerMove={onRegionEditPointerMove}
                                   onPointerUp={onRegionEditPointerUp}
                                 >
                                   <title>{t('maps.regions.editing')}</title>
-                                </circle>
-                                {/* Alças dos vértices: arrastar diminui/aumenta */}
-                                {displayPoints.map((p, i) => (
+                                  <circle cx={cx * activeMap.width} cy={cy * activeMap.height} r={handleHitR} fill="transparent" />
                                   <circle
-                                    key={`point-${i}`}
-                                    data-region-point={i}
-                                    cx={p.x * activeMap.width}
-                                    cy={p.y * activeMap.height}
-                                    r={regionEdit.selectedPoint === i ? handleR * 1.25 : handleR}
-                                    fill={regionEdit.selectedPoint === i ? displayColor : '#fff7e0'}
+                                    data-region-move-visual
+                                    cx={cx * activeMap.width}
+                                    cy={cy * activeMap.height}
+                                    r={handleR * 1.3}
+                                    fill="#fff7e0"
                                     stroke={displayColor}
-                                    strokeWidth={3}
-                                    style={{ pointerEvents: 'auto', cursor: 'grab', touchAction: 'none' }}
-                                    onPointerDown={(e) => onRegionEditPointerDown(e, 'vertex', i)}
-                                    onPointerMove={onRegionEditPointerMove}
-                                    onPointerUp={onRegionEditPointerUp}
-                                  >
-                                    <title>{t('maps.regions.pointHint')}</title>
-                                  </circle>
-                                ))}
+                                    strokeWidth={2}
+                                    style={{ pointerEvents: 'none' }}
+                                  />
+                                </g>
+                                {/* Alças dos vértices: arrastar diminui/aumenta */}
+                                {displayPoints.map((p, i) => {
+                                  const highlighted =
+                                    regionEdit.selectedPoint === i || regionEditHoverPoint === i
+                                  return (
+                                    <g
+                                      key={`point-${i}`}
+                                      data-region-point={i}
+                                      style={{ pointerEvents: 'auto', cursor: 'grab', touchAction: 'none' }}
+                                      onPointerDown={(e) => onRegionEditPointerDown(e, 'vertex', i)}
+                                      onPointerMove={onRegionEditPointerMove}
+                                      onPointerUp={onRegionEditPointerUp}
+                                      onPointerEnter={() => setRegionEditHoverPoint(i)}
+                                      onPointerLeave={() =>
+                                        setRegionEditHoverPoint((prev) => (prev === i ? null : prev))
+                                      }
+                                    >
+                                      <title>{t('maps.regions.pointHint')}</title>
+                                      {/* Alvo invisível: pegar a ponta continua fácil */}
+                                      <circle
+                                        data-region-point-hit={i}
+                                        cx={p.x * activeMap.width}
+                                        cy={p.y * activeMap.height}
+                                        r={handleHitR}
+                                        fill="transparent"
+                                      />
+                                      {/* Ponto visual pequeno e preciso */}
+                                      <circle
+                                        data-region-point-visual={i}
+                                        cx={p.x * activeMap.width}
+                                        cy={p.y * activeMap.height}
+                                        r={highlighted ? handleR * 1.55 : handleR}
+                                        fill={highlighted ? displayColor : '#fff7e0'}
+                                        stroke={displayColor}
+                                        strokeWidth={1.8}
+                                        style={{ pointerEvents: 'none' }}
+                                      />
+                                    </g>
+                                  )
+                                })}
                               </g>
                             )}
                           </g>
@@ -3001,7 +3039,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                           strokeDasharray="8 5"
                         />
                         {regionDraft.map((p, i) => (
-                          <circle key={i} cx={p.x * activeMap.width} cy={p.y * activeMap.height} r={8} fill={regionColor} stroke="#fff" strokeWidth={2} />
+                          <circle key={i} cx={p.x * activeMap.width} cy={p.y * activeMap.height} r={4.5} fill={regionColor} stroke="#fff" strokeWidth={1.5} />
                         ))}
                       </g>
                     )}
