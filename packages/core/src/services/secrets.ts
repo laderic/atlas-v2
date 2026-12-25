@@ -243,5 +243,15 @@ export function playerMediaIds(db: SqliteDatabase, worldId: string): Set<string>
       worldId,
     )
   }
+  // Símbolo de letra do alfabeto próprio (0.6.39): só o de Idioma público.
+  if (tableExists('language_letters')) {
+    add(
+      `SELECT l.media_id FROM language_letters l
+       WHERE l.world_id = ? AND l.media_id IS NOT NULL
+         AND (l.card_id IS NULL OR l.card_id NOT IN (SELECT id FROM cards WHERE world_id = ?${cardCols.includes('secret') ? ' AND secret = 1' : ' AND 0'}))`,
+      worldId,
+      worldId,
+    )
+  }
   return ids
 }

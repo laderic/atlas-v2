@@ -25,7 +25,7 @@ export const BACKUP_FORMAT = 'atlas-backup'
 export const BACKUP_VERSION = 2
 
 /** Tabelas incluídas no backup. O restore só aceita colunas que existem (PRAGMA). */
-export const BACKUP_TABLES = ['meta', 'worlds', 'media', 'folders', 'card_types', 'cards', 'card_links', 'tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'chapter_images', 'card_versions', 'card_sheets', 'character_sheets', 'documents', 'dice_rolls', 'roll_tables', 'wiki_blocks', 'daily_goals', 'radio_tracks'] as const
+export const BACKUP_TABLES = ['meta', 'worlds', 'media', 'folders', 'card_types', 'cards', 'card_links', 'tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'chapter_images', 'card_versions', 'card_sheets', 'character_sheets', 'documents', 'dice_rolls', 'roll_tables', 'wiki_blocks', 'daily_goals', 'radio_tracks', 'contradiction_dismissals', 'map_regions', 'map_fog', 'language_words', 'language_letters'] as const
 
 export interface BackupManifest {
   format: typeof BACKUP_FORMAT
@@ -142,6 +142,25 @@ export function readWorldTables(db: SqliteDatabase, worldId: string): Record<str
   tables.wiki_blocks = wikiBlocksExists
     ? (db.prepare(`SELECT * FROM wiki_blocks`).all() as Record<string, unknown>[]).filter((r) => worldCardIds.has(String(r.card_id)))
     : []
+  // Revisão, regiões/névoa e língua inventada (0.6.39) — tabelas podem
+  // não existir num banco aberto por fora do openDatabase; aí vão vazias.
+  const optionalWorld = (table: string) => {
+    const exists = (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ?`).get(table) as { n: number }).n > 0
+    tables[table] = exists
+      ? (db.prepare(`SELECT * FROM ${table} WHERE world_id = ?`).all(worldId) as Record<string, unknown>[])
+      : []
+  }
+  optionalWorld('contradiction_dismissals')
+  optionalWorld('language_words')
+  optionalWorld('language_letters')
+  const regionsExist = (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'map_regions'`).get() as { n: number }).n > 0
+  tables.map_regions = regionsExist
+    ? (db.prepare(`SELECT * FROM map_regions`).all() as Record<string, unknown>[]).filter((r) => mapIds.has(String(r.map_id)))
+    : []
+  const fogExists = (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'map_fog'`).get() as { n: number }).n > 0
+  tables.map_fog = fogExists
+    ? (db.prepare(`SELECT * FROM map_fog`).all() as Record<string, unknown>[]).filter((r) => mapIds.has(String(r.map_id)))
+    : []
   // Links só entre cards deste mundo (as duas pontas dentro dele).
   const cardIds = new Set((tables.cards as { id: string }[]).map((c) => String(c.id)))
   tables.card_links = (db.prepare(`SELECT * FROM card_links`).all() as Record<string, unknown>[]).filter(
@@ -213,7 +232,7 @@ export function verifyManifest(manifest: BackupManifest): string[] {
     // (v8, 0.4.0): calendários, eventos, quests, sessões, livros,
     // capítulos e revisões — e para as metas diárias e o Rádio
     // (v11, 0.6.1): backups anteriores não as tinham.
-    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'chapter_images', 'card_versions', 'card_sheets', 'character_sheets', 'documents', 'dice_rolls', 'roll_tables', 'wiki_blocks', 'daily_goals', 'radio_tracks'])
+    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'chapter_images', 'card_versions', 'card_sheets', 'character_sheets', 'documents', 'dice_rolls', 'roll_tables', 'wiki_blocks', 'daily_goals', 'radio_tracks', 'contradiction_dismissals', 'map_regions', 'map_fog', 'language_words', 'language_letters'])
     for (const table of BACKUP_TABLES.filter((t) => !optional.has(t))) {
       if (!Array.isArray(manifest.tables[table])) problems.push('backup-tabela-ausente')
     }
@@ -427,6 +446,56 @@ export function importWorldManifest(
               : null,
         })),
     )
+    // Revisão, regiões/névoa e língua inventada (0.6.39): depois dos
+    // mapas/cards/mídia que referenciam; referência que não veio vira
+    // null ou a linha é pulada, sem derrubar o resto.
+    importSaveRows(db, 'contradiction_dismissals', rowsOf('contradiction_dismissals'))
+    importSaveRows(
+      db,
+      'map_regions',
+      rowsOf('map_regions')
+        .filter((row) => (db.prepare(`SELECT COUNT(*) AS n FROM maps WHERE id = ?`).get(String(row.map_id ?? '')) as { n: number }).n > 0)
+        .map((row) => ({
+          ...row,
+          card_id:
+            typeof row.card_id === 'string' &&
+            (db.prepare(`SELECT COUNT(*) AS n FROM cards WHERE id = ?`).get(row.card_id) as { n: number }).n > 0
+              ? row.card_id
+              : null,
+        })),
+    )
+    importSaveRows(
+      db,
+      'map_fog',
+      rowsOf('map_fog').filter(
+        (row) => (db.prepare(`SELECT COUNT(*) AS n FROM maps WHERE id = ?`).get(String(row.map_id ?? '')) as { n: number }).n > 0,
+      ),
+    )
+    importSaveRows(
+      db,
+      'language_words',
+      rowsOf('language_words').map((row) => ({
+        ...row,
+        card_id:
+          typeof row.card_id === 'string' &&
+          (db.prepare(`SELECT COUNT(*) AS n FROM cards WHERE id = ?`).get(row.card_id) as { n: number }).n > 0
+            ? row.card_id
+            : null,
+      })),
+    )
+    importSaveRows(
+      db,
+      'language_letters',
+      rowsOf('language_letters').map((row) => ({
+        ...row,
+        card_id:
+          typeof row.card_id === 'string' &&
+          (db.prepare(`SELECT COUNT(*) AS n FROM cards WHERE id = ?`).get(row.card_id) as { n: number }).n > 0
+            ? row.card_id
+            : null,
+        media_id: bookMediaExists(row.media_id) ? row.media_id : null,
+      })),
+    )
     // Links: INSERT OR IGNORE (a PK é o trio source/target/relation).
     const linkInsert = db.prepare(
       `INSERT OR IGNORE INTO card_links (source_card_id, target_card_id, relation) VALUES (?, ?, ?)`,
@@ -627,6 +696,30 @@ export function filterTablesForPlayer(
   out.map_pins = rowsOf('map_pins').filter(
     (r) => !mapIds.has(String(r.map_id)) || !secretIds.has(String(r.card_id)),
   )
+  // Regiões (0.6.39): região ligada a card secreto sai; nome limpo.
+  // A névoa viaja como está — é ela que esconde o mapa do jogador.
+  out.map_regions = rowsOf('map_regions')
+    .filter((r) => !mapIds.has(String(r.map_id)) || !r.card_id || !secretIds.has(String(r.card_id)))
+    .map((r) => (mapIds.has(String(r.map_id)) ? { ...r, name: stripSecretText(String(r.name ?? '')) } : r))
+  out.map_fog = rowsOf('map_fog')
+  // Língua inventada (0.6.39): dicionário/alfabeto de Idioma secreto fora.
+  out.language_words = rowsOf('language_words')
+    .filter((r) => !inWorld(r) || !r.card_id || !secretIds.has(String(r.card_id)))
+    .map((r) =>
+      inWorld(r)
+        ? {
+            ...r,
+            word: stripSecretText(String(r.word ?? '')),
+            meaning: stripSecretText(String(r.meaning ?? '')),
+            pronunciation: stripSecretText(String(r.pronunciation ?? '')),
+          }
+        : r,
+    )
+  out.language_letters = rowsOf('language_letters').filter(
+    (r) => !inWorld(r) || !r.card_id || !secretIds.has(String(r.card_id)),
+  )
+  // Dispensa de contradição é do mestre — não vai na cópia do jogador.
+  out.contradiction_dismissals = rowsOf('contradiction_dismissals').filter((r) => !inWorld(r))
 
   out.timeline_events = rowsOf('timeline_events').map((r) =>
     inWorld(r)
@@ -746,6 +839,7 @@ export function filterTablesForPlayer(
   for (const r of out.documents) if (inWorld(r)) ref(r.media_id)
   for (const r of out.wiki_blocks) if (publicCardIds.has(String(r.card_id))) ref(r.media_id)
   for (const r of out.timeline_events) if (inWorld(r)) ref(r.cover_media_id)
+  for (const r of out.language_letters) if (inWorld(r)) ref(r.media_id)
   out.media = rowsOf('media')
     .filter((r) => !inWorld(r) || referenced.has(String(r.id)))
     .map((r) => (inWorld(r) ? { ...r, name: stripSecretText(String(r.name ?? '')) } : r))

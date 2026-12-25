@@ -248,7 +248,12 @@ export const DEFAULT_CARD_TYPES: { key: string; name: string; icon: string; colo
     { key: 'titulo', label: 'Título', kind: 'text' },
     { key: 'idade', label: 'Idade', kind: 'number' },
     { key: 'nascimento', label: 'Nascimento', kind: 'date' },
+    { key: 'morte', label: 'Morte', kind: 'date' },
+    { key: 'pai', label: 'Pai', kind: 'card' },
+    { key: 'mae', label: 'Mãe', kind: 'card' },
+    { key: 'conjuge', label: 'Cônjuge', kind: 'card' },
     { key: 'ocupacao', label: 'Ocupação', kind: 'text' },
+    { key: 'aparencia', label: 'Aparência', kind: 'text' },
   ] },
   { key: 'lugar', name: 'Lugar', icon: 'map-pin', color: '#7fb7a4', schema: [
     { key: 'regiao', label: 'Região', kind: 'text' },

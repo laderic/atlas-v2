@@ -1,7 +1,11 @@
 import type { SqliteDatabase } from '../db/database'
-import type { MapPin, MapStamp, MapSummary, WorldMap } from '../types'
+import type { MapFog, MapPin, MapRegion, MapStamp, MapSummary, WorldMap } from '../types'
+import { parseJson } from '../parseJson'
 import { newId } from './store'
 import { secretCardIds, stripSecretText, type PlayerViewOptions } from './secrets'
+import { emptyFog } from './fogTools'
+
+export { fogGridSize, emptyFog, paintFog, fogHiddenCount } from './fogTools'
 
 /**
  * Mapas (Fase 2, 0.3.0): importar uma imagem e colocar pins ligados a
@@ -62,7 +66,14 @@ export function rowToWorldMap(row: Record<string, unknown>): WorldMap {
 }
 
 export function rowToMapPin(row: Record<string, unknown>): MapPin {
-  return { id: String(row.id), mapId: String(row.map_id), cardId: String(row.card_id), x: Number(row.x), y: Number(row.y) }
+  return {
+    id: String(row.id),
+    mapId: String(row.map_id),
+    cardId: String(row.card_id),
+    x: Number(row.x),
+    y: Number(row.y),
+    targetMapId: (row.target_map_id as string | null) ?? null,
+  }
 }
 
 export function rowToMapStamp(row: Record<string, unknown>): MapStamp {
@@ -189,7 +200,7 @@ export function addMapPin(db: SqliteDatabase, input: { mapId: string; cardId: st
     db.prepare(`UPDATE map_pins SET x = ?, y = ? WHERE id = ?`).run(input.x, input.y, String(existing.id))
     return { ...rowToMapPin(existing), x: input.x, y: input.y }
   }
-  const pin: MapPin = { id: newId(), mapId: input.mapId, cardId: input.cardId, x: input.x, y: input.y }
+  const pin: MapPin = { id: newId(), mapId: input.mapId, cardId: input.cardId, x: input.x, y: input.y, targetMapId: null }
   db.prepare(`INSERT INTO map_pins (id, map_id, card_id, x, y) VALUES (?, ?, ?, ?, ?)`).run(pin.id, pin.mapId, pin.cardId, pin.x, pin.y)
   return pin
 }
@@ -278,4 +289,116 @@ export function restoreMapStamp(db: SqliteDatabase, stamp: MapStamp): MapStamp {
     `INSERT OR REPLACE INTO map_stamps (id, map_id, asset, x, y, scale, rotation, flip) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(restored.id, restored.mapId, restored.asset, restored.x, restored.y, restored.scale, restored.rotation, restored.flip ? 1 : 0)
   return restored
+}
+
+/* ---------------- mapa aninhado, regiões e névoa (0.6.39) ---------------- */
+
+/**
+ * Liga (ou desliga, com null) o mapa aninhado de um pin: clicar no pin
+ * abre o mapa filho (cidade dentro do mundo, masmorra dentro da
+ * cidade). O mapa filho tem que ser do mesmo mundo e não pode ser o
+ * próprio mapa do pin.
+ */
+export function setMapPinTarget(db: SqliteDatabase, pinId: string, targetMapId: string | null): MapPin {
+  const row = db.prepare(`SELECT * FROM map_pins WHERE id = ?`).get(pinId) as Record<string, unknown> | undefined
+  if (!row) throw new Error('pin-not-found')
+  if (targetMapId !== null) {
+    if (targetMapId === String(row.map_id)) throw new Error('pin-mapa-ele-mesmo: o pin não pode abrir o próprio mapa')
+    const parent = getMap(db, String(row.map_id))
+    const target = getMap(db, targetMapId)
+    if (!target) throw new Error('map-not-found')
+    if (!parent || target.worldId !== parent.worldId) {
+      throw new Error('pin-mapa-outro-mundo: o mapa aninhado tem que ser do mesmo mundo')
+    }
+  }
+  db.prepare(`UPDATE map_pins SET target_map_id = ? WHERE id = ?`).run(targetMapId, pinId)
+  return { ...rowToMapPin(row), targetMapId }
+}
+
+export function rowToMapRegion(row: Record<string, unknown>): MapRegion {
+  const points = parseJson<{ x: number; y: number }[]>(String(row.points ?? '[]'), [])
+  return {
+    id: String(row.id),
+    mapId: String(row.map_id),
+    name: String(row.name),
+    color: String(row.color ?? '#b5542d'),
+    points: Array.isArray(points)
+      ? points.filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.y))
+      : [],
+    cardId: (row.card_id as string | null) ?? null,
+  }
+}
+
+/** Regiões do mapa; no modo jogador, nome limpo e região de card secreto fora. */
+export function listMapRegions(db: SqliteDatabase, mapId: string, opts?: PlayerViewOptions): MapRegion[] {
+  const exists =
+    (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'map_regions'`).get() as { n: number }).n > 0
+  if (!exists) return []
+  const rows = db.prepare(`SELECT * FROM map_regions WHERE map_id = ? ORDER BY created_at, rowid`).all(mapId) as Record<string, unknown>[]
+  const regions = rows.map(rowToMapRegion)
+  if (!opts?.playerMode) return regions
+  const secretIds = secretCardIds(db)
+  return regions
+    .filter((r) => !r.cardId || !secretIds.has(r.cardId))
+    .map((r) => ({ ...r, name: stripSecretText(r.name) }))
+}
+
+export function createMapRegion(
+  db: SqliteDatabase,
+  input: { mapId: string; name: string; color?: string; points: { x: number; y: number }[]; cardId?: string | null },
+): MapRegion {
+  const map = getMap(db, input.mapId)
+  if (!map) throw new Error('map-not-found')
+  const name = input.name.trim()
+  if (!name) throw new Error('regiao-sem-nome: a região precisa de um nome')
+  if (!Array.isArray(input.points) || input.points.length < 3) {
+    throw new Error('regiao-pontos: desenhe pelo menos 3 pontos para fechar a região')
+  }
+  for (const p of input.points) {
+    assertRel(p.x, 'regiao-x')
+    assertRel(p.y, 'regiao-y')
+  }
+  const region: MapRegion = {
+    id: newId(),
+    mapId: input.mapId,
+    name,
+    color: input.color && /^#[0-9a-fA-F]{6}$/.test(input.color) ? input.color : '#b5542d',
+    points: input.points,
+    cardId: input.cardId ?? null,
+  }
+  db.prepare(
+    `INSERT INTO map_regions (id, map_id, name, color, points, card_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(region.id, region.mapId, region.name, region.color, JSON.stringify(region.points), region.cardId, now(), now())
+  return region
+}
+
+export function removeMapRegion(db: SqliteDatabase, id: string): void {
+  db.prepare(`DELETE FROM map_regions WHERE id = ?`).run(id)
+}
+
+/** Névoa guardada do mapa — sem linha no banco, grade vazia (tudo visível). */
+export function getMapFog(db: SqliteDatabase, mapId: string): MapFog {
+  const map = getMap(db, mapId)
+  if (!map) throw new Error('map-not-found')
+  const exists =
+    (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'map_fog'`).get() as { n: number }).n > 0
+  if (!exists) return emptyFog(mapId, map)
+  const row = db.prepare(`SELECT * FROM map_fog WHERE map_id = ?`).get(mapId) as Record<string, unknown> | undefined
+  if (!row) return emptyFog(mapId, map)
+  return { mapId, cols: Number(row.cols), rows: Number(row.rows), data: String(row.data) }
+}
+
+export function saveMapFog(db: SqliteDatabase, fog: MapFog): MapFog {
+  const map = getMap(db, fog.mapId)
+  if (!map) throw new Error('map-not-found')
+  const lines = fog.data.split('\n')
+  if (fog.cols < 1 || fog.cols > 512 || fog.rows < 1 || fog.rows > 512 || lines.length !== fog.rows) {
+    throw new Error('nevoa-invalida')
+  }
+  const clean = lines.map((l) => l.replace(/[^01]/g, '0').padEnd(fog.cols, '0').slice(0, fog.cols)).join('\n')
+  db.prepare(
+    `INSERT INTO map_fog (map_id, cols, rows, data, updated_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(map_id) DO UPDATE SET cols = excluded.cols, rows = excluded.rows, data = excluded.data, updated_at = excluded.updated_at`,
+  ).run(fog.mapId, fog.cols, fog.rows, clean, now())
+  return { ...fog, data: clean }
 }
