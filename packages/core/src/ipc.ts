@@ -53,6 +53,7 @@ export const CHANNELS = {
   pinsSetTarget: 'atlas:maps:pins-set-target',
   regionsList: 'atlas:maps:regions-list',
   regionsCreate: 'atlas:maps:regions-create',
+  regionsUpdate: 'atlas:maps:regions-update',
   regionsRemove: 'atlas:maps:regions-remove',
   fogGet: 'atlas:maps:fog-get',
   fogSave: 'atlas:maps:fog-save',
@@ -486,6 +487,7 @@ export interface AtlasApi {
     regions: (mapId: string) => Promise<IpcResult<MapRegion[]>>
     createRegion: (input: { mapId: string; name: string; color?: string; points: { x: number; y: number }[]; cardId?: string | null }) => Promise<IpcResult<MapRegion>>
     removeRegion: (id: string) => Promise<IpcResult<void>>
+    updateRegion: (id: string, patch: { name?: string; color?: string; points?: { x: number; y: number }[]; cardId?: string | null }) => Promise<IpcResult<MapRegion>>
     fog: (mapId: string) => Promise<IpcResult<MapFog>>
     saveFog: (fog: MapFog) => Promise<IpcResult<MapFog>>
     stamps: (mapId: string) => Promise<IpcResult<MapStamp[]>>
