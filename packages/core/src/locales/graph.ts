@@ -27,6 +27,9 @@ export const ptGraph = {
   'graph.nodeLinksOne': '1 ligação',
   'graph.nodeNoLinks': 'Sem ligações',
   'graph.secret': 'Card secreto',
+  'graph.expand': 'Expandir grafo',
+  'graph.collapse': 'Fechar grafo',
+  'graph.hintEmbedded': 'Arraste para mover a vista · Ctrl + roda do mouse para zoom · passe o mouse para destacar os vizinhos · clique num ponto para ver e abrir o card',
   'graph.loadError': 'Não consegui carregar o grafo',
   'graph.searchNone': 'Nenhum card com esse nome no grafo.',
 } as const
@@ -58,6 +61,9 @@ export const enGraph = {
   'graph.nodeLinksOne': '1 connection',
   'graph.nodeNoLinks': 'No connections',
   'graph.secret': 'Secret card',
+  'graph.expand': 'Expand graph',
+  'graph.collapse': 'Close graph',
+  'graph.hintEmbedded': 'Drag to move the view · Ctrl + mouse wheel to zoom · hover to highlight neighbors · click a dot to see and open the card',
   'graph.loadError': 'Could not load the graph',
   'graph.searchNone': 'No card with that name in the graph.',
 } as const
