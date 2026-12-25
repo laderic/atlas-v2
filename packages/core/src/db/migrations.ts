@@ -1062,14 +1062,64 @@ export function ensure0634(db: SqliteDatabase): void {
  * inventada (palavras do dicionário e letras do alfabeto, ligadas ao
  * card de Idioma). Idempotente: roda em toda abertura. Tudo viaja no
  * save do mundo e no backup.
+ *
+ * Banco antigo pode JÁ TER tabelas com esses nomes em outro formato
+ * (sem `world_id` etc., como já aconteceu com `maps` e
+ * `timeline_events` da v1): o `CREATE TABLE IF NOT EXISTS` não toca
+ * nelas e a consulta quebra com "no such column: world_id" (0.6.40,
+ * tela da língua no mundo que já existia). Por isso, depois de criar
+ * o que falta, completa as colunas que faltam em cada tabela, sem
+ * apagar dado — e a palavra/letra antiga ganha o mundo do card dela.
  */
 export function ensure0639(db: SqliteDatabase): void {
+  const tableExists = (name: string) =>
+    (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ?`).get(name) as { n: number }).n > 0
+  const columnsOf = (name: string) =>
+    (db.pragma(`table_info(${name})`) as { name: string }[]).map((c) => c.name)
+  // Completa as colunas que faltam numa tabela que já existia em
+  // formato antigo. Coluna nova nasce anulável ou com padrão — o
+  // SQLite não aceita NOT NULL sem padrão numa tabela com dados.
+  const ensureColumns = (table: string, columns: Record<string, string>) => {
+    if (!tableExists(table)) return
+    const cols = columnsOf(table)
+    for (const [name, ddl] of Object.entries(columns)) {
+      if (!cols.includes(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${ddl}`)
+    }
+  }
+
   db.exec(`CREATE TABLE IF NOT EXISTS contradiction_dismissals (
   world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
   key TEXT NOT NULL,
   created_at INTEGER NOT NULL,
   PRIMARY KEY (world_id, key)
 )`)
+  if (!columnsOf('contradiction_dismissals').includes('world_id')) {
+    // Formato antigo: a chave primária é só `key`, então o mesmo aviso
+    // não poderia ser dispensado em dois mundos. Reconstrói a tabela
+    // no formato novo preservando as linhas (mundo desconhecido vira
+    // NULL e não casa com mundo nenhum — nada é apagado; por isso a
+    // tabela reconstruída aceita world_id nulo).
+    const cols = columnsOf('contradiction_dismissals')
+    const keyExpr = cols.includes('key') ? 'key' : "''"
+    const createdExpr = cols.includes('created_at') ? 'created_at' : '0'
+    db.exec(`CREATE TABLE contradiction_dismissals_new (
+  world_id TEXT REFERENCES worlds(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (world_id, key)
+)`)
+    db.exec(
+      `INSERT OR IGNORE INTO contradiction_dismissals_new (world_id, key, created_at)
+       SELECT NULL, ${keyExpr}, ${createdExpr} FROM contradiction_dismissals`,
+    )
+    db.exec(`DROP TABLE contradiction_dismissals`)
+    db.exec(`ALTER TABLE contradiction_dismissals_new RENAME TO contradiction_dismissals`)
+  }
+  ensureColumns('contradiction_dismissals', {
+    key: `TEXT NOT NULL DEFAULT ''`,
+    created_at: `INTEGER NOT NULL DEFAULT 0`,
+  })
+
   db.exec(`CREATE TABLE IF NOT EXISTS map_regions (
   id TEXT PRIMARY KEY,
   map_id TEXT NOT NULL REFERENCES maps(id) ON DELETE CASCADE,
@@ -1080,6 +1130,16 @@ export function ensure0639(db: SqliteDatabase): void {
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 )`)
+  ensureColumns('map_regions', {
+    map_id: `TEXT REFERENCES maps(id) ON DELETE CASCADE`,
+    name: `TEXT NOT NULL DEFAULT ''`,
+    color: `TEXT NOT NULL DEFAULT '#b5542d'`,
+    points: `TEXT NOT NULL DEFAULT '[]'`,
+    card_id: `TEXT REFERENCES cards(id) ON DELETE SET NULL`,
+    created_at: `INTEGER NOT NULL DEFAULT 0`,
+    updated_at: `INTEGER NOT NULL DEFAULT 0`,
+  })
+
   db.exec(`CREATE TABLE IF NOT EXISTS map_fog (
   map_id TEXT PRIMARY KEY REFERENCES maps(id) ON DELETE CASCADE,
   cols INTEGER NOT NULL,
@@ -1087,6 +1147,13 @@ export function ensure0639(db: SqliteDatabase): void {
   data TEXT NOT NULL,
   updated_at INTEGER NOT NULL
 )`)
+  ensureColumns('map_fog', {
+    cols: `INTEGER NOT NULL DEFAULT 0`,
+    rows: `INTEGER NOT NULL DEFAULT 0`,
+    data: `TEXT NOT NULL DEFAULT ''`,
+    updated_at: `INTEGER NOT NULL DEFAULT 0`,
+  })
+
   db.exec(`CREATE TABLE IF NOT EXISTS language_words (
   id TEXT PRIMARY KEY,
   world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
@@ -1098,6 +1165,17 @@ export function ensure0639(db: SqliteDatabase): void {
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 )`)
+  ensureColumns('language_words', {
+    world_id: `TEXT REFERENCES worlds(id) ON DELETE CASCADE`,
+    card_id: `TEXT REFERENCES cards(id) ON DELETE CASCADE`,
+    word: `TEXT NOT NULL DEFAULT ''`,
+    meaning: `TEXT NOT NULL DEFAULT ''`,
+    pronunciation: `TEXT NOT NULL DEFAULT ''`,
+    word_class: `TEXT NOT NULL DEFAULT ''`,
+    created_at: `INTEGER NOT NULL DEFAULT 0`,
+    updated_at: `INTEGER NOT NULL DEFAULT 0`,
+  })
+
   db.exec(`CREATE TABLE IF NOT EXISTS language_letters (
   id TEXT PRIMARY KEY,
   world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
@@ -1108,10 +1186,29 @@ export function ensure0639(db: SqliteDatabase): void {
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 )`)
-  const pinsExist =
-    (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'map_pins'`).get() as { n: number }).n > 0
-  if (pinsExist) {
-    const cols = (db.pragma('table_info(map_pins)') as { name: string }[]).map((c) => c.name)
+  ensureColumns('language_letters', {
+    world_id: `TEXT REFERENCES worlds(id) ON DELETE CASCADE`,
+    card_id: `TEXT REFERENCES cards(id) ON DELETE CASCADE`,
+    letter: `TEXT NOT NULL DEFAULT ''`,
+    symbol: `TEXT NOT NULL DEFAULT ''`,
+    media_id: `TEXT REFERENCES media(id) ON DELETE SET NULL`,
+    created_at: `INTEGER NOT NULL DEFAULT 0`,
+    updated_at: `INTEGER NOT NULL DEFAULT 0`,
+  })
+
+  // Palavra/letra antiga sem mundo: o mundo é o do card dela.
+  if (tableExists('cards') && columnsOf('cards').includes('world_id')) {
+    for (const table of ['language_words', 'language_letters']) {
+      db.exec(
+        `UPDATE ${table} SET world_id = (SELECT c.world_id FROM cards c WHERE c.id = ${table}.card_id)
+         WHERE (world_id IS NULL OR world_id = '') AND card_id IS NOT NULL
+           AND EXISTS (SELECT 1 FROM cards c WHERE c.id = ${table}.card_id)`,
+      )
+    }
+  }
+
+  if (tableExists('map_pins')) {
+    const cols = columnsOf('map_pins')
     if (!cols.includes('target_map_id')) {
       db.exec(`ALTER TABLE map_pins ADD COLUMN target_map_id TEXT REFERENCES maps(id) ON DELETE SET NULL`)
     }
