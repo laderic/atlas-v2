@@ -16,7 +16,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { checkIntegrity, getMeta, setMeta } from '../db/connection'
-import { ensureBaseSchema, ensure061Tables, ensure0610, ensure0611, ensure0617, ensure0621, ensure0624, ensure0627, ensure0628, ensure0629, ensure0634, ensure0639, ensure0642, ensure068, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
+import { ensureBaseSchema, ensure061Tables, ensure0610, ensure0611, ensure0617, ensure0621, ensure0624, ensure0627, ensure0628, ensure0629, ensure0634, ensure0639, ensure0642, ensure0643, ensure068, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
 import { copyMediaDir } from './media'
 import {
   BACKUP_FORMAT,
@@ -312,6 +312,7 @@ export async function restoreBackupZip(
   ensure0628(db)
   ensure0639(db)
   ensure0642(db)
+  ensure0643(db)
   const checkpoint = await autoBackup(db, dataDir)
   const mediaDir = join(dataDir, 'media')
   const tmpDir = mkdtempSync(join(tmpdir(), 'atlas-restore-'))
