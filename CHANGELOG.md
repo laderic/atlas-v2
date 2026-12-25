@@ -10,6 +10,17 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.44 — Editar zona do mapa (2026-12-25)
+
+### Novo
+
+- **Editar zona já criada** (pedido do laderic: "para as zonas adicione para poder editar e assim diminuir e aumentar ele ou realocar para outro lugar"): clique na zona e em **Editar zona** (ou 2 cliques nela) e os **pontos viram alças** — **arraste um ponto para diminuir ou aumentar** a forma, **clique numa borda para colocar um ponto novo** ali, **Delete** (ou o botão **Apagar ponto**) tira o ponto selecionado sem deixar a zona com menos de 3, e **arraste a zona inteira** (ou a alça do meio) para **realocar para outro lugar** sem deformar — encostou na borda do mapa, para. **Nome, cor e card ligado** editam no mesmo painel. Cada ajuste salva ao soltar; **Ctrl+Z volta ajuste por ajuste** enquanto edita (Ctrl+Y refaz) e **Esc cancela a edição voltando ao que era**. No **modo jogador** continua só leitura, sem editar.
+- **Tutorial**: o passo dos mapas aninhados/regiões/névoa menciona editar a zona pronta.
+
+### Testes
+
+- Teste novo em `v0644.test.ts`: lógica pura (arrastar vértice preso no mapa, ponto novo na aresta inclusive na que fecha, apagar nunca abaixo de 3, mover sem deformar parando na borda, Ctrl+Z/Ctrl+Y ajuste por ajuste) e salvar no banco (forma, nome, cor e card editam; regras da criação valem; textos pt/en).
+
 ## 0.6.43 — Adicionar palavra em banco antigo (2026-12-25)
 
 ### Corrigido

@@ -142,7 +142,10 @@ ano opcional), que alimenta os aniversários da linha do tempo.
 - **Regiões (0.6.39):** desenhe áreas nomeadas e coloridas sobre o mapa
   (clique nos cantos), com card ligado opcional; mostrar/ocultar quando
   quiser. Pelo menu do pin, **Criar zona deste card** (0.6.42) desenha
-  a zona já ligada àquele card.
+  a zona já ligada àquele card. Zona pronta dá para **editar**
+  (0.6.44): arraste os pontos para diminuir/aumentar, clique numa borda
+  para colocar ponto novo, apague ponto e arraste a zona inteira para
+  outro lugar — nome, cor e card ligado também editam.
 - **Névoa / fog of war (0.6.39):** pinte névoa sobre o que os jogadores
   não podem ver, com pincel e borracha. No modo mestre ela fica
   translúcida para editar; no **modo jogador esconde de verdade**
@@ -645,7 +648,10 @@ Drive, with no account and no server.
   back. **Regions (0.6.39):** draw named, colored areas over the map with
   an optional linked card, shown or hidden as you like; from a pin's
   menu, **Create zone for this card** (0.6.42) draws the zone already
-  linked to that card. **Fog of war
+  linked to that card. A finished zone can be **edited** (0.6.44): drag
+  its points to shrink/grow, click an edge to add a point, delete a
+  point and drag the whole zone elsewhere — name, color and linked
+  card edit too. **Fog of war
   (0.6.39):** paint fog over what players must not see; translucent for
   the master to edit, truly hiding (pins included) in player mode, and
   it travels in the player copy.
