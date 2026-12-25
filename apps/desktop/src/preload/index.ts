@@ -115,6 +115,27 @@ const api: AtlasApi = {
   graph: {
     world: (worldId) => ipcRenderer.invoke(CHANNELS.graphWorld, worldId),
   },
+  /** Estatísticas do mundo (0.6.38). */
+  statistics: {
+    world: (worldId) => ipcRenderer.invoke(CHANNELS.statisticsWorld, worldId),
+  },
+  /** Revisão do mundo (0.6.39). */
+  review: {
+    contradictions: (worldId) => ipcRenderer.invoke(CHANNELS.reviewContradictions, worldId),
+    dismiss: (worldId, key) => ipcRenderer.invoke(CHANNELS.reviewDismiss, worldId, key),
+    restore: (worldId, key) => ipcRenderer.invoke(CHANNELS.reviewRestore, worldId, key),
+    family: (worldId) => ipcRenderer.invoke(CHANNELS.reviewFamily, worldId),
+  },
+  /** Língua inventada (0.6.39). */
+  language: {
+    words: (worldId, cardId) => ipcRenderer.invoke(CHANNELS.languageWords, worldId, cardId),
+    createWord: (input) => ipcRenderer.invoke(CHANNELS.languageWordCreate, input),
+    updateWord: (id, patch) => ipcRenderer.invoke(CHANNELS.languageWordUpdate, id, patch),
+    removeWord: (id) => ipcRenderer.invoke(CHANNELS.languageWordRemove, id),
+    letters: (worldId, cardId) => ipcRenderer.invoke(CHANNELS.languageLetters, worldId, cardId),
+    setLetter: (input) => ipcRenderer.invoke(CHANNELS.languageLetterSet, input),
+    removeLetter: (id) => ipcRenderer.invoke(CHANNELS.languageLetterRemove, id),
+  },
   backup: {
     now: () => ipcRenderer.invoke(CHANNELS.backupNow),
     exportZip: (destPath) => ipcRenderer.invoke(CHANNELS.backupExport, destPath),
@@ -141,6 +162,12 @@ const api: AtlasApi = {
     addPin: (input) => ipcRenderer.invoke(CHANNELS.pinsAdd, input),
     movePin: (id, x, y) => ipcRenderer.invoke(CHANNELS.pinsMove, id, x, y),
     removePin: (id) => ipcRenderer.invoke(CHANNELS.pinsRemove, id),
+    setPinTarget: (pinId, targetMapId) => ipcRenderer.invoke(CHANNELS.pinsSetTarget, pinId, targetMapId),
+    regions: (mapId) => ipcRenderer.invoke(CHANNELS.regionsList, mapId),
+    createRegion: (input) => ipcRenderer.invoke(CHANNELS.regionsCreate, input),
+    removeRegion: (id) => ipcRenderer.invoke(CHANNELS.regionsRemove, id),
+    fog: (mapId) => ipcRenderer.invoke(CHANNELS.fogGet, mapId),
+    saveFog: (fog) => ipcRenderer.invoke(CHANNELS.fogSave, fog),
     stamps: (mapId) => ipcRenderer.invoke(CHANNELS.stampsList, mapId),
     addStamp: (input) => ipcRenderer.invoke(CHANNELS.stampsAdd, input),
     updateStamp: (id, patch) => ipcRenderer.invoke(CHANNELS.stampsUpdate, id, patch),
