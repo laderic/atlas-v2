@@ -28,6 +28,9 @@ import {
   terrainCodeForKind,
   paintFog,
   fogHiddenCount,
+  addDraftPoint,
+  undoDraftPoint,
+  redoDraftPoint,
 } from '@atlas/core/browser'
 import { MAP_STAMP_CATEGORIES, stampUrl } from '../lib/mapStamps'
 import { drawMapPath, pathSvgD } from '../lib/mapPathsCanvas'
@@ -232,6 +235,8 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   const [terrainTool, setTerrainTool] = useState<'brush' | 'bucket' | 'mark'>('brush')
   const [markShape, setMarkShape] = useState<MarkShape>('polygon')
   const [markPoints, setMarkPoints] = useState<TerrainPoint[]>([])
+  // Pontos da marcação desfeitos pelo Ctrl+Z (0.6.41), prontos para refazer.
+  const [markUndone, setMarkUndone] = useState<TerrainPoint[]>([])
   /** Uma ferramenta de desenho está na mão (0.3.6): pins, carimbos e
       caminhos não podem roubar o clique — o clique vai para o mapa. */
   const mapToolActive =
@@ -249,6 +254,8 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   const [regions, setRegions] = useState<MapRegion[]>([])
   const [showRegions, setShowRegions] = useState(true)
   const [regionDraft, setRegionDraft] = useState<{ x: number; y: number }[] | null>(null)
+  // Cantos da região desfeitos pelo Ctrl+Z (0.6.41), prontos para refazer.
+  const [regionUndone, setRegionUndone] = useState<{ x: number; y: number }[]>([])
   const [regionName, setRegionName] = useState('')
   const [regionColor, setRegionColor] = useState('#b5542d')
   const [regionCardId, setRegionCardId] = useState('')
@@ -369,6 +376,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     setDraftPath(null)
     pathDraftRef.current = null
     setMarkPoints([])
+    setMarkUndone([])
     setHoverPoint(null)
     setDraftGrid(null)
     paintRef.current = null
@@ -376,6 +384,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     setMapUndo([])
     setPinMenu(null)
     setRegionDraft(null)
+    setRegionUndone([])
     setSelectedRegionId(null)
     setFogTool(null)
     fogDraftRef.current = null
@@ -588,15 +597,20 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
           const grid = nextGrid()
           if (fillPolygon(grid, markPoints, code) > 0) void commitGrid(grid)
           setMarkPoints([])
+          setMarkUndone([])
           return
         }
       }
-      setMarkPoints((prev) => [...prev, point])
+      const next = addDraftPoint({ points: markPoints, undone: markUndone }, point)
+      setMarkPoints(next.points)
+      setMarkUndone(next.undone)
       return
     }
     // Retângulo / círculo: 1º clique fixa a origem, 2º fecha a forma.
     if (markPoints.length === 0) {
-      setMarkPoints([point])
+      const next = addDraftPoint({ points: markPoints, undone: markUndone }, point)
+      setMarkPoints(next.points)
+      setMarkUndone(next.undone)
       return
     }
     const origin = markPoints[0]
@@ -610,6 +624,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     }
     if (filled > 0) void commitGrid(grid)
     setMarkPoints([])
+    setMarkUndone([])
   }
 
   /** Apaga um caminho (entra no Ctrl+Z: desfazer reinsere com o mesmo id). */
@@ -688,7 +703,11 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     // estão na mão — o clique marca o canto / pinta a névoa.
     if (regionDraft !== null && activeMap) {
       const point = pointFromEvent(e)
-      if (point) setRegionDraft([...regionDraft, point])
+      if (point) {
+        const next = addDraftPoint({ points: regionDraft, undone: regionUndone }, point)
+        setRegionDraft(next.points)
+        setRegionUndone(next.undone)
+      }
       return
     }
     if (fogTool && activeMap && fog) {
@@ -982,13 +1001,49 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     }
   }, [mapUndo, activeMap, terrainGrid])
 
+  // Desenho por pontos (0.6.41): enquanto a região ou a marcação está
+  // aberta, Ctrl+Z volta o último ponto (um por vez) e Ctrl+Y /
+  // Ctrl+Shift+Z refaz — sem sair do desenho e sem desfazer o mapa.
+  const undoRegionPoint = () => {
+    if (regionDraft === null) return
+    const next = undoDraftPoint({ points: regionDraft, undone: regionUndone })
+    setRegionDraft(next.points)
+    setRegionUndone(next.undone)
+  }
+  const redoRegionPoint = () => {
+    if (regionDraft === null) return
+    const next = redoDraftPoint({ points: regionDraft, undone: regionUndone })
+    setRegionDraft(next.points)
+    setRegionUndone(next.undone)
+  }
+  const undoMarkPoint = () => {
+    const next = undoDraftPoint({ points: markPoints, undone: markUndone })
+    setMarkPoints(next.points)
+    setMarkUndone(next.undone)
+  }
+  const redoMarkPoint = () => {
+    const next = redoDraftPoint({ points: markPoints, undone: markUndone })
+    setMarkPoints(next.points)
+    setMarkUndone(next.undone)
+  }
+
   // Ctrl+Z (ou Cmd+Z) desfaz a última ação no mapa — terreno, balde,
   // marcação ou caminho — mesmo padrão do quadro, ignorando campos de
-  // texto. Esc cancela uma marcação em andamento.
+  // texto. Desenhando região/marcação por pontos, o Ctrl+Z volta o
+  // ponto em vez de desfazer o mapa (0.6.41). Esc cancela o desenho
+  // por pontos inteiro.
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
+      // Esc cancela o desenho aberto — vale mesmo com o foco no nome
+      // da região, que é parte do desenho.
+      if (ev.key === 'Escape' && regionDraft !== null) {
+        setRegionDraft(null)
+        setRegionUndone([])
+        return
+      }
       if (ev.key === 'Escape' && markPoints.length > 0) {
         setMarkPoints([])
+        setMarkUndone([])
         return
       }
       const target = ev.target as HTMLElement | null
@@ -1007,8 +1062,27 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
         void deleteSelectedStamps()
         return
       }
-      if (!(ev.ctrlKey || ev.metaKey) || ev.key.toLowerCase() !== 'z') return
+      if (!(ev.ctrlKey || ev.metaKey)) return
+      const key = ev.key.toLowerCase()
+      const isUndo = key === 'z' && !ev.shiftKey
+      const isRedo = key === 'y' || (key === 'z' && ev.shiftKey)
+      if (!isUndo && !isRedo) return
       if (!activeMap) return
+      // Desenhando: o desfazer/refazer é do ponto, não do mapa inteiro.
+      if (regionDraft !== null) {
+        ev.preventDefault()
+        if (isUndo) undoRegionPoint()
+        else redoRegionPoint()
+        return
+      }
+      if (markPoints.length > 0 || markUndone.length > 0) {
+        ev.preventDefault()
+        if (isUndo) undoMarkPoint()
+        else redoMarkPoint()
+        return
+      }
+      // Fora de desenho, só o desfazer do mapa existe (sem refazer geral).
+      if (isRedo) return
       ev.preventDefault()
       void undoMap()
     }
@@ -1017,7 +1091,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     // deleteSelectedStamps lê a seleção atual; selectedStampIds/stamps nas
     // dependências mantêm o ouvinte com os valores certos.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [undoMap, activeMap, markPoints, selectedStampIds, stamps])
+  }, [undoMap, activeMap, markPoints, markUndone, regionDraft, regionUndone, selectedStampIds, stamps])
 
   const zoomAt = (factor: number) => {
     setZoom((z) => Math.min(4, Math.max(0.2, z * factor)))
@@ -1773,6 +1847,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                       onClick={() => {
                         setTerrainTool(tool)
                         setMarkPoints([])
+                        setMarkUndone([])
                         setSelectedStampAsset(null)
                         setAddPinMode(false)
                         setPendingPin(null)
@@ -1807,6 +1882,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                         onClick={() => {
                           setMarkShape(shape)
                           setMarkPoints([])
+                          setMarkUndone([])
                         }}
                       >
                         {label}
@@ -1827,6 +1903,24 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                       terrain: areaTerrainLabel,
                     })}
                   </p>
+                )}
+                {terrainTool === 'mark' && (markPoints.length > 0 || markUndone.length > 0) && (
+                  <div className="flex flex-wrap gap-1">
+                    <button
+                      className="rounded-full bg-raised px-2 py-1 text-xs disabled:opacity-50"
+                      disabled={markPoints.length === 0}
+                      onClick={undoMarkPoint}
+                    >
+                      {t('maps.mark.undoPoint')}
+                    </button>
+                    <button
+                      className="rounded-full bg-raised px-2 py-1 text-xs disabled:opacity-50"
+                      disabled={markUndone.length === 0}
+                      onClick={redoMarkPoint}
+                    >
+                      {t('maps.mark.redoPoint')}
+                    </button>
+                  </div>
                 )}
                 <button
                   className="self-start rounded bg-raised px-3 py-1.5 text-sm disabled:opacity-50"
@@ -2014,6 +2108,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                   className="rounded bg-raised px-3 py-1.5 hover:text-accent"
                   onClick={() => {
                     setRegionDraft([])
+                    setRegionUndone([])
                     setFogTool(null)
                     setTerrainKind(null)
                     setTerrainEraser(false)
@@ -2028,6 +2123,20 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
               {!readOnly && regionDraft !== null && (
                 <>
                   <span className="text-muted">{t('maps.regions.drawing', { count: regionDraft.length })}</span>
+                  <button
+                    className="rounded bg-raised px-3 py-1.5 disabled:opacity-50"
+                    disabled={regionDraft.length === 0}
+                    onClick={undoRegionPoint}
+                  >
+                    {t('maps.regions.undoPoint')}
+                  </button>
+                  <button
+                    className="rounded bg-raised px-3 py-1.5 disabled:opacity-50"
+                    disabled={regionUndone.length === 0}
+                    onClick={redoRegionPoint}
+                  >
+                    {t('maps.regions.redoPoint')}
+                  </button>
                   <input
                     className="w-40 rounded bg-raised px-2 py-1.5 outline-none"
                     placeholder={t('maps.regions.namePlaceholder')}
@@ -2063,6 +2172,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                         )
                         setRegions((prev) => [...prev, region])
                         setRegionDraft(null)
+                        setRegionUndone([])
                         setRegionName('')
                         setRegionCardId('')
                         setShowRegions(true)
@@ -2073,7 +2183,13 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                   >
                     {t('maps.regions.finish')}
                   </button>
-                  <button className="rounded bg-raised px-3 py-1.5" onClick={() => setRegionDraft(null)}>
+                  <button
+                    className="rounded bg-raised px-3 py-1.5"
+                    onClick={() => {
+                      setRegionDraft(null)
+                      setRegionUndone([])
+                    }}
+                  >
                     {t('maps.regions.cancel')}
                   </button>
                 </>
@@ -2087,6 +2203,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                     onClick={() => {
                       setFogTool(fogTool === 'paint' ? null : 'paint')
                       setRegionDraft(null)
+                      setRegionUndone([])
                       setTerrainKind(null)
                       setTerrainEraser(false)
                       setPathStyle(null)

@@ -46,7 +46,7 @@ function buildSteps(t: (key: string) => string): TutorialStep[] {
     step(9, 'timeline', 'timeline'),
     step(10, 'timeline', 'timeline'),
     step(11, 'quadros', 'quadros'),
-    step(12, 'grafo', 'grafo'),
+    step(12, 'mundos', 'mundos'),
     step(13, 'estatisticas', 'estatisticas'),
     step(14, 'revisao', 'revisao'),
     step(15, 'mapas', 'mapas'),

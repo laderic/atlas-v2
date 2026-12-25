@@ -10,6 +10,7 @@ import { usePlayerMode } from '../store/player'
 import { CardObject } from './CardObject'
 import { ConfirmDialog } from './ConfirmDialog'
 import { EmptyState, LoadingState } from './LoadingState'
+import { GraphView } from './GraphView'
 import { TypePicker } from './TypePicker'
 
 const THEMES: { id: WorldTheme; labelKey: string }[] = [
@@ -25,6 +26,11 @@ const THEMES: { id: WorldTheme; labelKey: string }[] = [
  * mapa, com os cards ao redor: destaques (cards com capa), fixados,
  * recentes e as contagens por tipo. As configurações do mundo ficam
  * embaixo, na mesma tela.
+ *
+ * O grafo de relações mora aqui desde a 0.6.41 (pedido do laderic:
+ * sem aba própria na barra lateral) — bloco embutido depois do mapa,
+ * com busca, filtro por tipo e zoom, e botão para expandir em tela
+ * cheia a partir da home (Esc ou o botão fecham, sem remontar).
  */
 export function WorldHome({
   world,
@@ -47,6 +53,7 @@ export function WorldHome({
   const [description, setDescription] = useState(world.description ?? '')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [showTypePicker, setShowTypePicker] = useState(false)
+  const [graphExpanded, setGraphExpanded] = useState(false)
 
   const load = useCallback(async () => {
     setError(null)
@@ -66,6 +73,15 @@ export function WorldHome({
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    if (!graphExpanded) return
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setGraphExpanded(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [graphExpanded])
 
   // Capas fora da lista do mundo (0.6.6): Destaques, fixados, recentes
   // e o mapa em destaque mostram a foto da capa — se a mídia não veio
@@ -202,6 +218,30 @@ export function WorldHome({
               )}
             </section>
           </div>
+
+          {/* Grafo de relações embutido na home (0.6.41), sem aba própria. */}
+          <section
+            aria-label={t('graph.title')}
+            className={
+              graphExpanded
+                ? 'fixed inset-0 z-40 flex flex-col gap-3 overflow-auto bg-bg p-6'
+                : 'card-surface flex flex-col gap-3 p-4'
+            }
+          >
+            <div className="flex items-center gap-3">
+              <span className="flex-1" />
+              <button
+                className="btn btn-ghost btn-sm"
+                onClick={() => setGraphExpanded((prev) => !prev)}
+                aria-expanded={graphExpanded}
+              >
+                {graphExpanded ? t('graph.collapse') : `⛶ ${t('graph.expand')}`}
+              </button>
+            </div>
+            <div className={graphExpanded ? 'flex min-h-0 flex-1 flex-col' : 'contents'}>
+              <GraphView worldId={world.id} onOpenCard={onOpenCard} embedded={!graphExpanded} />
+            </div>
+          </section>
 
           {/* Destaques: cards com capa. */}
           <section aria-label={t('home.featured.aria')}>

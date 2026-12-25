@@ -29,6 +29,12 @@ import { useWorkspace } from '../store/workspace'
  * Mundo grande: corte honesto nos mais ligados, com aviso e filtro
  * por tipo para reduzir. Modo jogador: o grafo já vem filtrado do
  * processo principal — card secreto não é nó nem linha.
+ *
+ * Desde a 0.6.41 ele não tem aba própria (pedido do laderic): vive
+ * embutido num bloco da home do mundo (`embedded`, altura própria,
+ * zoom na roda só com Ctrl para não prender a rolagem da home) e a
+ * home pode expandi-lo em tela cheia sem remontar — o estado e a
+ * rede assentada continuam.
  */
 
 const KIND_DASH: Record<GraphEdgeKind, string | undefined> = {
@@ -45,7 +51,7 @@ interface ViewTransform {
   k: number
 }
 
-export function GraphView({ worldId, onOpenCard }: { worldId: string; onOpenCard: (id: string) => void }) {
+export function GraphView({ worldId, onOpenCard, embedded = false }: { worldId: string; onOpenCard: (id: string) => void; embedded?: boolean }) {
   const t = useT()
   const cardTypes = useWorkspace((s) => s.cardTypes)
   const media = useWorkspace((s) => s.media)
@@ -142,7 +148,7 @@ export function GraphView({ worldId, onOpenCard }: { worldId: string; onOpenCard
       // Primeira abertura: assenta a rede antes do primeiro desenho,
       // para o enquadramento já nascer certo e nenhum nó ficar fora
       // da tela enquanto a animação termina.
-      for (let i = 0; i < 160 && layout.step(); i++) {
+      for (let i = 0; i < (embedded ? 90 : 160) && layout.step(); i++) {
         // só avança a simulação
       }
       layout.reheat(0.12)
@@ -220,12 +226,26 @@ export function GraphView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visibleKey])
 
+  // Expandir/recolher na home muda o tamanho do bloco: reenquadra a
+  // rede no novo espaço, sem recarregar nem remontar.
+  const embeddedRef = useRef(embedded)
+  useEffect(() => {
+    if (embeddedRef.current === embedded) return
+    embeddedRef.current = embedded
+    const timer = window.setTimeout(() => fitView(), 80)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [embedded])
+
   // Zoom na roda do mouse, centrado no cursor (listener não-passivo
   // para a página não rolar junto).
   useEffect(() => {
     const svg = svgRef.current
     if (!svg) return
     const onWheel = (event: WheelEvent) => {
+      // Embutido na home, a roda rola a página; zoom só com Ctrl,
+      // para o bloco não prender a rolagem de quem passa por ele.
+      if (embedded && !event.ctrlKey && !event.metaKey) return
       event.preventDefault()
       const rect = svg.getBoundingClientRect()
       const cx = event.clientX - rect.left
@@ -238,7 +258,7 @@ export function GraphView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     }
     svg.addEventListener('wheel', onWheel, { passive: false })
     return () => svg.removeEventListener('wheel', onWheel)
-  }, [visibleKey])
+  }, [visibleKey, embedded])
 
   const toWorld = (clientX: number, clientY: number) => {
     const rect = svgRef.current?.getBoundingClientRect()
@@ -338,11 +358,11 @@ export function GraphView({ worldId, onOpenCard }: { worldId: string; onOpenCard
   }, [visible])
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
+    <div className={embedded ? 'flex flex-col gap-3' : 'flex min-h-0 flex-1 flex-col gap-3'}>
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0">
-          <h2 className="font-serif text-2xl">{t('graph.title')}</h2>
-          <p className="mt-0.5 max-w-2xl text-sm text-muted">{t('graph.subtitle')}</p>
+          <h2 className={embedded ? 'font-serif text-xl' : 'font-serif text-2xl'}>{t('graph.title')}</h2>
+          {!embedded && <p className="mt-0.5 max-w-2xl text-sm text-muted">{t('graph.subtitle')}</p>}
         </div>
         <span className="flex-1" />
         <input
@@ -396,7 +416,11 @@ export function GraphView({ worldId, onOpenCard }: { worldId: string; onOpenCard
 
       <div
         ref={containerRef}
-        className="relative min-h-0 flex-1 overflow-hidden rounded-xl border border-line bg-panel"
+        className={
+          embedded
+            ? `relative overflow-hidden rounded-xl border border-line bg-panel ${graph && graph.nodes.length === 0 ? 'h-40' : 'h-[420px]'}`
+            : 'relative min-h-0 flex-1 overflow-hidden rounded-xl border border-line bg-panel'
+        }
       >
         {!graph && !loadFailed && (
           <p className="flex h-full items-center justify-center text-sm text-muted">{t('home.loading')}</p>
@@ -619,7 +643,7 @@ export function GraphView({ worldId, onOpenCard }: { worldId: string; onOpenCard
       </div>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
-        <span>{t('graph.hint')}</span>
+        <span>{t(embedded ? 'graph.hintEmbedded' : 'graph.hint')}</span>
         {kindsPresent.length > 0 && (
           <span className="flex flex-wrap items-center gap-3" aria-label={t('graph.kinds')}>
             {kindsPresent.map((kind) => (
