@@ -10,6 +10,19 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.41 — Ctrl+Z na região e grafo na home do mundo (2026-12-25)
+
+### Corrigido
+
+- **Desenhando região, Ctrl+Z agora volta o último ponto** (pedido do laderic testando as regiões: "enquanto eu estou fazendo as regioes do mapa n da para da ctrl z para voltar partes da regiao"). Um ponto por vez, até o começo, **sem sair do modo de desenhar**; **Ctrl+Y** (ou Ctrl+Shift+Z) refaz o ponto, ponto novo limpa o refazer e **Esc cancela o desenho inteiro**. Botões **Desfazer ponto / Refazer ponto** na barra da região, para quem não usa teclado, e a dica na tela avisa os atalhos.
+- A **marcação de terreno** (polígono/retângulo/círculo, o outro desenho por cliques) ganhou o mesmo gesto: Ctrl+Z volta o vértice, Ctrl+Y refaz, Esc cancela (já cancelava) e botões de desfazer/refazer ponto sob a dica. Caminho/rio é arrasto à mão livre e a névoa já tem borracha — esses seguem como estavam. Fora de desenho, o Ctrl+Z do mapa continua desfazendo terreno/caminho/carimbo como antes.
+- **Tutorial**: o passo dos mapas aninhados/regiões/névoa menciona o Ctrl+Z do ponto.
+- **Grafo de relações saiu da barra lateral e foi para a home do mundo** (pedido do laderic: "acho melhor os grafos de relações invés de ter uma aba dele, você faça ele aparecer só na home do app"). O bloco fica na home, depois do mapa em destaque, com **busca, filtro por tipo, zoom, hover destacando vizinhos e clique no ponto abrindo o card** — e botão **Expandir grafo** para ver em tela cheia a partir da home (Esc ou **Fechar grafo** volta, sem recarregar a rede). Embutido, a roda do mouse rola a home e o zoom é **Ctrl + roda**, para o bloco não prender a rolagem. Mundo sem cards mostra o estado vazio digno dentro do bloco, sem quebrar a home; no **modo jogador** o grafo segue filtrado na origem (card secreto não é ponto nem linha). O passo do grafo no tutorial agora aponta para a home.
+
+### Testes
+
+- Teste novo em `v0641.test.ts` da lógica pura do desenho por pontos: desfazer um por vez até o começo, refazer na ordem, ponto novo limpando o refazer e textos pt/en dos botões/dica/tutorial.
+
 ## 0.6.40 — Língua inventada abre em mundo que já existia (2026-12-25)
 
 ### Corrigido

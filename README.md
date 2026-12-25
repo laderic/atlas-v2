@@ -255,14 +255,15 @@ ano opcional), que alimenta os aniversários da linha do tempo.
 
 ### Grafo de relações
 
-- Os cards do mundo como uma **rede**: cada card é um ponto (foto ou
+- Na **home do mundo** (sem aba própria), os cards como uma **rede**: cada card é um ponto (foto ou
   imagem base, cor do tipo, nome) e cada linha é uma **ligação real**
   — menção no texto, ligação do quadro, propriedade que aponta para
   outro card e bloco de link da Wiki. A rede se organiza sozinha;
   arraste para mover a vista, use a roda do mouse para zoom, arraste
   um ponto para afastar, passe o mouse para destacar os vizinhos e
-  clique para abrir o card. Filtro por tipo, busca por nome e
-  legenda das cores; no modo jogador, card secreto não aparece.
+  clique para abrir o card. Filtro por tipo, busca por nome,
+  legenda das cores e botão para **expandir em tela cheia**; no modo
+  jogador, card secreto não aparece.
 
 ### Estatísticas do mundo
 
@@ -683,14 +684,16 @@ Drive, with no account and no server.
   **blocks** (labeled text, library image, link to another card) via
   **"+ Add block"**. Links open that card's page, with a back button.
   PDF export included — the "world bible".
-- **Relationship graph:** your cards as a **network** — each card is a
+- **Relationship graph:** on the **world home** (no tab of its own),
+  your cards as a **network** — each card is a
   dot (photo or base image, type color, name) and each line is a
   **real connection**: a mention in the text, a board link, a
   property pointing to another card, or a Wiki link block. The
   network lays itself out; drag to pan, mouse wheel to zoom, drag a
   dot to pull it away, hover to highlight neighbors, click to open
-  the card. Filter by type, search by name, color legend included;
-  in player mode, secret cards never appear.
+  the card. Filter by type, search by name, color legend and a
+  button to **expand it to full screen**; in player mode, secret
+  cards never appear.
 - **World statistics (0.6.38):** a portrait of what you have already
   made, from the bar-chart icon in the sidebar: **words written**
   (cards + chapters), cards (canon/draft/secret), **connections and
