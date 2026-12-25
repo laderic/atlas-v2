@@ -376,6 +376,47 @@ export function removeMapRegion(db: SqliteDatabase, id: string): void {
   db.prepare(`DELETE FROM map_regions WHERE id = ?`).run(id)
 }
 
+/**
+ * Edita a zona já criada (0.6.44): forma (pontos), nome, cor e card
+ * ligado. Mesmas regras da criação — nome não vazio, pelo menos 3
+ * pontos dentro do mapa. O que não vier no patch fica como está.
+ */
+export function updateMapRegion(
+  db: SqliteDatabase,
+  id: string,
+  patch: { name?: string; color?: string; points?: { x: number; y: number }[]; cardId?: string | null },
+): MapRegion {
+  const row = db.prepare(`SELECT * FROM map_regions WHERE id = ?`).get(id) as Record<string, unknown> | undefined
+  if (!row) throw new Error('region-not-found')
+  const current = rowToMapRegion(row)
+  const name = patch.name !== undefined ? patch.name.trim() : current.name
+  if (!name) throw new Error('regiao-sem-nome: a região precisa de um nome')
+  const points = patch.points !== undefined ? patch.points : current.points
+  if (!Array.isArray(points) || points.length < 3) {
+    throw new Error('regiao-pontos: desenhe pelo menos 3 pontos para fechar a região')
+  }
+  for (const p of points) {
+    assertRel(p.x, 'regiao-x')
+    assertRel(p.y, 'regiao-y')
+  }
+  const updated: MapRegion = {
+    ...current,
+    name,
+    color: patch.color && /^#[0-9a-fA-F]{6}$/.test(patch.color) ? patch.color : current.color,
+    points,
+    cardId: patch.cardId !== undefined ? patch.cardId : current.cardId,
+  }
+  db.prepare(`UPDATE map_regions SET name = ?, color = ?, points = ?, card_id = ?, updated_at = ? WHERE id = ?`).run(
+    updated.name,
+    updated.color,
+    JSON.stringify(updated.points),
+    updated.cardId,
+    now(),
+    id,
+  )
+  return updated
+}
+
 /** Névoa guardada do mapa — sem linha no banco, grade vazia (tudo visível). */
 export function getMapFog(db: SqliteDatabase, mapId: string): MapFog {
   const map = getMap(db, mapId)
