@@ -167,6 +167,7 @@ const api: AtlasApi = {
     regions: (mapId) => ipcRenderer.invoke(CHANNELS.regionsList, mapId),
     createRegion: (input) => ipcRenderer.invoke(CHANNELS.regionsCreate, input),
     removeRegion: (id) => ipcRenderer.invoke(CHANNELS.regionsRemove, id),
+    updateRegion: (id, patch) => ipcRenderer.invoke(CHANNELS.regionsUpdate, id, patch),
     fog: (mapId) => ipcRenderer.invoke(CHANNELS.fogGet, mapId),
     saveFog: (fog) => ipcRenderer.invoke(CHANNELS.fogSave, fog),
     stamps: (mapId) => ipcRenderer.invoke(CHANNELS.stampsList, mapId),
