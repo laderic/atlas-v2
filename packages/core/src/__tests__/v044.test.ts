@@ -108,7 +108,7 @@ describe('campo Nascimento no Personagem (0.4.4)', () => {
     expect(after.schema.filter((f) => f.key === 'nascimento')).toHaveLength(1)
     expect(after.schema.find((f) => f.key === 'nascimento')).toEqual({ key: 'nascimento', label: 'Nascimento', kind: 'date' })
     // Os campos antigos continuam lá, na mesma ordem, e o novo vai no fim.
-    expect(after.schema.map((f) => f.key)).toEqual(['titulo', 'idade', 'ocupacao', 'nascimento'])
+    expect(after.schema.map((f) => f.key)).toEqual(['titulo', 'idade', 'morte', 'pai', 'mae', 'conjuge', 'ocupacao', 'aparencia', 'nascimento'])
     ensureDefaultCardTypes(db)
     const twice = listCardTypes(db, world.id).find((t) => t.name === 'Personagem')!
     expect(twice.schema.filter((f) => f.key === 'nascimento')).toHaveLength(1)
