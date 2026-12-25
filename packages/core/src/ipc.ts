@@ -4,7 +4,7 @@
  * usa `safeApi` (toast + estado de erro) e nunca deixa uma falha silenciosa
  * virar tela vazia (revisão, item 5).
  */
-import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, BookDesign, Card, ChapterImage, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, DiceRoll, DiceSelectionEntry, RollTable, RollTableResult, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioRepeatMode, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, WikiBlock, WikiBlockInput, WikiBlockPatch, World, WorldGraph, WorldCalendar, WorldDocument, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
+import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, BookDesign, Card, ChapterImage, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, DiceRoll, DiceSelectionEntry, RollTable, RollTableResult, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioRepeatMode, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, WikiBlock, WikiBlockInput, WikiBlockPatch, World, WorldGraph, WorldStatistics, Contradiction, FamilyTree, LanguageLetter, LanguageWord, MapFog, MapRegion, WorldCalendar, WorldDocument, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
 import type { BackupReminderState, SaveImportSummary } from './services/backup'
 import type { MarkdownDuplicateMode, MarkdownExportSummary, MarkdownImportSummary } from './services/markdown'
 import type { UpdateState } from './services/updater'
@@ -49,6 +49,13 @@ export const CHANNELS = {
   pinsAdd: 'atlas:maps:pins-add',
   pinsMove: 'atlas:maps:pins-move',
   pinsRemove: 'atlas:maps:pins-remove',
+  /** Mapa aninhado, regiões e névoa (0.6.39). */
+  pinsSetTarget: 'atlas:maps:pins-set-target',
+  regionsList: 'atlas:maps:regions-list',
+  regionsCreate: 'atlas:maps:regions-create',
+  regionsRemove: 'atlas:maps:regions-remove',
+  fogGet: 'atlas:maps:fog-get',
+  fogSave: 'atlas:maps:fog-save',
   stampsList: 'atlas:maps:stamps-list',
   stampsAdd: 'atlas:maps:stamps-add',
   stampsUpdate: 'atlas:maps:stamps-update',
@@ -199,6 +206,21 @@ export const CHANNELS = {
   wikiBlocksReorder: 'atlas:wiki-blocks:reorder',
   /** Grafo de relações do mundo (0.6.30): nós e ligações reais. */
   graphWorld: 'atlas:graph:world',
+  /** Estatísticas do mundo (0.6.38): totais, destaques e atividade. */
+  statisticsWorld: 'atlas:statistics:world',
+  /** Revisão do mundo (0.6.39): contradições e árvore de família. */
+  reviewContradictions: 'atlas:review:contradictions',
+  reviewDismiss: 'atlas:review:dismiss',
+  reviewRestore: 'atlas:review:restore',
+  reviewFamily: 'atlas:review:family',
+  /** Língua inventada (0.6.39): dicionário e alfabeto. */
+  languageWords: 'atlas:language:words',
+  languageWordCreate: 'atlas:language:word-create',
+  languageWordUpdate: 'atlas:language:word-update',
+  languageWordRemove: 'atlas:language:word-remove',
+  languageLetters: 'atlas:language:letters',
+  languageLetterSet: 'atlas:language:letter-set',
+  languageLetterRemove: 'atlas:language:letter-remove',
   /** Canal síncrono (sendSync) para o flush do autosave no beforeunload. */
   cardsUpdateSync: 'atlas:cards:update-sync',
   /** Exportações de leitura (Fase 4, 0.5.0): livro em PDF/EPUB e wiki em PDF. */
@@ -397,6 +419,28 @@ export interface AtlasApi {
     /** Nós (cards) e linhas (ligações reais) do mundo; no modo jogador, sem segredo. */
     world: (worldId: string) => Promise<IpcResult<WorldGraph>>
   }
+  /** Estatísticas do mundo (0.6.38). */
+  statistics: {
+    /** Totais, destaques e atividade do mundo; no modo jogador, sem segredo. */
+    world: (worldId: string) => Promise<IpcResult<WorldStatistics>>
+  }
+  /** Revisão do mundo (0.6.39): contradições prováveis e árvore de família. */
+  review: {
+    contradictions: (worldId: string) => Promise<IpcResult<Contradiction[]>>
+    dismiss: (worldId: string, key: string) => Promise<IpcResult<void>>
+    restore: (worldId: string, key: string) => Promise<IpcResult<void>>
+    family: (worldId: string) => Promise<IpcResult<FamilyTree>>
+  }
+  /** Língua inventada (0.6.39): dicionário e alfabeto do card de Idioma. */
+  language: {
+    words: (worldId: string, cardId?: string | null) => Promise<IpcResult<LanguageWord[]>>
+    createWord: (input: { worldId: string; cardId?: string | null; word: string; meaning?: string; pronunciation?: string; wordClass?: string }) => Promise<IpcResult<LanguageWord>>
+    updateWord: (id: string, patch: Partial<Pick<LanguageWord, 'word' | 'meaning' | 'pronunciation' | 'wordClass'>>) => Promise<IpcResult<LanguageWord>>
+    removeWord: (id: string) => Promise<IpcResult<void>>
+    letters: (worldId: string, cardId?: string | null) => Promise<IpcResult<LanguageLetter[]>>
+    setLetter: (input: { worldId: string; cardId?: string | null; letter: string; symbol?: string; mediaId?: string | null }) => Promise<IpcResult<LanguageLetter>>
+    removeLetter: (id: string) => Promise<IpcResult<void>>
+  }
   backup: {
     now: () => Promise<IpcResult<{ path: string; createdAt: number }>>
     exportZip: (destPath: string) => Promise<IpcResult<string>>
@@ -433,6 +477,13 @@ export interface AtlasApi {
     addPin: (input: { mapId: string; cardId: string; x: number; y: number }) => Promise<IpcResult<MapPin>>
     movePin: (id: string, x: number, y: number) => Promise<IpcResult<MapPin>>
     removePin: (id: string) => Promise<IpcResult<void>>
+    /** Liga/desliga o mapa aninhado que o pin abre (0.6.39). */
+    setPinTarget: (pinId: string, targetMapId: string | null) => Promise<IpcResult<MapPin>>
+    regions: (mapId: string) => Promise<IpcResult<MapRegion[]>>
+    createRegion: (input: { mapId: string; name: string; color?: string; points: { x: number; y: number }[]; cardId?: string | null }) => Promise<IpcResult<MapRegion>>
+    removeRegion: (id: string) => Promise<IpcResult<void>>
+    fog: (mapId: string) => Promise<IpcResult<MapFog>>
+    saveFog: (fog: MapFog) => Promise<IpcResult<MapFog>>
     stamps: (mapId: string) => Promise<IpcResult<MapStamp[]>>
     addStamp: (input: { mapId: string; asset: string; x: number; y: number; scale?: number; rotation?: number; flip?: boolean }) => Promise<IpcResult<MapStamp>>
     updateStamp: (id: string, patch: Partial<Pick<MapStamp, 'x' | 'y' | 'scale' | 'rotation' | 'asset' | 'flip'>>) => Promise<IpcResult<MapStamp>>

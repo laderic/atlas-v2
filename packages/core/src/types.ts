@@ -376,6 +376,107 @@ export interface WorldGraph {
   edges: GraphEdge[]
 }
 
+/* ---------------- estatísticas do mundo (0.6.38) ---------------- */
+
+/** Um card em destaque nas estatísticas (clicável na tela). */
+export interface StatisticsCardHighlight {
+  cardId: string
+  title: string
+  typeId: string | null
+  coverMediaId: string | null
+  /** O número do destaque (ligações, menções ou palavras, conforme o campo). */
+  value: number
+}
+
+/** Um evento em destaque nas estatísticas (o mais antigo / o mais recente). */
+export interface StatisticsEventHighlight {
+  eventId: string
+  title: string
+  date: FantasyDate
+  cardId: string | null
+}
+
+/**
+ * Estatísticas do mundo (0.6.38): o retrato do que a pessoa já fez —
+ * totais, cards por tipo, destaques e atividade recente. Tudo lido do
+ * banco existente, sem tabela nova; no modo jogador vem filtrado na
+ * origem (card secreto fora de toda contagem e de todo destaque).
+ */
+export interface WorldStatistics {
+  worldId: string
+  totals: {
+    cards: number
+    canon: number
+    draft: number
+    /** Cards secretos — só no modo do mestre; no jogador é sempre 0. */
+    secret: number
+    types: number
+    folders: number
+    wordsCards: number
+    wordsChapters: number
+    wordsTotal: number
+    maps: number
+    pins: number
+    boards: number
+    events: number
+    birthdays: number
+    documents: number
+    images: number
+    videos: number
+    media: number
+    tags: number
+    /** Ligações reais entre cards (as linhas do grafo). */
+    links: number
+    /** Menções no texto (card_links relation 'mention'). */
+    mentions: number
+    sheets: number
+    books: number
+    chapters: number
+    quests: number
+    sessions: number
+    rollTables: number
+    diceRolls: number
+  }
+  byType: {
+    typeId: string | null
+    name: string
+    color: string | null
+    icon: string | null
+    count: number
+    words: number
+  }[]
+  highlights: {
+    mostConnected: StatisticsCardHighlight | null
+    mostMentioned: StatisticsCardHighlight | null
+    longestCard: StatisticsCardHighlight | null
+    biggestType: { typeId: string | null; name: string; color: string | null; count: number } | null
+    mostUsedTag: { tag: string; count: number } | null
+    oldestCharacter: {
+      cardId: string
+      title: string
+      birth: FantasyDate
+      /** Idade na data atual do mundo — null sem data atual ou nascimento no futuro. */
+      ageYears: number | null
+    } | null
+    oldestEvent: StatisticsEventHighlight | null
+    newestEvent: StatisticsEventHighlight | null
+    /** Data atual do calendário do mundo, quando definida. */
+    currentDate: FantasyDate | null
+    /** Quantos anos a linha do tempo cobre (ano do evento mais recente − ano do mais antigo). */
+    historySpanYears: number | null
+    worldCreatedAt: number
+    /** Dias desde que o mundo foi criado no Atlas. */
+    worldAgeDays: number
+  }
+  activity: {
+    last7Days: { created: number; edited: number }
+    last30Days: { created: number; edited: number }
+    /** Últimos 12 meses (do mais antigo ao atual), mês no formato 'AAAA-MM'. */
+    byMonth: { month: string; created: number; edited: number }[]
+    recentCards: { cardId: string; title: string; createdAt: number; updatedAt: number }[]
+  }
+}
+
 /** Descrição de uma tag do mundo (tabela `tags`, v3) — o que a tag significa. */
 export interface TagMeta {
   tag: string
@@ -423,6 +524,105 @@ export interface MapPin {
   /** Posição relativa ao mapa (0..1). */
   x: number
   y: number
+  /** Mapa aninhado que este pin abre (0.6.39) — null = só o card. */
+  targetMapId: string | null
+}
+
+/** Região nomeada desenhada sobre o mapa (0.6.39): polígono livre. */
+export interface MapRegion {
+  id: string
+  mapId: string
+  name: string
+  color: string
+  /** Pontos do polígono, relativos ao mapa (0..1). */
+  points: { x: number; y: number }[]
+  cardId: string | null
+}
+
+/** Névoa do mapa (fog of war, 0.6.39): grade de células escondidas. */
+export interface MapFog {
+  mapId: string
+  cols: number
+  rows: number
+  /** Uma string por linha, '1' = escondido, '0' = visível. */
+  data: string
+}
+
+/* ---------------- revisão do mundo (0.6.39) ---------------- */
+
+/** Um aviso de contradição provável, sem IA: regra + onde está. */
+export interface Contradiction {
+  /** Chave estável do aviso (para dispensar: "foi de propósito"). */
+  key: string
+  kind:
+    | 'death-before-birth'
+    | 'age-mismatch'
+    | 'event-before-birth'
+    | 'event-after-death'
+    | 'parent-too-young'
+    | 'parent-died-before-child'
+    | 'appearance-mismatch'
+  cardId: string
+  cardTitle: string
+  /** Valores para montar a frase na tela (datas já formatadas pelo núcleo? não: crus). */
+  detail: Record<string, string | number>
+  /** Para onde o clique leva: outro card, capítulo ou evento. */
+  targetCardId?: string
+  targetChapterId?: string
+  targetBookId?: string
+}
+
+/** Um personagem na árvore de família (0.6.39). */
+export interface FamilyNode {
+  cardId: string
+  title: string
+  coverMediaId: string | null
+  typeId: string | null
+  birthYear: number | null
+  deathYear: number | null
+  fatherId: string | null
+  motherId: string | null
+  spouseId: string | null
+  /** Geração (0 = mais antiga conhecida). */
+  generation: number
+  /** Posição na linha da geração (ordem de desenho). */
+  order: number
+}
+
+export interface FamilyTree {
+  nodes: FamilyNode[]
+}
+
+/** Palavra repetida demais num texto (0.6.39), com sinônimos próprios. */
+export interface RepeatedWord {
+  word: string
+  count: number
+  synonyms: string[]
+  /** Trechos onde aparece (para mostrar as ocorrências). */
+  snippets: string[]
+}
+
+/* ---------------- língua inventada (0.6.39) ---------------- */
+
+/** Palavra do dicionário de uma língua inventada, ligada ao card de Idioma. */
+export interface LanguageWord {
+  id: string
+  worldId: string
+  cardId: string | null
+  word: string
+  meaning: string
+  pronunciation: string
+  wordClass: string
+}
+
+/** Letra do alfabeto próprio: símbolo digitado ou imagem da biblioteca. */
+export interface LanguageLetter {
+  id: string
+  worldId: string
+  cardId: string | null
+  letter: string
+  symbol: string
+  mediaId: string | null
 }
 
 /** Carimbo de pergaminho colocado num mapa desenhado. */
