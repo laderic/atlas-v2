@@ -10,6 +10,12 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.45 — Pontos da zona menores (2026-12-25)
+
+### Corrigido
+
+- **Pontos da zona bem menores** (pedido do laderic testando a edição: "faça os pontos menores eles ficam muito grande e n da para acertar pontas tao bem"): na edição da zona, cada ponto virou uma **alcinha pequena e precisa** que não tapa o desenho, com uma **área invisível maior por baixo** para pegar e arrastar — acertar a ponta ficou fácil sem o ponto ficar gigante. O ponto sob o mouse **destaca um pouquinho** (cresce e ganha a cor da zona) para saber qual vai arrastar. A alça do meio (mover a zona inteira) seguiu o mesmo critério, e os pontos do **desenho de região nova** e da **marcação de terreno** também ficaram menores.
+
 ## 0.6.44 — Editar zona do mapa (2026-12-25)
 
 ### Novo
