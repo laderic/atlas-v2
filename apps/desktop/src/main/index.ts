@@ -435,7 +435,7 @@ function registerIpc(): void {
     CHANNELS.cardsCreate, CHANNELS.cardsUpdate, CHANNELS.cardsRemove, CHANNELS.cardsRestore,
     CHANNELS.cardVersionsRestore, CHANNELS.cardVersionsRemove,
     CHANNELS.tagsMetaSet,
-    CHANNELS.mediaStore, CHANNELS.mediaImportUrl, CHANNELS.mediaRemove, CHANNELS.mediaMove, CHANNELS.mediaRename,
+    CHANNELS.mediaStore, CHANNELS.mediaStoreBytes, CHANNELS.mediaImportUrl, CHANNELS.mediaRemove, CHANNELS.mediaMove, CHANNELS.mediaRename,
     CHANNELS.documentsAdd, CHANNELS.documentsPick, CHANNELS.documentsRename, CHANNELS.documentsRemove,
     CHANNELS.documentsOpenExternal,
     CHANNELS.diceClearHistory,
@@ -1103,6 +1103,36 @@ function registerIpc(): void {
         buffer,
         name: basename(input.filePath),
         type: isVideo ? 'video' : 'image',
+      })
+      return ok(item)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Imagem gerada no app (0.6.42): símbolo recortado de uma imagem da
+  // biblioteca ou desenhado no editor de símbolos. Chega como PNG em
+  // base64 e entra na biblioteca do mundo como qualquer imagem.
+  handle(CHANNELS.mediaStoreBytes, (_e, input: { worldId: string; name: string; dataBase64: string }) => {
+    try {
+      const world = getWorld(db, input.worldId)
+      if (!world) throw new Error('world-not-found')
+      const buffer = Buffer.from(input.dataBase64, 'base64')
+      if (buffer.length === 0 || buffer.length > MAX_MEDIA_BYTES) {
+        throw new Error('media-too-large: máximo 20 MB')
+      }
+      // Assinatura PNG: o editor só manda PNG; outra coisa é recusada.
+      const isPng =
+        buffer.length > 8 &&
+        buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47
+      if (!isPng) throw new Error('media-not-supported: só imagem PNG gerada no app')
+      const name = input.name.trim().toLowerCase().endsWith('.png')
+        ? input.name.trim()
+        : `${input.name.trim() || 'simbolo'}.png`
+      const item: MediaItem = storeMedia(db, mediaDir(), {
+        worldId: input.worldId,
+        buffer,
+        name,
+        type: 'image',
       })
       return ok(item)
     } catch (err) {
