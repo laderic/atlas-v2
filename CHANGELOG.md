@@ -10,6 +10,16 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.40 — Língua inventada abre em mundo que já existia (2026-12-25)
+
+### Corrigido
+
+- **"Não consegui carregar a língua: no such column: world_id"** ao abrir a **Língua inventada** num mundo que já existia antes da 0.6.39. O banco antigo já tinha tabelas com os mesmos nomes das tabelas novas (língua, regiões, névoa, avisos dispensados) em formato antigo, sem as colunas novas — e a garantia só criava a tabela quando ela não existia, sem completar o que faltava. Agora a abertura do app **completa as colunas que faltam em todas essas tabelas, sem apagar dado**: a palavra antiga continua no dicionário (e ganha o mundo do card dela), a região e a névoa antigas continuam no mapa, e a **Revisão do mundo** abre no banco antigo também. A mesma garantia entrou nos caminhos de restaurar backup e importar mundo.
+
+### Testes
+
+- Teste novo em `v0640.test.ts` reproduzindo o banco antigo atualizado por cima (tabelas da v25 em formato antigo, com dado dentro): língua abre mantendo a palavra antiga e aceita palavra nova, revisão abre e dispensa aviso, mapa abre região/névoa antigas e aceita novas + pin aninhado, e abrir de novo é idempotente. Antes da correção, os 4 testes falhavam com o mesmo "no such column: world_id" do print. Núcleo **663/663**, mobile **60/60**, typechecks desktop e mobile verdes; sonda no app empacotado **10/10** partindo de banco voltado ao formato antigo: língua abre com a palavra antiga no dicionário, revisão e mapa abrem, sem erros de console.
+
 ## 0.6.39 — Revisão do mundo, mapas aninhados e língua inventada (2026-12-25)
 
 ### Novo
