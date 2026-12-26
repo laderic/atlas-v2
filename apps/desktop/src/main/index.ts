@@ -76,6 +76,15 @@ import {
   updateQuickMonster,
   removeQuickMonster,
   sendQuickMonsterToCombat,
+  listCustomBoards,
+  createCustomBoard,
+  renameCustomBoard,
+  removeCustomBoard,
+  createCustomBoardColumn,
+  renameCustomBoardColumn,
+  removeCustomBoardColumn,
+  moveCustomBoardColumn,
+  moveCardInCustomBoard,
   DOCUMENT_EXTENSIONS,
   documentFilePath,
   listDocuments,
@@ -467,6 +476,11 @@ function registerIpc(): void {
     CHANNELS.mesaNotesGet, CHANNELS.mesaNotesSave,
     CHANNELS.mesaMonstersList, CHANNELS.mesaMonstersCreate, CHANNELS.mesaMonstersUpdate,
     CHANNELS.mesaMonstersRemove, CHANNELS.mesaMonstersSendToCombat,
+    // Quadros livres (0.6.52): ler pode (sai sem segredo), escrever não.
+    CHANNELS.cardBoardsCreate, CHANNELS.cardBoardsRename, CHANNELS.cardBoardsRemove,
+    CHANNELS.cardBoardsColumnCreate, CHANNELS.cardBoardsColumnRename,
+    CHANNELS.cardBoardsColumnRemove, CHANNELS.cardBoardsColumnMove,
+    CHANNELS.cardBoardsMoveCard,
     CHANNELS.tablesCreate, CHANNELS.tablesUpdate, CHANNELS.tablesRemove, CHANNELS.tablesDuplicate,
     CHANNELS.wikiBlocksCreate, CHANNELS.wikiBlocksUpdate, CHANNELS.wikiBlocksRemove, CHANNELS.wikiBlocksReorder,
     CHANNELS.backupNow, CHANNELS.backupImport,
@@ -1091,6 +1105,73 @@ function registerIpc(): void {
   handle(CHANNELS.mesaMonstersSendToCombat, (_e, id: string) => {
     try {
       return ok(sendQuickMonsterToCombat(db, id))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Quadros livres dos cards (0.6.52): quadros e colunas da pessoa na
+  // visão Quadro. A leitura filtra no modo jogador (posição de card
+  // secreto fora, nome limpo) e a escrita é recusada pelo
+  // PLAYER_READONLY.
+  handle(CHANNELS.cardBoardsList, (_e, worldId: string) => {
+    try {
+      return ok(listCustomBoards(db, worldId, poW(worldId)))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.cardBoardsCreate, (_e, worldId: string, name: string) => {
+    try {
+      return ok(createCustomBoard(db, worldId, name))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.cardBoardsRename, (_e, boardId: string, name: string) => {
+    try {
+      return ok(renameCustomBoard(db, boardId, name))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.cardBoardsRemove, (_e, boardId: string) => {
+    try {
+      return ok(removeCustomBoard(db, boardId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.cardBoardsColumnCreate, (_e, boardId: string, name: string) => {
+    try {
+      return ok(createCustomBoardColumn(db, boardId, name))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.cardBoardsColumnRename, (_e, columnId: string, name: string) => {
+    try {
+      return ok(renameCustomBoardColumn(db, columnId, name))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.cardBoardsColumnRemove, (_e, columnId: string) => {
+    try {
+      return ok(removeCustomBoardColumn(db, columnId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.cardBoardsColumnMove, (_e, columnId: string, direction: 'left' | 'right') => {
+    try {
+      return ok(moveCustomBoardColumn(db, columnId, direction))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.cardBoardsMoveCard, (_e, boardId: string, cardId: string, columnId: string | null) => {
+    try {
+      return ok(moveCardInCustomBoard(db, boardId, cardId, columnId))
     } catch (err) {
       return fail(err)
     }
