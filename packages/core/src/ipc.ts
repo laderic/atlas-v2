@@ -4,7 +4,7 @@
  * usa `safeApi` (toast + estado de erro) e nunca deixa uma falha silenciosa
  * virar tela vazia (revisão, item 5).
  */
-import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, BookDesign, Card, ChapterImage, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, DiceRoll, DiceSelectionEntry, RollTable, RollTableResult, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioRepeatMode, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, WikiBlock, WikiBlockInput, WikiBlockPatch, World, WorldGraph, WorldStatistics, Contradiction, FamilyTree, LanguageLetter, LanguageWord, MapFog, MapRegion, WorldCalendar, WorldDocument, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
+import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, BookCatalog, BookDesign, Card, ChapterImage, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, CombatState, DiceRoll, DiceSelectionEntry, GmNotes, QuickMonster, RollTable, RollTableResult, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioRepeatMode, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, WikiBlock, WikiBlockInput, WikiBlockPatch, World, WorldGraph, WorldStatistics, Contradiction, FamilyTree, LanguageLetter, LanguageWord, MapFog, MapRegion, MapScale, WorldCalendar, WorldDocument, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
 import type { BackupReminderState, SaveImportSummary } from './services/backup'
 import type { MarkdownDuplicateMode, MarkdownExportSummary, MarkdownImportSummary } from './services/markdown'
 import type { UpdateState } from './services/updater'
@@ -57,6 +57,9 @@ export const CHANNELS = {
   regionsRemove: 'atlas:maps:regions-remove',
   fogGet: 'atlas:maps:fog-get',
   fogSave: 'atlas:maps:fog-save',
+  /** Escala customizável, régua e tempo de viagem (0.6.47). */
+  scaleGet: 'atlas:maps:scale-get',
+  scaleSave: 'atlas:maps:scale-save',
   stampsList: 'atlas:maps:stamps-list',
   stampsAdd: 'atlas:maps:stamps-add',
   stampsUpdate: 'atlas:maps:stamps-update',
@@ -201,6 +204,23 @@ export const CHANNELS = {
   tablesRemove: 'atlas:tables:remove',
   tablesDuplicate: 'atlas:tables:duplicate',
   tablesRoll: 'atlas:tables:roll',
+  /** Mesa de RPG (0.6.46): combate/iniciativa, notas e fichas rápidas — do mestre. */
+  mesaCombatGet: 'atlas:mesa:combat-get',
+  mesaCombatAdd: 'atlas:mesa:combat-add',
+  mesaCombatAddFromCard: 'atlas:mesa:combat-add-from-card',
+  mesaCombatUpdate: 'atlas:mesa:combat-update',
+  mesaCombatHp: 'atlas:mesa:combat-hp',
+  mesaCombatRemove: 'atlas:mesa:combat-remove',
+  mesaCombatClear: 'atlas:mesa:combat-clear',
+  mesaCombatNextTurn: 'atlas:mesa:combat-next-turn',
+  mesaCombatRollInitiative: 'atlas:mesa:combat-roll-initiative',
+  mesaNotesGet: 'atlas:mesa:notes-get',
+  mesaNotesSave: 'atlas:mesa:notes-save',
+  mesaMonstersList: 'atlas:mesa:monsters-list',
+  mesaMonstersCreate: 'atlas:mesa:monsters-create',
+  mesaMonstersUpdate: 'atlas:mesa:monsters-update',
+  mesaMonstersRemove: 'atlas:mesa:monsters-remove',
+  mesaMonstersSendToCombat: 'atlas:mesa:monsters-send-to-combat',
   /** Blocos da caixa de informações da Wiki (0.6.29). */
   wikiBlocksList: 'atlas:wiki-blocks:list',
   wikiBlocksCreate: 'atlas:wiki-blocks:create',
@@ -232,6 +252,7 @@ export const CHANNELS = {
   /** Capa aberta para a gráfica (0.6.17): PDF com sangria/marcas e PNG. */
   booksExportCoverPdf: 'atlas:books:export-cover-pdf',
   booksExportCoverPng: 'atlas:books:export-cover-png',
+  booksExportBarcodePng: 'atlas:books:export-barcode-png',
   wikiExportPdf: 'atlas:wiki:export-pdf',
   /** Pasta de dados (Fase 4, 0.5.0). */
   dataDirGet: 'atlas:data-dir:get',
@@ -391,7 +412,7 @@ export interface AtlasApi {
     /** Apaga o histórico do mundo; devolve quantas jogadas saíram. */
     clearHistory: (worldId: string) => Promise<IpcResult<number>>
   }
-  /** Geradores e tabelas próprias (0.6.27), na aba Dados. */
+  /** Geradores e tabelas próprias (0.6.27), na subaba Dados e geradores da Mesa. */
   tables: {
     /** Tabelas próprias do mundo, em ordem alfabética. */
     list: (worldId: string) => Promise<IpcResult<RollTable[]>>
@@ -405,6 +426,31 @@ export interface AtlasApi {
     duplicate: (id: string, name: string) => Promise<IpcResult<RollTable>>
     /** Sorteia um item da tabela e grava no histórico de dados. */
     roll: (id: string) => Promise<IpcResult<RollTableResult>>
+  }
+  /**
+   * Mesa de RPG (0.6.46): combate/iniciativa, notas rápidas da sessão
+   * e fichas rápidas de monstro/NPC. É ferramenta do mestre — no modo
+   * jogador o main recusa leitura e escrita destes canais.
+   */
+  mesa: {
+    combat: (worldId: string) => Promise<IpcResult<CombatState>>
+    addCombatant: (worldId: string, input: { name: string; initiative?: number | null; initiativeBonus?: number; hpCurrent?: number; hpMax?: number; condition?: string }) => Promise<IpcResult<CombatState>>
+    addCombatantFromCard: (worldId: string, cardId: string) => Promise<IpcResult<CombatState>>
+    updateCombatant: (id: string, patch: { name?: string; initiative?: number | null; initiativeBonus?: number; hpCurrent?: number; hpMax?: number; condition?: string }) => Promise<IpcResult<CombatState>>
+    /** Dano (delta negativo) ou cura (delta positivo) rápido. */
+    combatantHp: (id: string, delta: number) => Promise<IpcResult<CombatState>>
+    removeCombatant: (id: string) => Promise<IpcResult<CombatState>>
+    clearCombat: (worldId: string) => Promise<IpcResult<CombatState>>
+    nextTurn: (worldId: string) => Promise<IpcResult<CombatState>>
+    /** Rola iniciativa de um combatente (id) ou de todos (null). */
+    rollInitiative: (worldId: string, combatantId: string | null) => Promise<IpcResult<CombatState>>
+    notes: (worldId: string) => Promise<IpcResult<GmNotes>>
+    saveNotes: (worldId: string, text: string) => Promise<IpcResult<GmNotes>>
+    monsters: (worldId: string) => Promise<IpcResult<QuickMonster[]>>
+    createMonster: (worldId: string, input: { name: string; hp?: number; defense?: string; attack?: string; notes?: string }) => Promise<IpcResult<QuickMonster>>
+    updateMonster: (id: string, patch: { name?: string; hp?: number; defense?: string; attack?: string; notes?: string }) => Promise<IpcResult<QuickMonster>>
+    removeMonster: (id: string) => Promise<IpcResult<void>>
+    sendMonsterToCombat: (id: string) => Promise<IpcResult<CombatState>>
   }
   /** Blocos da caixa de informações da Wiki (0.6.29). */
   wikiBlocks: {
@@ -490,6 +536,9 @@ export interface AtlasApi {
     updateRegion: (id: string, patch: { name?: string; color?: string; points?: { x: number; y: number }[]; cardId?: string | null }) => Promise<IpcResult<MapRegion>>
     fog: (mapId: string) => Promise<IpcResult<MapFog>>
     saveFog: (fog: MapFog) => Promise<IpcResult<MapFog>>
+    /** Escala do mapa (0.6.47): tamanho/unidade/velocidades; sem linha salva, o padrão. */
+    scale: (mapId: string) => Promise<IpcResult<MapScale>>
+    saveScale: (scale: MapScale) => Promise<IpcResult<MapScale>>
     stamps: (mapId: string) => Promise<IpcResult<MapStamp[]>>
     addStamp: (input: { mapId: string; asset: string; x: number; y: number; scale?: number; rotation?: number; flip?: boolean }) => Promise<IpcResult<MapStamp>>
     updateStamp: (id: string, patch: Partial<Pick<MapStamp, 'x' | 'y' | 'scale' | 'rotation' | 'asset' | 'flip'>>) => Promise<IpcResult<MapStamp>>
@@ -591,6 +640,8 @@ export interface AtlasApi {
         coverMediaId: string | null
         backMediaId: string | null
         design: BookDesign
+        isbn: string
+        catalog: BookCatalog
       }>,
     ) => Promise<IpcResult<Book>>
     /** Imagens de todos os capítulos do livro, por capítulo (0.6.17). */
@@ -661,6 +712,8 @@ export interface AtlasApi {
     bookCoverPdf: (bookId: string) => Promise<IpcResult<{ cancelled: boolean; path?: string }>>
     /** Capa aberta em PNG (renderizada no renderer, salva pelo main). */
     bookCoverPng: (bookId: string, png: Uint8Array) => Promise<IpcResult<{ cancelled: boolean; path?: string }>>
+    /** Código de barras do ISBN em PNG (renderizado no renderer, salvo pelo main) — 0.6.50. */
+    bookBarcodePng: (bookId: string, png: Uint8Array) => Promise<IpcResult<{ cancelled: boolean; path?: string }>>
     /** Wiki do mundo em PDF — a "bíblia do mundo" (diálogo "Salvar como"). */
     wikiPdf: (worldId: string) => Promise<IpcResult<{ cancelled: boolean; path?: string }>>
   }

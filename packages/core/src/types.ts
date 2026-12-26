@@ -98,11 +98,18 @@ export interface Card {
    * do texto são marcados com `||…||` (services/secrets.ts).
    */
   secret: boolean
+  /**
+   * Apelidos do card (0.6.48, migração v30): outros nomes pelos quais
+   * ele é conhecido — a busca acha, a sugestão do `@` sugere e o nome
+   * escrito no texto liga sozinho (services/autoLink.ts). Card antigo
+   * nasce sem apelido.
+   */
+  aliases: string[]
   createdAt: number
   updatedAt: number
 }
 
-export type CardPatch = Partial<Pick<Card, 'title' | 'content' | 'properties' | 'typeId' | 'folderId' | 'coverMediaId' | 'pinned' | 'status' | 'secret'>>
+export type CardPatch = Partial<Pick<Card, 'title' | 'content' | 'properties' | 'typeId' | 'folderId' | 'coverMediaId' | 'pinned' | 'status' | 'secret' | 'aliases'>>
 
 /**
  * Uma versão (snapshot) do conteúdo e das propriedades de um card, com
@@ -290,6 +297,71 @@ export interface RollTableResult {
   index: number
   /** A linha do histórico de dados que registrou a rolagem. */
   roll: DiceRoll
+}
+
+/**
+ * Mesa de RPG (0.6.46): as ferramentas de mesa reunidas numa seção só
+ * da barra lateral — Combate/Iniciativa, Tela do mestre, Dados e
+ * geradores, Missões e sessões e Fichas, em subabas internas. As
+ * subabas antigas (Fichas, Dados, Eventos) saíram da barra; atalhos
+ * internos abrem a Mesa já na subaba certa (`mesa:dados` etc.).
+ */
+export type GameTableTab = 'combate' | 'mestre' | 'dados' | 'missoes' | 'fichas'
+
+/** Um combatente do rastreador de iniciativa do mundo (0.6.46). */
+export interface Combatant {
+  id: string
+  worldId: string
+  /** Card ligado (opcional) — apagar o card só desliga, não apaga o combatente. */
+  cardId: string | null
+  name: string
+  /** Iniciativa já rolada/digitada; null = ainda não rolou. */
+  initiative: number | null
+  /** Bônus somado ao d20 ao rolar iniciativa (pode ser negativo). */
+  initiativeBonus: number
+  hpCurrent: number
+  hpMax: number
+  /** Condição/texto livre (envenenado, caído, concentrando…). */
+  condition: string
+  /** Ordem de entrada — desempata iniciativas iguais de forma estável. */
+  seq: number
+  createdAt: number
+  updatedAt: number
+}
+
+/** O combate do mundo: combatentes já ordenados, rodada e de quem é a vez. */
+export interface CombatState {
+  worldId: string
+  /** Combatentes em ordem de iniciativa (maior primeiro, empate estável). */
+  combatants: Combatant[]
+  /** Rodada atual (1 = primeira). */
+  round: number
+  /** Combatente da vez; null = combate não começou ou vazio. */
+  currentCombatantId: string | null
+  updatedAt: number
+}
+
+/** Notas rápidas da sessão na Tela do mestre, por mundo (0.6.46). */
+export interface GmNotes {
+  worldId: string
+  text: string
+  updatedAt: number
+}
+
+/** Ficha rápida de monstro/NPC da Tela do mestre (0.6.46). */
+export interface QuickMonster {
+  id: string
+  worldId: string
+  name: string
+  /** Vida (máxima) — entra na iniciativa com essa vida. */
+  hp: number
+  /** Defesa/CA em texto livre ("15", "14 + escudo"…). */
+  defense: string
+  /** Ataque/dano em texto livre ("Garra +5, 1d8+3"). */
+  attack: string
+  notes: string
+  createdAt: number
+  updatedAt: number
 }
 
 /**
@@ -546,6 +618,30 @@ export interface MapFog {
   rows: number
   /** Uma string por linha, '1' = escondido, '0' = visível. */
   data: string
+}
+
+/** Unidade de distância do mapa (0.6.47): pronta ou própria do mundo. */
+export type MapScaleUnit = 'km' | 'leagues' | 'miles' | 'custom'
+
+/**
+ * Escala customizável do mapa (0.6.47, pedido do laderic: "a régua
+ * deixe para poder customizar o tamanho do mapa para assim a régua
+ * mudar também"): `widthValue` é quanto a LARGURA inteira do mapa mede
+ * na unidade escolhida — nada de escala fixa escondida. As velocidades
+ * de viagem são na mesma unidade, POR DIA, e editáveis. Guardado por
+ * mapa (tabela `map_scales`); mapa sem linha usa o padrão.
+ */
+export interface MapScale {
+  mapId: string
+  /** Quanto a largura inteira do mapa mede, na unidade abaixo. */
+  widthValue: number
+  unit: MapScaleUnit
+  /** Nome livre da unidade própria (ex.: "passos de gigante"). */
+  unitName: string
+  /** Velocidades de viagem, em unidade por dia. */
+  walkPerDay: number
+  horsePerDay: number
+  boatCartPerDay: number
 }
 
 /* ---------------- revisão do mundo (0.6.39) ---------------- */
@@ -859,6 +955,38 @@ export type BookPageSize = '14x21' | '16x23' | 'a5' | 'a4' | '6x9'
 /** Família de fonte do livro (fontes padrão do PDF, sem embutir arquivo). */
 export type BookFontFamily = 'serif' | 'sans' | 'mono'
 
+/** Tamanhos de miolo do Amazon KDP (0.6.50) — os mais usados, em polegadas no serviço editorial. */
+export type KdpTrimId = '5x8' | '5.25x8' | '5.5x8.5' | '6x9' | '6.69x9.61' | '7x10' | '7.5x9.25' | '8x10' | '8.5x11'
+
+/** Papel do miolo no KDP — muda a fórmula da lombada (0.6.50). */
+export type KdpPaper = 'white' | 'cream'
+
+/**
+ * Ficha catalográfica do livro (0.6.50) — guardada como JSON na coluna
+ * `books.catalog`. Campos vazios caem para os dados do livro na hora de
+ * montar (autor/título) ou simplesmente não aparecem na ficha.
+ * `pages` 0 = automático (o nº de páginas da diagramação).
+ */
+export interface BookCatalog {
+  /** Incluir a ficha como página do livro (após a página de título). */
+  includeInBook: boolean
+  author: string
+  title: string
+  subtitle: string
+  city: string
+  publisher: string
+  /** Ano de publicação como texto (ex.: "2026"); vazio = não mostra. */
+  year: string
+  /** Nº de páginas; 0 = automático pela diagramação. */
+  pages: number
+  /** Assuntos/palavras-chave separados por vírgula ou ponto e vírgula. */
+  subjects: string
+  /** Classificação CDD (opcional), ex.: "869.3". */
+  cdd: string
+  /** Classificação CDU (opcional). */
+  cdu: string
+}
+
 /**
  * Diagramação e capa de um livro (0.6.17) — guardado como JSON na
  * coluna `books.design`. Tudo em milímetros/pontos, do jeito que a
@@ -887,6 +1015,18 @@ export interface BookDesign {
   header: boolean
   titlePage: boolean
   toc: boolean
+  /**
+   * Molde Amazon KDP (0.6.50): ligado, o tamanho da página é o `trim`
+   * do KDP (não o `pageSize`), a capa usa a lombada pela fórmula do
+   * KDP conforme o papel e a sangria de 3,2 mm — sem orelhas.
+   */
+  kdp: {
+    enabled: boolean
+    trim: KdpTrimId
+    /** Sangria no miolo (3,2 mm nas bordas de fora/cima/baixo). */
+    bleed: boolean
+    paper: KdpPaper
+  }
   cover: {
     bgColor: string
     textColor: string
@@ -918,6 +1058,10 @@ export interface Book {
   backMediaId: string | null
   /** Diagramação e capa (0.6.17). */
   design: BookDesign
+  /** ISBN-13 só com dígitos ('' = sem ISBN) — 0.6.50. */
+  isbn: string
+  /** Ficha catalográfica (0.6.50). */
+  catalog: BookCatalog
   createdAt: number
   updatedAt: number
 }
