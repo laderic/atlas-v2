@@ -44,16 +44,6 @@ export const ptMedia = {
   'media.useAsCover': 'Usar "{name}" como capa',
   'media.pdfSheet': 'PDF — ficha importada',
   'media.move': 'Mover',
-  // Gallery
-  'gallery.title': 'Galeria',
-  'gallery.sortAria': 'Ordenar galeria',
-  'gallery.sort.name': 'Nome',
-  'gallery.sort.recent': 'Mais recentes',
-  'gallery.searchPlaceholder': 'Buscar…',
-  'gallery.searchAria': 'Buscar na galeria',
-  'gallery.all': 'Todos · {count}',
-  'gallery.noTypeCount': 'Sem tipo · {count}',
-  'gallery.empty': 'Nenhum card encontrado.',
   // ImportByLink
   'importlink.importError': 'Não foi possível importar por link',
   'importlink.importedToast': '"{name}" importada da internet',
@@ -114,16 +104,6 @@ export const enMedia = {
   'media.useAsCover': 'Use "{name}" as cover',
   'media.pdfSheet': 'PDF — imported sheet',
   'media.move': 'Move',
-  // Gallery
-  'gallery.title': 'Gallery',
-  'gallery.sortAria': 'Sort gallery',
-  'gallery.sort.name': 'Name',
-  'gallery.sort.recent': 'Most recent',
-  'gallery.searchPlaceholder': 'Search…',
-  'gallery.searchAria': 'Search the gallery',
-  'gallery.all': 'All · {count}',
-  'gallery.noTypeCount': 'No type · {count}',
-  'gallery.empty': 'No cards found.',
   // ImportByLink
   'importlink.importError': 'Could not import by link',
   'importlink.importedToast': '"{name}" imported from the internet',
