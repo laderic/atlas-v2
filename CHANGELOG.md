@@ -10,6 +10,88 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.50 — Editorial brasileiro: ISBN, ficha catalográfica e molde KDP (2026-12-25)
+
+### Novo
+
+- **ISBN do livro** (item 8 escolhido pelo laderic): na diagramação, a seção **Editorial (ISBN, ficha e KDP)** tem o campo de ISBN, guardado no livro (viaja no save do mundo e no backup; migração v31, banco antigo abre sem ISBN e save antigo importa sem). Aceita ISBN-13 com ou sem hífens e ISBN-10 (convertido para 978, dígito X vale), com o **dígito verificador conferido** — inválido é recusado com aviso claro e nada é salvo.
+- **Código de barras EAN-13 de verdade**: com o ISBN preenchido, as barras (com guardas e números legíveis embaixo) são desenhadas na **contracapa, na caixinha do ISBN** — na prévia da capa aberta, no **PDF da capa para a gráfica** (vetorial) e no **PNG da capa**. Botão **Exportar código de barras (PNG)** salva a imagem do código sozinha, para usar fora. Sem ISBN, a caixinha continua sendo só o espaço reservado, como antes.
+- **Ficha catalográfica**: formulário simples no livro (autor e título pré-preenchidos dos dados do livro, subtítulo, cidade, editora, ano, páginas no automático pela diagramação ou fixas, assuntos/palavras-chave, CDD/CDU opcional) gerando a ficha no **padrão brasileiro** — caixa com recuo, entrada pelo sobrenome do autor, título/autor, cidade: editora, ano, páginas, ISBN, assuntos numerados e CDD/CDU — com **prévia na tela**. Ligando **Incluir a ficha como página do livro**, ela entra após a página de título no **PDF do miolo e no EPUB** (que também leva o ISBN nos metadados); desligada, não entra.
+- **Molde Amazon KDP**: na mesma seção, ligar o molde aplica os **tamanhos de miolo do KDP** mais usados (5×8 até 8,5×11 pol), as **margens que o KDP pede** (lombada pela tabela de páginas) e a **sangria de 3,2 mm** (com/sem sangria no miolo; a página do arquivo cresce como o KDP pede), sem orelhas. A **capa é calculada com a lombada pela quantidade de páginas** na fórmula do KDP, com escolha de **papel branco ou creme**, e o texto na lombada só entra com 79+ páginas. Aviso honesto na tela: sem ISBN nosso o KDP coloca o código de barras dele, com ISBN vai o nosso — e conferir as regras atuais do KDP, porque o molde não garante aprovação.
+- **Modo jogador**: livro já vinha filtrado; título/autor e os textos da ficha saem limpos de trecho secreto na leitura, nas exportações e na cópia do jogador, e a escrita continua travada no processo principal. No celular, núcleo e banco compatíveis (ISBN e ficha viajam), sem tela nova por enquanto.
+- **Tutorial**: o passo Escrever explica a diagramação e a seção Editorial (ISBN, ficha e molde KDP).
+
+### Limitações
+
+- A ficha é um **modelo simplificado** do padrão brasileiro: a ficha oficial (CIP) é a emitida pela biblioteca/editora — confira com um bibliotecário ou com a editora antes de imprimir. O ISBN é mostrado só com dígitos, sem hífens de grupo (a separação depende da faixa da editora).
+- As medidas do KDP seguem as regras públicas conhecidas (sangria 0,125 pol, tabela de margens da lombada, fórmula da lombada por papel); as regras do KDP podem mudar — confira antes de enviar. O PDF simples antigo do livro não leva a ficha; quem leva é o PDF diagramado, como já era com a diagramação.
+
+### Testes
+
+- Teste novo em `v0650.test.ts`: ISBN-13 válido com/sem hífens, dígito verificador recusando o errado, ISBN-10 (inclusive X) convertendo para 978, vazio/tamanho/letra/prefixo recusados, salvar normalizado/recusar sem salvar lixo/limpar; EAN-13 com 95 módulos, guardas, paridade do primeiro dígito e barras juntadas; caixinha na contracapa com/sem ISBN e PDF da capa válido; ficha montada no padrão (entrada pelo sobrenome, assuntos numerados sem repetir, CDD), campo vazio fora, página da ficha após a de título com caixa e páginas automáticas contando a ficha, PDF e EPUB com a ficha e ISBN nos metadados, desligada fora; KDP com tamanhos, tabela de margens, lombada por papel, aplicar/desligar o molde, capa do molde (lombada, sem orelha, caixinha no tamanho do KDP, texto na lombada só com 79+) e miolo com sangria deslocando o conteúdo; migração v31 e banco antigo sem as colunas, save levando ISBN/ficha, save antigo importando sem, modo jogador e cópia do jogador sem vazar trecho secreto da ficha, textos pt/en, tutorial e versão na raiz e no lock. Testes de migração/versão antigos atualizados (v31, 0.6.50).
+
+## 0.6.49 — Tabela, Quadro e Galeria dos cards (2026-12-25)
+
+### Novo
+
+- **Quatro visões dos cards** (item 1 aprovado pelo laderic vendo a imagem de referência): na seção de Cards, abas **Lista | Tabela | Quadro | Galeria**, no tema do mundo (pergaminho incluído). A **Lista** é a de sempre (pastas e editor ao lado, sem mudar nada); a visão escolhida fica **lembrada** ao sair e voltar, e abrir um card de qualquer visão mostra o editor na Lista sem apagar a escolha.
+- **Tabela**: foto circular (capa ou imagem base do tipo), nome e apelidos, **colunas das propriedades do tipo escolhido** no seletor de tipo (sem tipo/todos: tipo, status, tags e atualizado) e **selo Canon ✓ / Rascunho ✎**. **Clicar no título da coluna ordena** (de novo inverte): número ordena como número (9, 10, 112), propriedade que aponta para outro card ordena e mostra pelo **nome do card ligado**, vazio fica por último. Filtros por **tipo, tag e status** e busca pelo **nome ou apelido**. Linha clicável abre o card; mundo grande mostra 60 por vez, com contagem e "Mostrar mais".
+- **Quadro**: colunas **Rascunho e Canon** com cartões de foto, nome e dado curto — **arrastar um cartão para a outra coluna muda o status e salva na hora** (destaque na coluna alvo, Esc ou soltar fora não muda nada, clique sem arrastar abre o card). Com um tipo que tem **propriedade de escolha**, o seletor **Agrupar por** troca as colunas pelas opções dela (com coluna "Sem valor" para limpar), e arrastar muda a propriedade preservando o resto.
+- **Galeria dos cards**: grade de fotos (capa ou imagem base) com nome, tipo, selo Canon/Rascunho e tags, com os mesmos filtros da Tabela/Quadro; clique abre o card. (A seção Galeria que já existia continua como está.)
+- **Modo jogador**: nenhuma visão mostra card nem trecho secreto (a lista já vem filtrada na origem), e o Quadro não arrasta — a escrita também é recusada no processo principal, como as outras. Sem migração (status e propriedades já existiam); no celular, núcleo compatível, sem tela nova por enquanto.
+- **Tutorial**: o passo de Cards explica as quatro visões, ordenar pela coluna e arrastar no Quadro.
+
+### Testes
+
+- Teste novo em `v0649.test.ts`: filtrar por tipo/sem tipo, tag, status e busca por nome/apelido sem acento; colunas com tipo (propriedades + status) e sem tipo (comuns); propriedade-card mostrando o nome do ligado; ordenar número como número com vazio por último nos dois sentidos, texto e card ligado, clicar invertendo; agrupar o quadro por status e por propriedade de escolha (com "sem valor"); mover mudando status/propriedade **no banco** (preservando o resto, limpando na coluna sem valor, mesma coluna/opção inválida não mudando nada); modo jogador sem card secreto nas visões; visão lembrada; textos pt/en; tutorial; superfícies ligadas e versão na raiz e no lock.
+
+## 0.6.48 — Apelidos e ligação automática (2026-12-25)
+
+### Novo
+
+- **Apelidos do card** (item 5 escolhido pelo laderic): no editor do card, o campo **Apelidos** aceita vários nomes separados por vírgula (ex.: card "Hildoberto Bravo" com apelidos "Hildo, o Ferreiro"). Os apelidos aparecem de forma discreta no cartãozinho do hover e sob o título na Wiki.
+- **Busca e `@` pelo apelido**: a busca de cards (inclusive o **Ctrl+K**) acha pelo apelido, sem acento; a sugestão ao digitar `@` no card e no capítulo sugere pelo apelido (mostrando qual apelido casou) e insere a menção certa, com o título. `@apelido` escrito à mão também é reconhecido como menção do card certo. As buscas locais (Wiki, galeria, quadro, mapa, Mesa, painel do capítulo e a sugestão do `@` no celular) também acham pelo apelido.
+- **Ligação automática**: o nome ou apelido escrito no texto vira ligação discreta (**sublinhado pontilhado**, diferente do azul da `@menção`), com o cartãozinho no hover e clique abrindo o card — **sem precisar do `@`** — no texto do card, no capítulo (inclusive no modo foco) e na Wiki. Cuidados: só palavra/frase inteira (nunca dentro de outra palavra); acento e caixa não impedem (`Hildo` = `hildo`) e o texto original não muda; nome mais longo vence apelido curto sobreposto; nome/apelido curto demais (menos de 3 letras) ou palavra comum demais ("para", "the"…) não liga; apelido repetido em dois cards não liga para nenhum (nunca liga errado); o próprio card não liga dentro dele mesmo; não liga dentro de `@menção`/`#tag` já existentes nem dentro de trecho secreto `||…||`; no **modo jogador**, nome/apelido de card secreto não liga (a lista que alimenta a ligação já vem filtrada na origem, e apelido com trecho secreto é limpo).
+- **Desligar nas Configurações**: a seção **Ligação automática de nomes** desliga o sublinhado na hora em todas as superfícies (padrão: ligado). A busca e a sugestão do `@` pelo apelido continuam valendo desligada.
+- Save do mundo e backup levam os apelidos (migração v30, com a mesma garantia de banco antigo: banco sem a coluna abre com card sem apelido); save antigo sem apelidos importa sem apelido; na **cópia do jogador**, apelido de card secreto não vaza e trecho secreto dentro de apelido é limpo na origem. No celular, núcleo e banco compatíveis (os apelidos viajam e a busca/sugestão acham por eles), sem tela nova por enquanto.
+- **Tutorial**: os passos de Cards e de Menção mencionam apelidos e ligação automática (com o caminho para desligar).
+
+### Testes
+
+- Teste novo em `v0648.test.ts`: limpar/salvar/relêr apelidos, busca FTS pelo apelido (e índice atualizando na edição), sugestão do `@` casando título/apelido sem acento, `@apelido` como menção certa, segmentação (palavra inteira, acento/caixa preservando o texto, nome longo vencendo apelido curto, curto/comum não ligando, ambíguo não ligando, próprio card não ligando e bloqueando o curto sobreposto, dentro de menção/tag/segredo não ligando, fundo do editor preservando menção), mundo com 2000 cards segmentando rápido pelo índice pré-computado, migração v30 e banco antigo sem a coluna, save/backup levando apelidos, save antigo importando sem, cópia do jogador e modo jogador sem vazar apelido secreto (busca e ligação), configuração ligada por padrão e persistindo, textos pt/en, tutorial e superfícies ligadas.
+
+## 0.6.47 — Mapa com escala customizável, régua e tempo de viagem (2026-12-25)
+
+### Novo
+
+- **Tamanho do mapa customizável** (item 4 escolhido pelo laderic, detalhe dele: "a régua deixe para poder customizar o tamanho do mapa para assim a régua mudar também" — nada de escala fixa escondida): na tela do mapa, o painel **Tamanho do mapa e régua** deixa definir **quanto a largura inteira do mapa mede**, com unidade escolhível — **km, léguas, milhas ou unidade própria do mundo** (nome livre, ex.: "passos de gigante") — salvo **por mapa**. Mudou o tamanho ou a unidade, régua, distâncias, barra de escala e tempos **recalculam na hora**; entre unidades conhecidas o valor converte (800 km ≈ 497 milhas, o mapa continua do mesmo tamanho de verdade) e na unidade própria os números ficam para ajustar na mão. Mapa que nunca teve tamanho definido usa o padrão (1000 km) até o usuário ajustar.
+- **Calibrar por trecho conhecido**: marque dois pontos no mapa e diga quanto aquele trecho mede — o tamanho da largura inteira se ajusta sozinho e a régua fica mostrando o trecho para conferir.
+- **Régua**: ferramenta própria, funciona em **mapa de imagem e desenhado**, com zoom/pan corretos; cada clique soma um **trecho da rota**, a linha desenhada mostra a **distância escrita** no mapa e no painel, **Limpar medida** apaga e **Esc cancela**.
+- **Tempo de viagem**: da distância medida, o tempo **a pé, a cavalo e de barco/carroça**, com **velocidades editáveis por mapa** em unidade **por dia** (padrões 30/60/40) — mudar a velocidade recalcula na hora.
+- **Barra de escala visual** no canto do mapa (segmento redondo com rótulo, ex.: "50 km"), mudando com o **zoom** e com o **tamanho customizado**.
+- **Modo jogador**: medir pode (régua, distância e tempos funcionam, e a escala vai na **cópia do jogador** — não é segredo), mas mudar tamanho/unidade/velocidades não — os campos ficam travados e o app recusa a escrita no modo jogador.
+- Save do mundo e backup levam tamanho, unidade e velocidades (migração v29, com a mesma garantia de banco antigo das 0.6.40/0.6.43: banco sem a tabela usa o padrão e tabela antiga de mesmo nome sem colunas ou com coluna extra obrigatória é completada/reconstruída sem apagar dado); save antigo sem a escala importa com o padrão. No celular, núcleo e banco compatíveis (os dados viajam), sem tela nova por enquanto.
+- **Tutorial**: o passo dos mapas menciona tamanho customizável, régua, tempo de viagem e calibração.
+
+### Testes
+
+- Teste novo em `v0647.test.ts`: distância pelo tamanho customizado (metade da largura, altura pela proporção, diagonal), customizar 800 → 400 cortando a medida pela metade, rota somando trechos, tempos pelas velocidades editáveis, formatos pt/en, barra de escala com zoom/tamanho, conversão km ↔ milhas/léguas, unidade própria, calibração por trecho, salvar por mapa, migração v29 e banco antigo (sem tabela e com tabela de mesmo nome bloqueando), save/backup levando a escala, cópia do jogador levando sem o trecho secreto do nome da unidade, save antigo importando com o padrão, textos pt/en, tutorial e main recusando salvar no modo jogador.
+
+## 0.6.46 — Mesa de RPG numa aba só (2026-12-25)
+
+### Novo
+
+- **Mesa de RPG** (pedido do laderic: ferramentas de mesa numa aba só, porque há abas demais): nova seção lateral única **Mesa**, com subabas internas — **Combate / Iniciativa**, **Tela do mestre**, **Dados e geradores**, **Missões e sessões** e **Fichas**. As entradas próprias **Fichas**, **Dados** e **Eventos** saíram da barra lateral, que ficou visivelmente menor; atalhos internos (abrir ficha do card, metas diárias, tutorial) abrem a Mesa já na subaba certa.
+- **Combate / Iniciativa** persistido por mundo: combatentes com nome, card ligado opcional, iniciativa, bônus, vida atual/máxima e condição/texto; ordem automática da maior iniciativa para a menor (empate estável, quem não rolou fica no fim); adicionar **manualmente** ou **a partir de card** (busca pelo nome; vida e bônus vêm de propriedade reconhecível do card, senão padrão editável); **rolar iniciativa** de um ou de todos pelo sistema de dados do app (d20 + bônus, registrado no histórico como "Iniciativa: Nome"); **próximo turno** com rodada contando e destaque de quem é a vez; **dano/cura rápidos** com valor e botões; editar vida/condição/iniciativa, remover e **limpar combate**. O estado (combatentes, rodada, vez) fica salvo no mundo e recarrega igual.
+- **Tela do mestre**: painel de consulta rápida em cartões — **dados rápidos** (a jogada entra no histórico), **geradores e tabelas** a um clique (subaba Dados e geradores, sem duplicar lógica), **notas rápidas da sessão** persistidas por mundo e **fichas rápidas de monstro/NPC** (nome, vida, defesa/CA, ataque/dano e notas; salvar, listar, editar, apagar e **mandar para a iniciativa** com a vida da ficha).
+- **Modo jogador**: a Mesa é do mestre — combate e tela do mestre ficam escondidos, o app recusa leitura e escrita deles no modo jogador e a **cópia do jogador não leva** combate, notas nem fichas rápidas. Os dados continuam rolando como sempre; missões e sessões seguem filtradas como antes.
+- **Tutorial** com 32 passos: passo novo da Mesa e os passos de Fichas, Dados, geradores e Missões e sessões apontando as subabas certas.
+- Save do mundo e backup levam combate, notas e fichas rápidas (migração v28, com a mesma garantia de banco antigo das 0.6.40/0.6.43: tabela antiga de mesmo nome sem colunas ou com coluna extra obrigatória é completada/reconstruída sem apagar dado); save antigo sem a Mesa importa com a Mesa vazia. No celular, núcleo e banco compatíveis, sem tela nova por enquanto.
+
+### Testes
+
+- Teste novo em `v0646.test.ts`: ordem/empate estável, turno/rodada, dano/cura com tetos, rolar iniciativa de um/todos com histórico, adicionar de card com/sem propriedade de vida, limpar combate, notas e ficha rápida (salvar/editar/apagar/mandar para a iniciativa), migração v28 e banco antigo com tabela de mesmo nome bloqueando, save/backup levando a Mesa, cópia do jogador sem vazar, save antigo importando, atalhos/metas apontando as subabas, barra sem Fichas/Dados/Eventos, textos pt/en e tutorial de 32 passos.
+
 ## 0.6.45 — Pontos da zona menores (2026-12-25)
 
 ### Corrigido

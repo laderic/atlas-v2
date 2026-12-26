@@ -90,7 +90,17 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   um cartãozinho** com foto, tipo, resumo e os botões Editar aqui e
   Abrir card — na tag, quantos cards têm ela. **Clicar na menção**
   abre o card (e na tag, a tela de Tags), como um hyperlink.
-- **Busca:** busca por título, texto e tags (sem acento), com filtros por
+- **Apelidos e ligação automática (0.6.48):** cada card pode ter
+  **apelidos** (vários, separados por vírgula, no editor do card) — a
+  busca (inclusive o Ctrl+K) e a sugestão do `@` acham pelo apelido. E
+  nem precisa do `@`: o **nome ou apelido escrito no texto** do card, do
+  capítulo ou da Wiki ganha um **sublinhado pontilhado discreto** e liga
+  sozinho — passar o mouse abre o cartãozinho (com os apelidos) e
+  clicar abre o card. Só palavra/frase inteira, sem ligar o próprio
+  card nele mesmo, nome curto/comum demais ou apelido repetido em dois
+  cards; no modo jogador, segredo não liga. Dá para **desligar em
+  Configurações** (a busca pelo apelido continua).
+- **Busca:** busca por título, apelidos, texto e tags (sem acento), com filtros por
   tipo, pasta e tag. **Ctrl+K** abre a paleta de comandos: buscar cards,
   trocar de mundo, criar card e fazer backup.
 - **Canon/Rascunho:** cada card é Canon (oficial no mundo) ou Rascunho
@@ -113,6 +123,18 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   texto, tags, inventário e menções) em PDF, sem a interface do app.
 - **Galeria:** grade com todos os cards do mundo, com capa, filtros por
   tipo e por tag, busca e ordenação.
+- **Tabela, Quadro e Galeria dos cards (0.6.49):** na seção de Cards,
+  abas **Lista | Tabela | Quadro | Galeria** (a Lista é a de sempre e
+  a escolha fica lembrada). Na **Tabela**, foto circular, nome e as
+  **propriedades do tipo escolhido em colunas**, com selo
+  **Canon/Rascunho** — **clicar no título da coluna ordena** (número
+  como número, card ligado pelo nome). No **Quadro**, colunas
+  **Rascunho e Canon** com cartões de foto: **arrastar para a outra
+  coluna muda o status e salva na hora**; com um tipo que tem
+  propriedade de escolha, dá para **agrupar por ela**. Na **Galeria**,
+  grade de fotos com nome e tipo. As três buscam por **nome ou
+  apelido** e filtram por **tipo, tag e status**; clicar abre o card.
+  No modo jogador, segredo não aparece e o Quadro não arrasta.
 
 ### Mapas
 
@@ -150,6 +172,16 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   não podem ver, com pincel e borracha. No modo mestre ela fica
   translúcida para editar; no **modo jogador esconde de verdade**
   (inclusive pins) e vai junto na cópia do jogador.
+- **Tamanho do mapa, régua e tempo de viagem (0.6.47):** você define
+  quanto a **largura inteira do mapa** mede — em **km, léguas, milhas
+  ou uma unidade própria do mundo** (ex.: "passos de gigante") — e a
+  **régua muda junto**: clique nos pontos da rota (vários trechos
+  somando) para ver a **distância** e o **tempo de viagem a pé, a
+  cavalo e de barco/carroça**, com as **velocidades editáveis** (por
+  dia). Dá para **calibrar por um trecho conhecido** (dois cliques +
+  quanto ele mede) e a **barra de escala** no canto acompanha o zoom
+  e o tamanho customizado. No modo jogador dá para medir, mas mudar o
+  tamanho/velocidades é do mestre.
 - **Exportar mapa em PNG.**
 
 ### Quadro (canvas livre)
@@ -210,7 +242,7 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   ano dentro da era ("ano 501 11E"), com era regressiva para os anos de
   antes, e **calendários prontos** (gregoriano e um de fantasia) para
   começar sem digitar mês por mês.
-- **Quests e sessões** (seção Eventos): quests com status Ativa, Concluída
+- **Quests e sessões** (subaba Missões e sessões da Mesa): quests com status Ativa, Concluída
   ou Falhada e cards ligados; registro de sessões de campanha com data,
   resumo e quest ligada.
 
@@ -243,6 +275,17 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   sangria e marcas de corte) e **PNG**.
 - **Exportar livro** em **PDF diagramado** (o miolo) e em **EPUB** com a
   capa embutida e as imagens flutuando no texto.
+- **Editorial brasileiro (0.6.50):** na diagramação, a seção **Editorial**
+  traz o **ISBN do livro** (com/sem hífens, ISBN-10 vira 978, dígito
+  verificador conferido — inválido não salva) com **código de barras
+  EAN-13 de verdade** na contracapa (prévia, capa em PDF/PNG e botão para
+  **exportar o código como imagem PNG**), a **ficha catalográfica** no
+  padrão brasileiro (entrada pelo sobrenome, cidade/editora/ano, páginas,
+  assuntos numerados, CDD/CDU) com prévia e opção de **incluir como
+  página do livro** no PDF e no EPUB, e o **molde Amazon KDP** (tamanhos
+  de miolo do KDP, margens e sangria de 3,2 mm aplicadas ao escolher,
+  lombada pela fórmula do KDP conforme páginas e papel branco/creme, com
+  o aviso honesto de conferir as regras atuais do KDP).
 
 ### Wiki
 
@@ -315,7 +358,33 @@ ano opcional), que alimenta os aniversários da linha do tempo.
 - No **modo jogador**, revisão, família e língua saem filtradas na
   origem: segredo não vaza.
 
-### Fichas de personagem
+### Mesa de RPG (0.6.46)
+
+- As ferramentas de mesa moram numa **seção só, a Mesa**, com subabas —
+  **Combate / Iniciativa**, **Tela do mestre**, **Dados e geradores**,
+  **Missões e sessões** e **Fichas**. As seções próprias Fichas, Dados
+  e Eventos saíram da barra lateral, que ficou visivelmente menor;
+  atalhos internos (abrir ficha do card, metas diárias, tutorial)
+  abrem a Mesa já na subaba certa.
+- **Combate / Iniciativa:** adicione combatentes à mão ou **a partir de
+  um card** (nome e, se houver, vida/iniciativa das propriedades),
+  **role a iniciativa** de um ou de todos (d20 + bônus, pelo sistema
+  de dados, registrado no histórico), ordem automática da maior para
+  a menor com empate estável, **próximo turno** com rodada contando e
+  destaque de quem é a vez, **dano/cura rápidos**, vida/condição/
+  iniciativa editáveis, remover e limpar o combate. Tudo salvo no
+  mundo, recarregando igual.
+- **Tela do mestre:** consulta rápida com **dados rápidos**,
+  **geradores e tabelas** a um clique, **notas rápidas da sessão**
+  salvas por mundo e **fichas rápidas de monstro/NPC** (nome, vida,
+  defesa/CA, ataque/dano e notas) com botão **mandar para a
+  iniciativa**.
+- No **modo jogador**, combate e tela do mestre ficam escondidos (o
+  app recusa até a leitura) e a **cópia do jogador não leva** combate,
+  notas nem fichas rápidas; os dados continuam rolando e missões/
+  sessões seguem filtradas como sempre.
+
+### Fichas de personagem (subaba Fichas da Mesa)
 
 - **Modelos prontos:** Ficha de Personagem RPG, Ficha de NPC simples e
   Ficha de Criatura. Dá para ligar a ficha a um card — o app cria uma
@@ -352,10 +421,10 @@ ano opcional), que alimenta os aniversários da linha do tempo.
 - Os documentos ficam guardados no seu computador, junto do mundo, e
   vão junto no **save do mundo (.zip)** e no **backup**.
 
-### Dados
+### Dados e geradores (subaba da Mesa)
 
-- **Sistema de dados para mestrar sem sair do Atlas:** ative na aba
-  **Dados** (ou nas Configurações) e uma **bolinha flutuante** aparece
+- **Sistema de dados para mestrar sem sair do Atlas:** ative na subaba
+  **Dados e geradores** da Mesa (ou nas Configurações) e uma **bolinha flutuante** aparece
   sobre a tela — arrastável, com a posição salva. **Passar o mouse nela
   abre um menu radial** com **d20, d12, d10, d8, d6, d4 e d100** e,
   numa parte separada, os **Dados Assimilação** (especial d6, d10 e
@@ -364,17 +433,17 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   ou nada, na face em branco.
 - Escolha **quantos dados jogar** (clique soma, o botão − tira), com
   **modificador**, **limpar** e **repetir a última jogada** — na bolinha
-  ou na aba Dados, que tem o mesmo montar-e-jogar.
+  ou na subaba Dados e geradores da Mesa, que tem o mesmo montar-e-jogar.
 - Ao jogar, os dados são **lançados na tela girando, com física**: batem
   uns nos outros, ricocheteiam para os lados, param sem se sobrepor
   mostrando os valores e o **total**, e somem depois de alguns segundos.
-- Cada jogada fica no **histórico** da aba Dados, com **data, horário,
+- Cada jogada fica no **histórico** da subaba Dados e geradores da Mesa, com **data, horário,
   quais dados foram jogados e o resultado** — guardado no mundo e
   viajando no save (.zip) e no backup.
 - Os dados fazem **som ao cair, bater e rolar** (gerado no app, com a
   força de cada batida) — dá para desligar no interruptor **Som dos
-  dados**, na aba Dados ou nas Configurações.
-- **Geradores e tabelas** na mesma aba: sorteie **nomes** (de pessoa,
+  dados**, na subaba Dados e geradores da Mesa ou nas Configurações.
+- **Geradores e tabelas** na mesma subaba: sorteie **nomes** (de pessoa,
   de lugar e de taverna), **NPC rápido** (ocupação, traço marcante, o
   que quer e um segredo leve), **loot**, **clima**, **rumor** e
   **gancho de aventura** — gerar de novo, **copiar** o resultado ou
@@ -472,7 +541,7 @@ ano opcional), que alimenta os aniversários da linha do tempo.
 
 ### Tutorial guiado
 
-- Guia passo a passo das áreas principais (31 passos, atualizado na 0.6.39 com as funções novas): cada passo abre a
+- Guia passo a passo das áreas principais (32 passos, atualizado na 0.6.46 com a Mesa de RPG): cada passo abre a
   seção que ensina e destaca onde clicar, com spotlight. Dá para voltar,
   pular a qualquer momento (botão "Pular" ou tecla Esc) e rever quando
   quiser, pelo botão "Ver tutorial" na tela Sobre e em Configurações. Na
@@ -637,9 +706,29 @@ Drive, with no account and no server.
   creatures and more. **14 fixed card types**, each with its own fields,
   plus folders, @mentions and #tags with backlinks (blue mention and
   orange tag right in the one text, with a hover card showing photo,
-  type and summary; clicking a mention opens the card), full-text search
+  type and summary; clicking a mention opens the card), **aliases and
+  automatic linking (0.6.48)** — each card can have several aliases
+  (comma-separated, in the card editor); search (Ctrl+K included) and
+  the `@` suggestion find it by alias, and a name or alias written in
+  card, chapter or Wiki text gets a discreet dotted underline and
+  links itself (hover card with the aliases, click opens the card; no
+  `@` needed, whole word/phrase only, never the card inside itself,
+  too-short/common names or an alias shared by two cards, and secrets
+  never link in player mode; can be turned off in Settings), full-text search
   (Ctrl+K), Canon/Draft status, version history (up to 5 versions per
-  card), covers, inventory and printable card sheets.
+  card), covers, inventory and printable card sheets. **Table, Board
+  and Gallery views (0.6.49):** in the Cards section, **List | Table |
+  Board | Gallery** tabs (List is the usual one and your choice is
+  remembered). The **Table** shows a round photo, the name and the
+  **chosen type's properties as columns**, with a **Canon/Draft**
+  badge — **clicking a column title sorts** (numbers as numbers,
+  linked cards by name). The **Board** has **Draft and Canon**
+  columns with photo cards: **dragging to the other column changes
+  the status and saves right away**; with a type that has a choice
+  property, you can **group by it**. The **Gallery** is a photo grid
+  with name and type. All three search by **name or alias** and
+  filter by **type, tag and status**; clicking opens the card. In
+  player mode, secrets never show and the Board does not drag.
 - **Maps:** image maps with pins linked to cards (the pin shows the card's
   cover), and drawn parchment maps with a terrain brush whose coastline forms itself as you paint land, 100 hand-drawn
   stamps in 10 categories, freehand paths, and PNG export.
@@ -654,7 +743,16 @@ Drive, with no account and no server.
   card edit too. **Fog of war
   (0.6.39):** paint fog over what players must not see; translucent for
   the master to edit, truly hiding (pins included) in player mode, and
-  it travels in the player copy.
+  it travels in the player copy. **Map size, ruler and travel time
+  (0.6.47):** you set how wide the **whole map** is — in **km,
+  leagues, miles or a custom unit of your world** (e.g. "giant
+  steps") — and the **ruler changes with it**: click the route points
+  (legs add up) to see the **distance** and the **travel time on
+  foot, on horseback and by boat/cart**, with **editable speeds**
+  (per day). You can **calibrate from a known stretch** (two clicks +
+  how long it is) and the **scale bar** in the corner follows the zoom
+  and the custom size. In player mode you can measure, but changing
+  size/speeds belongs to the GM.
 - **Boards:** a free canvas where you can pull in existing cards and link
   them — a card-to-card link becomes a real relationship in the database.
   A **blank card** can be dropped on the board: double-click it to write
@@ -681,8 +779,8 @@ Drive, with no account and no server.
   era ("year 501 11E"), with ready-made calendars to start from. For
   far-off years, **"Go to"** (absolute or era year, like 501 11E),
   **search by name** and ±1/±10/±100 year jumps land straight on the
-  right month, with the day highlighted. Quests
-  and campaign sessions included.
+  right month, with the day highlighted. Quests and campaign sessions live on the **Quests and sessions
+  subtab of the Game table** (below).
 - **Writing:** books with chapters, word count, safe autosave, chapter
   revisions (up to 5 per chapter). A spellchecker underlines misspelled
   words, with suggestions on right-click.
@@ -696,6 +794,17 @@ Drive, with no account and no server.
   from the page count + front, optional flaps), print-ready **cover PDF**
   (bleed and crop marks), cover PNG, typeset interior PDF and EPUB with
   embedded cover and floating images.
+- **Brazilian publishing tools (0.6.50):** in the layout screen, the
+  **Publishing** section brings the **book ISBN** (with/without hyphens,
+  ISBN-10 becomes 978, check digit verified — invalid is not saved) with
+  a **real EAN-13 barcode** on the back cover (preview, cover PDF/PNG and
+  a button to **export the barcode as a PNG image**), the **Brazilian
+  cataloguing record (CIP)** (surname entry, city/publisher/year, pages,
+  numbered subjects, DDC/UDC) with preview and the option to **include
+  it as a page of the book** in PDF and EPUB, and the **Amazon KDP
+  template** (KDP trim sizes, margins and 3.2 mm bleed applied on
+  choosing, spine from the KDP formula by page count and white/cream
+  paper, with the honest warning to check the current KDP rules).
 - **Wiki:** your cards as wiki pages, organized by type — cover banner
   with the title over it, main text with underlined internal links and
   an **info box** on the side with image, properties and your own
@@ -747,7 +856,28 @@ Drive, with no account and no server.
   circle, fill bucket, colors, sizes, undo/redo, transparent or
   parchment background). The symbol shows in the dictionary and the
   translator.
-- **Character sheets:** ready-made templates, many field types,
+- **Game table (0.6.46):** your tabletop tools live in a **single
+  section, the Game table**, with subtabs — **Combat / Initiative**,
+  **GM screen**, **Dice and generators**, **Quests and sessions** and
+  **Sheets**. The old Sheets, Dice and Events sidebar sections are
+  gone, so the sidebar is visibly shorter; internal shortcuts (open a
+  card's sheet, daily goals, tutorial) open the Game table on the
+  right subtab. **Combat / Initiative:** add combatants by hand or
+  **from a card** (name and, when present, HP/initiative from its
+  properties), **roll initiative** for one or everyone (d20 + bonus,
+  through the dice system, recorded in the history), automatic order
+  highest first with stable ties, **next turn** with round counting
+  and the current turn highlighted, **quick damage/healing**,
+  editable HP/condition/initiative, remove and clear combat — all
+  saved in the world. **GM screen:** quick dice, generators and
+  tables one click away, **quick session notes** saved per world and
+  **quick monster/NPC sheets** (name, HP, defense/AC, attack/damage
+  and notes) with a **send to initiative** button. In **player
+  mode**, combat and the GM screen stay hidden (the app refuses even
+  reading them) and the **player copy does not carry** combat, notes
+  or quick sheets; dice keep rolling and quests/sessions stay
+  filtered as always.
+- **Character sheets (Sheets subtab of the Game table):** ready-made templates, many field types,
   fillable-PDF and Excel import, spreadsheet formulas and `.xlsx` export.
 - **Documents:** a sidebar tool to keep reference files inside the
   world — **PDF, Word (.docx), text (.txt/.md) and images** — added by
@@ -762,12 +892,12 @@ Drive, with no account and no server.
   dice to roll, add a
   modifier, and the dice are thrown on screen with 2D physics: they
   collide, ricochet, settle showing their values and the total, then
-  fade away. Every roll is kept in the world Dice tab history (date,
+  fade away. Every roll is kept in the history on the Dice and generators subtab of the Game table (date,
   time, dice rolled and result) and travels with the save and backup.
   The dice **clatter as they fall, hit and roll** (generated in the
   app, following each impact) — turn it off with the **Dice sound**
-  switch in the Dice tab or Settings.
-- **Generators and tables** in the same tab: roll up **names**
+  switch on the Dice and generators subtab of the Game table or in Settings.
+- **Generators and tables** on the same subtab: roll up **names**
   (person, place and tavern), a **quick NPC** (occupation, striking
   trait, what they want and a small secret), **loot**, **weather**, a
   **rumor** and an **adventure hook** — generate again, **copy** the
