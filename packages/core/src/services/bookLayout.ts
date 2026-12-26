@@ -1,5 +1,6 @@
-import type { BookDesign, BookFontFamily, ChapterImage } from '../types'
-import { BOOK_PAGE_SIZES, MM_PER_PT, wrapMeasured, type TextMeasurer } from './bookDesign'
+import type { BookCatalog, BookDesign, BookFontFamily, ChapterImage } from '../types'
+import { MM_PER_PT, bookPageSizeMm, wrapMeasured, type TextMeasurer } from './bookDesign'
+import { KDP_BLEED_MM, buildCatalogLines } from './bookEditorial'
 
 /**
  * Motor de diagramação do livro (0.6.17): pagina o miolo de verdade —
@@ -59,7 +60,15 @@ export interface PlacedImage {
   captionLines: PlacedLine[]
 }
 
-export type BookPageKind = 'title' | 'toc' | 'chapter'
+export type BookPageKind = 'title' | 'catalog' | 'toc' | 'chapter'
+
+/** Caixa desenhada na página (a moldura da ficha catalográfica). */
+export interface PlacedBox {
+  xMm: number
+  yMm: number
+  widthMm: number
+  heightMm: number
+}
 
 export interface BookPage {
   kind: BookPageKind
@@ -73,8 +82,12 @@ export interface BookPage {
   heightMm: number
   lines: PlacedLine[]
   images: PlacedImage[]
+  /** Caixas (moldura da ficha catalográfica). */
+  boxes: PlacedBox[]
   header: string | null
   folio: number | null
+  /** Centro horizontal da área de corte (cabeçalho/número), com sangria do KDP. */
+  centerXMm: number
 }
 
 export interface BookLayoutResult {
@@ -116,36 +129,55 @@ export function layoutBook(input: {
   chapters: LayoutChapterInput[]
   imagesByChapter: Record<string, ChapterImage[]>
   design: BookDesign
-  labels: { toc: string; chapter: string }
+  labels: { toc: string; chapter: string; catalog?: string }
   measure: TextMeasurer
+  /** Ficha catalográfica (0.6.50): entra após a página de título quando ligada. */
+  catalog?: { data: BookCatalog; isbn: string } | null
 }): BookLayoutResult {
   const { design, measure } = input
-  const page = BOOK_PAGE_SIZES[design.pageSize]
+  const trim = bookPageSizeMm(design)
+  // Sangria do miolo no molde KDP: a página do arquivo cresce 3,2 mm
+  // na borda de fora e em cima/baixo (o que o KDP pede); o conteúdo
+  // continua medido a partir do corte, deslocado pela sangria.
+  const bleedMm = design.kdp.enabled && design.kdp.bleed ? KDP_BLEED_MM : 0
+  const page = { widthMm: trim.widthMm + bleedMm, heightMm: trim.heightMm + bleedMm * 2 }
   const family = design.fontFamily
   const bodySize = design.fontSizePt
   const leadingMm = bodySize * design.lineHeight * MM_PER_PT
 
+  /** Deslocamento do corte dentro da página do arquivo (sangria). */
+  const offsetFor = (physicalIndex: number) => ({
+    // Página da direita (recto): sangria à direita; verso: à esquerda.
+    x: bleedMm > 0 && physicalIndex % 2 === 1 ? bleedMm : 0,
+    y: bleedMm,
+  })
+  const centerXFor = (physicalIndex: number) => offsetFor(physicalIndex).x + trim.widthMm / 2
+
   const marginsFor = (physicalIndex: number) => {
     // Página ímpar (1, 3, 5… no papel) é a da direita: lombada à esquerda.
     const recto = physicalIndex % 2 === 0
+    const off = offsetFor(physicalIndex)
+    const left = off.x + (recto ? design.marginsMm.inner : design.marginsMm.outer)
+    const contentRight = off.x + trim.widthMm - (recto ? design.marginsMm.outer : design.marginsMm.inner)
     return {
-      left: recto ? design.marginsMm.inner : design.marginsMm.outer,
-      right: recto ? design.marginsMm.outer : design.marginsMm.inner,
-      top: design.marginsMm.top,
-      bottom: design.marginsMm.bottom,
+      left,
+      right: page.widthMm - contentRight,
+      top: off.y + design.marginsMm.top,
+      bottom: off.y + design.marginsMm.bottom,
     }
   }
 
-  const captionLinesFor = (image: ChapterImage): PlacedLine[] => {
+  const captionLinesFor = (image: ChapterImage, physicalIndex: number): PlacedLine[] => {
     const caption = sanitizeWinAnsi(image.caption.trim())
     if (!caption) return []
+    const off = offsetFor(physicalIndex)
     const wrapped = wrapMeasured(caption, image.widthMm, CAPTION_SIZE_PT, family, false, true, measure)
     return wrapped.map((line, i) => {
       const widthMm = measure(line, CAPTION_SIZE_PT, family, false, true)
       return {
         text: line,
-        xMm: image.xMm + Math.max(0, (image.widthMm - widthMm) / 2),
-        baselineYMm: image.yMm + image.heightMm + 3.2 + i * CAPTION_SIZE_PT * 1.3 * MM_PER_PT,
+        xMm: off.x + image.xMm + Math.max(0, (image.widthMm - widthMm) / 2),
+        baselineYMm: off.y + image.yMm + image.heightMm + 3.2 + i * CAPTION_SIZE_PT * 1.3 * MM_PER_PT,
         sizePt: CAPTION_SIZE_PT,
         family,
         bold: false,
@@ -156,29 +188,44 @@ export function layoutBook(input: {
     })
   }
 
-  const placedImage = (image: ChapterImage): PlacedImage => ({
-    id: image.id,
-    mediaId: image.mediaId,
-    xMm: image.xMm,
-    yMm: image.yMm,
-    widthMm: image.widthMm,
-    heightMm: image.heightMm,
-    captionLines: captionLinesFor(image),
-  })
-
-  const obstacleFor = (image: ChapterImage): Obstacle => {
-    const captionH = captionLinesFor(image).length * CAPTION_SIZE_PT * 1.3 * MM_PER_PT
+  const placedImage = (image: ChapterImage, physicalIndex: number): PlacedImage => {
+    const off = offsetFor(physicalIndex)
     return {
-      x0: image.xMm - IMAGE_GUTTER_X_MM,
-      x1: image.xMm + image.widthMm + IMAGE_GUTTER_X_MM,
-      y0: image.yMm - IMAGE_GUTTER_Y_MM,
-      y1: image.yMm + image.heightMm + (captionH > 0 ? captionH + 3.2 : 0) + IMAGE_GUTTER_Y_MM,
+      id: image.id,
+      mediaId: image.mediaId,
+      xMm: off.x + image.xMm,
+      yMm: off.y + image.yMm,
+      widthMm: image.widthMm,
+      heightMm: image.heightMm,
+      captionLines: captionLinesFor(image, physicalIndex),
+    }
+  }
+
+  const obstacleFor = (image: ChapterImage, physicalIndex: number): Obstacle => {
+    const off = offsetFor(physicalIndex)
+    const captionH = captionLinesFor(image, physicalIndex).length * CAPTION_SIZE_PT * 1.3 * MM_PER_PT
+    return {
+      x0: off.x + image.xMm - IMAGE_GUTTER_X_MM,
+      x1: off.x + image.xMm + image.widthMm + IMAGE_GUTTER_X_MM,
+      y0: off.y + image.yMm - IMAGE_GUTTER_Y_MM,
+      y1: off.y + image.yMm + image.heightMm + (captionH > 0 ? captionH + 3.2 : 0) + IMAGE_GUTTER_Y_MM,
+    }
+  }
+
+  /** Obstáculo de uma imagem já colocada (coordenadas da página, com sangria). */
+  const obstacleForPlaced = (placed: PlacedImage): Obstacle => {
+    const captionH = placed.captionLines.length * CAPTION_SIZE_PT * 1.3 * MM_PER_PT
+    return {
+      x0: placed.xMm - IMAGE_GUTTER_X_MM,
+      x1: placed.xMm + placed.widthMm + IMAGE_GUTTER_X_MM,
+      y0: placed.yMm - IMAGE_GUTTER_Y_MM,
+      y1: placed.yMm + placed.heightMm + (captionH > 0 ? captionH + 3.2 : 0) + IMAGE_GUTTER_Y_MM,
     }
   }
 
   /* -------- frente do livro: título + sumário -------- */
   const tocEntriesPerPage = (first: boolean): number => {
-    const usable = page.heightMm - design.marginsMm.top - design.marginsMm.bottom
+    const usable = trim.heightMm - design.marginsMm.top - design.marginsMm.bottom
     const heading = first ? 22 : 0
     return Math.max(1, Math.floor((usable - heading) / (bodySize * 1.9 * MM_PER_PT)))
   }
@@ -192,7 +239,8 @@ export function layoutBook(input: {
       first = false
     }
   }
-  const frontCount = (design.titlePage ? 1 : 0) + tocPageCount
+  const catalogInBook = input.catalog?.data.includeInBook === true
+  const frontCount = (design.titlePage ? 1 : 0) + (catalogInBook ? 1 : 0) + tocPageCount
 
   /* -------- capítulos (com imagens contornadas) -------- */
   const layoutChapters = (effectiveImages: Record<string, ChapterImage[]>) => {
@@ -201,9 +249,10 @@ export function layoutBook(input: {
     let physical = frontCount
 
     const newChapterPage = (chapter: LayoutChapterInput, chapterIndex: number, chapterPageIndex: number): BookPage => {
+      const physicalIndex = physical++
       const p: BookPage = {
         kind: 'chapter',
-        physicalIndex: physical++,
+        physicalIndex,
         chapterId: chapter.id,
         chapterIndex,
         chapterPageIndex,
@@ -212,9 +261,11 @@ export function layoutBook(input: {
         lines: [],
         images: (effectiveImages[chapter.id] ?? [])
           .filter((img) => img.pageIndex === chapterPageIndex)
-          .map(placedImage),
+          .map((img) => placedImage(img, physicalIndex)),
+        boxes: [],
         header: null,
         folio: null,
+        centerXMm: centerXFor(physicalIndex),
       }
       pages.push(p)
       return p
@@ -240,7 +291,7 @@ export function layoutBook(input: {
         // Imagens desta página já estão nela; as do capítulo novo com
         // pageIndex 0 entram também (a página é compartilhada).
         for (const img of chapterImages.filter((i) => i.pageIndex === 0)) {
-          if (!current.images.some((p) => p.id === img.id)) current.images.push(placedImage(img))
+          if (!current.images.some((p) => p.id === img.id)) current.images.push(placedImage(img, current.physicalIndex))
         }
       }
       chapterStartPages.push(current.physicalIndex + 1)
@@ -249,12 +300,12 @@ export function layoutBook(input: {
       const obstacles = (): Obstacle[] =>
         chapterImages
           .filter((img) => img.pageIndex === (current.chapterPageIndex ?? 0) || (design.chapterStart === 'continuous' && current.chapterId !== chapter.id && img.pageIndex === 0))
-          .map(obstacleFor)
+          .map((img) => obstacleFor(img, current.physicalIndex))
           .concat(
             // Imagens de outro capítulo na mesma página (contínuo) também contornam.
             current.images
               .filter((p) => !chapterImages.some((i) => i.id === p.id))
-              .map((p) => obstacleFor({ ...p, chapterId: '', pageIndex: 0, caption: p.captionLines.map((l) => l.text).join(' '), createdAt: 0, updatedAt: 0 })),
+              .map(obstacleForPlaced),
           )
 
       const advancePage = () => {
@@ -477,7 +528,7 @@ export function layoutBook(input: {
     const lines: PlacedLine[] = []
     const titleSize = Math.min(34, design.chapterTitleSizePt + 10)
     const titleLines = wrapMeasured(sanitizeWinAnsi(input.title), page.widthMm - m.left - m.right, titleSize, family, true, false, measure)
-    let y = page.heightMm * 0.3
+    let y = offsetFor(0).y + trim.heightMm * 0.3
     for (const line of titleLines) {
       const widthMm = measure(line, titleSize, family, true, false)
       lines.push({
@@ -532,15 +583,99 @@ export function layoutBook(input: {
       heightMm: page.heightMm,
       lines,
       images: [],
+      boxes: [],
       header: null,
       folio: null,
+      centerXMm: centerXFor(0),
+    })
+  }
+
+  // Ficha catalográfica (0.6.50): página logo após a de título (o
+  // verso dela, como manda o padrão), caixa com recuo na parte de
+  // baixo da página. O nº de páginas automático já conta esta página.
+  if (catalogInBook && input.catalog) {
+    const physicalIndex = design.titlePage ? 1 : 0
+    const m = marginsFor(physicalIndex)
+    const contentWidth = page.widthMm - m.left - m.right
+    const boxWidth = Math.min(contentWidth, 115)
+    const boxX = m.left + (contentWidth - boxWidth) / 2
+    const sizePt = 9.5
+    const leading = sizePt * 1.35 * MM_PER_PT
+    const padMm = 5
+    const indentMm = 8
+    const totalPages = frontCount + chapterResult.pages.length
+    const logical = buildCatalogLines(
+      input.catalog.data,
+      input.catalog.isbn,
+      { author: input.author, title: input.title },
+      totalPages,
+    )
+    const lines: PlacedLine[] = []
+    let cursorY = 0 // relativo ao topo interno da caixa
+    for (const logicalLine of logical) {
+      const indent = logicalLine.indent === 1 ? indentMm : 0
+      const wrapped = wrapMeasured(
+        sanitizeWinAnsi(logicalLine.text),
+        boxWidth - padMm * 2 - indent,
+        sizePt,
+        family,
+        false,
+        false,
+        measure,
+      )
+      wrapped.forEach((text, i) => {
+        lines.push({
+          text,
+          xMm: boxX + padMm + indent + (i > 0 ? 6 : 0),
+          baselineYMm: cursorY + sizePt * MM_PER_PT,
+          sizePt,
+          family,
+          bold: false,
+          italic: false,
+          widthMm: measure(text, sizePt, family, false, false),
+          wordSpacingMm: 0,
+        })
+        cursorY += leading
+      })
+    }
+    const boxHeight = cursorY + padMm * 2
+    const bottomLimit = offsetFor(physicalIndex).y + trim.heightMm - design.marginsMm.bottom
+    const boxY = Math.max(m.top, bottomLimit - boxHeight)
+    for (const line of lines) line.baselineYMm += boxY + padMm
+    const heading = input.labels.catalog ?? 'Dados Internacionais de Catalogação na Publicação (CIP)'
+    const headingSize = 8.5
+    lines.unshift({
+      text: sanitizeWinAnsi(heading),
+      xMm: boxX,
+      baselineYMm: boxY - 3,
+      sizePt: headingSize,
+      family,
+      bold: false,
+      italic: true,
+      widthMm: measure(sanitizeWinAnsi(heading), headingSize, family, false, true),
+      wordSpacingMm: 0,
+    })
+    pages.push({
+      kind: 'catalog',
+      physicalIndex,
+      chapterId: null,
+      chapterIndex: null,
+      chapterPageIndex: null,
+      widthMm: page.widthMm,
+      heightMm: page.heightMm,
+      lines,
+      images: [],
+      boxes: [{ xMm: boxX, yMm: boxY, widthMm: boxWidth, heightMm: boxHeight }],
+      header: null,
+      folio: null,
+      centerXMm: centerXFor(physicalIndex),
     })
   }
 
   if (tocPageCount > 0) {
     let entryIndex = 0
     for (let tocPage = 0; tocPage < tocPageCount; tocPage++) {
-      const physicalIndex = (design.titlePage ? 1 : 0) + tocPage
+      const physicalIndex = (design.titlePage ? 1 : 0) + (catalogInBook ? 1 : 0) + tocPage
       const m = marginsFor(physicalIndex)
       const lines: PlacedLine[] = []
       let y = m.top
@@ -597,8 +732,10 @@ export function layoutBook(input: {
         heightMm: page.heightMm,
         lines,
         images: [],
+        boxes: [],
         header: null,
         folio: null,
+        centerXMm: centerXFor(physicalIndex),
       })
     }
   }

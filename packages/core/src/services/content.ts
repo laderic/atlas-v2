@@ -18,6 +18,7 @@
  * parágrafos de texto e preserva os demais nós.
  */
 import type { CardContent } from '../types'
+import { segmentAutoLinks, type AutoLinkCardRef, type AutoLinkIndex } from './autoLink'
 
 export interface TiptapNode {
   type?: string
@@ -514,15 +515,57 @@ export type InlineSegment =
   | { kind: 'text'; text: string }
   | { kind: 'mention'; text: string; cardId: string; label: string }
   | { kind: 'tag'; text: string; tag: string }
+  /** Ligação automática (0.6.48): nome/apelido no texto, sem `@`. */
+  | { kind: 'autolink'; text: string; cardId: string; label: string }
+
+/** Opções da ligação automática nas superfícies de texto (0.6.48). */
+export interface InlineAutoLinkOptions {
+  /** Índice pré-computado do mundo; sem ele (ou desligado), nada liga sozinho. */
+  autoLink?: AutoLinkIndex | null
+  /** Card aberto: o nome dele não liga dentro dele mesmo. */
+  excludeCardId?: string | null
+}
+
+/** Aplica a ligação automática só nos pedaços de texto comum. */
+function withAutoLinks(segments: InlineSegment[], opts?: InlineAutoLinkOptions): InlineSegment[] {
+  if (!opts?.autoLink || opts.autoLink.size === 0) return segments
+  const out: InlineSegment[] = []
+  for (const seg of segments) {
+    if (seg.kind !== 'text') {
+      out.push(seg)
+      continue
+    }
+    out.push(...segmentAutoLinks(seg.text, opts.autoLink, { excludeCardId: opts.excludeCardId }))
+  }
+  return out
+}
 
 export function parseInlineMentions(
   text: string,
-  cards: readonly { id: string; title: string }[],
+  cards: readonly AutoLinkCardRef[],
+  opts?: InlineAutoLinkOptions,
 ): InlineSegment[] {
   if (text === '') return []
   const byTitle = new Map<string, string>()
   for (const c of cards) {
     if (c.title !== '' && !byTitle.has(c.title)) byTitle.set(c.title, c.id)
+  }
+  // `@apelido` escrito à mão também é menção do card certo (0.6.48):
+  // o apelido entra no mapa se não colidir com título de outro card
+  // nem com apelido de outro card (ambíguo não liga errado). A
+  // sugestão do `@` insere `@Título`, então o caminho normal não muda.
+  const aliasOwners = new Map<string, string>()
+  const ambiguousAliases = new Set<string>()
+  for (const c of cards) {
+    for (const alias of c.aliases ?? []) {
+      if (!alias || alias.includes('||')) continue
+      const owner = aliasOwners.get(alias)
+      if (owner && owner !== c.id) ambiguousAliases.add(alias)
+      else aliasOwners.set(alias, c.id)
+    }
+  }
+  for (const [alias, cardId] of aliasOwners) {
+    if (!ambiguousAliases.has(alias) && !byTitle.has(alias)) byTitle.set(alias, cardId)
   }
   const titles = [...byTitle.keys()].sort((a, b) => b.length - a.length)
   const escaped = titles.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
@@ -544,7 +587,9 @@ export function parseInlineMentions(
     last = idx + m[0].length
   }
   if (last < text.length) out.push({ kind: 'text', text: text.slice(last) })
-  return out
+  // Ligação automática (0.6.48) só no texto comum que sobrou: dentro
+  // de @menção/#tag já reconhecidos ela nunca entra.
+  return withAutoLinks(out, opts)
 }
 
 /**
@@ -556,6 +601,7 @@ export function parseInlineMentions(
  */
 export function docInlineSegments(
   content: CardContent | TiptapNode | null | undefined,
+  opts?: InlineAutoLinkOptions,
 ): InlineSegment[] {
   const doc = asDoc(content)
   const tags = tagParagraph(doc)
@@ -582,7 +628,9 @@ export function docInlineSegments(
     if (i > 0) out.push({ kind: 'text', text: '\n' })
     out.push(...line)
   })
-  return out
+  // Ligação automática (0.6.48) nos nós de texto; menção/tag de
+  // verdade (nós do documento) ficam como estão.
+  return withAutoLinks(out, opts)
 }
 
 /* ---------------- trechos secretos ||…|| (0.6.28) ---------------- */

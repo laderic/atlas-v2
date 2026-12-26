@@ -37,3 +37,20 @@ export function isTutorialSeen(db: SqliteDatabase): boolean {
 export function markTutorialSeen(db: SqliteDatabase): void {
   setAppSetting(db, 'tutorial.seen', '1')
 }
+
+/**
+ * Ligação automática de nomes/apelidos no texto (0.6.48): ligada por
+ * padrão; desligar nas Configurações grava '0' e as superfícies
+ * (card, capítulo, Wiki) param de sublinhar na hora. A busca e a
+ * sugestão do `@` pelo apelido continuam valendo desligada — a
+ * opção é só do sublinhado automático.
+ */
+export const AUTO_LINK_SETTING_KEY = 'autolink.enabled'
+
+export function isAutoLinkEnabled(db: SqliteDatabase): boolean {
+  return getAppSetting(db, AUTO_LINK_SETTING_KEY) !== '0'
+}
+
+export function setAutoLinkEnabled(db: SqliteDatabase, enabled: boolean): void {
+  setAppSetting(db, AUTO_LINK_SETTING_KEY, enabled ? '1' : '0')
+}

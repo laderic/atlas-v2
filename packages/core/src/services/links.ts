@@ -89,7 +89,7 @@ function normalizeForSearch(text: string): string {
  */
 function matchesVisibleText(card: Card, tokens: string[]): boolean {
   const visible = normalizeForSearch(
-    `${card.title} ${plainText(asDoc(card.content))} ${JSON.stringify(card.properties)}`,
+    `${card.title} ${(card.aliases ?? []).join(' ')} ${plainText(asDoc(card.content))} ${JSON.stringify(card.properties)}`,
   )
   const words = visible.match(/[\p{L}\p{N}]+/gu) ?? []
   return tokens.every((token) => {

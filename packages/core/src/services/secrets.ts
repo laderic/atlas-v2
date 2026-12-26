@@ -121,6 +121,13 @@ export function playerCard(card: Card, secretCardIds: ReadonlySet<string>): Card
   return {
     ...card,
     title: stripSecretText(card.title),
+    // Apelidos (0.6.48): card secreto já saiu inteiro acima; apelido
+    // com trecho secreto `||…||` é limpo aqui, na origem — o que
+    // sobra vazio some da lista. É esta lista limpa que alimenta a
+    // busca, a sugestão do `@` e a ligação automática do jogador.
+    aliases: (card.aliases ?? [])
+      .map((alias) => stripSecretText(alias).trim())
+      .filter(Boolean),
     content: stripSecretContent(card.content, secretCardIds),
     properties,
   }
@@ -168,14 +175,33 @@ export function secretCardIds(db: SqliteDatabase, worldId?: string): Set<string>
   return new Set(rows.map((r) => String(r.id)))
 }
 
-/** Títulos dos cards secretos de um mundo (para limpar `@Título` de texto puro). */
+/**
+ * Títulos E apelidos dos cards secretos de um mundo (para limpar
+ * `@Título`/`@apelido` de texto puro — apelido de card secreto é
+ * segredo igual ao título, 0.6.48).
+ */
 export function secretCardTitles(db: SqliteDatabase, worldId: string): string[] {
   const cols = db.pragma('table_info(cards)') as { name: string }[]
   if (!cols.some((c) => c.name === 'secret')) return []
+  const hasAliases = cols.some((c) => c.name === 'aliases')
   const rows = db
-    .prepare(`SELECT title FROM cards WHERE world_id = ? AND secret = 1`)
-    .all(worldId) as { title: string }[]
-  return rows.map((r) => String(r.title)).filter(Boolean)
+    .prepare(`SELECT title${hasAliases ? ', aliases' : ''} FROM cards WHERE world_id = ? AND secret = 1`)
+    .all(worldId) as { title: string; aliases?: string }[]
+  const out: string[] = []
+  for (const r of rows) {
+    if (r.title) out.push(String(r.title))
+    if (hasAliases && typeof r.aliases === 'string') {
+      try {
+        const parsed = JSON.parse(r.aliases) as unknown
+        if (Array.isArray(parsed)) {
+          for (const alias of parsed) if (typeof alias === 'string' && alias) out.push(alias)
+        }
+      } catch {
+        // JSON quebrado: o título já entrou; apelido ilegível não vaza.
+      }
+    }
+  }
+  return out
 }
 
 /**

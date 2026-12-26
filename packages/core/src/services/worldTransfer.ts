@@ -16,7 +16,7 @@
  * religadas, reindexação — é uma só, nos dois lados.
  */
 import type { SqliteDatabase } from '../db/database'
-import { ensure0610, ensure0611, ensure0617, ensure061Tables, ensure0621, ensure0624, ensure0627, ensure0628, ensure0629, ensure0634, ensure0639, ensure0642, ensure0643, ensure068, ensureBaseSchema, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
+import { ensure0610, ensure0611, ensure0617, ensure061Tables, ensure0621, ensure0624, ensure0627, ensure0628, ensure0629, ensure0634, ensure0639, ensure0642, ensure0643, ensure0646, ensure0647, ensure0648, ensure0650, ensure068, ensureBaseSchema, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
 import { indexCard, rowToCard, syncCardLinks } from './store'
 import { stripSecretContent, stripSecretMentions, stripSecretText, stripSecretValue } from './secrets'
 import { extractTags } from './content'
@@ -25,7 +25,7 @@ export const BACKUP_FORMAT = 'atlas-backup'
 export const BACKUP_VERSION = 2
 
 /** Tabelas incluídas no backup. O restore só aceita colunas que existem (PRAGMA). */
-export const BACKUP_TABLES = ['meta', 'worlds', 'media', 'folders', 'card_types', 'cards', 'card_links', 'tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'chapter_images', 'card_versions', 'card_sheets', 'character_sheets', 'documents', 'dice_rolls', 'roll_tables', 'wiki_blocks', 'daily_goals', 'radio_tracks', 'contradiction_dismissals', 'map_regions', 'map_fog', 'language_words', 'language_letters'] as const
+export const BACKUP_TABLES = ['meta', 'worlds', 'media', 'folders', 'card_types', 'cards', 'card_links', 'tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'chapter_images', 'card_versions', 'card_sheets', 'character_sheets', 'documents', 'dice_rolls', 'roll_tables', 'wiki_blocks', 'daily_goals', 'radio_tracks', 'contradiction_dismissals', 'map_regions', 'map_fog', 'language_words', 'language_letters', 'combatants', 'combat_state', 'gm_notes', 'quick_monsters', 'map_scales'] as const
 
 export interface BackupManifest {
   format: typeof BACKUP_FORMAT
@@ -151,6 +151,12 @@ export function readWorldTables(db: SqliteDatabase, worldId: string): Record<str
       : []
   }
   optionalWorld('contradiction_dismissals')
+  // Mesa de RPG (0.6.46): combate, notas e fichas rápidas viajam no
+  // save do mundo (e saem na cópia do jogador, em filterTablesForPlayer).
+  optionalWorld('combatants')
+  optionalWorld('combat_state')
+  optionalWorld('gm_notes')
+  optionalWorld('quick_monsters')
   optionalWorld('language_words')
   optionalWorld('language_letters')
   const regionsExist = (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'map_regions'`).get() as { n: number }).n > 0
@@ -160,6 +166,11 @@ export function readWorldTables(db: SqliteDatabase, worldId: string): Record<str
   const fogExists = (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'map_fog'`).get() as { n: number }).n > 0
   tables.map_fog = fogExists
     ? (db.prepare(`SELECT * FROM map_fog`).all() as Record<string, unknown>[]).filter((r) => mapIds.has(String(r.map_id)))
+    : []
+  // Escala do mapa (0.6.47): tamanho/unidade/velocidades viajam junto.
+  const scalesExist = (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'map_scales'`).get() as { n: number }).n > 0
+  tables.map_scales = scalesExist
+    ? (db.prepare(`SELECT * FROM map_scales`).all() as Record<string, unknown>[]).filter((r) => mapIds.has(String(r.map_id)))
     : []
   // Links só entre cards deste mundo (as duas pontas dentro dele).
   const cardIds = new Set((tables.cards as { id: string }[]).map((c) => String(c.id)))
@@ -232,7 +243,7 @@ export function verifyManifest(manifest: BackupManifest): string[] {
     // (v8, 0.4.0): calendários, eventos, quests, sessões, livros,
     // capítulos e revisões — e para as metas diárias e o Rádio
     // (v11, 0.6.1): backups anteriores não as tinham.
-    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'chapter_images', 'card_versions', 'card_sheets', 'character_sheets', 'documents', 'dice_rolls', 'roll_tables', 'wiki_blocks', 'daily_goals', 'radio_tracks', 'contradiction_dismissals', 'map_regions', 'map_fog', 'language_words', 'language_letters'])
+    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'chapter_images', 'card_versions', 'card_sheets', 'character_sheets', 'documents', 'dice_rolls', 'roll_tables', 'wiki_blocks', 'daily_goals', 'radio_tracks', 'contradiction_dismissals', 'map_regions', 'map_fog', 'language_words', 'language_letters', 'combatants', 'combat_state', 'gm_notes', 'quick_monsters', 'map_scales'])
     for (const table of BACKUP_TABLES.filter((t) => !optional.has(t))) {
       if (!Array.isArray(manifest.tables[table])) problems.push('backup-tabela-ausente')
     }
@@ -305,6 +316,10 @@ export function importWorldManifest(
   ensure0639(db)
   ensure0642(db)
   ensure0643(db)
+  ensure0646(db)
+  ensure0647(db)
+  ensure0648(db)
+  ensure0650(db)
   const tables = manifest.tables
   const rowsOf = (t: string): Record<string, unknown>[] => (Array.isArray(tables[t]) ? tables[t] : [])
   const worldId = String(manifest.worldId ?? '')
@@ -432,6 +447,36 @@ export function importWorldManifest(
     importSaveRows(db, 'dice_rolls', rowsOf('dice_rolls'))
     // Tabelas próprias (0.6.27): depois do mundo, que referenciam.
     importSaveRows(db, 'roll_tables', rowsOf('roll_tables'))
+    // Mesa de RPG (0.6.46): depois do mundo e dos cards, que os
+    // combatentes referenciam; card/vez que não vieram viram null,
+    // sem derrubar a importação. Save antigo sem as tabelas importa
+    // com a Mesa vazia.
+    importSaveRows(
+      db,
+      'combatants',
+      rowsOf('combatants').map((row) => ({
+        ...row,
+        card_id:
+          typeof row.card_id === 'string' &&
+          (db.prepare(`SELECT COUNT(*) AS n FROM cards WHERE id = ?`).get(row.card_id) as { n: number }).n > 0
+            ? row.card_id
+            : null,
+      })),
+    )
+    importSaveRows(
+      db,
+      'combat_state',
+      rowsOf('combat_state').map((row) => ({
+        ...row,
+        current_combatant_id:
+          typeof row.current_combatant_id === 'string' &&
+          (db.prepare(`SELECT COUNT(*) AS n FROM combatants WHERE id = ?`).get(row.current_combatant_id) as { n: number }).n > 0
+            ? row.current_combatant_id
+            : null,
+      })),
+    )
+    importSaveRows(db, 'gm_notes', rowsOf('gm_notes'))
+    importSaveRows(db, 'quick_monsters', rowsOf('quick_monsters'))
     // Blocos da caixa da Wiki (0.6.29): depois dos cards e da mídia,
     // que referenciam; bloco cuja mídia não veio entra sem imagem, e
     // bloco de card que não veio é pulado, sem derrubar o resto.
@@ -472,6 +517,15 @@ export function importWorldManifest(
       db,
       'map_fog',
       rowsOf('map_fog').filter(
+        (row) => (db.prepare(`SELECT COUNT(*) AS n FROM maps WHERE id = ?`).get(String(row.map_id ?? '')) as { n: number }).n > 0,
+      ),
+    )
+    // Escala do mapa (0.6.47): depois dos mapas que referencia; save
+    // antigo sem a tabela importa com o padrão na leitura.
+    importSaveRows(
+      db,
+      'map_scales',
+      rowsOf('map_scales').filter(
         (row) => (db.prepare(`SELECT COUNT(*) AS n FROM maps WHERE id = ?`).get(String(row.map_id ?? '')) as { n: number }).n > 0,
       ),
     )
@@ -605,9 +659,20 @@ export function filterTablesForPlayer(
         }
       }
       const content = parseRowJson(r.content)
+      // Apelidos (0.6.48): card secreto já saiu inteiro; apelido com
+      // trecho secreto `||…||` é limpo na origem, igual ao modo
+      // jogador na tela (secrets.ts) — apelido de segredo não vaza.
+      const rawAliases = parseRowJson(r.aliases)
+      const aliases = Array.isArray(rawAliases)
+        ? rawAliases
+            .filter((a): a is string => typeof a === 'string')
+            .map((a) => stripSecretText(a).trim())
+            .filter(Boolean)
+        : []
       return {
         ...r,
         title: stripSecretText(String(r.title ?? '')),
+        aliases: JSON.stringify(aliases),
         content: JSON.stringify(
           stripSecretContent(
             content && typeof content === 'object' ? (content as Record<string, unknown>) : {},
@@ -709,6 +774,13 @@ export function filterTablesForPlayer(
     .filter((r) => !mapIds.has(String(r.map_id)) || !r.card_id || !secretIds.has(String(r.card_id)))
     .map((r) => (mapIds.has(String(r.map_id)) ? { ...r, name: stripSecretText(String(r.name ?? '')) } : r))
   out.map_fog = rowsOf('map_fog')
+  // Escala do mapa (0.6.47) não é segredo: vai na cópia do jogador
+  // (ele pode medir), só o nome da unidade própria sai limpo de ||…||.
+  out.map_scales = rowsOf('map_scales').map((r) =>
+    mapIds.has(String(r.map_id)) && typeof r.unit_name === 'string'
+      ? { ...r, unit_name: stripSecretText(r.unit_name) }
+      : r,
+  )
   // Língua inventada (0.6.39): dicionário/alfabeto de Idioma secreto fora.
   out.language_words = rowsOf('language_words')
     .filter((r) => !inWorld(r) || !r.card_id || !secretIds.has(String(r.card_id)))
@@ -727,6 +799,13 @@ export function filterTablesForPlayer(
   )
   // Dispensa de contradição é do mestre — não vai na cópia do jogador.
   out.contradiction_dismissals = rowsOf('contradiction_dismissals').filter((r) => !inWorld(r))
+  // Mesa do mestre (0.6.46) não vaza: combate/iniciativa, notas da
+  // sessão e fichas rápidas ficam fora da cópia do jogador. Missões e
+  // sessões seguem a regra de sempre, filtradas mais abaixo.
+  out.combatants = rowsOf('combatants').filter((r) => !inWorld(r))
+  out.combat_state = rowsOf('combat_state').filter((r) => !inWorld(r))
+  out.gm_notes = rowsOf('gm_notes').filter((r) => !inWorld(r))
+  out.quick_monsters = rowsOf('quick_monsters').filter((r) => !inWorld(r))
 
   out.timeline_events = rowsOf('timeline_events').map((r) =>
     inWorld(r)
@@ -756,22 +835,41 @@ export function filterTablesForPlayer(
   )
 
   const bookIds = new Set(rowsOf('books').filter(inWorld).map((r) => String(r.id)))
-  out.books = rowsOf('books').map((r) =>
-    inWorld(r)
-      ? {
-          ...r,
-          title: stripSecretText(String(r.title ?? '')),
-          author: stripSecretText(String(r.author ?? '')),
-          synopsis: stripSecretText(String(r.synopsis ?? '')),
-        }
-      : r,
-  )
+  out.books = rowsOf('books').map((r) => {
+    if (!inWorld(r)) return r
+    // Ficha catalográfica (0.6.50): os textos dela também saem limpos
+    // de trecho secreto; o ISBN não é segredo e fica.
+    let catalog: unknown = r.catalog
+    const parsedCatalog = parseRowJson(r.catalog)
+    if (parsedCatalog && typeof parsedCatalog === 'object') {
+      const c = { ...(parsedCatalog as Record<string, unknown>) }
+      for (const field of ['author', 'title', 'subtitle', 'subjects', 'publisher', 'city']) {
+        if (typeof c[field] === 'string') c[field] = stripSecretText(c[field] as string)
+      }
+      catalog = JSON.stringify(c)
+    }
+    return {
+      ...r,
+      title: stripSecretText(String(r.title ?? '')),
+      author: stripSecretText(String(r.author ?? '')),
+      synopsis: stripSecretText(String(r.synopsis ?? '')),
+      catalog,
+    }
+  })
   const chapterIds = new Set(
     rowsOf('chapters').filter((r) => bookIds.has(String(r.book_id))).map((r) => String(r.id)),
   )
+  // Título E apelidos dos cards secretos: `@apelido` no capítulo é
+  // segredo igual a `@Título` (0.6.48).
   const secretTitles = rowsOf('cards')
     .filter((r) => inWorld(r) && secretIds.has(String(r.id)))
-    .map((r) => String(r.title ?? ''))
+    .flatMap((r) => {
+      const rawAliases = parseRowJson(r.aliases)
+      const aliases = Array.isArray(rawAliases)
+        ? rawAliases.filter((a): a is string => typeof a === 'string' && a !== '')
+        : []
+      return [String(r.title ?? ''), ...aliases]
+    })
   out.chapters = rowsOf('chapters').map((r) =>
     bookIds.has(String(r.book_id))
       ? {

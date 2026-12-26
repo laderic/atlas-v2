@@ -1,4 +1,5 @@
-import type { BookDesign, BookFontFamily, BookPageSize } from '../types'
+import type { BookDesign, BookFontFamily, BookPageSize, KdpTrimId } from '../types'
+import { KDP_BLEED_MM, KDP_SPINE_TEXT_MIN_PAGES, KDP_TRIMS, isValidIsbn13, kdpSpineMm, kdpTrimMm } from './bookEditorial'
 
 /**
  * Diagramação e capa do livro (0.6.17) — a parte pura: padrões,
@@ -48,6 +49,7 @@ export function defaultBookDesign(): BookDesign {
     header: false,
     titlePage: true,
     toc: true,
+    kdp: { enabled: false, trim: '6x9', bleed: false, paper: 'white' },
     cover: {
       bgColor: '#2e4038',
       textColor: '#f3ead8',
@@ -81,6 +83,7 @@ export function normalizeBookDesign(raw: unknown): BookDesign {
   const r = raw as Record<string, unknown>
   const margins = (r.marginsMm ?? {}) as Record<string, unknown>
   const cover = (r.cover ?? {}) as Record<string, unknown>
+  const kdp = (r.kdp ?? {}) as Record<string, unknown>
   const pageSizes: BookPageSize[] = ['14x21', '16x23', 'a5', 'a4', '6x9']
   const families: BookFontFamily[] = ['serif', 'sans', 'mono']
   return {
@@ -89,7 +92,8 @@ export function normalizeBookDesign(raw: unknown): BookDesign {
       top: clamp(margins.top, 8, 60, d.marginsMm.top),
       bottom: clamp(margins.bottom, 8, 60, d.marginsMm.bottom),
       inner: clamp(margins.inner, 8, 60, d.marginsMm.inner),
-      outer: clamp(margins.outer, 8, 60, d.marginsMm.outer),
+      // Fora pode ir a 6 mm: o mínimo do KDP sem sangria é 0,25 pol (6,35 mm).
+      outer: clamp(margins.outer, 6, 60, d.marginsMm.outer),
     },
     fontFamily: families.includes(r.fontFamily as BookFontFamily) ? (r.fontFamily as BookFontFamily) : d.fontFamily,
     fontSizePt: clamp(r.fontSizePt, 8, 20, d.fontSizePt),
@@ -105,6 +109,12 @@ export function normalizeBookDesign(raw: unknown): BookDesign {
     header: r.header === true,
     titlePage: r.titlePage !== false,
     toc: r.toc !== false,
+    kdp: {
+      enabled: kdp.enabled === true,
+      trim: KDP_TRIMS.some((t) => t.id === kdp.trim) ? (kdp.trim as KdpTrimId) : d.kdp.trim,
+      bleed: kdp.bleed === true,
+      paper: kdp.paper === 'cream' ? 'cream' : 'white',
+    },
     cover: {
       bgColor: color(cover.bgColor, d.cover.bgColor),
       textColor: color(cover.textColor, d.cover.textColor),
@@ -129,6 +139,14 @@ export function normalizeBookDesign(raw: unknown): BookDesign {
  */
 export function estimateSpineMm(pageCount: number): number {
   return Math.max(3, Math.round(pageCount * 0.055 * 10) / 10)
+}
+
+/**
+ * Tamanho de corte da página do miolo: com o molde KDP ligado, o
+ * tamanho é o do KDP escolhido; desligado, o formato comum.
+ */
+export function bookPageSizeMm(design: BookDesign): { widthMm: number; heightMm: number } {
+  return design.kdp.enabled ? kdpTrimMm(design.kdp.trim) : BOOK_PAGE_SIZES[design.pageSize]
 }
 
 export interface CoverPanel {
@@ -163,7 +181,11 @@ export interface CoverLayout {
   frontArt: { xMm: number; yMm: number; widthMm: number; heightMm: number }
   backArt: { xMm: number; yMm: number; widthMm: number; heightMm: number }
   texts: CoverTextLine[]
-  barcode: { xMm: number; yMm: number; widthMm: number; heightMm: number } | null
+  /**
+   * Caixinha do ISBN na contracapa; `isbn` válido = código de barras
+   * EAN-13 de verdade dentro dela, null = só a caixinha reservada.
+   */
+  barcode: { xMm: number; yMm: number; widthMm: number; heightMm: number; isbn: string | null } | null
 }
 
 /** Quebra em linhas que cabem em `maxWidthMm` (mede com o measurer). */
@@ -219,13 +241,17 @@ export function wrapMeasured(
 export function coverLayout(
   design: BookDesign,
   pageCount: number,
-  book: { title: string; author: string; synopsis: string },
+  book: { title: string; author: string; synopsis: string; isbn?: string },
   measure: TextMeasurer,
 ): CoverLayout {
-  const page = BOOK_PAGE_SIZES[design.pageSize]
-  const bleed = design.cover.bleedMm
-  const flap = design.cover.flapMm
-  const spine = design.cover.spineMm ?? estimateSpineMm(pageCount)
+  const page = bookPageSizeMm(design)
+  // Molde KDP: sangria de 3,2 mm, sem orelhas e lombada pela fórmula
+  // do KDP (páginas × papel) — o valor manual não vale no molde.
+  const bleed = design.kdp.enabled ? KDP_BLEED_MM : design.cover.bleedMm
+  const flap = design.kdp.enabled ? 0 : design.cover.flapMm
+  const spine = design.kdp.enabled
+    ? kdpSpineMm(pageCount, design.kdp.paper)
+    : (design.cover.spineMm ?? estimateSpineMm(pageCount))
   const trimWidth = flap * 2 + page.widthMm * 2 + spine
   const widthMm = trimWidth + bleed * 2
   const heightMm = page.heightMm + bleed * 2
@@ -290,7 +316,8 @@ export function coverLayout(
     })
   }
   // Lombada: título (e autor) girados, se a lombada tiver largura.
-  if (spine >= 5 && book.title.trim()) {
+  // No KDP, texto na lombada só com 79+ páginas.
+  if (spine >= 5 && book.title.trim() && (!design.kdp.enabled || pageCount >= KDP_SPINE_TEXT_MIN_PAGES)) {
     const spineText = book.author.trim() ? `${book.title.trim()} · ${book.author.trim()}` : book.title.trim()
     const size = Math.min(13, Math.max(8, spine * 0.55))
     texts.push({
@@ -315,8 +342,24 @@ export function coverLayout(
     frontArt: { xMm: frontX, yMm: 0, widthMm: page.widthMm + (flap > 0 ? 0 : bleed), heightMm },
     backArt: { xMm: flap > 0 ? backX : 0, yMm: 0, widthMm: page.widthMm + (flap > 0 ? 0 : bleed), heightMm },
     texts,
-    barcode: design.cover.barcodeBox
-      ? { xMm: backX + page.widthMm - 46, yMm: bleed + page.heightMm - 32, widthMm: 34, heightMm: 20 }
-      : null,
+    // Caixinha do ISBN: aparece com o interruptor ligado ou quando o
+    // livro tem ISBN válido (aí vai o código de barras de verdade).
+    // No KDP ela ocupa a área que o KDP reserva (2 × 1,2 pol, canto
+    // inferior direito da contracapa) — com ISBN nosso, o KDP usa o
+    // nosso; sem, ele coloca o dele nesse espaço.
+    barcode: (() => {
+      const isbn = book.isbn && isValidIsbn13(book.isbn) ? book.isbn : null
+      if (!design.cover.barcodeBox && !isbn) return null
+      const widthMm = design.kdp.enabled ? 50.8 : 44
+      const heightMm = design.kdp.enabled ? 30.48 : 27
+      const marginMm = design.kdp.enabled ? 6.35 : 10
+      return {
+        xMm: backX + page.widthMm - marginMm - widthMm,
+        yMm: bleed + page.heightMm - marginMm - heightMm,
+        widthMm,
+        heightMm,
+        isbn,
+      }
+    })(),
   }
 }

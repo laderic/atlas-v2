@@ -1,6 +1,7 @@
 import type { SqliteDatabase } from '../db/database'
-import type { Book, BookDesign, Chapter, ChapterImage, ChapterRevision } from '../types'
+import type { Book, BookCatalog, BookDesign, Chapter, ChapterImage, ChapterRevision } from '../types'
 import { normalizeBookDesign } from './bookDesign'
+import { defaultBookCatalog, normalizeBookCatalog, parseIsbn } from './bookEditorial'
 import { countWords } from './calendar'
 import { newId } from './store'
 import { secretCardTitles, stripSecretMentions, stripSecretText, type PlayerViewOptions } from './secrets'
@@ -33,6 +34,19 @@ function rowToBook(row: Record<string, unknown>): Book {
       designRaw = null
     }
   }
+  let catalogRaw: unknown = null
+  if (typeof row.catalog === 'string' && row.catalog) {
+    try {
+      catalogRaw = JSON.parse(row.catalog)
+    } catch {
+      catalogRaw = null
+    }
+  }
+  // ISBN guardado é sempre ISBN-13 válido (validado ao salvar); se um
+  // banco editado à mão trouxer lixo, ele some em vez de virar código
+  // de barras errado.
+  const isbnRaw = typeof row.isbn === 'string' ? row.isbn : ''
+  const isbn = isbnRaw && parseIsbn(isbnRaw).ok ? isbnRaw : ''
   return {
     id: String(row.id),
     worldId: String(row.world_id),
@@ -42,8 +56,32 @@ function rowToBook(row: Record<string, unknown>): Book {
     coverMediaId: row.cover_media_id ? String(row.cover_media_id) : null,
     backMediaId: row.back_media_id ? String(row.back_media_id) : null,
     design: normalizeBookDesign(designRaw),
+    isbn,
+    catalog: normalizeBookCatalog(catalogRaw),
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
+  }
+}
+
+/**
+ * Livro sem os trechos secretos `||…||` (modo jogador): título, autor,
+ * sinopse e os textos da ficha catalográfica. O ISBN não é segredo.
+ */
+export function stripBookSecrets(book: Book): Book {
+  return {
+    ...book,
+    title: stripSecretText(book.title),
+    author: stripSecretText(book.author),
+    synopsis: stripSecretText(book.synopsis),
+    catalog: {
+      ...book.catalog,
+      author: stripSecretText(book.catalog.author),
+      title: stripSecretText(book.catalog.title),
+      subtitle: stripSecretText(book.catalog.subtitle),
+      subjects: stripSecretText(book.catalog.subjects),
+      publisher: stripSecretText(book.catalog.publisher),
+      city: stripSecretText(book.catalog.city),
+    },
   }
 }
 
@@ -80,12 +118,7 @@ export function listBooks(db: SqliteDatabase, worldId: string, opts?: PlayerView
   const rows = db.prepare(`SELECT * FROM books WHERE world_id = ? ORDER BY created_at`).all(worldId) as Record<string, unknown>[]
   const books = rows.map(rowToBook)
   if (!opts?.playerMode) return books
-  return books.map((b) => ({
-    ...b,
-    title: stripSecretText(b.title),
-    author: stripSecretText(b.author),
-    synopsis: stripSecretText(b.synopsis),
-  }))
+  return books.map(stripBookSecrets)
 }
 
 export function getBook(db: SqliteDatabase, id: string): Book | null {
@@ -108,6 +141,8 @@ export function createBook(db: SqliteDatabase, worldId: string, input: { title: 
     coverMediaId: null,
     backMediaId: null,
     design: normalizeBookDesign(null),
+    isbn: '',
+    catalog: defaultBookCatalog(),
     createdAt: now,
     updatedAt: now,
   }
@@ -124,11 +159,26 @@ export interface BookPatch {
   coverMediaId?: string | null
   backMediaId?: string | null
   design?: BookDesign
+  /** ISBN digitado (13 ou 10, com/sem hífens); '' limpa. Inválido é recusado. */
+  isbn?: string
+  catalog?: BookCatalog
 }
 
 export function updateBook(db: SqliteDatabase, id: string, patch: BookPatch): Book {
   const existing = getBook(db, id)
   if (!existing) throw new Error('livro-not-found')
+  // ISBN: vazio limpa; preenchido precisa passar no dígito
+  // verificador (ISBN-10 vira 978) — inválido não salva lixo.
+  let isbn = existing.isbn
+  if (patch.isbn !== undefined) {
+    if (patch.isbn.trim() === '') {
+      isbn = ''
+    } else {
+      const parsed = parseIsbn(patch.isbn)
+      if (!parsed.ok) throw new Error(`isbn-invalido: ${parsed.reason}`)
+      isbn = parsed.isbn13
+    }
+  }
   const next: Book = {
     ...existing,
     title: patch.title !== undefined ? patch.title.trim() : existing.title,
@@ -137,11 +187,13 @@ export function updateBook(db: SqliteDatabase, id: string, patch: BookPatch): Bo
     coverMediaId: patch.coverMediaId !== undefined ? patch.coverMediaId : existing.coverMediaId,
     backMediaId: patch.backMediaId !== undefined ? patch.backMediaId : existing.backMediaId,
     design: patch.design !== undefined ? normalizeBookDesign(patch.design) : existing.design,
+    isbn,
+    catalog: patch.catalog !== undefined ? normalizeBookCatalog(patch.catalog) : existing.catalog,
     updatedAt: Date.now(),
   }
   if (next.title === '') throw new Error('livro-sem-titulo: o livro precisa de um título')
   db.prepare(
-    `UPDATE books SET title = ?, author = ?, synopsis = ?, cover_media_id = ?, back_media_id = ?, design = ?, updated_at = ? WHERE id = ?`,
+    `UPDATE books SET title = ?, author = ?, synopsis = ?, cover_media_id = ?, back_media_id = ?, design = ?, isbn = ?, catalog = ?, updated_at = ? WHERE id = ?`,
   ).run(
     next.title,
     next.author,
@@ -149,6 +201,8 @@ export function updateBook(db: SqliteDatabase, id: string, patch: BookPatch): Bo
     next.coverMediaId,
     next.backMediaId,
     JSON.stringify(next.design),
+    next.isbn,
+    JSON.stringify(next.catalog),
     next.updatedAt,
     next.id,
   )

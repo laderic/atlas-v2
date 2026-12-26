@@ -1,9 +1,10 @@
 import type { SqliteDatabase } from '../db/database'
-import type { MapFog, MapPin, MapRegion, MapStamp, MapSummary, WorldMap } from '../types'
+import type { MapFog, MapPin, MapRegion, MapScale, MapStamp, MapSummary, WorldMap } from '../types'
 import { parseJson } from '../parseJson'
 import { newId } from './store'
 import { secretCardIds, stripSecretText, type PlayerViewOptions } from './secrets'
 import { emptyFog } from './fogTools'
+import { assertValidMapScale, normalizeMapScale } from './mapScale'
 
 export { fogGridSize, emptyFog, paintFog, fogHiddenCount } from './fogTools'
 
@@ -442,4 +443,50 @@ export function saveMapFog(db: SqliteDatabase, fog: MapFog): MapFog {
      ON CONFLICT(map_id) DO UPDATE SET cols = excluded.cols, rows = excluded.rows, data = excluded.data, updated_at = excluded.updated_at`,
   ).run(fog.mapId, fog.cols, fog.rows, clean, now())
   return { ...fog, data: clean }
+}
+
+/* ---------------- escala, régua e tempo de viagem (0.6.47) ---------------- */
+
+/**
+ * Escala customizável do mapa: quanto a largura inteira mede, na
+ * unidade escolhida, e as velocidades de viagem (unidade/dia). Sem
+ * linha no banco (mapa antigo, save antigo), vale o padrão — a régua
+ * funciona igual e o usuário ajusta quando quiser. Não é segredo: no
+ * modo jogador lê igual (medir pode; mudar, o main recusa).
+ */
+export function getMapScale(db: SqliteDatabase, mapId: string): MapScale {
+  const map = getMap(db, mapId)
+  if (!map) throw new Error('map-not-found')
+  const exists =
+    (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'map_scales'`).get() as { n: number }).n > 0
+  if (!exists) return normalizeMapScale(mapId, null)
+  const row = db.prepare(`SELECT * FROM map_scales WHERE map_id = ?`).get(mapId) as Record<string, unknown> | undefined
+  if (!row) return normalizeMapScale(mapId, null)
+  return normalizeMapScale(mapId, {
+    widthValue: Number(row.width_value),
+    unit: row.unit as MapScale['unit'],
+    unitName: typeof row.unit_name === 'string' ? row.unit_name : '',
+    walkPerDay: Number(row.walk_per_day),
+    horsePerDay: Number(row.horse_per_day),
+    boatCartPerDay: Number(row.boat_cart_per_day),
+  })
+}
+
+export function saveMapScale(db: SqliteDatabase, scale: MapScale): MapScale {
+  const map = getMap(db, scale.mapId)
+  if (!map) throw new Error('map-not-found')
+  assertValidMapScale(scale)
+  const clean = normalizeMapScale(scale.mapId, scale)
+  db.prepare(
+    `INSERT INTO map_scales (map_id, width_value, unit, unit_name, walk_per_day, horse_per_day, boat_cart_per_day, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(map_id) DO UPDATE SET width_value = excluded.width_value, unit = excluded.unit,
+       unit_name = excluded.unit_name, walk_per_day = excluded.walk_per_day,
+       horse_per_day = excluded.horse_per_day, boat_cart_per_day = excluded.boat_cart_per_day,
+       updated_at = excluded.updated_at`,
+  ).run(
+    clean.mapId, clean.widthValue, clean.unit, clean.unitName,
+    clean.walkPerDay, clean.horsePerDay, clean.boatCartPerDay, now(),
+  )
+  return clean
 }

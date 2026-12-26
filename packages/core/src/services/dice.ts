@@ -250,7 +250,7 @@ function rowToRoll(row: Record<string, unknown>): DiceRoll {
  */
 export function recordDiceRoll(
   db: SqliteDatabase,
-  input: { worldId: string; selection: DiceSelectionEntry[]; modifier?: number },
+  input: { worldId: string; selection: DiceSelectionEntry[]; modifier?: number; label?: string | null },
   random: DiceRandom = Math.random,
 ): DiceRoll {
   ensure0624(db)
@@ -263,7 +263,9 @@ export function recordDiceRoll(
     modifier,
     total,
     items,
-    label: null,
+    // Rótulo opcional (0.6.46): a iniciativa rolada na Mesa entra no
+    // histórico como "Iniciativa: Nome", igual à rolagem de tabela.
+    label: typeof input.label === 'string' && input.label.trim() ? input.label.trim() : null,
     createdAt: Date.now(),
   }
   db.prepare(

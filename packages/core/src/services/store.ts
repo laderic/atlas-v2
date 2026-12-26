@@ -1,6 +1,7 @@
 import type { SqliteDatabase } from '../db/database'
 import { translate, type Locale } from '../locales'
 import { extractMentions, extractTags, normalizeContentDoc, normalizeTag } from './content'
+import { cleanAliases } from './autoLink'
 import { playerCard, playerCards, secretCardIds, type PlayerViewOptions } from './secrets'
 import { isUniqueItem } from './inventory'
 import { parseJson, toJson } from '../parseJson'
@@ -28,7 +29,7 @@ function now(): number {
  * delete + insert — sempre dentro da mesma transação da escrita do card.
  */
 export function indexCard(db: SqliteDatabase, card: Card): void {
-  const body = JSON.stringify(card.content) + ' ' + JSON.stringify(card.properties)
+  const body = JSON.stringify(card.content) + ' ' + JSON.stringify(card.properties) + ' ' + (card.aliases ?? []).join(' ')
   db.prepare(`DELETE FROM search_index WHERE entity_type = 'card' AND entity_id = ?`).run(card.id)
   db.prepare(
     `INSERT INTO search_index (entity_type, entity_id, world_id, title, body)
@@ -668,7 +669,7 @@ export function getCard(db: SqliteDatabase, id: string, opts?: PlayerViewOptions
 
 export function createCard(
   db: SqliteDatabase,
-  input: { worldId: string; title: string; typeId?: string | null; folderId?: string | null; content?: Record<string, unknown>; properties?: Record<string, unknown>; coverMediaId?: string | null; secret?: boolean },
+  input: { worldId: string; title: string; typeId?: string | null; folderId?: string | null; content?: Record<string, unknown>; properties?: Record<string, unknown>; coverMediaId?: string | null; secret?: boolean; aliases?: string[] },
 ): Card {
   const card: Card = {
     id: newId(),
@@ -683,6 +684,7 @@ export function createCard(
     // Card novo nasce Rascunho (ainda é ideia); o usuário marca Canon
     // quando vira oficial no mundo. Cards antigos nascem Canon (v13).
     status: 'rascunho',
+    aliases: cleanAliases(input.aliases),
     secret: input.secret ?? false,
     createdAt: now(),
     updatedAt: now(),
@@ -696,9 +698,9 @@ export function createCard(
   card.properties = cleanProperties(db, card, card.properties)
   db.transaction(() => {
     db.prepare(
-      `INSERT INTO cards (id, world_id, type_id, folder_id, title, content, properties, cover_media_id, pinned, status, secret, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(card.id, card.worldId, card.typeId, card.folderId, card.title, toJson(card.content), toJson(card.properties), card.coverMediaId, 0, card.status, card.secret ? 1 : 0, card.createdAt, card.updatedAt)
+      `INSERT INTO cards (id, world_id, type_id, folder_id, title, content, properties, cover_media_id, pinned, status, secret, aliases, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(card.id, card.worldId, card.typeId, card.folderId, card.title, toJson(card.content), toJson(card.properties), card.coverMediaId, 0, card.status, card.secret ? 1 : 0, toJson(card.aliases), card.createdAt, card.updatedAt)
     indexCard(db, card)
     syncCardLinks(db, card)
   })()
@@ -745,6 +747,7 @@ export function updateCard(db: SqliteDatabase, id: string, patch: CardPatch): Ca
     coverMediaId: patch.coverMediaId !== undefined ? patch.coverMediaId : existing.coverMediaId,
     pinned: patch.pinned !== undefined ? patch.pinned : existing.pinned,
     status: patch.status !== undefined ? (patch.status === 'rascunho' ? 'rascunho' : 'canon') : existing.status,
+    aliases: patch.aliases !== undefined ? cleanAliases(patch.aliases) : existing.aliases,
     secret: patch.secret !== undefined ? patch.secret === true : existing.secret,
     updatedAt: now(),
   }
@@ -767,8 +770,8 @@ export function updateCard(db: SqliteDatabase, id: string, patch: CardPatch): Ca
       maybeCreateCardVersion(db, id, snapshotOf(existing), updated.updatedAt)
     }
     db.prepare(
-      `UPDATE cards SET title = ?, content = ?, properties = ?, type_id = ?, folder_id = ?, cover_media_id = ?, pinned = ?, status = ?, secret = ?, updated_at = ? WHERE id = ?`,
-    ).run(updated.title, toJson(updated.content), toJson(updated.properties), updated.typeId, updated.folderId, updated.coverMediaId, updated.pinned ? 1 : 0, updated.status, updated.secret ? 1 : 0, updated.updatedAt, updated.id)
+      `UPDATE cards SET title = ?, content = ?, properties = ?, type_id = ?, folder_id = ?, cover_media_id = ?, pinned = ?, status = ?, secret = ?, aliases = ?, updated_at = ? WHERE id = ?`,
+    ).run(updated.title, toJson(updated.content), toJson(updated.properties), updated.typeId, updated.folderId, updated.coverMediaId, updated.pinned ? 1 : 0, updated.status, updated.secret ? 1 : 0, toJson(updated.aliases), updated.updatedAt, updated.id)
     indexCard(db, updated)
     syncCardLinks(db, updated)
   })()
@@ -908,6 +911,8 @@ export function rowToCard(row: Record<string, unknown>): Card {
     status: row.status === 'rascunho' ? 'rascunho' : 'canon',
     // Sem a coluna (banco anterior à v22), o card não é secreto.
     secret: Number(row.secret ?? 0) === 1,
+    // Sem a coluna (banco anterior à v30) ou JSON quebrado: sem apelido.
+    aliases: cleanAliases(parseJson<string[]>(row.aliases as string, [])),
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
   }

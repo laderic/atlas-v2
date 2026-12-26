@@ -17,6 +17,7 @@ import {
 import type { Book, BookFontFamily, Chapter, ChapterImage, World } from '../types'
 import { coverLayout, normalizeBookDesign, PT_PER_MM, type TextMeasurer } from './bookDesign'
 import { layoutBook, sanitizeWinAnsi, type PlacedLine } from './bookLayout'
+import { KDP_BLEED_MM, buildCatalogLines, ean13Bars, formatIsbn, isValidIsbn13 } from './bookEditorial'
 import type { Locale } from '../locales'
 import { enExports, ptExports } from '../locales/exports'
 import { asDoc, extractTags, type TiptapNode } from './content'
@@ -279,6 +280,8 @@ export function buildBookEpub(
     coverImage?: EpubImageInput
     /** Imagens por capítulo, na ordem da página (0.6.17). */
     chapterImages?: Record<string, EpubImageInput[]>
+    /** Nº de páginas do miolo diagramado, para a ficha no automático (0.6.50). */
+    pageCount?: number
   },
 ): Buffer {
   const locale = opts.locale ?? 'pt-BR'
@@ -348,12 +351,32 @@ export function buildBookEpub(
     ? `<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="${locale}" lang="${locale}">\n  <head>\n    <title>${escapeXml(book.title)}</title>\n    <link rel="stylesheet" type="text/css" href="style.css" />\n  </head>\n  <body class="cover-page">\n    <img src="${coverFile}" alt="${escapeXml(book.title)}" />\n  </body>\n</html>\n`
     : null
 
+  // Ficha catalográfica (0.6.50): página própria logo após a capa,
+  // quando ligada no livro — o mesmo texto da página do PDF.
+  const catalogPage = book.catalog?.includeInBook
+    ? (() => {
+        const lines = buildCatalogLines(
+          book.catalog,
+          book.isbn ?? '',
+          { author: book.author ?? '', title: book.title },
+          opts.pageCount ?? 0,
+        )
+        const body = lines
+          .map((line) => `      <p class="catalog-line${line.indent === 1 ? ' catalog-indent' : ''}">${escapeXml(line.text)}</p>`)
+          .join('\n')
+        return `<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="${locale}" lang="${locale}">\n  <head>\n    <title>${escapeXml(pdfText(locale, 'pdf.book.catalog'))}</title>\n    <link rel="stylesheet" type="text/css" href="style.css" />\n  </head>\n  <body>\n    <p class="catalog-cip">${escapeXml(pdfText(locale, 'pdf.book.catalogCip'))}</p>\n    <div class="catalog-box">\n${body}\n    </div>\n  </body>\n</html>\n`
+      })()
+    : null
+
   const manifestItems = [
     `    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav" />`,
     `    <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml" />`,
     `    <item id="style" href="style.css" media-type="text/css" />`,
     ...(coverPage
       ? [`    <item id="cover-page" href="cover.xhtml" media-type="application/xhtml+xml" />`]
+      : []),
+    ...(catalogPage
+      ? [`    <item id="catalog-page" href="catalog.xhtml" media-type="application/xhtml+xml" />`]
       : []),
     ...imageFiles.map(
       (img, i) =>
@@ -363,22 +386,38 @@ export function buildBookEpub(
   ].join('\n')
   const spineItems = [
     ...(coverPage ? [`    <itemref idref="cover-page" />`] : []),
+    ...(catalogPage ? [`    <itemref idref="catalog-page" />`] : []),
     ...chapterFiles.map((c) => `    <itemref idref="${c.id}" />`),
   ].join('\n')
   const creator = (book.author ?? '').trim() || 'Atlas'
   const description = (book.synopsis ?? '').trim()
     ? `\n    <dc:description>${escapeXml((book.synopsis ?? '').trim())}</dc:description>`
     : ''
-  const opf = `<?xml version="1.0" encoding="UTF-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" unique-identifier="bookid" version="3.0">\n  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">\n    <dc:identifier id="bookid">${escapeXml(bookId)}</dc:identifier>\n    <dc:title>${escapeXml(book.title)}</dc:title>\n    <dc:language>${locale}</dc:language>\n    <dc:creator>${escapeXml(creator)}</dc:creator>\n    <dc:subject>${escapeXml(opts.worldName)}</dc:subject>${description}\n    <meta property="dcterms:modified">${modified}</meta>\n  </metadata>\n  <manifest>\n${manifestItems}\n  </manifest>\n  <spine toc="ncx">\n${spineItems}\n  </spine>\n</package>\n`
+  const isbnIdentifier =
+    book.isbn && isValidIsbn13(book.isbn)
+      ? `\n    <dc:identifier id="isbn">urn:isbn:${book.isbn}</dc:identifier>`
+      : ''
+  const opf = `<?xml version="1.0" encoding="UTF-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" unique-identifier="bookid" version="3.0">\n  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">\n    <dc:identifier id="bookid">${escapeXml(bookId)}</dc:identifier>${isbnIdentifier}\n    <dc:title>${escapeXml(book.title)}</dc:title>\n    <dc:language>${locale}</dc:language>\n    <dc:creator>${escapeXml(creator)}</dc:creator>\n    <dc:subject>${escapeXml(opts.worldName)}</dc:subject>${description}\n    <meta property="dcterms:modified">${modified}</meta>\n  </metadata>\n  <manifest>\n${manifestItems}\n  </manifest>\n  <spine toc="ncx">\n${spineItems}\n  </spine>\n</package>\n`
 
-  const navItems = chapterFiles.map((c) => `      <li><a href="${c.file}">${escapeXml(c.title)}</a></li>`).join('\n')
+  const navItems = [
+    ...(catalogPage
+      ? [`      <li><a href="catalog.xhtml">${escapeXml(pdfText(locale, 'pdf.book.catalog'))}</a></li>`]
+      : []),
+    ...chapterFiles.map((c) => `      <li><a href="${c.file}">${escapeXml(c.title)}</a></li>`),
+  ].join('\n')
   const nav = `<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="${locale}" lang="${locale}">\n  <head>\n    <title>${escapeXml(pdfText(locale, 'pdf.book.toc'))} — ${escapeXml(book.title)}</title>\n    <link rel="stylesheet" type="text/css" href="style.css" />\n  </head>\n  <body>\n    <nav epub:type="toc" id="toc">\n      <h1>${escapeXml(pdfText(locale, 'pdf.book.toc'))}</h1>\n      <ol>\n${navItems}\n      </ol>\n    </nav>\n  </body>\n</html>\n`
 
-  const ncxPoints = chapterFiles
-    .map(
-      (c, i) => `    <navPoint id="np${i + 1}" playOrder="${i + 1}">\n      <navLabel><text>${escapeXml(c.title)}</text></navLabel>\n      <content src="${c.file}" />\n    </navPoint>`,
-    )
-    .join('\n')
+  const ncxOffset = catalogPage ? 1 : 0
+  const ncxPoints = [
+    ...(catalogPage
+      ? [
+          `    <navPoint id="np-catalog" playOrder="1">\n      <navLabel><text>${escapeXml(pdfText(locale, 'pdf.book.catalog'))}</text></navLabel>\n      <content src="catalog.xhtml" />\n    </navPoint>`,
+        ]
+      : []),
+    ...chapterFiles.map(
+      (c, i) => `    <navPoint id="np${i + 1}" playOrder="${i + 1 + ncxOffset}">\n      <navLabel><text>${escapeXml(c.title)}</text></navLabel>\n      <content src="${c.file}" />\n    </navPoint>`,
+    ),
+  ].join('\n')
   const ncx = `<?xml version="1.0" encoding="UTF-8"?>\n<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">\n  <head>\n    <meta name="dtb:uid" content="${escapeXml(bookId)}" />\n    <meta name="dtb:depth" content="1" />\n    <meta name="dtb:totalPageCount" content="0" />\n    <meta name="dtb:maxPageNumber" content="0" />\n  </head>\n  <docTitle><text>${escapeXml(book.title)}</text></docTitle>\n  <navMap>\n${ncxPoints}\n  </navMap>\n</ncx>\n`
 
   const fontCss =
@@ -387,7 +426,7 @@ export function buildBookEpub(
       : normalizeBookDesign(book.design).fontFamily === 'mono'
         ? 'Courier, monospace'
         : 'Georgia, serif'
-  const css = `body { font-family: ${fontCss}; line-height: ${normalizeBookDesign(book.design).lineHeight}; margin: 5%; }\nh1 { font-size: 1.6em; margin-bottom: 1em; }\np { margin: 0 0 0.9em 0; text-align: ${normalizeBookDesign(book.design).align === 'justify' ? 'justify' : 'left'}; }\n.scene-break { text-align: center; }\nfigure { margin: 0.5em 0 1em 0; }\nfigure img { width: 100%; }\nfigcaption { font-size: 0.85em; font-style: italic; text-align: center; color: #555; }\n.figure-left { float: left; margin-right: 1em; }\n.figure-right { float: right; margin-left: 1em; }\n.figure-center { margin-left: auto; margin-right: auto; }\n.cover-page { margin: 0; text-align: center; }\n.cover-page img { max-width: 100%; }\nnav ol { list-style: none; padding: 0; }\nnav li { margin: 0.4em 0; }\n`
+  const css = `body { font-family: ${fontCss}; line-height: ${normalizeBookDesign(book.design).lineHeight}; margin: 5%; }\nh1 { font-size: 1.6em; margin-bottom: 1em; }\np { margin: 0 0 0.9em 0; text-align: ${normalizeBookDesign(book.design).align === 'justify' ? 'justify' : 'left'}; }\n.scene-break { text-align: center; }\nfigure { margin: 0.5em 0 1em 0; }\nfigure img { width: 100%; }\nfigcaption { font-size: 0.85em; font-style: italic; text-align: center; color: #555; }\n.figure-left { float: left; margin-right: 1em; }\n.figure-right { float: right; margin-left: 1em; }\n.figure-center { margin-left: auto; margin-right: auto; }\n.cover-page { margin: 0; text-align: center; }\n.cover-page img { max-width: 100%; }\nnav ol { list-style: none; padding: 0; }\nnav li { margin: 0.4em 0; }\n.catalog-cip { font-size: 0.85em; font-style: italic; margin-bottom: 0.4em; }\n.catalog-box { border: 1px solid #333; padding: 1em 1.2em; max-width: 32em; }\n.catalog-line { margin: 0; text-align: left; font-size: 0.95em; }\n.catalog-indent { margin-left: 2em; text-indent: -1em; }\n`
 
   return createZipBuffer([
     { name: 'mimetype', data: Buffer.from('application/epub+zip', 'utf-8'), store: true },
@@ -397,6 +436,7 @@ export function buildBookEpub(
     { name: 'OEBPS/nav.xhtml', data: Buffer.from(nav, 'utf-8') },
     { name: 'OEBPS/style.css', data: Buffer.from(css, 'utf-8') },
     ...(coverPage ? [{ name: 'OEBPS/cover.xhtml', data: Buffer.from(coverPage, 'utf-8') }] : []),
+    ...(catalogPage ? [{ name: 'OEBPS/catalog.xhtml', data: Buffer.from(catalogPage, 'utf-8') }] : []),
     ...imageFiles.map((img) => ({ name: `OEBPS/${img.file}`, data: Buffer.from(img.bytes) })),
     ...chapterFiles.map((c) => ({ name: `OEBPS/${c.file}`, data: Buffer.from(c.xhtml, 'utf-8') })),
   ])
@@ -759,8 +799,13 @@ export async function buildDesignedBookPdf(
     chapters: ordered,
     imagesByChapter: opts.imagesByChapter,
     design: normalizeBookDesign(book.design),
-    labels: { toc: pdfText(locale, 'pdf.book.toc'), chapter: pdfText(locale, 'pdf.book.chapter') },
+    labels: {
+      toc: pdfText(locale, 'pdf.book.toc'),
+      chapter: pdfText(locale, 'pdf.book.chapter'),
+      catalog: pdfText(locale, 'pdf.book.catalogCip'),
+    },
     measure: fonts.measure,
+    catalog: book.catalog ? { data: book.catalog, isbn: book.isbn ?? '' } : null,
   })
   const embedded = new Map<string, PDFImage | null>()
   for (const [mediaId, image] of Object.entries(opts.mediaBytes)) {
@@ -792,7 +837,19 @@ export async function buildDesignedBookPdf(
         drawPlacedLine(page, caption, bookPage.heightMm, fonts, GRAY)
       }
     }
+    for (const box of bookPage.boxes) {
+      page.drawRectangle({
+        x: box.xMm * PT_PER_MM,
+        y: (bookPage.heightMm - box.yMm - box.heightMm) * PT_PER_MM,
+        width: box.widthMm * PT_PER_MM,
+        height: box.heightMm * PT_PER_MM,
+        borderColor: DARK,
+        borderWidth: 0.8,
+      })
+    }
     for (const line of bookPage.lines) drawPlacedLine(page, line, bookPage.heightMm, fonts)
+    const bleedYMm =
+      normalizeBookDesign(book.design).kdp.enabled && normalizeBookDesign(book.design).kdp.bleed ? KDP_BLEED_MM : 0
     if (bookPage.header) {
       const size = 9
       const widthMm = fonts.measure(bookPage.header, size, normalizeBookDesign(book.design).fontFamily, false, true)
@@ -800,8 +857,8 @@ export async function buildDesignedBookPdf(
         page,
         {
           text: bookPage.header,
-          xMm: (bookPage.widthMm - widthMm) / 2,
-          baselineYMm: normalizeBookDesign(book.design).marginsMm.top * 0.55,
+          xMm: bookPage.centerXMm - widthMm / 2,
+          baselineYMm: bleedYMm + normalizeBookDesign(book.design).marginsMm.top * 0.55,
           sizePt: size,
           family: normalizeBookDesign(book.design).fontFamily,
           bold: false,
@@ -822,8 +879,8 @@ export async function buildDesignedBookPdf(
         page,
         {
           text,
-          xMm: (bookPage.widthMm - widthMm) / 2,
-          baselineYMm: bookPage.heightMm - normalizeBookDesign(book.design).marginsMm.bottom * 0.5,
+          xMm: bookPage.centerXMm - widthMm / 2,
+          baselineYMm: bookPage.heightMm - bleedYMm - normalizeBookDesign(book.design).marginsMm.bottom * 0.5,
           sizePt: size,
           family: normalizeBookDesign(book.design).fontFamily,
           bold: false,
@@ -841,6 +898,66 @@ export async function buildDesignedBookPdf(
 }
 
 /**
+ * Desenha o código de barras EAN-13 do ISBN dentro da caixinha
+ * (vetorial, sem fonte externa): "ISBN 978…" em cima, barras com as
+ * guardas descendo um pouco mais e os dígitos legíveis embaixo —
+ * o primeiro à esquerda das barras, como no código impresso.
+ * Coordenadas em mm a partir do topo do arquivo da capa.
+ */
+function drawEan13Pdf(
+  page: PDFPage,
+  box: { xMm: number; yMm: number; widthMm: number; heightMm: number },
+  isbn: string,
+  pageHeightMm: number,
+  fonts: EmbeddedFonts,
+): void {
+  const font = fonts.fontFor('sans', false, false)
+  const black = rgb(0, 0, 0)
+  const padMm = 2
+  const labelSize = 7.5
+  const label = formatIsbn(isbn)
+  page.drawText(label, {
+    x: (box.xMm + box.widthMm / 2) * PT_PER_MM - font.widthOfTextAtSize(label, labelSize) / 2,
+    y: (pageHeightMm - box.yMm - padMm - labelSize * (25.4 / 72)) * PT_PER_MM,
+    font,
+    size: labelSize,
+    color: black,
+  })
+  const digitSpaceMm = 4
+  const barsX = box.xMm + padMm + digitSpaceMm
+  const barsWidthMm = box.widthMm - padMm * 2 - digitSpaceMm
+  const moduleMm = barsWidthMm / 95
+  const barsTopMm = box.yMm + padMm + 4
+  const digitsHeightMm = 4.2
+  const barsHeightMm = box.heightMm - padMm * 2 - 4 - digitsHeightMm
+  for (const bar of ean13Bars(isbn)) {
+    const heightMm = barsHeightMm + (bar.guard ? 1.8 : 0)
+    page.drawRectangle({
+      x: (barsX + bar.xModules * moduleMm) * PT_PER_MM,
+      y: (pageHeightMm - barsTopMm - heightMm) * PT_PER_MM,
+      width: bar.widthModules * moduleMm * PT_PER_MM,
+      height: heightMm * PT_PER_MM,
+      color: black,
+    })
+  }
+  const digitSize = 8
+  const digitBaselineMm = box.yMm + box.heightMm - padMm
+  const drawDigits = (text: string, centerXMm: number) => {
+    page.drawText(text, {
+      x: centerXMm * PT_PER_MM - font.widthOfTextAtSize(text, digitSize) / 2,
+      y: (pageHeightMm - digitBaselineMm) * PT_PER_MM,
+      font,
+      size: digitSize,
+      color: black,
+    })
+  }
+  // Primeiro dígito à esquerda; os dois grupos de seis sob as barras.
+  drawDigits(isbn[0], box.xMm + padMm + digitSpaceMm / 2)
+  drawDigits(isbn.slice(1, 7), barsX + (3 + 21) * moduleMm)
+  drawDigits(isbn.slice(7), barsX + (50 + 21) * moduleMm)
+}
+
+/**
  * PDF da capa aberta para a gráfica: contracapa + lombada + capa
  * (+ orelhas), com sangria e marcas de corte nas medidas reais.
  * `pageCount` é o nº de páginas do miolo diagramado (lombada).
@@ -854,7 +971,12 @@ export async function buildCoverPdf(
   if (book.author) doc.setAuthor(book.author)
   const fonts = await embedBookFonts(doc)
   const design = normalizeBookDesign(book.design)
-  const layout = coverLayout(design, opts.pageCount, { title: book.title, author: book.author ?? '', synopsis: book.synopsis ?? '' }, fonts.measure)
+  const layout = coverLayout(
+    design,
+    opts.pageCount,
+    { title: book.title, author: book.author ?? '', synopsis: book.synopsis ?? '', isbn: book.isbn ?? '' },
+    fonts.measure,
+  )
   const page = doc.addPage([layout.widthMm * PT_PER_MM, layout.heightMm * PT_PER_MM])
   const H = layout.heightMm
   const bg = hexToRgb(design.cover.bgColor)
@@ -939,15 +1061,19 @@ export async function buildCoverPdf(
       height: b.heightMm * PT_PER_MM,
       color: rgb(1, 1, 1),
     })
-    const label = 'ISBN'
-    const font = fonts.fontFor('sans', false, false)
-    page.drawText(label, {
-      x: (b.xMm + b.widthMm / 2) * PT_PER_MM - font.widthOfTextAtSize(label, 9) / 2,
-      y: (H - b.yMm - b.heightMm / 2) * PT_PER_MM - 3,
-      font,
-      size: 9,
-      color: rgb(0.2, 0.2, 0.2),
-    })
+    if (b.isbn) {
+      drawEan13Pdf(page, b, b.isbn, H, fonts)
+    } else {
+      const label = 'ISBN'
+      const font = fonts.fontFor('sans', false, false)
+      page.drawText(label, {
+        x: (b.xMm + b.widthMm / 2) * PT_PER_MM - font.widthOfTextAtSize(label, 9) / 2,
+        y: (H - b.yMm - b.heightMm / 2) * PT_PER_MM - 3,
+        font,
+        size: 9,
+        color: rgb(0.2, 0.2, 0.2),
+      })
+    }
   }
 
   // Marcas de corte: linhas finas nos cantos do corte (fora da sangria
