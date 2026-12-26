@@ -15,9 +15,12 @@ import { useT } from '../store/locale'
  * Escrever livros, Eventos (quests/sessões) e Wiki. Na 0.6.1 entram Metas
  * diárias e Rádio (antes desabilitados). Na 0.6.46 as ferramentas de
  * mesa de RPG (Fichas, Dados e Eventos) saíram da barra e viraram
- * subabas da seção única Mesa — barra visivelmente menor.
+ * subabas da seção única Mesa — barra visivelmente menor. Na 0.6.51
+ * a Galeria também saiu da barra: ela é a visão Galeria dentro da
+ * seção Cards (Lista | Tabela | Quadro | Galeria); gerenciar mídia
+ * continua na Biblioteca.
  */
-export type NavSection = 'mundos' | 'cards' | 'mapas' | 'timeline' | 'quadros' | 'escrita' | 'mesa' | 'documentos' | 'pomodoro' | 'metas' | 'radio' | 'galeria' | 'biblioteca' | 'tags' | 'wiki' | 'estatisticas' | 'revisao' | 'idiomas' | 'importar' | 'configuracoes' | 'sobre'
+export type NavSection = 'mundos' | 'cards' | 'mapas' | 'timeline' | 'quadros' | 'escrita' | 'mesa' | 'documentos' | 'pomodoro' | 'metas' | 'radio' | 'biblioteca' | 'tags' | 'wiki' | 'estatisticas' | 'revisao' | 'idiomas' | 'importar' | 'configuracoes' | 'sobre'
 
 /**
  * Atalho de navegação interno: uma seção da barra ou uma subaba da
@@ -145,12 +148,6 @@ const TOOL_ITEMS: NavItem[] = [
     labelKey: 'nav.radio',
     available: true,
     icon: icon('M4 10a8 8 0 0 1 16 0v4a2 2 0 0 1-2 2h-2v3h-4v-3H6a2 2 0 0 1-2-2v-4Z|M12 2v2'),
-  },
-  {
-    id: 'galeria',
-    labelKey: 'nav.galeria',
-    available: true,
-    icon: icon('M3 3h7v7H3z|M14 3h7v7h-7z|M3 14h7v7H3z|M14 14h7v7h-7z'),
   },
   {
     id: 'biblioteca',
