@@ -416,7 +416,7 @@ export interface AtlasApi {
   /** Sistema de dados (0.6.24): bola flutuante, menu radial e histórico do mundo. */
   dice: {
     /** Sorteia a jogada montada e grava no histórico; devolve o resultado para a animação. */
-    roll: (input: { worldId: string; selection: DiceSelectionEntry[]; modifier?: number }) => Promise<IpcResult<DiceRoll>>
+    roll: (input: { worldId: string; selection: DiceSelectionEntry[]; modifier?: number; label?: string | null }) => Promise<IpcResult<DiceRoll>>
     /** Histórico do mundo, a jogada mais recente primeiro. */
     history: (worldId: string) => Promise<IpcResult<DiceRoll[]>>
     /** Apaga o histórico do mundo; devolve quantas jogadas saíram. */

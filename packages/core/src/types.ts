@@ -1167,7 +1167,34 @@ export type CharacterSheetKind = 'simples' | 'planilha' | 'pdf'
  * clicáveis (ex.: "Carisma ○○○○○"), número, data, caixa de seleção
  * (sim/não) e lista de opções (seleção única).
  */
-export type SheetFieldKind = 'text' | 'notes' | 'dots' | 'number' | 'date' | 'checkbox' | 'select'
+export type SheetFieldKind =
+  | 'text'
+  | 'notes'
+  | 'dots'
+  | 'number'
+  | 'date'
+  | 'checkbox'
+  | 'select'
+  | 'resource'
+  | 'uses'
+  | 'table'
+  | 'calculated'
+
+/** Tipo de coluna do campo de tabela da ficha (0.6.55). */
+export type SheetTableColumnKind = 'text' | 'number' | 'checkbox'
+
+/** Uma coluna do campo de tabela: nome e tipo que a pessoa escolhe. */
+export interface SheetTableColumn {
+  id: string
+  label: string
+  kind: SheetTableColumnKind
+}
+
+/** Uma linha do campo de tabela: valor por id de coluna. */
+export interface SheetTableRow {
+  id: string
+  cells: Record<string, string>
+}
 
 /** Um campo da ficha simples: rótulo + valor, como as propriedades de um card. */
 export interface SheetField {
@@ -1179,6 +1206,22 @@ export interface SheetField {
   dots?: number
   /** Opções (kind 'select'). */
   options?: string[]
+  /** Máximo do recurso (kind 'resource', 0.6.54): PV, PM, Sanidade… O atual fica em `value`. */
+  max?: number
+  /** Valor temporário do recurso (kind 'resource'): some por cima do atual e gasta primeiro. */
+  temp?: number
+  /** Quantidade de caixinhas (kind 'uses', 0.6.54, 1..60). As marcadas (usadas) ficam em `value`. */
+  uses?: number
+  /** Colunas do campo de tabela (kind 'table', 0.6.55) — perícias, ataques, magias, inventário. */
+  columns?: SheetTableColumn[]
+  /** Linhas do campo de tabela (kind 'table'), na ordem que a pessoa deixou. */
+  rows?: SheetTableRow[]
+  /** Conta do campo calculado (kind 'calculated', 0.6.56): "10 + Destreza + Armadura". */
+  formula?: string
+  /** Dado do botão de rolar (0.6.56): número/calculado rola com o valor de bônus; tabela, por linha. */
+  rollDie?: Exclude<DiceKind, 'especial'>
+  /** Coluna de bônus da rolagem da tabela (kind 'table'): o número dela soma no dado. */
+  rollBonusColumnId?: string
 }
 
 /** Uma seção da ficha simples: título + campos. */
