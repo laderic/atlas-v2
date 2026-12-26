@@ -1,4 +1,11 @@
-import type { Card, CardField, CardStatus, CardType } from '../types'
+import type {
+  Card,
+  CardField,
+  CardStatus,
+  CardType,
+  CustomBoardColumn,
+  CustomBoardPlacement,
+} from '../types'
 import { matchesCardQuery } from './autoLink'
 import { extractTags } from './content'
 import { stripSecretText } from './secrets'
@@ -323,6 +330,41 @@ export function cardBoardMovePatch(
   if (targetKey === '') delete properties[grouping.field.key]
   else properties[grouping.field.key] = targetKey
   return { properties }
+}
+
+/**
+ * Colunas de um quadro livre (0.6.52) com os cards já dentro: a
+ * entrada "Sem coluna" (chave '') primeiro — card novo ou ainda sem
+ * posição cai nela, pronto para arrastar — e depois as colunas da
+ * pessoa, na ordem dela. Dentro da coluna vale a ordem de chegada
+ * (`seq` da posição); sem posição, a ordem recebida (a ordenação da
+ * tela). Posição apontando para coluna que não existe mais (ou de
+ * outro quadro) conta como sem coluna, nunca some com o card.
+ */
+export function groupCardsForCustomBoard(
+  cards: readonly Card[],
+  columns: readonly CustomBoardColumn[],
+  placements: readonly CustomBoardPlacement[],
+): CardBoardColumn[] {
+  const byCard = new Map<string, CustomBoardPlacement>()
+  for (const placement of placements) {
+    if (!byCard.has(placement.cardId)) byCard.set(placement.cardId, placement)
+  }
+  const known = new Set(columns.map((c) => c.id))
+  const noColumn: CardBoardColumn = { key: '', label: '', cards: [] }
+  const grouped: CardBoardColumn[] = columns.map((c) => ({ key: c.id, label: c.name, cards: [] }))
+  const byKey = new Map(grouped.map((c) => [c.key, c]))
+  const placed: { card: Card; column: CardBoardColumn; seq: number }[] = []
+  for (const card of cards) {
+    const placement = byCard.get(card.id)
+    const column =
+      placement && known.has(placement.columnId) ? byKey.get(placement.columnId)! : noColumn
+    if (column === noColumn) noColumn.cards.push(card)
+    else placed.push({ card, column, seq: placement!.seq })
+  }
+  placed.sort((a, b) => a.seq - b.seq)
+  for (const { card, column } of placed) column.cards.push(card)
+  return [noColumn, ...grouped]
 }
 
 /**

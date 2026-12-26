@@ -16,7 +16,7 @@
  * religadas, reindexação — é uma só, nos dois lados.
  */
 import type { SqliteDatabase } from '../db/database'
-import { ensure0610, ensure0611, ensure0617, ensure061Tables, ensure0621, ensure0624, ensure0627, ensure0628, ensure0629, ensure0634, ensure0639, ensure0642, ensure0643, ensure0646, ensure0647, ensure0648, ensure0650, ensure068, ensureBaseSchema, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
+import { ensure0610, ensure0611, ensure0617, ensure061Tables, ensure0621, ensure0624, ensure0627, ensure0628, ensure0629, ensure0634, ensure0639, ensure0642, ensure0643, ensure0646, ensure0647, ensure0648, ensure0650, ensure0652, ensure068, ensureBaseSchema, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
 import { indexCard, rowToCard, syncCardLinks } from './store'
 import { stripSecretContent, stripSecretMentions, stripSecretText, stripSecretValue } from './secrets'
 import { extractTags } from './content'
@@ -25,7 +25,7 @@ export const BACKUP_FORMAT = 'atlas-backup'
 export const BACKUP_VERSION = 2
 
 /** Tabelas incluídas no backup. O restore só aceita colunas que existem (PRAGMA). */
-export const BACKUP_TABLES = ['meta', 'worlds', 'media', 'folders', 'card_types', 'cards', 'card_links', 'tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'chapter_images', 'card_versions', 'card_sheets', 'character_sheets', 'documents', 'dice_rolls', 'roll_tables', 'wiki_blocks', 'daily_goals', 'radio_tracks', 'contradiction_dismissals', 'map_regions', 'map_fog', 'language_words', 'language_letters', 'combatants', 'combat_state', 'gm_notes', 'quick_monsters', 'map_scales'] as const
+export const BACKUP_TABLES = ['meta', 'worlds', 'media', 'folders', 'card_types', 'cards', 'card_links', 'tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'chapter_images', 'card_versions', 'card_sheets', 'character_sheets', 'documents', 'dice_rolls', 'roll_tables', 'wiki_blocks', 'daily_goals', 'radio_tracks', 'contradiction_dismissals', 'map_regions', 'map_fog', 'language_words', 'language_letters', 'combatants', 'combat_state', 'gm_notes', 'quick_monsters', 'map_scales', 'card_boards', 'card_board_columns', 'card_board_cards'] as const
 
 export interface BackupManifest {
   format: typeof BACKUP_FORMAT
@@ -172,6 +172,19 @@ export function readWorldTables(db: SqliteDatabase, worldId: string): Record<str
   tables.map_scales = scalesExist
     ? (db.prepare(`SELECT * FROM map_scales`).all() as Record<string, unknown>[]).filter((r) => mapIds.has(String(r.map_id)))
     : []
+  // Quadros livres dos cards (0.6.52): quadros do mundo, colunas e
+  // posições deles — tabelas podem não existir num banco aberto por
+  // fora do openDatabase; aí vão vazias.
+  optionalWorld('card_boards')
+  const customBoardIds = new Set((tables.card_boards as { id: string }[]).map((b) => String(b.id)))
+  const customColumnsExist = (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'card_board_columns'`).get() as { n: number }).n > 0
+  tables.card_board_columns = customColumnsExist
+    ? (db.prepare(`SELECT * FROM card_board_columns`).all() as Record<string, unknown>[]).filter((r) => customBoardIds.has(String(r.board_id)))
+    : []
+  const customCardsExist = (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'card_board_cards'`).get() as { n: number }).n > 0
+  tables.card_board_cards = customCardsExist
+    ? (db.prepare(`SELECT * FROM card_board_cards`).all() as Record<string, unknown>[]).filter((r) => customBoardIds.has(String(r.board_id)))
+    : []
   // Links só entre cards deste mundo (as duas pontas dentro dele).
   const cardIds = new Set((tables.cards as { id: string }[]).map((c) => String(c.id)))
   tables.card_links = (db.prepare(`SELECT * FROM card_links`).all() as Record<string, unknown>[]).filter(
@@ -243,7 +256,7 @@ export function verifyManifest(manifest: BackupManifest): string[] {
     // (v8, 0.4.0): calendários, eventos, quests, sessões, livros,
     // capítulos e revisões — e para as metas diárias e o Rádio
     // (v11, 0.6.1): backups anteriores não as tinham.
-    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'chapter_images', 'card_versions', 'card_sheets', 'character_sheets', 'documents', 'dice_rolls', 'roll_tables', 'wiki_blocks', 'daily_goals', 'radio_tracks', 'contradiction_dismissals', 'map_regions', 'map_fog', 'language_words', 'language_letters', 'combatants', 'combat_state', 'gm_notes', 'quick_monsters', 'map_scales'])
+    const optional = new Set(['tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'chapter_images', 'card_versions', 'card_sheets', 'character_sheets', 'documents', 'dice_rolls', 'roll_tables', 'wiki_blocks', 'daily_goals', 'radio_tracks', 'contradiction_dismissals', 'map_regions', 'map_fog', 'language_words', 'language_letters', 'combatants', 'combat_state', 'gm_notes', 'quick_monsters', 'map_scales', 'card_boards', 'card_board_columns', 'card_board_cards'])
     for (const table of BACKUP_TABLES.filter((t) => !optional.has(t))) {
       if (!Array.isArray(manifest.tables[table])) problems.push('backup-tabela-ausente')
     }
@@ -320,6 +333,7 @@ export function importWorldManifest(
   ensure0647(db)
   ensure0648(db)
   ensure0650(db)
+  ensure0652(db)
   const tables = manifest.tables
   const rowsOf = (t: string): Record<string, unknown>[] => (Array.isArray(tables[t]) ? tables[t] : [])
   const worldId = String(manifest.worldId ?? '')
@@ -527,6 +541,28 @@ export function importWorldManifest(
       'map_scales',
       rowsOf('map_scales').filter(
         (row) => (db.prepare(`SELECT COUNT(*) AS n FROM maps WHERE id = ?`).get(String(row.map_id ?? '')) as { n: number }).n > 0,
+      ),
+    )
+    // Quadros livres dos cards (0.6.52): depois do mundo, dos cards e
+    // das colunas que referenciam; posição de card/coluna que não
+    // veio é pulada, sem derrubar o resto. Save antigo sem as
+    // tabelas importa com nenhum quadro livre.
+    importSaveRows(db, 'card_boards', rowsOf('card_boards'))
+    importSaveRows(
+      db,
+      'card_board_columns',
+      rowsOf('card_board_columns').filter(
+        (row) => (db.prepare(`SELECT COUNT(*) AS n FROM card_boards WHERE id = ?`).get(String(row.board_id ?? '')) as { n: number }).n > 0,
+      ),
+    )
+    importSaveRows(
+      db,
+      'card_board_cards',
+      rowsOf('card_board_cards').filter(
+        (row) =>
+          (db.prepare(`SELECT COUNT(*) AS n FROM card_boards WHERE id = ?`).get(String(row.board_id ?? '')) as { n: number }).n > 0 &&
+          (db.prepare(`SELECT COUNT(*) AS n FROM cards WHERE id = ?`).get(String(row.card_id ?? '')) as { n: number }).n > 0 &&
+          (db.prepare(`SELECT COUNT(*) AS n FROM card_board_columns WHERE id = ?`).get(String(row.column_id ?? '')) as { n: number }).n > 0,
       ),
     )
     importSaveRows(
@@ -806,6 +842,21 @@ export function filterTablesForPlayer(
   out.combat_state = rowsOf('combat_state').filter((r) => !inWorld(r))
   out.gm_notes = rowsOf('gm_notes').filter((r) => !inWorld(r))
   out.quick_monsters = rowsOf('quick_monsters').filter((r) => !inWorld(r))
+  // Quadros livres (0.6.52) viajam na cópia: nome limpo de trecho
+  // secreto e posição só de card público — card secreto não aparece
+  // em coluna nenhuma do jogador.
+  const customBoardIds = new Set(rowsOf('card_boards').filter(inWorld).map((r) => String(r.id)))
+  out.card_boards = rowsOf('card_boards').map((r) =>
+    inWorld(r) ? { ...r, name: stripSecretText(String(r.name ?? '')) } : r,
+  )
+  out.card_board_columns = rowsOf('card_board_columns').map((r) =>
+    customBoardIds.has(String(r.board_id))
+      ? { ...r, name: stripSecretText(String(r.name ?? '')) }
+      : r,
+  )
+  out.card_board_cards = rowsOf('card_board_cards').filter(
+    (r) => !customBoardIds.has(String(r.board_id)) || !secretIds.has(String(r.card_id)),
+  )
 
   out.timeline_events = rowsOf('timeline_events').map((r) =>
     inWorld(r)
