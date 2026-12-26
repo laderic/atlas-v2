@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Card, MediaItem, WikiBlock, WikiBlockKind } from '@atlas/core'
-import { asDoc, cardBaseImagePath, docText, extractTags, isFantasyDateValue, normalizeTag, type TiptapNode } from '@atlas/core/browser'
+import { asDoc, cardBaseImagePath, docText, extractTags, isFantasyDateValue, matchesCardQuery, normalizeTag, segmentAutoLinks, type TiptapNode } from '@atlas/core/browser'
 import { isVideoMedia, mediaUrl } from '../lib/media'
 import { TypeGlyphIcon, typeIconKind } from '../lib/typeGlyphs'
 import { safeCall } from '../lib/safeApi'
@@ -8,6 +8,7 @@ import { useLocale, useT } from '../store/locale'
 import { usePlayerMode } from '../store/player'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
+import { useAutoLinkIndex } from '../store/autoLink'
 import { ConfirmDialog } from './ConfirmDialog'
 import { MentionLink } from './MentionHover'
 
@@ -77,7 +78,7 @@ export function WikiView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
       if (tagFilter && !extractTags(card.content).includes(tagFilter)) return false
       if (q === '') return true
       const text = docText(card.content).toLowerCase()
-      return card.title.toLowerCase().includes(q) || text.includes(q)
+      return matchesCardQuery(card, query) || text.includes(q)
     })
   }, [cards, query, tagFilter])
 
@@ -247,6 +248,7 @@ function WikiArticle({
   const [blockMedia, setBlockMedia] = useState<Map<string, MediaItem>>(new Map())
 
   const type = cardTypes.find((t) => t.id === card.typeId) ?? null
+  const autoLink = useAutoLinkIndex(cards)
   const tags = extractTags(card.content)
   const text = docText(card.content)
   // Ícone do tipo no título da página (0.6.6): desenho, símbolo próprio
@@ -333,8 +335,33 @@ function WikiArticle({
       )
     }
     if (node.type === 'text') {
+      // Ligação automática (0.6.48): nome/apelido no texto liga
+      // sozinho, com sublinhado pontilhado e cartãozinho; dentro de
+      // trecho secreto não liga, e o próprio artigo não liga nele.
+      const renderAutoLinked = (part: string, partKey: number) =>
+        autoLink ? (
+          <span key={partKey}>
+            {segmentAutoLinks(part, autoLink, { excludeCardId: card.id }).map((seg, j) =>
+              seg.kind === 'autolink' ? (
+                <MentionLink
+                  key={j}
+                  target={{ kind: 'card', cardId: seg.cardId }}
+                  label={seg.text}
+                  currentCardId={card.id}
+                  onOpenCard={onOpenArticle}
+                  onOpenTag={onFilterTag}
+                  autoLink
+                />
+              ) : (
+                <span key={j}>{seg.text}</span>
+              ),
+            )}
+          </span>
+        ) : (
+          <span key={partKey}>{part}</span>
+        )
       const parts = (node.text ?? '').split('||')
-      if (parts.length === 1) return <span key={key}>{node.text ?? ''}</span>
+      if (parts.length === 1) return renderAutoLinked(node.text ?? '', key)
       return (
         <span key={key}>
           {parts.map((part, i) =>
@@ -343,7 +370,7 @@ function WikiArticle({
                 🔒 {part}
               </mark>
             ) : (
-              <span key={i}>{part}</span>
+              renderAutoLinked(part, i)
             ),
           )}
         </span>
@@ -413,6 +440,11 @@ function WikiArticle({
             )}
           </p>
           <h3 className="mt-1 font-serif text-4xl leading-tight">{card.title}</h3>
+          {(card.aliases ?? []).length > 0 && (
+            <p className="mt-1 text-sm text-muted" data-wiki-aliases>
+              {t('mention.aliases', { aliases: card.aliases.join(', ') })}
+            </p>
+          )}
         </div>
       </header>
 
@@ -775,7 +807,7 @@ function WikiBlockForm({
   const linkCandidates = useMemo(() => {
     const q = cardQuery.trim().toLowerCase()
     return cards
-      .filter((c) => c.id !== card.id && (q === '' || c.title.toLowerCase().includes(q)))
+      .filter((c) => c.id !== card.id && matchesCardQuery(c, q))
       .slice(0, 30)
   }, [cards, card.id, cardQuery])
 

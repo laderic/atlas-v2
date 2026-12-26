@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useT } from '../store/locale'
 import { useUi } from '../store/ui'
-import type { NavSection } from './IconNav'
+import type { OpenSection } from './IconNav'
 
 interface TutorialStep {
   title: string
   text: string
   /** A seção que o app abre ao chegar neste passo. */
-  section?: NavSection
+  section?: OpenSection
   /** O botão da barra lateral destacado (atributo `data-nav` do IconNav). */
   nav?: string
 }
@@ -16,7 +16,9 @@ interface TutorialStep {
  * Tutorial guiado (0.6.1, item já combinado com o laderic; atualizado na
  * 0.6.26 e na 0.6.35 — geradores/tabelas, modo jogador com segredos,
  * Wiki com blocos, grafo, menção com cartãozinho, linha do tempo visual,
- * aniversários em linha separada e capa por miniaturas): um passeio passo a passo pelas áreas principais do app. Cada
+ * aniversários em linha separada e capa por miniaturas; na 0.6.46 a
+ * Mesa de RPG reuniu Fichas, Dados e Eventos em subabas, com combate/
+ * iniciativa e tela do mestre — 32 passos): um passeio passo a passo pelas áreas principais do app. Cada
  * passo abre a seção que ensina e destaca o botão dela na barra lateral
  * com um spotlight (um "buraco de luz" sobre o botão, o resto
  * escurecido). Dá para voltar um passo, pular a qualquer momento (botão
@@ -28,7 +30,7 @@ interface TutorialStep {
  * do app (`tutorial.seen`) — depois disso ele não abre sozinho de novo.
  */
 function buildSteps(t: (key: string) => string): TutorialStep[] {
-  const step = (n: number, section?: NavSection, nav?: string): TutorialStep => ({
+  const step = (n: number, section?: OpenSection, nav?: string): TutorialStep => ({
     title: t(`tutorial.step.${n}.title`),
     text: t(`tutorial.step.${n}.text`),
     section,
@@ -52,25 +54,26 @@ function buildSteps(t: (key: string) => string): TutorialStep[] {
     step(15, 'mapas', 'mapas'),
     step(16, 'idiomas', 'idiomas'),
     step(17, 'escrita', 'escrita'),
-    step(18, 'fichas', 'fichas'),
-    step(19, 'documentos', 'documentos'),
-    step(20, 'dados', 'dados'),
-    step(21, 'dados', 'dados'),
-    step(22, 'dados', 'dados'),
-    step(23, 'tags', 'tags'),
-    step(24, 'eventos', 'eventos'),
-    step(25, 'wiki', 'wiki'),
-    step(26, 'metas', 'metas'),
-    step(27, 'radio', 'radio'),
-    step(28, 'importar', 'importar'),
+    step(18, 'mesa:combate', 'mesa'),
+    step(19, 'mesa:fichas', 'mesa'),
+    step(20, 'documentos', 'documentos'),
+    step(21, 'mesa:dados', 'mesa'),
+    step(22, 'mesa:dados', 'mesa'),
+    step(23, 'mesa:dados', 'mesa'),
+    step(24, 'tags', 'tags'),
+    step(25, 'mesa:missoes', 'mesa'),
+    step(26, 'wiki', 'wiki'),
+    step(27, 'metas', 'metas'),
+    step(28, 'radio', 'radio'),
     step(29, 'importar', 'importar'),
-    step(30, 'configuracoes', 'configuracoes'),
-    step(31),
+    step(30, 'importar', 'importar'),
+    step(31, 'configuracoes', 'configuracoes'),
+    step(32),
   ]
 }
 
 
-export function Tutorial({ onOpenSection }: { onOpenSection: (section: NavSection) => void }) {
+export function Tutorial({ onOpenSection }: { onOpenSection: (section: OpenSection) => void }) {
   const t = useT()
   const STEPS = buildSteps(t)
   const open = useUi((s) => s.tutorialOpen)

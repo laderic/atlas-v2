@@ -1,0 +1,648 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  CARD_VIEW_MODES,
+  CARD_VIEW_PAGE_SIZE,
+  CARD_VIEW_SETTING_KEY,
+  cardBoardGroupFields,
+  cardBoardMovePatch,
+  cardBaseImagePath,
+  cardColumnText,
+  cardShortDetail,
+  cardTableColumnKey,
+  cardTableColumns,
+  extractTags,
+  filterCardsForView,
+  groupCardsForBoard,
+  nextCardSort,
+  parseCardViewMode,
+  plainText,
+  sortCardsForView,
+  stripSecretText,
+  type CardBoardGrouping,
+  type CardSort,
+  type CardTableColumn,
+  type CardViewMode,
+} from '@atlas/core/browser'
+import type { Card, CardStatus, CardType } from '@atlas/core'
+import { isVideoMedia, mediaUrl } from '../lib/media'
+import { safeCall } from '../lib/safeApi'
+import { TypeFallback } from '../lib/typeGlyphs'
+import { useLocale, useT } from '../store/locale'
+import { usePlayerMode } from '../store/player'
+import { useWorkspace } from '../store/workspace'
+
+/**
+ * Visões dos cards (0.6.49, item 1 aprovado pelo laderic vendo a
+ * imagem de referência): na seção de Cards, abas **Lista** (a de
+ * sempre, com pastas e o editor ao lado) | **Tabela** (foto circular,
+ * nome, colunas das propriedades do tipo e selo Canon/Rascunho,
+ * ordenando pelo título da coluna) | **Quadro** (colunas Canon/
+ * Rascunho — ou por propriedade de escolha do tipo — com arrastar
+ * salvando) | **Galeria** (grade de fotos). A escolha de visão fica
+ * lembrada nas configurações do app; abrir um card mostra a Lista com
+ * o editor (sem apagar a visão lembrada). No modo jogador a lista já
+ * vem sem secretos e o Quadro não arrasta (a escrita também é
+ * recusada no main). A lógica de filtrar/ordenar/agrupar/mover é pura
+ * e testável em `@atlas/core` (`services/cardViews.ts`).
+ */
+
+const VIEW_ICONS: Record<CardViewMode, string> = {
+  lista: '☰',
+  tabela: '▦',
+  quadro: '▥',
+  galeria: '▧',
+}
+
+export function CardsSection({ children }: { children: ReactNode }) {
+  const t = useT()
+  const selectedCardId = useWorkspace((s) => s.selectedCardId)
+  const [view, setView] = useState<CardViewMode>('lista')
+  // Abrir um card (daqui ou de outra seção) mostra a Lista com o
+  // editor, sem apagar a visão lembrada: a aba continua valendo para
+  // a próxima vez que a pessoa escolher uma visão.
+  const [forcedList, setForcedList] = useState(() => selectedCardId !== null)
+  const effective: CardViewMode = forcedList ? 'lista' : view
+
+  useEffect(() => {
+    let alive = true
+    window.atlas.appSettings
+      .get(CARD_VIEW_SETTING_KEY)
+      .then((result) => {
+        if (alive && result.ok) setView(parseCardViewMode(result.data))
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  // Card selecionado de fora (Ctrl+K, outra seção) com uma visão
+  // aberta: volta para a Lista para o editor aparecer.
+  const prevSelected = useRef(selectedCardId)
+  useEffect(() => {
+    if (selectedCardId !== prevSelected.current) {
+      prevSelected.current = selectedCardId
+      if (selectedCardId !== null) setForcedList(true)
+    }
+  }, [selectedCardId])
+
+  const pickView = (next: CardViewMode) => {
+    setView(next)
+    setForcedList(false)
+    void window.atlas.appSettings.set(CARD_VIEW_SETTING_KEY, next).catch(() => undefined)
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-1 self-start rounded-xl border border-line bg-panel p-1" role="tablist" aria-label={t('cards.view.aria')}>
+        {CARD_VIEW_MODES.map((mode) => (
+          <button
+            key={mode}
+            role="tab"
+            aria-selected={effective === mode}
+            data-card-view-tab={mode}
+            className={`rounded-lg px-4 py-1.5 text-sm font-medium ${
+              effective === mode ? 'bg-accent text-accent-ink' : 'text-muted hover:bg-raised hover:text-ink'
+            }`}
+            onClick={() => pickView(mode)}
+          >
+            <span aria-hidden>{VIEW_ICONS[mode]} </span>
+            {t(`cards.view.${mode}`)}
+          </button>
+        ))}
+      </div>
+      {effective === 'lista' ? (
+        children
+      ) : (
+        <CardViewsBody view={effective} onOpenCard={() => setForcedList(true)} />
+      )}
+    </div>
+  )
+}
+
+/* ---------------- peças compartilhadas ---------------- */
+
+/** Foto circular do card: capa, imagem base do tipo ou a letra inicial. */
+function CardPhoto({ card, type, size = 44 }: { card: Card; type?: CardType | null; size?: number }) {
+  const media = useWorkspace((s) => s.media)
+  const cover = card.coverMediaId ? media.find((m) => m.id === card.coverMediaId) : undefined
+  const style = { width: size, height: size }
+  const ring = 'shrink-0 rounded-full border-2 border-line object-cover'
+  if (cover) {
+    return isVideoMedia(cover) ? (
+      <video src={mediaUrl(cover.filePath)} className={ring} style={style} preload="metadata" muted draggable={false} />
+    ) : (
+      <img src={mediaUrl(cover.filePath)} alt="" className={ring} style={style} loading="lazy" draggable={false} />
+    )
+  }
+  const base = cardBaseImagePath(type)
+  if (base) return <img src={base} alt="" data-card-base-image className={ring} style={style} loading="lazy" draggable={false} />
+  return (
+    <span
+      className="flex shrink-0 items-center justify-center rounded-full border-2 border-line font-serif"
+      style={{ ...style, background: type?.color ?? 'var(--raised)', color: 'var(--text)', fontSize: size * 0.42 }}
+      aria-hidden
+    >
+      <TypeFallback icon={type?.icon} initial={card.title.trim().charAt(0).toUpperCase() || '?'} size={Math.round(size * 0.55)} />
+    </span>
+  )
+}
+
+/** Selo Canon (verde) / Rascunho (âmbar), como na referência. */
+function StatusBadge({ status }: { status: CardStatus }) {
+  const t = useT()
+  return (
+    <span
+      data-card-status-badge={status}
+      className={`inline-block shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+        status === 'canon' ? 'bg-emerald-600/20 text-emerald-800 dark:text-emerald-300' : 'bg-amber-500/25 text-amber-900 dark:text-amber-300'
+      }`}
+    >
+      {status === 'canon' ? t('cards.view.status.canon') : t('cards.view.status.draft')}
+    </span>
+  )
+}
+
+/* ---------------- corpo: filtros + Tabela/Quadro/Galeria ---------------- */
+
+function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'lista'>; onOpenCard: () => void }) {
+  const t = useT()
+  const locale = useLocale((s) => s.locale)
+  const readOnly = usePlayerMode()
+  const { cards, cardTypes, tags, selectCard, patchCardLocal, ensureMediaItems, media } = useWorkspace()
+
+  const [query, setQuery] = useState('')
+  // 'todos' | 'sem-tipo' | id do tipo — o mesmo desenho da Lista.
+  const [typeChoice, setTypeChoice] = useState('todos')
+  const [tagFilter, setTagFilter] = useState<string | null>(null)
+  const [statusFilter, setStatusFilter] = useState<CardStatus | null>(null)
+  const [sort, setSort] = useState<CardSort>({ key: 'title', direction: 'asc' })
+  const [groupFieldKey, setGroupFieldKey] = useState<string | null>(null)
+  const [shown, setShown] = useState(CARD_VIEW_PAGE_SIZE)
+
+  useEffect(() => {
+    void ensureMediaItems(cards.map((c) => c.coverMediaId))
+  }, [cards, media, ensureMediaItems])
+
+  // Filtro novo volta a paginação para o começo (mundo grande).
+  useEffect(() => {
+    setShown(CARD_VIEW_PAGE_SIZE)
+  }, [view, query, typeChoice, tagFilter, statusFilter, sort])
+
+  const selectedType = useMemo(
+    () => (typeChoice !== 'todos' && typeChoice !== 'sem-tipo' ? cardTypes.find((ct) => ct.id === typeChoice) ?? null : null),
+    [cardTypes, typeChoice],
+  )
+  const typeOf = (card: Card) => cardTypes.find((ct) => ct.id === card.typeId) ?? null
+  const cardsById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards])
+  const ctx = useMemo(() => ({ types: cardTypes, cardsById }), [cardTypes, cardsById])
+
+  const filtered = useMemo(
+    () =>
+      filterCardsForView(cards, {
+        query,
+        typeId: typeChoice === 'todos' ? undefined : typeChoice === 'sem-tipo' ? null : typeChoice,
+        tag: tagFilter,
+        status: statusFilter,
+      }),
+    [cards, query, typeChoice, tagFilter, statusFilter],
+  )
+
+  const columns = useMemo(() => cardTableColumns(selectedType), [selectedType])
+  const sorted = useMemo(
+    () => sortCardsForView(filtered, sort, columns, ctx, locale),
+    [filtered, sort, columns, ctx, locale],
+  )
+
+  const groupFields = useMemo(() => cardBoardGroupFields(selectedType), [selectedType])
+  const grouping: CardBoardGrouping = useMemo(() => {
+    const field = groupFieldKey ? groupFields.find((f) => f.key === groupFieldKey) : undefined
+    return field ? { kind: 'property', field } : { kind: 'status' }
+  }, [groupFields, groupFieldKey])
+  const boardColumns = useMemo(() => groupCardsForBoard(sorted, grouping), [sorted, grouping])
+
+  const openCard = (id: string) => {
+    onOpenCard()
+    selectCard(id)
+  }
+
+  const moveCard = async (card: Card, targetKey: string) => {
+    if (readOnly) return
+    const patch = cardBoardMovePatch(card, grouping, targetKey)
+    if (!patch) return
+    const before = { status: card.status, properties: card.properties }
+    patchCardLocal(card.id, patch)
+    try {
+      const updated = await safeCall(t('cards.view.moveError'), () => window.atlas.cards.update(card.id, patch))
+      patchCardLocal(card.id, { status: updated.status, properties: updated.properties, updatedAt: updated.updatedAt })
+    } catch {
+      patchCardLocal(card.id, before)
+    }
+  }
+
+  const columnLabel = (column: CardTableColumn): string =>
+    column.kind === 'property' ? column.field.label : t(`cards.view.column.${column.kind}`)
+
+  const sortHeader = (key: string, label: string) => (
+    <button
+      className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide hover:text-accent-text"
+      data-card-sort={key}
+      aria-label={t('cards.view.sortAria', { column: label })}
+      onClick={() => setSort((current) => nextCardSort(current, key))}
+    >
+      {label}
+      <span aria-hidden className={sort.key === key ? '' : 'opacity-30'}>
+        {sort.key === key ? (sort.direction === 'asc' ? '▲' : '▼') : '↕'}
+      </span>
+    </button>
+  )
+
+  const countText = t(filtered.length === 1 ? 'cards.view.count.one' : 'cards.view.count.other', { count: filtered.length })
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3" data-card-view={view}>
+      {/* Filtros: busca nome/apelido, tipo, tag e status — os mesmos nas três visões. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          className="min-w-52 flex-1 rounded bg-panel px-3 py-2 text-ink outline-none sm:max-w-72"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t('cards.view.searchPlaceholder')}
+          aria-label={t('cards.view.searchAria')}
+          data-card-view-search
+        />
+        <select
+          className="rounded bg-panel px-2 py-2 text-sm outline-none"
+          value={typeChoice}
+          onChange={(e) => setTypeChoice(e.target.value)}
+          aria-label={t('cards.type.filterAria')}
+          data-card-view-type
+        >
+          <option value="todos">{t('cards.type.all')}</option>
+          <option value="sem-tipo">{t('common.noType')}</option>
+          {cardTypes.map((ct) => (
+            <option key={ct.id} value={ct.id}>
+              {ct.name}
+            </option>
+          ))}
+        </select>
+        <select
+          className="rounded bg-panel px-2 py-2 text-sm outline-none"
+          value={tagFilter ?? 'todas'}
+          onChange={(e) => setTagFilter(e.target.value === 'todas' ? null : e.target.value)}
+          aria-label={t('cards.tag.filterAria')}
+          data-card-view-tag
+        >
+          <option value="todas">{t('cards.tag.all')}</option>
+          {tags.map((tg) => (
+            <option key={tg.tag} value={tg.tag}>
+              #{tg.tag} ({tg.count})
+            </option>
+          ))}
+        </select>
+        <select
+          className="rounded bg-panel px-2 py-2 text-sm outline-none"
+          value={statusFilter ?? 'todos'}
+          onChange={(e) => setStatusFilter(e.target.value === 'todos' ? null : (e.target.value as CardStatus))}
+          aria-label={t('cards.status.filterAria')}
+          data-card-view-status
+        >
+          <option value="todos">{t('cards.status.all')}</option>
+          <option value="canon">{t('cards.status.canon')}</option>
+          <option value="rascunho">{t('cards.status.draft')}</option>
+        </select>
+        {view === 'quadro' && groupFields.length > 0 && (
+          <label className="flex items-center gap-2 text-sm text-muted">
+            {t('cards.view.groupBy')}
+            <select
+              className="rounded bg-panel px-2 py-2 text-sm text-ink outline-none"
+              value={grouping.kind === 'property' ? grouping.field.key : 'status'}
+              onChange={(e) => setGroupFieldKey(e.target.value === 'status' ? null : e.target.value)}
+              aria-label={t('cards.view.groupByAria')}
+              data-card-board-group
+            >
+              <option value="status">{t('cards.view.groupBy.status')}</option>
+              {groupFields.map((field) => (
+                <option key={field.key} value={field.key}>
+                  {field.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <span className="ml-auto text-sm text-muted" data-card-view-count>
+          {countText}
+        </span>
+      </div>
+
+      {filtered.length === 0 ? (
+        <p className="py-10 text-center text-sm text-muted">{t('cards.view.empty')}</p>
+      ) : view === 'tabela' ? (
+        <>
+          <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-line bg-panel">
+            <table className="w-full border-collapse text-left text-sm">
+              <thead className="sticky top-0 bg-raised">
+                <tr>
+                  <th className="min-w-72 px-4 py-2.5">{sortHeader('title', t('cards.view.column.name'))}</th>
+                  {columns.map((column) => (
+                    <th key={cardTableColumnKey(column)} className="whitespace-nowrap px-4 py-2.5">
+                      {sortHeader(cardTableColumnKey(column), columnLabel(column))}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {sorted.slice(0, shown).map((card) => {
+                  const type = typeOf(card)
+                  const detail = [type?.name, ...card.aliases].filter(Boolean).join(' · ')
+                  return (
+                    <tr
+                      key={card.id}
+                      data-card-table-row={card.id}
+                      className="cursor-pointer border-t border-line hover:bg-raised/60"
+                      onClick={() => openCard(card.id)}
+                    >
+                      <td className="px-4 py-2">
+                        <span className="flex items-center gap-3">
+                          <CardPhoto card={card} type={type} />
+                          <span className="min-w-0">
+                            <span className="block truncate font-serif text-base font-medium" data-card-table-title>
+                              {stripSecretText(card.title)}
+                              {card.secret && <span className="ml-2 align-middle font-sans text-xs">{t('cardobject.secret')}</span>}
+                            </span>
+                            {detail && <span className="block truncate text-xs text-muted">{stripSecretText(detail)}</span>}
+                          </span>
+                        </span>
+                      </td>
+                      {columns.map((column) => (
+                        <td key={cardTableColumnKey(column)} className="whitespace-nowrap px-4 py-2 align-middle">
+                          {column.kind === 'status' ? (
+                            <StatusBadge status={card.status} />
+                          ) : column.kind === 'updated' ? (
+                            new Date(card.updatedAt).toLocaleDateString(locale)
+                          ) : (
+                            cardColumnText(card, column, ctx) || <span className="text-muted">—</span>
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          {shown < sorted.length && (
+            <div className="flex items-center gap-3 text-sm text-muted">
+              <span>{t('cards.view.showing', { shown: Math.min(shown, sorted.length), total: sorted.length })}</span>
+              <button className="btn btn-ghost btn-sm" onClick={() => setShown((n) => n + CARD_VIEW_PAGE_SIZE)}>
+                {t('cards.view.showMore')}
+              </button>
+            </div>
+          )}
+        </>
+      ) : view === 'quadro' ? (
+        <>
+          <p className="text-sm text-muted">{readOnly ? t('cards.view.boardHintPlayer') : t('cards.view.boardHint')}</p>
+          <BoardColumns
+            columns={boardColumns}
+            grouping={grouping}
+            readOnly={readOnly}
+            typeOf={typeOf}
+            detailOf={(card) => cardShortDetail(card, typeOf(card), ctx)}
+            onOpenCard={openCard}
+            onMoveCard={(card, targetKey) => void moveCard(card, targetKey)}
+          />
+        </>
+      ) : (
+        <>
+          <ul className="grid min-h-0 flex-1 auto-rows-max grid-cols-[repeat(auto-fill,minmax(180px,1fr))] content-start gap-3 overflow-auto pr-1">
+            {sorted.slice(0, shown).map((card) => {
+              const type = typeOf(card)
+              const cover = card.coverMediaId ? media.find((m) => m.id === card.coverMediaId) : undefined
+              const excerpt = stripSecretText(plainText(card.content)).replace(/\s+/g, ' ').trim()
+              return (
+                <li key={card.id}>
+                  <button
+                    className="block w-full overflow-hidden rounded-xl border border-line bg-panel text-left hover:border-accent"
+                    data-card-gallery-item={card.id}
+                    aria-label={t('cards.view.openAria', { title: card.title })}
+                    onClick={() => openCard(card.id)}
+                  >
+                    <span className="relative block h-44 w-full overflow-hidden bg-raised">
+                      {cover ? (
+                        isVideoMedia(cover) ? (
+                          <video src={mediaUrl(cover.filePath)} className="absolute inset-0 h-full w-full object-cover" preload="metadata" muted />
+                        ) : (
+                          <img src={mediaUrl(cover.filePath)} alt="" className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
+                        )
+                      ) : cardBaseImagePath(type) ? (
+                        <img src={cardBaseImagePath(type)!} alt="" data-card-base-image className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
+                      ) : (
+                        <span className="flex h-full w-full items-center justify-center font-serif text-6xl text-muted" aria-hidden>
+                          {card.title.trim().charAt(0).toUpperCase() || '?'}
+                        </span>
+                      )}
+                      <span className="absolute right-2 top-2 rounded-full bg-panel/90 shadow-sm">
+                        <StatusBadge status={card.status} />
+                      </span>
+                      {extractTags(card.content).length > 0 && (
+                        <span className="absolute left-2 top-2 flex max-w-[70%] flex-wrap gap-1">
+                          {extractTags(card.content).slice(0, 3).map((tag) => (
+                            <span key={tag} className="rounded-full bg-black/60 px-2 py-0.5 text-xs text-white">
+                              #{tag}
+                            </span>
+                          ))}
+                        </span>
+                      )}
+                    </span>
+                    <span className="block px-3 py-2">
+                      <span className="block text-xs uppercase tracking-wide text-muted">{type?.name ?? t('common.noType')}</span>
+                      <span className="block truncate font-serif text-lg leading-tight">
+                        {stripSecretText(card.title)}
+                        {card.secret && <span className="ml-2 align-middle font-sans text-xs">{t('cardobject.secret')}</span>}
+                      </span>
+                      {excerpt && <span className="mt-0.5 block truncate text-xs text-muted">{excerpt.slice(0, 80)}</span>}
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+          {shown < sorted.length && (
+            <div className="flex items-center gap-3 text-sm text-muted">
+              <span>{t('cards.view.showing', { shown: Math.min(shown, sorted.length), total: sorted.length })}</span>
+              <button className="btn btn-ghost btn-sm" onClick={() => setShown((n) => n + CARD_VIEW_PAGE_SIZE)}>
+                {t('cards.view.showMore')}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+/* ---------------- Quadro: colunas com arrastar de verdade ---------------- */
+
+interface DragState {
+  cardId: string
+  x: number
+  y: number
+  overKey: string | null
+}
+
+function BoardColumns({
+  columns,
+  grouping,
+  readOnly,
+  typeOf,
+  detailOf,
+  onOpenCard,
+  onMoveCard,
+}: {
+  columns: ReturnType<typeof groupCardsForBoard>
+  grouping: CardBoardGrouping
+  readOnly: boolean
+  typeOf: (card: Card) => CardType | null
+  detailOf: (card: Card) => string
+  onOpenCard: (id: string) => void
+  onMoveCard: (card: Card, targetKey: string) => void
+}) {
+  const t = useT()
+  const [drag, setDrag] = useState<DragState | null>(null)
+  const pressRef = useRef<{ card: Card; startX: number; startY: number; active: boolean; cancelled: boolean } | null>(null)
+
+  // Esc cancela o arrasto no meio: soltar depois não muda nada.
+  useEffect(() => {
+    if (!drag) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && pressRef.current) {
+        pressRef.current.cancelled = true
+        setDrag(null)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [drag])
+
+  const columnLabel = (key: string, label: string): string => {
+    if (grouping.kind === 'status') return key === 'canon' ? t('cards.view.status.canon') : t('cards.view.status.draft')
+    return key === '' ? t('cards.view.noValue') : label
+  }
+
+  const onPointerDown = (card: Card) => (e: React.PointerEvent<HTMLElement>) => {
+    if (e.button !== 0) return
+    pressRef.current = { card, startX: e.clientX, startY: e.clientY, active: false, cancelled: false }
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+
+  const onPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const press = pressRef.current
+    if (!press || press.cancelled || readOnly) return
+    if (!press.active && Math.hypot(e.clientX - press.startX, e.clientY - press.startY) < 6) return
+    press.active = true
+    const over = document
+      .elementFromPoint(e.clientX, e.clientY)
+      ?.closest<HTMLElement>('[data-board-column]')
+    setDrag({ cardId: press.card.id, x: e.clientX, y: e.clientY, overKey: over?.dataset.boardColumn ?? null })
+  }
+
+  const finishPress = (cancelled: boolean) => {
+    const press = pressRef.current
+    pressRef.current = null
+    const current = drag
+    setDrag(null)
+    if (!press || cancelled || press.cancelled) return
+    if (!press.active) {
+      onOpenCard(press.card.id)
+      return
+    }
+    if (current && current.overKey !== null) onMoveCard(press.card, current.overKey)
+  }
+
+  const draggedCard = drag ? columns.flatMap((c) => c.cards).find((c) => c.id === drag.cardId) : undefined
+
+  return (
+    <div className="flex min-h-0 flex-1 items-start gap-3 overflow-x-auto pb-1" data-card-board>
+      {columns.map((column) => (
+        <section
+          key={column.key || '__sem-valor__'}
+          data-board-column={column.key}
+          aria-label={columnLabel(column.key, column.label)}
+          className={`flex max-h-full w-80 shrink-0 flex-col rounded-xl border bg-panel/70 ${
+            drag && drag.overKey === column.key ? 'border-accent ring-2 ring-accent' : 'border-line'
+          }`}
+        >
+          <header className="flex items-center gap-2 px-3 py-2.5">
+            <span
+              aria-hidden
+              className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                grouping.kind === 'status'
+                  ? column.key === 'canon'
+                    ? 'bg-emerald-600'
+                    : 'bg-amber-500'
+                  : 'bg-accent'
+              }`}
+            />
+            <h3 className="min-w-0 flex-1 truncate font-serif text-lg">{columnLabel(column.key, column.label)}</h3>
+            <span className="shrink-0 rounded-full bg-raised px-2 py-0.5 text-xs text-muted">{column.cards.length}</span>
+          </header>
+          <ul className="flex min-h-24 flex-col gap-2 overflow-y-auto px-2 pb-2">
+            {column.cards.map((card) => {
+              const type = typeOf(card)
+              const detail = detailOf(card)
+              return (
+                <li key={card.id}>
+                  <article
+                    data-board-card={card.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={t('cards.view.openAria', { title: card.title })}
+                    className={`flex select-none items-center gap-3 rounded-lg border border-line bg-panel p-2.5 text-left shadow-sm ${
+                      readOnly ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'
+                    } ${drag?.cardId === card.id ? 'opacity-40' : ''}`}
+                    onPointerDown={onPointerDown(card)}
+                    onPointerMove={onPointerMove}
+                    onPointerUp={() => finishPress(false)}
+                    onPointerCancel={() => finishPress(true)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        onOpenCard(card.id)
+                      }
+                    }}
+                  >
+                    <CardPhoto card={card} type={type} size={48} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-serif text-base font-medium leading-tight">
+                        {stripSecretText(card.title)}
+                        {card.secret && <span className="ml-1 align-middle font-sans text-xs">{t('cardobject.secret')}</span>}
+                      </span>
+                      {(detail || type) && (
+                        <span className="block truncate text-xs text-muted">
+                          {stripSecretText(detail || type?.name || '')}
+                        </span>
+                      )}
+                    </span>
+                    {grouping.kind !== 'status' && <StatusBadge status={card.status} />}
+                  </article>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      ))}
+      {drag && draggedCard && (
+        <div
+          aria-hidden
+          data-board-ghost
+          className="pointer-events-none fixed z-50 flex w-64 items-center gap-3 rounded-lg border border-accent bg-panel p-2.5 shadow-xl"
+          style={{ left: drag.x - 40, top: drag.y - 24 }}
+        >
+          <CardPhoto card={draggedCard} type={typeOf(draggedCard)} size={40} />
+          <span className="min-w-0 truncate font-serif text-base font-medium">{stripSecretText(draggedCard.title)}</span>
+        </div>
+      )}
+    </div>
+  )
+}

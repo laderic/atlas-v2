@@ -1,11 +1,12 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Book, Card, Chapter, ChapterRevision, TimelineEvent, WorldCalendar } from '@atlas/core'
-import { countWords, findTrigger, formatFantasyDate, normalizeTag, replaceRange, type TextTrigger } from '@atlas/core/browser'
+import { countWords, findTrigger, formatFantasyDate, matchesCardQuery, matchingAlias, normalizeTag, replaceRange, type TextTrigger } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
 import { useChapterAutosave } from '../lib/autosave'
 import { useLocale, useT } from '../store/locale'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
+import { useAutoLinkIndex } from '../store/autoLink'
 import { ConfirmDialog } from './ConfirmDialog'
 import { MentionTextarea, backdropFromPlainText } from './MentionHover'
 import { RepeatedWordsPanel } from './RepeatedWordsPanel'
@@ -46,6 +47,7 @@ function ChapterEditor({
   const locale = useLocale((s) => s.locale)
   const cards = useWorkspace((s) => s.cards)
   const worldTags = useWorkspace((s) => s.tags)
+  const autoLink = useAutoLinkIndex(cards)
   const [text, setText] = useState(chapter.content)
   const [title, setTitle] = useState(chapter.title)
   const [revisions, setRevisions] = useState<ChapterRevision[]>([])
@@ -164,7 +166,7 @@ function ChapterEditor({
 
   /* ---- sugestão ao digitar @ (card) ou # (tag) dentro do texto ---- */
 
-  const triggerCards = trigger?.kind === 'mention' ? cards.filter((c) => c.title.toLowerCase().includes(trigger.query.toLowerCase())).slice(0, 8) : []
+  const triggerCards = trigger?.kind === 'mention' ? cards.filter((c) => matchesCardQuery(c, trigger.query)).slice(0, 8) : []
   const knownTags = [...new Set(worldTags.map((t) => t.tag))]
   const triggerTags = trigger?.kind === 'tag' ? knownTags.filter((t) => t.toLowerCase().includes(trigger.query.toLowerCase())).slice(0, 8) : []
   const triggerTagCreate = trigger?.kind === 'tag' && normalizeTag(trigger.query) !== '' && !knownTags.includes(normalizeTag(trigger.query))
@@ -284,7 +286,7 @@ function ChapterEditor({
           ref={textRef}
           spellCheck
           lang={locale}
-          segments={backdropFromPlainText(text, cards)}
+          segments={backdropFromPlainText(text, cards, { autoLink })}
           onOpenCard={onOpenCard}
           onOpenTag={onOpenTag}
           boxClassName={focus ? 'flex min-h-0 flex-1' : 'flex min-h-64 flex-1 rounded-lg bg-panel'}
@@ -338,6 +340,9 @@ function ChapterEditor({
                       }}
                     >
                       @{c.title}
+                      {matchingAlias(c, trigger.query) && (
+                        <span className="opacity-70"> · {t('cardeditor.aliases')}: {matchingAlias(c, trigger.query)}</span>
+                      )}
                     </button>
                   </li>
                 ))}
@@ -461,7 +466,7 @@ function WorldPanel({ worldId, onInsert }: { worldId: string; onInsert: (text: s
   }, [worldId])
 
   const q = query.trim().toLowerCase()
-  const filteredCards = cards.filter((c) => q === '' || c.title.toLowerCase().includes(q))
+  const filteredCards = cards.filter((c) => matchesCardQuery(c, q))
   const filteredEvents = events.filter((e) => q === '' || e.title.toLowerCase().includes(q) || e.description.toLowerCase().includes(q))
 
   return (

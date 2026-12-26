@@ -1,3 +1,4 @@
+import type { GameTableTab } from '@atlas/core'
 import { useT } from '../store/locale'
 
 /**
@@ -12,9 +13,18 @@ import { useT } from '../store/locale'
  * desabilitados com "Em breve". Tradução e Oficina não entram na barra —
  * o laderic pediu para ignorá-los. Na 0.4.0 entram Linha do tempo,
  * Escrever livros, Eventos (quests/sessões) e Wiki. Na 0.6.1 entram Metas
- * diárias e Rádio (antes desabilitados).
+ * diárias e Rádio (antes desabilitados). Na 0.6.46 as ferramentas de
+ * mesa de RPG (Fichas, Dados e Eventos) saíram da barra e viraram
+ * subabas da seção única Mesa — barra visivelmente menor.
  */
-export type NavSection = 'mundos' | 'cards' | 'mapas' | 'timeline' | 'quadros' | 'escrita' | 'fichas' | 'documentos' | 'dados' | 'pomodoro' | 'metas' | 'radio' | 'galeria' | 'biblioteca' | 'tags' | 'eventos' | 'wiki' | 'estatisticas' | 'revisao' | 'idiomas' | 'importar' | 'configuracoes' | 'sobre'
+export type NavSection = 'mundos' | 'cards' | 'mapas' | 'timeline' | 'quadros' | 'escrita' | 'mesa' | 'documentos' | 'pomodoro' | 'metas' | 'radio' | 'galeria' | 'biblioteca' | 'tags' | 'wiki' | 'estatisticas' | 'revisao' | 'idiomas' | 'importar' | 'configuracoes' | 'sobre'
+
+/**
+ * Atalho de navegação interno: uma seção da barra ou uma subaba da
+ * Mesa (`'mesa:dados'`, `'mesa:fichas'`, `'mesa:missoes'`…) — metas,
+ * tutorial e o "abrir ficha" do card apontam para a subaba certa.
+ */
+export type OpenSection = NavSection | `mesa:${GameTableTab}`
 
 interface NavItem {
   id: NavSection | string
@@ -73,10 +83,13 @@ const WORLD_ITEMS: NavItem[] = [
     icon: icon('M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2Z|M4 19a2 2 0 0 0 2 2h13|M9 7h6'),
   },
   {
-    id: 'fichas',
-    labelKey: 'nav.fichas',
+    // Mesa de RPG (0.6.46): combate/iniciativa, tela do mestre, dados
+    // e geradores, missões e sessões e fichas em subabas internas —
+    // Fichas, Dados e Eventos saíram da barra lateral.
+    id: 'mesa',
+    labelKey: 'nav.mesa',
     available: true,
-    icon: icon('M5 3h14a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z|M10 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z|M3.5 17c.5-2.5 2-4 4-4s3.5 1.5 4 4|M14 8h4|M14 12h4|M14 16h4'),
+    icon: icon('M12 2.5 15.5 6 12 9.5 8.5 6 12 2.5Z|M3 13h18|M5.5 13v7|M18.5 13v7|M3 20h18'),
   },
   {
     // Documentos do mundo para consultar (0.6.21): PDF, Word, texto e imagens.
@@ -84,13 +97,6 @@ const WORLD_ITEMS: NavItem[] = [
     labelKey: 'nav.documentos',
     available: true,
     icon: icon('M8 3h8l4 4v14H8V3Z|M15 3v5h5|M4 7v14h12|M11 12h6|M11 16h6'),
-  },
-  {
-    // Dados (0.6.24): bolinha flutuante com menu radial e histórico.
-    id: 'dados',
-    labelKey: 'nav.dados',
-    available: true,
-    icon: icon('M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9L12 3Z|M12 8.2 15.8 14H8.2L12 8.2Z'),
   },
   {
     id: 'tags',
@@ -118,12 +124,6 @@ const WORLD_ITEMS: NavItem[] = [
     labelKey: 'nav.idiomas',
     available: true,
     icon: icon('M4 5h9|M8.5 3v2c0 4-2.5 7.5-5.5 9|M5.5 8.5c1.5 3 4.5 5.5 7.5 6.5|M13 21l4.5-10L22 21|M14.8 17h5.4'),
-  },
-  {
-    id: 'eventos',
-    labelKey: 'nav.eventos',
-    available: true,
-    icon: icon('M6 2h9l5 5v15H6V2Z|M14 2v6h6|M9 13h6|M9 17h4'),
   },
 ]
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Card, MediaItem } from '@atlas/core'
-import { BOARD_NODE_SIZE_LIMITS, cardBaseImagePath, extractTags } from '@atlas/core/browser'
+import { BOARD_NODE_SIZE_LIMITS, cardBaseImagePath, extractTags, matchesCardQuery } from '@atlas/core/browser'
 import { isPdfMedia, isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { useLocale, useT } from '../store/locale'
@@ -154,7 +154,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
   const filteredCards = useMemo(() => {
     const query = boardSearch.trim().toLowerCase()
     return cards.filter((card) => {
-      if (query && !card.title.toLowerCase().includes(query)) return false
+      if (query && !matchesCardQuery(card, query)) return false
       if (boardTypeFilter && card.typeId !== boardTypeFilter) return false
       if (boardTagFilter && !extractTags(card.content).includes(boardTagFilter)) return false
       return true

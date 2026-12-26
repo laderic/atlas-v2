@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { MapFog, MapPath, MapPin, MapRegion, MapStamp, PathStyle, TerrainGrid, TerrainKind, TerrainPoint, WorldMap } from '@atlas/core'
+import type { MapFog, MapPath, MapPin, MapRegion, MapScale, MapScaleUnit, MapStamp, PathStyle, TerrainGrid, TerrainKind, TerrainPoint, WorldMap } from '@atlas/core'
 import {
   PATH_STYLES,
   TERRAIN_KINDS,
@@ -28,6 +28,15 @@ import {
   terrainCodeForKind,
   paintFog,
   fogHiddenCount,
+  calibrateMapWidth,
+  convertMapScaleUnit,
+  formatDistance,
+  formatTravelTime,
+  mapScaleUnitLabel,
+  measureDistance,
+  niceScaleBar,
+  normalizeMapScale,
+  travelTimes,
   addDraftPoint,
   undoDraftPoint,
   redoDraftPoint,
@@ -40,6 +49,7 @@ import {
   removeRegionPoint,
   translateRegionPoints,
   type RegionEditHistory,
+  matchesCardQuery,
 } from '@atlas/core/browser'
 import { MAP_STAMP_CATEGORIES, stampUrl } from '../lib/mapStamps'
 import { drawMapPath, pathSvgD } from '../lib/mapPathsCanvas'
@@ -246,6 +256,14 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   const [markPoints, setMarkPoints] = useState<TerrainPoint[]>([])
   // Pontos da marcação desfeitos pelo Ctrl+Z (0.6.41), prontos para refazer.
   const [markUndone, setMarkUndone] = useState<TerrainPoint[]>([])
+  // Escala customizável, régua e tempo de viagem (0.6.47): o tamanho
+  // que o usuário define para a largura inteira do mapa, a ferramenta
+  // de medir (rota com vários trechos) e a calibração por trecho.
+  const [mapScale, setMapScale] = useState<MapScale | null>(null)
+  const [scaleDraft, setScaleDraft] = useState({ width: '', unitName: '', walk: '', horse: '', boat: '' })
+  const [measureMode, setMeasureMode] = useState<'ruler' | 'calibrate' | null>(null)
+  const [measurePoints, setMeasurePoints] = useState<{ x: number; y: number }[]>([])
+  const [calibrateKnown, setCalibrateKnown] = useState('')
   /** Uma ferramenta de desenho está na mão (0.3.6): pins, carimbos e
       caminhos não podem roubar o clique — o clique vai para o mapa. */
   const mapToolActive =
@@ -254,7 +272,8 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     terrainKind !== null ||
     terrainEraser ||
     terrainTool === 'bucket' ||
-    terrainTool === 'mark'
+    terrainTool === 'mark' ||
+    measureMode !== null
   const terrainCanvasRef = useRef<HTMLCanvasElement>(null)
   // Posição otimista enquanto um pin/carimbo é arrastado.
   // Mapa aninhado, regiões e névoa (0.6.39): trilha mundo > cidade >
@@ -309,7 +328,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   const pinCards = useMemo(() => {
     const query = pinSearch.trim().toLowerCase()
     return cards.filter((card) => {
-      if (query && !card.title.toLowerCase().includes(query)) return false
+      if (query && !matchesCardQuery(card, query)) return false
       if (pinTypeFilter && card.typeId !== pinTypeFilter) return false
       return true
     })
@@ -360,12 +379,13 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     let cancelled = false
     void (async () => {
       try {
-        const [p, s, pa, rg, fg] = await Promise.all([
+        const [p, s, pa, rg, fg, sc] = await Promise.all([
           safeCall(t('maps.pins.loadError'), () => window.atlas.maps.pins(activeMapId)),
           safeCall(t('maps.stamps.loadError'), () => window.atlas.maps.stamps(activeMapId)),
           safeCall(t('maps.paths.loadError'), () => window.atlas.maps.paths(activeMapId)),
           safeCall(t('maps.pins.loadError'), () => window.atlas.maps.regions(activeMapId)),
           safeCall(t('maps.pins.loadError'), () => window.atlas.maps.fog(activeMapId)),
+          safeCall(t('maps.scale.loadError'), () => window.atlas.maps.scale(activeMapId)),
         ])
         // A grade só existe em mapa desenhado: em mapa de imagem o
         // `terrainGrid` falha — e o erro NÃO pode derrubar os pins e os
@@ -385,6 +405,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
           setPaths(pa)
           setRegions(rg)
           setFog(fg)
+          setMapScale(sc)
           setTerrainGrid(grid)
         }
       } catch {
@@ -424,6 +445,9 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     regionEditDragRef.current = null
     setFogTool(null)
     fogDraftRef.current = null
+    setMeasureMode(null)
+    setMeasurePoints([])
+    setCalibrateKnown('')
     setPan({ x: 0, y: 0 })
     setZoom(1)
     return () => {
@@ -479,6 +503,126 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     ctx.drawImage(tmp, 0, 0)
     ctx.filter = 'none'
   }, [fog, activeMap, readOnly])
+
+  // --- Escala customizável, régua e tempo de viagem (0.6.47) ---
+  // Os campos são texto (dá para digitar "12,5"); a escala que vale
+  // para medir sai do rascunho na hora — mudou o tamanho, a régua e
+  // os tempos recalculam sem esperar salvar. Salva ao sair do campo.
+  const parseScaleNumber = (text: string, fallback: number): number => {
+    const n = Number(text.replace(',', '.'))
+    return Number.isFinite(n) && n > 0 ? n : fallback
+  }
+  const syncScaleDraft = useCallback((scale: MapScale) => {
+    setScaleDraft({
+      width: String(scale.widthValue),
+      unitName: scale.unitName,
+      walk: String(scale.walkPerDay),
+      horse: String(scale.horsePerDay),
+      boat: String(scale.boatCartPerDay),
+    })
+  }, [])
+  useEffect(() => {
+    if (mapScale) syncScaleDraft(mapScale)
+    // Só ao trocar de mapa (ou carregar): salvar não pode reescrever
+    // o campo enquanto o usuário digita o próximo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapScale?.mapId])
+  const effectiveScale: MapScale | null = mapScale
+    ? normalizeMapScale(mapScale.mapId, {
+        ...mapScale,
+        widthValue: parseScaleNumber(scaleDraft.width, mapScale.widthValue),
+        unitName: scaleDraft.unitName,
+        walkPerDay: parseScaleNumber(scaleDraft.walk, mapScale.walkPerDay),
+        horsePerDay: parseScaleNumber(scaleDraft.horse, mapScale.horsePerDay),
+        boatCartPerDay: parseScaleNumber(scaleDraft.boat, mapScale.boatCartPerDay),
+      })
+    : null
+  const persistScale = async (next: MapScale) => {
+    try {
+      const saved = await safeCall(t('maps.scale.saveError'), () => window.atlas.maps.saveScale(next))
+      setMapScale(saved)
+    } catch {
+      // Toast já mostrado; volta ao que estava salvo.
+      if (mapScale) syncScaleDraft(mapScale)
+    }
+  }
+  const commitScaleDraft = () => {
+    if (readOnly || !mapScale || !effectiveScale) return
+    const changed =
+      effectiveScale.widthValue !== mapScale.widthValue ||
+      effectiveScale.unitName !== mapScale.unitName ||
+      effectiveScale.walkPerDay !== mapScale.walkPerDay ||
+      effectiveScale.horsePerDay !== mapScale.horsePerDay ||
+      effectiveScale.boatCartPerDay !== mapScale.boatCartPerDay
+    if (changed) void persistScale(effectiveScale)
+    else syncScaleDraft(mapScale)
+  }
+  const changeScaleUnit = (unit: MapScaleUnit) => {
+    if (readOnly || !effectiveScale) return
+    // Entre unidades conhecidas converte (o mapa continua do mesmo
+    // tamanho de verdade); unidade própria mantém os números.
+    const converted = convertMapScaleUnit(effectiveScale, unit)
+    setMapScale(converted)
+    syncScaleDraft(converted)
+    void persistScale(converted)
+  }
+  const clearOtherToolsForMeasure = () => {
+    setRegionDraft(null)
+    setRegionUndone([])
+    setFogTool(null)
+    setTerrainKind(null)
+    setTerrainEraser(false)
+    setPathStyle(null)
+    setSelectedStampAsset(null)
+    setAddPinMode(false)
+    setPendingPin(null)
+  }
+  const toggleRuler = () => {
+    if (measureMode === 'ruler') {
+      setMeasureMode(null)
+      setMeasurePoints([])
+      return
+    }
+    clearOtherToolsForMeasure()
+    setMeasureMode('ruler')
+  }
+  const toggleCalibrate = () => {
+    if (measureMode === 'calibrate') {
+      setMeasureMode(null)
+      setMeasurePoints([])
+      return
+    }
+    clearOtherToolsForMeasure()
+    setMeasurePoints([])
+    setCalibrateKnown('')
+    setMeasureMode('calibrate')
+  }
+  const applyCalibration = () => {
+    if (readOnly || !activeMap || !effectiveScale || measurePoints.length !== 2) return
+    const known = Number(calibrateKnown.replace(',', '.'))
+    if (!Number.isFinite(known) || known <= 0) return
+    try {
+      const widthValue =
+        Math.round(calibrateMapWidth(measurePoints[0], measurePoints[1], known, activeMap.height / activeMap.width) * 100) / 100
+      const next = { ...effectiveScale, widthValue }
+      setMapScale(next)
+      syncScaleDraft(next)
+      void persistScale(next)
+      // Fica na régua com os mesmos pontos: a distância mostra o
+      // trecho conhecido, conferindo a calibração na hora.
+      setMeasureMode('ruler')
+    } catch {
+      // Pontos iguais: o botão nem devia estar valendo; ignora.
+    }
+  }
+  // Outra ferramenta na mão desliga a régua/calibrar (e vice-versa,
+  // pelo clearOtherToolsForMeasure) — um clique, uma ferramenta.
+  useEffect(() => {
+    if (measureMode && (pathStyle || selectedStampAsset || terrainKind || terrainEraser || addPinMode || regionDraft !== null || fogTool)) {
+      setMeasureMode(null)
+      setMeasurePoints([])
+    }
+  }, [measureMode, pathStyle, selectedStampAsset, terrainKind, terrainEraser, addPinMode, regionDraft, fogTool])
 
   /** Entra no mapa aninhado que o pin abre (0.6.39), guardando a trilha. */
   const openNestedMap = (pin: MapPin) => {
@@ -755,6 +899,19 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
       ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
       return
     }
+    // Régua/calibrar (0.6.47): cada clique marca um ponto da rota
+    // (imagem ou desenhado, com zoom/pan — a posição é relativa).
+    // Calibrar usa só dois pontos: o terceiro começa um trecho novo.
+    if (measureMode && activeMap) {
+      const point = pointFromEvent(e)
+      if (!point) return
+      if (measureMode === 'calibrate') {
+        setMeasurePoints((prev) => (prev.length >= 2 ? [point] : [...prev, point]))
+      } else {
+        setMeasurePoints((prev) => [...prev, point])
+      }
+      return
+    }
     // Caminho (0.3.4): vale em mapa desenhado e de imagem — começa o traçado.
     if (action === 'path' && pathStyle && activeMap) {
       const point = pointFromEvent(e)
@@ -823,7 +980,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     // Ponto sob o cursor: a prévia do carimbo e a da marcação seguem o mouse.
     // A prévia da marcação sempre aparece com a ferramenta ativa (0.3.6):
     // o terreno da marcação nunca é null (`areaTerrainCode`).
-    if (activeMap && (selectedStampAsset || terrainTool === 'mark' || terrainKind || terrainEraser)) {
+    if (activeMap && (selectedStampAsset || terrainTool === 'mark' || terrainKind || terrainEraser || measureMode)) {
       const hover = pointFromEvent(e)
       if (hover) setHoverPoint(hover)
     }
@@ -1247,6 +1404,12 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     const onKeyDown = (ev: KeyboardEvent) => {
       // Esc cancela o desenho aberto — vale mesmo com o foco no nome
       // da região, que é parte do desenho.
+      // Esc cancela a régua/calibrar e limpa a medida (0.6.47).
+      if (ev.key === 'Escape' && measureMode !== null) {
+        setMeasureMode(null)
+        setMeasurePoints([])
+        return
+      }
       if (ev.key === 'Escape' && regionDraft !== null) {
         setRegionDraft(null)
         setRegionUndone([])
@@ -1321,7 +1484,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     // deleteSelectedStamps lê a seleção atual; selectedStampIds/stamps nas
     // dependências mantêm o ouvinte com os valores certos.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [undoMap, activeMap, markPoints, markUndone, regionDraft, regionUndone, regionEdit, selectedStampIds, stamps])
+  }, [undoMap, activeMap, markPoints, markUndone, regionDraft, regionUndone, regionEdit, selectedStampIds, stamps, measureMode])
 
   const zoomAt = (factor: number) => {
     setZoom((z) => Math.min(4, Math.max(0.2, z * factor)))
@@ -2326,6 +2489,162 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
               </nav>
             )}
 
+            {/* Tamanho do mapa, régua e tempo de viagem (0.6.47) */}
+            {effectiveScale && (() => {
+              const aspect = activeMap.height / activeMap.width
+              const distance = measureDistance(measurePoints, effectiveScale, aspect)
+              const times = travelTimes(distance, effectiveScale)
+              const unitLabel = mapScaleUnitLabel(effectiveScale, locale)
+              const numberField = (
+                label: string,
+                value: string,
+                onChange: (v: string) => void,
+                dataAttr: string,
+              ) => (
+                <label className="flex items-center gap-1.5">
+                  {label}
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    className="w-20 rounded bg-raised px-2 py-1.5 outline-none disabled:opacity-60"
+                    value={value}
+                    disabled={readOnly}
+                    aria-label={label}
+                    {...{ [dataAttr]: true }}
+                    onChange={(e) => onChange(e.target.value)}
+                    onBlur={commitScaleDraft}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                    }}
+                  />
+                </label>
+              )
+              return (
+                <div data-map-scale-panel className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-3 py-2 text-sm">
+                  <span className="font-medium">{t('maps.scale.title')}</span>
+                  {numberField(t('maps.scale.width'), scaleDraft.width, (v) => setScaleDraft({ ...scaleDraft, width: v }), 'data-scale-width')}
+                  <select
+                    className="rounded bg-raised px-2 py-1.5 outline-none disabled:opacity-60"
+                    value={effectiveScale.unit}
+                    disabled={readOnly}
+                    aria-label={t('maps.scale.unit')}
+                    data-scale-unit
+                    onChange={(e) => changeScaleUnit(e.target.value as MapScaleUnit)}
+                  >
+                    <option value="km">{t('maps.scale.unit.km')}</option>
+                    <option value="leagues">{t('maps.scale.unit.leagues')}</option>
+                    <option value="miles">{t('maps.scale.unit.miles')}</option>
+                    <option value="custom">{t('maps.scale.unit.custom')}</option>
+                  </select>
+                  {effectiveScale.unit === 'custom' && (
+                    <input
+                      className="w-44 rounded bg-raised px-2 py-1.5 outline-none disabled:opacity-60"
+                      value={scaleDraft.unitName}
+                      disabled={readOnly}
+                      placeholder={t('maps.scale.unitNamePlaceholder')}
+                      aria-label={t('maps.scale.unitName')}
+                      data-scale-unit-name
+                      onChange={(e) => setScaleDraft({ ...scaleDraft, unitName: e.target.value })}
+                      onBlur={commitScaleDraft}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                      }}
+                    />
+                  )}
+                  <span className="mx-1 h-5 w-px bg-line" aria-hidden />
+                  <button
+                    className={`rounded px-3 py-1.5 ${measureMode === 'ruler' ? 'bg-accent text-accent-ink' : 'bg-raised hover:text-accent'}`}
+                    aria-pressed={measureMode === 'ruler'}
+                    data-scale-ruler
+                    onClick={toggleRuler}
+                  >
+                    {t('maps.scale.ruler')}
+                  </button>
+                  {!readOnly && (
+                    <button
+                      className={`rounded px-3 py-1.5 ${measureMode === 'calibrate' ? 'bg-accent text-accent-ink' : 'bg-raised hover:text-accent'}`}
+                      aria-pressed={measureMode === 'calibrate'}
+                      data-scale-calibrate
+                      onClick={toggleCalibrate}
+                    >
+                      {t('maps.scale.calibrate')}
+                    </button>
+                  )}
+                  <button
+                    className="rounded bg-raised px-3 py-1.5 disabled:opacity-50"
+                    disabled={measurePoints.length === 0}
+                    data-scale-clear
+                    onClick={() => setMeasurePoints([])}
+                  >
+                    {t('maps.scale.clear')}
+                  </button>
+                  {measureMode === 'calibrate' && measurePoints.length === 2 && (
+                    <span className="flex items-center gap-1.5">
+                      <label className="flex items-center gap-1.5">
+                        {t('maps.scale.calibrateKnown')}
+                        <input
+                          type="number"
+                          min={0}
+                          step="any"
+                          className="w-20 rounded bg-raised px-2 py-1.5 outline-none"
+                          value={calibrateKnown}
+                          aria-label={t('maps.scale.calibrateKnown')}
+                          data-scale-calibrate-known
+                          onChange={(e) => setCalibrateKnown(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') applyCalibration()
+                          }}
+                        />
+                        {unitLabel}
+                      </label>
+                      <button
+                        className="rounded bg-accent px-3 py-1.5 text-accent-ink disabled:opacity-50"
+                        disabled={!(Number(calibrateKnown.replace(',', '.')) > 0)}
+                        data-scale-calibrate-apply
+                        onClick={applyCalibration}
+                      >
+                        {t('maps.scale.calibrateApply')}
+                      </button>
+                    </span>
+                  )}
+                  <span className="w-full text-xs text-muted">
+                    {measureMode === 'calibrate'
+                      ? t('maps.scale.calibrateHint')
+                      : measureMode === 'ruler'
+                        ? t('maps.scale.rulerHint')
+                        : readOnly
+                          ? t('maps.scale.readOnlyHint')
+                          : t('maps.scale.widthHint')}
+                  </span>
+                  <span className="flex w-full flex-wrap items-center gap-x-4 gap-y-1">
+                    <span className="font-medium">{t('maps.scale.travel')}</span>
+                    {numberField(t('maps.scale.walk'), scaleDraft.walk, (v) => setScaleDraft({ ...scaleDraft, walk: v }), 'data-scale-walk')}
+                    {numberField(t('maps.scale.horse'), scaleDraft.horse, (v) => setScaleDraft({ ...scaleDraft, horse: v }), 'data-scale-horse')}
+                    {numberField(t('maps.scale.boatCart'), scaleDraft.boat, (v) => setScaleDraft({ ...scaleDraft, boat: v }), 'data-scale-boat')}
+                    <span className="text-xs text-muted">{t('maps.scale.speedHint', { unit: unitLabel })}</span>
+                  </span>
+                  {measurePoints.length >= 2 && (
+                    <span className="flex w-full flex-wrap items-center gap-x-4 gap-y-1" data-measure-result>
+                      <span className="font-medium">
+                        {t('maps.scale.distance')}:{' '}
+                        <span data-measure-distance>{formatDistance(distance, effectiveScale, locale)}</span>
+                      </span>
+                      <span>
+                        {t('maps.scale.walk')}: <span data-travel-walk>{formatTravelTime(times.walkDays, locale)}</span>
+                      </span>
+                      <span>
+                        {t('maps.scale.horse')}: <span data-travel-horse>{formatTravelTime(times.horseDays, locale)}</span>
+                      </span>
+                      <span>
+                        {t('maps.scale.boatCart')}: <span data-travel-boat>{formatTravelTime(times.boatCartDays, locale)}</span>
+                      </span>
+                    </span>
+                  )}
+                </div>
+              )
+            })()}
+
             {/* Regiões e névoa (0.6.39) */}
             <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-3 py-2 text-sm">
               <span className="font-medium">{t('maps.regions.title')}</span>
@@ -2705,7 +3024,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                   height: activeMap.height,
                   transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
                   transformOrigin: '0 0',
-                  cursor: addPinMode || selectedStampAsset || terrainKind || terrainEraser ? 'crosshair' : 'grab',
+                  cursor: addPinMode || selectedStampAsset || terrainKind || terrainEraser || measureMode ? 'crosshair' : 'grab',
                   ...(activeMap.kind === 'drawn'
                     ? {
                         backgroundColor: '#e9dcbd',
@@ -3160,7 +3479,81 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                     aria-hidden
                   />
                 )}
+                {/* Régua (0.6.47): linha da rota com a distância escrita,
+                    acima da névoa — no modo jogador medir pode. */}
+                {effectiveScale && measurePoints.length > 0 && (
+                  <svg
+                    className="pointer-events-none absolute inset-0 z-[36] h-full w-full"
+                    width={activeMap.width}
+                    height={activeMap.height}
+                    viewBox={`0 0 ${activeMap.width} ${activeMap.height}`}
+                    data-measure-line
+                    aria-hidden
+                  >
+                    <polyline
+                      points={[...measurePoints, ...(measureMode && hoverPoint ? [hoverPoint] : [])]
+                        .map((p) => `${p.x * activeMap.width},${p.y * activeMap.height}`)
+                        .join(' ')}
+                      fill="none"
+                      stroke="#8a3b12"
+                      strokeWidth={Math.max(2.5, activeMap.width / 420)}
+                      strokeDasharray={measureMode === 'calibrate' ? '10 6' : undefined}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    {measurePoints.map((p, i) => (
+                      <circle
+                        key={i}
+                        cx={p.x * activeMap.width}
+                        cy={p.y * activeMap.height}
+                        r={Math.max(4, activeMap.width / 260)}
+                        fill="#fff7e0"
+                        stroke="#8a3b12"
+                        strokeWidth={2}
+                      />
+                    ))}
+                    {measurePoints.length >= 2 && (
+                      <text
+                        x={measurePoints[measurePoints.length - 1].x * activeMap.width}
+                        y={measurePoints[measurePoints.length - 1].y * activeMap.height - Math.max(12, activeMap.width / 90)}
+                        textAnchor="middle"
+                        fontSize={Math.max(18, activeMap.width / 52)}
+                        fontFamily="Georgia, serif"
+                        fontWeight="bold"
+                        fill="#5c2a0e"
+                        stroke="#f7ecd2"
+                        strokeWidth={5}
+                        paintOrder="stroke"
+                        data-measure-label
+                      >
+                        {formatDistance(
+                          measureDistance(measurePoints, effectiveScale, activeMap.height / activeMap.width),
+                          effectiveScale,
+                          locale,
+                        )}
+                      </text>
+                    )}
+                  </svg>
+                )}
               </div>
+              {effectiveScale && (() => {
+                const bar = niceScaleBar(effectiveScale.widthValue, activeMap.width * zoom)
+                if (!(bar.px > 0)) return null
+                return (
+                  <div
+                    className="pointer-events-none absolute bottom-2 right-3 z-40 rounded bg-panel/85 px-2 py-1 text-center text-xs font-medium text-ink shadow"
+                    data-scale-bar
+                    aria-hidden
+                  >
+                    <div
+                      className="mx-auto border-b-4 border-l-2 border-r-2 border-ink"
+                      style={{ width: bar.px, height: 6 }}
+                      data-scale-bar-segment
+                    />
+                    <span data-scale-bar-label>{formatDistance(bar.value, effectiveScale, locale)}</span>
+                  </div>
+                )
+              })()}
               <p className="pointer-events-none absolute bottom-2 left-3 z-40 text-xs text-muted">
                 {t('maps.footer')}
                 {activeMap.kind === 'drawn' ? t('maps.footer.drawn') : t('maps.footer.image')}

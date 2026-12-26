@@ -7,6 +7,7 @@ import {
   extractTags,
   mentionSummaryText,
   parseInlineMentions,
+  type InlineAutoLinkOptions,
   type InlineSegment,
   setBodyText,
 } from '@atlas/core/browser'
@@ -15,6 +16,7 @@ import { isVideoMedia, mediaUrl } from '../lib/media'
 import { useT } from '../store/locale'
 import { usePlayerMode } from '../store/player'
 import { useWorkspace } from '../store/workspace'
+import { useAutoLinkIndex } from '../store/autoLink'
 
 /**
  * Menção em linha com cartãozinho no hover (0.6.31, pedido do laderic
@@ -186,6 +188,11 @@ export function MentionPopup({
                 {type?.name ?? t('common.noType')}
               </p>
               <p className="font-serif text-lg font-medium leading-tight">{card.title}</p>
+              {(card.aliases ?? []).length > 0 && (
+                <p className="mt-0.5 text-xs text-muted" data-mention-aliases>
+                  {t('mention.aliases', { aliases: card.aliases.join(', ') })}
+                </p>
+              )}
               {card.secret && (
                 <span className="mt-1 inline-block rounded-full bg-raised px-2 py-0.5 text-xs font-medium">
                   {t('mention.secretBadge')}
@@ -320,12 +327,15 @@ export function MentionLink({
   currentCardId,
   onOpenCard,
   onOpenTag,
+  autoLink = false,
 }: {
   target: MentionTarget
   label: string
   currentCardId?: string | null
   onOpenCard: (id: string) => void
   onOpenTag: (tag: string) => void
+  /** Ligação automática (0.6.48): sublinhado pontilhado discreto, sem o azul da @menção. */
+  autoLink?: boolean
 }) {
   const cards = useWorkspace((s) => s.cards)
   const { open, scheduleOpen, scheduleClose, closeNow, enterPopup, leavePopup } = useHoverPopup()
@@ -336,10 +346,13 @@ export function MentionLink({
       <button
         type="button"
         data-mention-link={target.kind}
+        data-autolink-link={autoLink ? '1' : undefined}
         className={
-          target.kind === 'card'
-            ? 'font-medium text-mention underline decoration-1 underline-offset-4 hover:brightness-125'
-            : 'font-medium text-tag underline decoration-dotted underline-offset-4 hover:brightness-125'
+          autoLink
+            ? 'underline decoration-dotted decoration-muted underline-offset-4 hover:brightness-125'
+            : target.kind === 'card'
+              ? 'font-medium text-mention underline decoration-1 underline-offset-4 hover:brightness-125'
+              : 'font-medium text-tag underline decoration-dotted underline-offset-4 hover:brightness-125'
         }
         onMouseEnter={(e) => scheduleOpen(target, e.currentTarget.getBoundingClientRect())}
         onMouseLeave={() => scheduleClose()}
@@ -382,12 +395,23 @@ export function InlineMentionText({
   onOpenTag: (tag: string) => void
 }) {
   const cards = useWorkspace((s) => s.cards)
-  const segments = parseInlineMentions(text, cards)
+  const autoLink = useAutoLinkIndex(cards)
+  const segments = parseInlineMentions(text, cards, { autoLink, excludeCardId: currentCardId })
   return (
     <>
       {segments.map((seg, i) =>
         seg.kind === 'text' ? (
           <span key={i}>{seg.text}</span>
+        ) : seg.kind === 'autolink' ? (
+          <MentionLink
+            key={i}
+            target={{ kind: 'card', cardId: seg.cardId }}
+            label={seg.text}
+            currentCardId={currentCardId}
+            onOpenCard={onOpenCard}
+            onOpenTag={onOpenTag}
+            autoLink
+          />
         ) : seg.kind === 'mention' ? (
           <MentionLink
             key={i}
@@ -423,9 +447,10 @@ export type BackdropSegment = InlineSegment
 
 export function backdropFromPlainText(
   text: string,
-  cards: readonly { id: string; title: string }[],
+  cards: readonly { id: string; title: string; aliases?: readonly string[] }[],
+  opts?: InlineAutoLinkOptions,
 ): BackdropSegment[] {
-  return parseInlineMentions(text, cards)
+  return parseInlineMentions(text, cards, opts)
 }
 
 function BackdropText({ text }: { text: string }) {
@@ -544,6 +569,16 @@ export const MentionTextarea = forwardRef<HTMLTextAreaElement, MentionTextareaPr
                 data-backdrop-mention
                 data-card-id={seg.cardId}
                 className="text-mention underline decoration-1 underline-offset-4"
+              >
+                {seg.text}
+              </span>
+            ) : seg.kind === 'autolink' ? (
+              <span
+                key={i}
+                data-backdrop-mention
+                data-autolink
+                data-card-id={seg.cardId}
+                className="underline decoration-dotted decoration-muted underline-offset-4"
               >
                 {seg.text}
               </span>

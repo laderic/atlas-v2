@@ -1,7 +1,7 @@
 import { formatPomodoroTime, type PomodoroMode } from '@atlas/core/browser'
 import { useT } from '../store/locale'
 import { usePomodoro } from '../store/pomodoro'
-import type { NavSection } from './IconNav'
+import type { OpenSection } from './IconNav'
 
 /**
  * Mini Pomodoro (0.6.2): fica fixo no topo do app, acima de todas as
@@ -15,7 +15,7 @@ import type { NavSection } from './IconNav'
  * Rádio saiu de baixo e veio para cima, no lado oposto ao Pomodoro, no
  * espaço grande que ficava vazio no meio da barra.
  */
-export function MiniPomodoro({ onOpenSection }: { onOpenSection: (section: NavSection) => void }) {
+export function MiniPomodoro({ onOpenSection }: { onOpenSection: (section: OpenSection) => void }) {
   const t = useT()
   const mode = usePomodoro((s) => s.mode)
   const secondsLeft = usePomodoro((s) => s.secondsLeft)

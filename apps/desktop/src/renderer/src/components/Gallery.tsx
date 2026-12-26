@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { cardBaseImagePath, extractTags, plainText, stripSecretText } from '@atlas/core/browser'
+import { cardBaseImagePath, extractTags, matchesCardQuery, plainText, stripSecretText } from '@atlas/core/browser'
 import type { Card } from '@atlas/core'
 import { isVideoMedia, mediaUrl } from '../lib/media'
 import { useLocale, useT } from '../store/locale'
@@ -32,7 +32,7 @@ export function Gallery({ onOpenCard }: { onOpenCard: (id: string) => void }) {
   const visible = useMemo(() => {
     let list = [...cards]
     const q = query.trim().toLowerCase()
-    if (q) list = list.filter((c) => c.title.toLowerCase().includes(q))
+    if (q) list = list.filter((c) => matchesCardQuery(c, q))
     if (typeFilter !== null) {
       list = typeFilter === '' ? list.filter((c) => c.typeId === null) : list.filter((c) => c.typeId === typeFilter)
     }

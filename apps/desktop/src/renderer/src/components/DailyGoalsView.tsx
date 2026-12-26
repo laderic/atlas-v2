@@ -4,7 +4,7 @@ import { goalText } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
 import { useLocale, useT } from '../store/locale'
 import { usePlayerMode } from '../store/player'
-import type { NavSection } from './IconNav'
+import type { OpenSection } from './IconNav'
 import { LoadingState } from './LoadingState'
 
 function formatDay(dateStr: string, locale: string): string {
@@ -21,7 +21,7 @@ function formatDay(dateStr: string, locale: string): string {
  * A virada de dia é percebida sozinha: a tela recarrega a meta a cada
  * minuto, e quando a data muda a meta nova aparece sem precisar reiniciar.
  */
-export function DailyGoalsView({ onOpenSection }: { onOpenSection: (section: NavSection) => void }) {
+export function DailyGoalsView({ onOpenSection }: { onOpenSection: (section: OpenSection) => void }) {
   const t = useT()
   const readOnly = usePlayerMode()
   const locale = useLocale((s) => s.locale)
@@ -114,7 +114,7 @@ export function DailyGoalsView({ onOpenSection }: { onOpenSection: (section: Nav
 
         {!done && (
           <div>
-            <button className="btn btn-primary btn-sm" onClick={() => onOpenSection(goal.section as NavSection)}>
+            <button className="btn btn-primary btn-sm" onClick={() => onOpenSection(goal.section as OpenSection)}>
               {t('goals.ui.goThere')}
             </button>
           </div>

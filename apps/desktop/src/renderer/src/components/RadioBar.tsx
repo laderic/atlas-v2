@@ -3,7 +3,7 @@ import { YOUTUBE_MAX_AUTO_SKIPS, extractYouTubePlayerInfo, youtubeEmbedUrl, yout
 import { useLocale, useT } from '../store/locale'
 import { safeCall } from '../lib/safeApi'
 import { useRadioPlayer } from '../store/radio'
-import type { NavSection } from './IconNav'
+import type { OpenSection } from './IconNav'
 
 /**
  * A barra do Rádio (0.6.1, refeita na 0.6.2, no topo desde a 0.6.5): mini
@@ -64,7 +64,7 @@ function ytErrorKey(code: number, kind: 'playlist' | 'video', skip: boolean): st
   return 'radio.youtube.error.unknown'
 }
 
-export function RadioBar({ onOpenSection }: { onOpenSection: (section: NavSection) => void }) {
+export function RadioBar({ onOpenSection }: { onOpenSection: (section: OpenSection) => void }) {
   const t = useT()
   const locale = useLocale((s) => s.locale)
   const player = useRadioPlayer()

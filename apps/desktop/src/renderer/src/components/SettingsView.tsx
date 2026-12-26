@@ -4,6 +4,7 @@ import { classifyUpdateError, type UpdateState } from '@atlas/core/browser'
 import { LOCALES, translateError, type Locale } from '@atlas/core/locales'
 import { safeCall } from '../lib/safeApi'
 import { useDice } from '../store/dice'
+import { useAutoLink } from '../store/autoLink'
 import { useLocale, useT } from '../store/locale'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
@@ -210,6 +211,33 @@ function DiceSettingsSection() {
   )
 }
 
+/** Ligação automática de nomes/apelidos (0.6.48): desligar some com o sublinhado na hora. */
+function AutoLinkSettingsSection() {
+  const t = useT()
+  const enabled = useAutoLink((s) => s.enabled)
+  return (
+    <section className="card-surface flex flex-wrap items-center gap-4 p-5" aria-label={t('settings.autolink.title')}>
+      <div className="min-w-0 flex-1">
+        <h3 className="font-serif text-lg">{t('settings.autolink.title')}</h3>
+        <p className="mt-1 text-sm text-muted">{t('settings.autolink.description')}</p>
+      </div>
+      <button
+        data-autolink-toggle-settings
+        className={`relative h-8 w-14 shrink-0 rounded-full transition-colors ${enabled ? 'bg-accent' : 'bg-raised'}`}
+        role="switch"
+        aria-checked={enabled}
+        aria-label={t('settings.autolink.title')}
+        onClick={() => void useAutoLink.getState().setEnabled(!enabled)}
+      >
+        <span
+          className="absolute top-1 h-6 w-6 rounded-full bg-panel shadow transition-all"
+          style={{ left: enabled ? 26 : 4 }}
+        />
+      </button>
+    </section>
+  )
+}
+
 export function SettingsView() {
   const t = useT()
   const locale = useLocale((s) => s.locale)
@@ -336,6 +364,8 @@ export function SettingsView() {
           <p className="text-sm text-muted">{t('settings.theme.noWorld')}</p>
         )}
       </section>
+
+      <AutoLinkSettingsSection />
 
       <DiceSettingsSection />
 

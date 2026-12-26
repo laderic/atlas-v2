@@ -1,13 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Book, BookDesign, BookFontFamily, BookPageSize, Chapter, ChapterImage, MediaItem } from '@atlas/core'
+import type { Book, BookCatalog, BookDesign, BookFontFamily, BookPageSize, Chapter, ChapterImage, KdpPaper, KdpTrimId, MediaItem } from '@atlas/core'
 import {
-  BOOK_PAGE_SIZES,
+  KDP_TRIMS,
   MM_PER_PT,
+  bookPageSizeMm,
+  buildCatalogLines,
   coverLayout,
+  ean13Bars,
   estimateSpineMm,
+  formatIsbn,
+  kdpSpineMm,
   layoutBook,
+  normalizeBookCatalog,
   normalizeBookDesign,
+  parseIsbn,
   sanitizeWinAnsi,
+  withKdp,
   type BookPage,
   type CoverLayout,
   type PlacedLine,
@@ -172,6 +180,75 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
   )
 }
 
+/**
+ * Código de barras EAN-13 na prévia da contracapa — as mesmas barras
+ * do PDF/PNG (núcleo), desenhadas em divs na escala da prévia.
+ */
+function BarcodePreview({
+  box,
+  isbn,
+  scale,
+}: {
+  box: { xMm: number; yMm: number; widthMm: number; heightMm: number }
+  isbn: string
+  scale: number
+}) {
+  const padMm = 2
+  const digitSpaceMm = 4
+  const barsX = padMm + digitSpaceMm
+  const moduleMm = (box.widthMm - padMm * 2 - digitSpaceMm) / 95
+  const barsTopMm = padMm + 4
+  const barsHeightMm = box.heightMm - padMm * 2 - 4 - 4.2
+  const digitStyle: React.CSSProperties = {
+    position: 'absolute',
+    bottom: padMm * scale - 8 * MM_PER_PT * scale,
+    fontSize: 8 * MM_PER_PT * scale,
+    lineHeight: 1,
+    fontFamily: FONT_CSS.sans,
+    color: '#000000',
+    transform: 'translateX(-50%)',
+    whiteSpace: 'pre',
+  }
+  return (
+    <div
+      className="absolute bg-white"
+      style={{ left: box.xMm * scale, top: box.yMm * scale, width: box.widthMm * scale, height: box.heightMm * scale }}
+      aria-label={formatIsbn(isbn)}
+      role="img"
+    >
+      <span
+        className="absolute whitespace-pre"
+        style={{
+          left: (box.widthMm / 2) * scale,
+          top: padMm * scale,
+          transform: 'translateX(-50%)',
+          fontSize: 7.5 * MM_PER_PT * scale,
+          lineHeight: 1,
+          fontFamily: FONT_CSS.sans,
+          color: '#000000',
+        }}
+      >
+        {formatIsbn(isbn)}
+      </span>
+      {ean13Bars(isbn).map((bar, i) => (
+        <div
+          key={i}
+          className="absolute bg-black"
+          style={{
+            left: (barsX + bar.xModules * moduleMm) * scale,
+            top: barsTopMm * scale,
+            width: Math.max(1, bar.widthModules * moduleMm * scale),
+            height: (barsHeightMm + (bar.guard ? 1.8 : 0)) * scale,
+          }}
+        />
+      ))}
+      <span style={{ ...digitStyle, left: (padMm + digitSpaceMm / 2) * scale }}>{isbn[0]}</span>
+      <span style={{ ...digitStyle, left: (barsX + 24 * moduleMm) * scale }}>{isbn.slice(1, 7)}</span>
+      <span style={{ ...digitStyle, left: (barsX + 71 * moduleMm) * scale }}>{isbn.slice(7)}</span>
+    </div>
+  )
+}
+
 /* ---------------- seletor de imagem (biblioteca + importar) ---------------- */
 
 type PickerTarget = 'cover' | 'back' | 'chapter'
@@ -276,6 +353,40 @@ function naturalSize(item: MediaItem): Promise<{ width: number; height: number }
   })
 }
 
+/** Desenha o EAN-13 do ISBN num retângulo do canvas (mm → px via `pxPerMm`). */
+function drawEan13Canvas(
+  ctx: CanvasRenderingContext2D,
+  box: { xMm: number; yMm: number; widthMm: number; heightMm: number },
+  isbn: string,
+  pxPerMm: number,
+): void {
+  const X = (mm: number) => mm * pxPerMm
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(X(box.xMm), X(box.yMm), X(box.widthMm), X(box.heightMm))
+  ctx.fillStyle = '#000000'
+  ctx.textAlign = 'center'
+  const padMm = 2
+  const labelSizePx = (7.5 * pxPerMm * 25.4) / 72
+  ctx.font = `${labelSizePx}px ${FONT_CSS.sans}`
+  ctx.textBaseline = 'alphabetic'
+  ctx.fillText(formatIsbn(isbn), X(box.xMm + box.widthMm / 2), X(box.yMm + padMm) + labelSizePx)
+  const digitSpaceMm = 4
+  const barsX = box.xMm + padMm + digitSpaceMm
+  const moduleMm = (box.widthMm - padMm * 2 - digitSpaceMm) / 95
+  const barsTopMm = box.yMm + padMm + 4
+  const barsHeightMm = box.heightMm - padMm * 2 - 4 - 4.2
+  for (const bar of ean13Bars(isbn)) {
+    const heightMm = barsHeightMm + (bar.guard ? 1.8 : 0)
+    ctx.fillRect(X(barsX + bar.xModules * moduleMm), X(barsTopMm), X(bar.widthModules * moduleMm), X(heightMm))
+  }
+  const digitSizePx = (8 * pxPerMm * 25.4) / 72
+  ctx.font = `${digitSizePx}px ${FONT_CSS.sans}`
+  const baseline = X(box.yMm + box.heightMm - padMm)
+  ctx.fillText(isbn[0], X(box.xMm + padMm + digitSpaceMm / 2), baseline)
+  ctx.fillText(isbn.slice(1, 7), X(barsX + 24 * moduleMm), baseline)
+  ctx.fillText(isbn.slice(7), X(barsX + 71 * moduleMm), baseline)
+}
+
 /* ---------------- tela principal ---------------- */
 
 interface DragOverride {
@@ -323,6 +434,11 @@ export function BookDesignView({
   const [design, setDesign] = useState<BookDesign>(() => normalizeBookDesign(book.design))
   const [author, setAuthor] = useState(book.author)
   const [synopsis, setSynopsis] = useState(book.synopsis)
+  // Editorial (0.6.50): ISBN salvo + rascunho do campo, ficha catalográfica.
+  const [isbn, setIsbn] = useState(book.isbn)
+  const [isbnDraft, setIsbnDraft] = useState(book.isbn)
+  const [isbnMessage, setIsbnMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
+  const [catalog, setCatalog] = useState<BookCatalog>(() => normalizeBookCatalog(book.catalog))
   const [coverMediaId, setCoverMediaId] = useState<string | null>(book.coverMediaId)
   const [backMediaId, setBackMediaId] = useState<string | null>(book.backMediaId)
   // Capítulos relidos do banco ao abrir: o texto salvo pelo autosave do
@@ -349,8 +465,10 @@ export function BookDesignView({
   authorRef.current = author
   const synopsisRef = useRef(synopsis)
   synopsisRef.current = synopsis
-  const saveTimers = useRef<{ design?: number; author?: number; synopsis?: number; caption?: number }>({})
-  const pendingSaves = useRef<{ design: boolean; author: boolean; synopsis: boolean }>({ design: false, author: false, synopsis: false })
+  const catalogRef = useRef(catalog)
+  catalogRef.current = catalog
+  const saveTimers = useRef<{ design?: number; author?: number; synopsis?: number; caption?: number; catalog?: number }>({})
+  const pendingSaves = useRef<{ design: boolean; author: boolean; synopsis: boolean; catalog: boolean }>({ design: false, author: false, synopsis: false, catalog: false })
   const fileInputRef = useRef<HTMLInputElement>(null)
   const fileTargetRef = useRef<PickerTarget>('cover')
   const previewRef = useRef<HTMLDivElement>(null)
@@ -429,12 +547,14 @@ export function BookDesignView({
     window.clearTimeout(timers.design)
     window.clearTimeout(timers.author)
     window.clearTimeout(timers.synopsis)
+    window.clearTimeout(timers.catalog)
     const pending = pendingSaves.current
     const patch: Parameters<typeof window.atlas.books.update>[1] = {}
     if (pending.design) patch.design = normalizeBookDesign(designRef.current)
     if (pending.author) patch.author = authorRef.current
     if (pending.synopsis) patch.synopsis = synopsisRef.current
-    pendingSaves.current = { design: false, author: false, synopsis: false }
+    if (pending.catalog) patch.catalog = normalizeBookCatalog(catalogRef.current)
+    pendingSaves.current = { design: false, author: false, synopsis: false, catalog: false }
     if (Object.keys(patch).length === 0) return
     try {
       await saveBookPatch(patch)
@@ -471,6 +591,50 @@ export function BookDesignView({
     saveTimers.current.synopsis = window.setTimeout(() => void flushSaves(), 600)
   }
 
+  const updateCatalog = (mutate: (draft: BookCatalog) => BookCatalog) => {
+    setCatalog((prev) => normalizeBookCatalog(mutate(structuredClone(prev))))
+    pendingSaves.current.catalog = true
+    window.clearTimeout(saveTimers.current.catalog)
+    saveTimers.current.catalog = window.setTimeout(() => void flushSaves(), 600)
+  }
+
+  /**
+   * ISBN: só salva válido (dígito verificador conferido no núcleo);
+   * inválido mostra o aviso e não salva nada. Vazio limpa o ISBN.
+   */
+  const saveIsbn = async () => {
+    const draft = isbnDraft.trim()
+    if (draft === '') {
+      if (isbn !== '') {
+        try {
+          const saved = await saveBookPatch({ isbn: '' })
+          setIsbn(saved.isbn)
+          setIsbnDraft(saved.isbn)
+        } catch {
+          // Toast já mostrado.
+        }
+      }
+      setIsbnMessage(null)
+      return
+    }
+    const parsed = parseIsbn(draft)
+    if (!parsed.ok) {
+      setIsbnMessage({ kind: 'error', text: t('writing.design.isbnInvalid') })
+      return
+    }
+    try {
+      const saved = await saveBookPatch({ isbn: draft })
+      setIsbn(saved.isbn)
+      setIsbnDraft(saved.isbn)
+      setIsbnMessage({
+        kind: 'ok',
+        text: t(parsed.fromIsbn10 ? 'writing.design.isbnConverted' : 'writing.design.isbnOk', { isbn: formatIsbn(saved.isbn) }),
+      })
+    } catch {
+      setIsbnMessage({ kind: 'error', text: t('writing.design.isbnInvalid') })
+    }
+  }
+
   /* -------- paginação e capa (núcleo) -------- */
   const effectiveImages = useMemo(() => {
     if (!dragOverride) return imagesByChapter
@@ -493,10 +657,11 @@ export function BookDesignView({
       chapters: sortedChapters.map((c) => ({ id: c.id, title: c.title, content: c.content })),
       imagesByChapter: effectiveImages,
       design,
-      labels: { toc: t('pdf.book.toc'), chapter: t('pdf.book.chapter') },
+      labels: { toc: t('pdf.book.toc'), chapter: t('pdf.book.chapter'), catalog: t('pdf.book.catalogCip') },
       measure,
+      catalog: { data: catalog, isbn },
     })
-  }, [measure, book.title, author, sortedChapters, effectiveImages, design, t])
+  }, [measure, book.title, author, sortedChapters, effectiveImages, design, t, catalog, isbn])
 
   const layoutRef = useRef(layout)
   layoutRef.current = layout
@@ -506,8 +671,8 @@ export function BookDesignView({
   const pageCount = layout?.pageCount ?? 0
   const cover = useMemo<CoverLayout | null>(() => {
     if (!measure) return null
-    return coverLayout(design, Math.max(1, pageCount), { title: book.title, author, synopsis }, measure)
-  }, [measure, design, pageCount, book.title, author, synopsis])
+    return coverLayout(design, Math.max(1, pageCount), { title: book.title, author, synopsis, isbn }, measure)
+  }, [measure, design, pageCount, book.title, author, synopsis, isbn])
 
   const selectedImage = useMemo(() => {
     if (!selectedImageId) return null
@@ -594,7 +759,7 @@ export function BookDesignView({
       const drag = dragRef.current
       if (!drag) return null
       const s = scaleRef.current
-      const pageSize = BOOK_PAGE_SIZES[designRef.current.pageSize]
+      const pageSize = bookPageSizeMm(designRef.current)
       const last = drag.last
       let next: DragOverride
       if (drag.kind === 'move') {
@@ -776,7 +941,7 @@ export function BookDesignView({
     if (!chapterId) return
     const natural = await naturalSize(item)
     const aspect = natural.width / Math.max(1, natural.height)
-    const pageSize = BOOK_PAGE_SIZES[design.pageSize]
+    const pageSize = bookPageSizeMm(design)
     const contentWidth = pageSize.widthMm - design.marginsMm.inner - design.marginsMm.outer
     const contentHeight = pageSize.heightMm - design.marginsMm.top - design.marginsMm.bottom
     let widthMm = Math.min(55, contentWidth)
@@ -843,7 +1008,7 @@ export function BookDesignView({
 
   /* -------- exportar -------- */
 
-  const runExport = async (kind: 'pdf' | 'epub' | 'coverPdf' | 'coverPng') => {
+  const runExport = async (kind: 'pdf' | 'epub' | 'coverPdf' | 'coverPng' | 'barcodePng') => {
     if (exporting) return
     setExporting(kind)
     try {
@@ -855,10 +1020,14 @@ export function BookDesignView({
         result = await safeCall(t('writing.design.exportError'), () => window.atlas.exports.bookEpub(book.id))
       } else if (kind === 'coverPdf') {
         result = await safeCall(t('writing.design.exportError'), () => window.atlas.exports.bookCoverPdf(book.id))
-      } else {
+      } else if (kind === 'coverPng') {
         const png = await renderCoverPng()
         if (!png) return
         result = await safeCall(t('writing.design.exportError'), () => window.atlas.exports.bookCoverPng(book.id, png))
+      } else {
+        const png = await renderBarcodePng()
+        if (!png) return
+        result = await safeCall(t('writing.design.exportError'), () => window.atlas.exports.bookBarcodePng(book.id, png))
       }
       if (!result.cancelled && result.path) {
         useUi.getState().showToast(t('writing.design.exported', { path: result.path }))
@@ -950,13 +1119,39 @@ export function BookDesignView({
     }
     if (cover.barcode) {
       const b = cover.barcode
-      ctx.fillStyle = '#ffffff'
-      ctx.fillRect(X(b.xMm), X(b.yMm), X(b.widthMm), X(b.heightMm))
-      ctx.fillStyle = '#333333'
-      ctx.font = `${(9 * 300) / 72}px ${FONT_CSS.sans}`
-      ctx.textBaseline = 'middle'
-      ctx.fillText('ISBN', X(b.xMm + b.widthMm / 2), X(b.yMm + b.heightMm / 2))
+      if (b.isbn) {
+        drawEan13Canvas(ctx, b, b.isbn, pxPerMm)
+      } else {
+        ctx.fillStyle = '#ffffff'
+        ctx.fillRect(X(b.xMm), X(b.yMm), X(b.widthMm), X(b.heightMm))
+        ctx.fillStyle = '#333333'
+        ctx.font = `${(9 * 300) / 72}px ${FONT_CSS.sans}`
+        ctx.textBaseline = 'middle'
+        ctx.fillText('ISBN', X(b.xMm + b.widthMm / 2), X(b.yMm + b.heightMm / 2))
+      }
     }
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+    if (!blob) {
+      useUi.getState().showToast(t('writing.design.exportError'))
+      return null
+    }
+    return new Uint8Array(await blob.arrayBuffer())
+  }
+
+  /** Imagem só do código de barras (PNG a 300 dpi, caixinha de 44 × 27 mm). */
+  const renderBarcodePng = async (): Promise<Uint8Array | null> => {
+    if (!isbn) return null
+    const pxPerMm = 300 / 25.4
+    const box = { xMm: 0, yMm: 0, widthMm: 44, heightMm: 27 }
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(box.widthMm * pxPerMm)
+    canvas.height = Math.round(box.heightMm * pxPerMm)
+    const ctx = canvas.getContext('2d')
+    if (!ctx) {
+      useUi.getState().showToast(t('writing.design.exportError'))
+      return null
+    }
+    drawEan13Canvas(ctx, box, isbn, pxPerMm)
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
     if (!blob) {
       useUi.getState().showToast(t('writing.design.exportError'))
@@ -999,8 +1194,8 @@ export function BookDesignView({
     const headerLine: PlacedLine | null = page.header
       ? {
           text: page.header,
-          xMm: page.widthMm / 2,
-          baselineYMm: design.marginsMm.top * 0.55,
+          xMm: page.centerXMm,
+          baselineYMm: (design.kdp.enabled && design.kdp.bleed ? 3.175 : 0) + design.marginsMm.top * 0.55,
           sizePt: 9,
           family: design.fontFamily,
           bold: false,
@@ -1013,8 +1208,8 @@ export function BookDesignView({
       page.folio !== null
         ? {
             text: String(page.folio),
-            xMm: page.widthMm / 2,
-            baselineYMm: page.heightMm - design.marginsMm.bottom * 0.5,
+            xMm: page.centerXMm,
+            baselineYMm: page.heightMm - (design.kdp.enabled && design.kdp.bleed ? 3.175 : 0) - design.marginsMm.bottom * 0.5,
             sizePt: 9.5,
             family: design.fontFamily,
             bold: false,
@@ -1033,6 +1228,13 @@ export function BookDesignView({
         className="relative flex-none bg-white shadow-lg"
         style={{ width: page.widthMm * scale, height: page.heightMm * scale }}
       >
+        {page.boxes.map((box, i) => (
+          <div
+            key={`box${i}`}
+            className="absolute border border-neutral-800"
+            style={{ left: box.xMm * scale, top: box.yMm * scale, width: box.widthMm * scale, height: box.heightMm * scale }}
+          />
+        ))}
         {page.lines.map((line, i) => renderLine(line, `l${i}`))}
         {headerLine && (
           <span
@@ -1242,22 +1444,25 @@ export function BookDesignView({
               </span>
             ),
           )}
-          {cover.barcode && (
-            <div
-              className="absolute flex items-center justify-center bg-white"
-              style={{
-                left: cover.barcode.xMm * scale,
-                top: cover.barcode.yMm * scale,
-                width: cover.barcode.widthMm * scale,
-                height: cover.barcode.heightMm * scale,
-                fontSize: 9 * MM_PER_PT * scale,
-                fontFamily: FONT_CSS.sans,
-                color: '#333333',
-              }}
-            >
-              ISBN
-            </div>
-          )}
+          {cover.barcode &&
+            (cover.barcode.isbn ? (
+              <BarcodePreview box={cover.barcode} isbn={cover.barcode.isbn} scale={scale} />
+            ) : (
+              <div
+                className="absolute flex items-center justify-center bg-white"
+                style={{
+                  left: cover.barcode.xMm * scale,
+                  top: cover.barcode.yMm * scale,
+                  width: cover.barcode.widthMm * scale,
+                  height: cover.barcode.heightMm * scale,
+                  fontSize: 9 * MM_PER_PT * scale,
+                  fontFamily: FONT_CSS.sans,
+                  color: '#333333',
+                }}
+              >
+                ISBN
+              </div>
+            ))}
           {/* Guias: corte (sangria) e dobras dos painéis. */}
           <div
             className="pointer-events-none absolute border border-dashed border-white/50"
@@ -1374,6 +1579,7 @@ export function BookDesignView({
               <select
                 className={inputClass}
                 value={design.pageSize}
+                disabled={design.kdp.enabled}
                 aria-label={t('writing.design.pageSize')}
                 onChange={(e) => updateDesign((d) => ({ ...d, pageSize: e.target.value as BookPageSize }))}
               >
@@ -1388,7 +1594,7 @@ export function BookDesignView({
               <NumberField label={t('writing.design.marginTop')} value={design.marginsMm.top} step={1} min={8} max={60} onChange={(v) => updateDesign((d) => ({ ...d, marginsMm: { ...d.marginsMm, top: v } }))} />
               <NumberField label={t('writing.design.marginBottom')} value={design.marginsMm.bottom} step={1} min={8} max={60} onChange={(v) => updateDesign((d) => ({ ...d, marginsMm: { ...d.marginsMm, bottom: v } }))} />
               <NumberField label={t('writing.design.marginInner')} value={design.marginsMm.inner} step={1} min={8} max={60} onChange={(v) => updateDesign((d) => ({ ...d, marginsMm: { ...d.marginsMm, inner: v } }))} />
-              <NumberField label={t('writing.design.marginOuter')} value={design.marginsMm.outer} step={1} min={8} max={60} onChange={(v) => updateDesign((d) => ({ ...d, marginsMm: { ...d.marginsMm, outer: v } }))} />
+              <NumberField label={t('writing.design.marginOuter')} value={design.marginsMm.outer} step={0.5} min={6} max={60} onChange={(v) => updateDesign((d) => ({ ...d, marginsMm: { ...d.marginsMm, outer: v } }))} />
             </div>
           </Section>
 
@@ -1497,8 +1703,8 @@ export function BookDesignView({
             <Toggle label={t('writing.design.showTitle')} checked={design.cover.showTitle} onChange={(v) => updateDesign((d) => ({ ...d, cover: { ...d.cover, showTitle: v } }))} />
             <Toggle label={t('writing.design.showAuthor')} checked={design.cover.showAuthor} onChange={(v) => updateDesign((d) => ({ ...d, cover: { ...d.cover, showAuthor: v } }))} />
             <div className="grid grid-cols-2 gap-2">
-              <NumberField label={t('writing.design.flap')} value={design.cover.flapMm} step={1} min={0} max={120} onChange={(v) => updateDesign((d) => ({ ...d, cover: { ...d.cover, flapMm: v } }))} />
-              <NumberField label={t('writing.design.bleed')} value={design.cover.bleedMm} step={0.5} min={0} max={10} onChange={(v) => updateDesign((d) => ({ ...d, cover: { ...d.cover, bleedMm: v } }))} />
+              <NumberField label={t('writing.design.flap')} value={design.kdp.enabled ? 0 : design.cover.flapMm} step={1} min={0} max={120} disabled={design.kdp.enabled} onChange={(v) => updateDesign((d) => ({ ...d, cover: { ...d.cover, flapMm: v } }))} />
+              <NumberField label={t('writing.design.bleed')} value={design.kdp.enabled ? 3.175 : design.cover.bleedMm} step={0.5} min={0} max={10} disabled={design.kdp.enabled} onChange={(v) => updateDesign((d) => ({ ...d, cover: { ...d.cover, bleedMm: v } }))} />
             </div>
             <Toggle
               label={t('writing.design.spineAuto')}
@@ -1507,15 +1713,202 @@ export function BookDesignView({
             />
             <NumberField
               label={t('writing.design.spine')}
-              value={design.cover.spineMm ?? estimatedSpine}
+              value={design.kdp.enabled ? kdpSpineMm(Math.max(1, pageCount), design.kdp.paper) : (design.cover.spineMm ?? estimatedSpine)}
               step={0.5}
               min={2}
               max={80}
-              disabled={design.cover.spineMm === null}
+              disabled={design.kdp.enabled || design.cover.spineMm === null}
               onChange={(v) => updateDesign((d) => ({ ...d, cover: { ...d.cover, spineMm: v } }))}
             />
             <p className="text-xs text-muted">{t('writing.design.spineInfo', { mm: fmtMm(cover?.spineMm ?? estimatedSpine), pages: pageCount })}</p>
             <Toggle label={t('writing.design.barcode')} checked={design.cover.barcodeBox} onChange={(v) => updateDesign((d) => ({ ...d, cover: { ...d.cover, barcodeBox: v } }))} />
+          </Section>
+
+          <Section title={t('writing.design.sectionEditorial')}>
+            <Field label={t('writing.design.isbn')}>
+              <input
+                className={inputClass}
+                value={isbnDraft}
+                placeholder={t('writing.design.isbnPlaceholder')}
+                aria-label={t('writing.design.isbn')}
+                onChange={(e) => {
+                  setIsbnDraft(e.target.value)
+                  setIsbnMessage(null)
+                }}
+                onBlur={() => void saveIsbn()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                }}
+              />
+            </Field>
+            <p className="text-xs text-muted">{t('writing.design.isbnHint')}</p>
+            {isbnMessage && (
+              <p className={`text-sm ${isbnMessage.kind === 'error' ? 'text-danger' : 'text-accent'}`} role={isbnMessage.kind === 'error' ? 'alert' : undefined}>
+                {isbnMessage.text}
+              </p>
+            )}
+            <button className={buttonClass} disabled={!isbn || exporting !== null} onClick={() => void runExport('barcodePng')}>
+              {t('writing.design.isbnExportPng')}
+            </button>
+
+            <h4 className="mt-2 font-serif text-base">{t('writing.design.catalogTitle')}</h4>
+            <p className="text-xs text-muted">{t('writing.design.catalogHint')}</p>
+            <Toggle
+              label={t('writing.design.catalogInclude')}
+              checked={catalog.includeInBook}
+              onChange={(v) => updateCatalog((c) => ({ ...c, includeInBook: v }))}
+            />
+            <Field label={t('writing.design.catalogAuthor')}>
+              <input
+                className={inputClass}
+                value={catalog.author}
+                placeholder={author || t('writing.design.authorPlaceholder')}
+                aria-label={t('writing.design.catalogAuthor')}
+                onChange={(e) => updateCatalog((c) => ({ ...c, author: e.target.value }))}
+                onBlur={() => void flushSaves()}
+              />
+            </Field>
+            <Field label={t('writing.design.catalogBookTitle')}>
+              <input
+                className={inputClass}
+                value={catalog.title}
+                placeholder={book.title}
+                aria-label={t('writing.design.catalogBookTitle')}
+                onChange={(e) => updateCatalog((c) => ({ ...c, title: e.target.value }))}
+                onBlur={() => void flushSaves()}
+              />
+            </Field>
+            <Field label={t('writing.design.catalogSubtitle')}>
+              <input
+                className={inputClass}
+                value={catalog.subtitle}
+                aria-label={t('writing.design.catalogSubtitle')}
+                onChange={(e) => updateCatalog((c) => ({ ...c, subtitle: e.target.value }))}
+                onBlur={() => void flushSaves()}
+              />
+            </Field>
+            <div className="grid grid-cols-2 gap-2">
+              <Field label={t('writing.design.catalogCity')}>
+                <input
+                  className={inputClass}
+                  value={catalog.city}
+                  aria-label={t('writing.design.catalogCity')}
+                  onChange={(e) => updateCatalog((c) => ({ ...c, city: e.target.value }))}
+                  onBlur={() => void flushSaves()}
+                />
+              </Field>
+              <Field label={t('writing.design.catalogYear')}>
+                <input
+                  className={inputClass}
+                  value={catalog.year}
+                  placeholder={String(new Date().getFullYear())}
+                  aria-label={t('writing.design.catalogYear')}
+                  onChange={(e) => updateCatalog((c) => ({ ...c, year: e.target.value }))}
+                  onBlur={() => void flushSaves()}
+                />
+              </Field>
+            </div>
+            <Field label={t('writing.design.catalogPublisher')}>
+              <input
+                className={inputClass}
+                value={catalog.publisher}
+                aria-label={t('writing.design.catalogPublisher')}
+                onChange={(e) => updateCatalog((c) => ({ ...c, publisher: e.target.value }))}
+                onBlur={() => void flushSaves()}
+              />
+            </Field>
+            <NumberField
+              label={t('writing.design.catalogPages')}
+              value={catalog.pages}
+              step={1}
+              min={0}
+              max={100000}
+              onChange={(v) => updateCatalog((c) => ({ ...c, pages: Math.floor(v) }))}
+            />
+            <Field label={t('writing.design.catalogSubjects')}>
+              <input
+                className={inputClass}
+                value={catalog.subjects}
+                placeholder={t('writing.design.catalogSubjectsPlaceholder')}
+                aria-label={t('writing.design.catalogSubjects')}
+                onChange={(e) => updateCatalog((c) => ({ ...c, subjects: e.target.value }))}
+                onBlur={() => void flushSaves()}
+              />
+            </Field>
+            <div className="grid grid-cols-2 gap-2">
+              <Field label={t('writing.design.catalogCdd')}>
+                <input
+                  className={inputClass}
+                  value={catalog.cdd}
+                  aria-label={t('writing.design.catalogCdd')}
+                  onChange={(e) => updateCatalog((c) => ({ ...c, cdd: e.target.value }))}
+                  onBlur={() => void flushSaves()}
+                />
+              </Field>
+              <Field label={t('writing.design.catalogCdu')}>
+                <input
+                  className={inputClass}
+                  value={catalog.cdu}
+                  aria-label={t('writing.design.catalogCdu')}
+                  onChange={(e) => updateCatalog((c) => ({ ...c, cdu: e.target.value }))}
+                  onBlur={() => void flushSaves()}
+                />
+              </Field>
+            </div>
+            <div>
+              <span className="text-sm text-muted">{t('writing.design.catalogPreview')}</span>
+              <div className="mt-1 border border-line bg-white p-3 text-[13px] leading-snug text-neutral-900" style={{ fontFamily: FONT_CSS.serif }}>
+                {buildCatalogLines(catalog, isbn, { author, title: book.title }, pageCount).map((line, i) => (
+                  <p key={i} className={line.indent === 1 ? 'ml-8 -indent-4' : undefined}>
+                    {line.text}
+                  </p>
+                ))}
+              </div>
+            </div>
+
+            <h4 className="mt-2 font-serif text-base">{t('writing.design.kdpTitle')}</h4>
+            <Toggle
+              label={t('writing.design.kdpEnable')}
+              checked={design.kdp.enabled}
+              onChange={(v) => updateDesign((d) => withKdp(d, { enabled: v }, Math.max(1, pageCount)))}
+            />
+            {design.kdp.enabled && (
+              <>
+                <Field label={t('writing.design.kdpTrim')}>
+                  <select
+                    className={inputClass}
+                    value={design.kdp.trim}
+                    aria-label={t('writing.design.kdpTrim')}
+                    onChange={(e) => updateDesign((d) => withKdp(d, { trim: e.target.value as KdpTrimId }, Math.max(1, pageCount)))}
+                  >
+                    {KDP_TRIMS.map((trim) => (
+                      <option key={trim.id} value={trim.id}>
+                        {trim.widthIn} × {trim.heightIn} pol ({fmtMm(trim.widthIn * 25.4)} × {fmtMm(trim.heightIn * 25.4)} mm)
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label={t('writing.design.kdpPaper')}>
+                  <select
+                    className={inputClass}
+                    value={design.kdp.paper}
+                    aria-label={t('writing.design.kdpPaper')}
+                    onChange={(e) => updateDesign((d) => withKdp(d, { paper: e.target.value as KdpPaper }, Math.max(1, pageCount)))}
+                  >
+                    <option value="white">{t('writing.design.kdpPaperWhite')}</option>
+                    <option value="cream">{t('writing.design.kdpPaperCream')}</option>
+                  </select>
+                </Field>
+                <Toggle
+                  label={t('writing.design.kdpBleed')}
+                  checked={design.kdp.bleed}
+                  onChange={(v) => updateDesign((d) => withKdp(d, { bleed: v }, Math.max(1, pageCount)))}
+                />
+                <p className="text-xs text-muted">
+                  {t('writing.design.kdpInfo', { spine: fmtMm(kdpSpineMm(Math.max(1, pageCount), design.kdp.paper)), pages: pageCount })}
+                </p>
+              </>
+            )}
           </Section>
 
           <Section title={t('writing.design.sectionImages')}>

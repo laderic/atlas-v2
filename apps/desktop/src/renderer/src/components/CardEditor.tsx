@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Card, CardContent, CardVersion, CharacterSheet, MediaItem, WorldCalendar } from '@atlas/core'
-import { addMention, asDoc, docInlineSegments, cardBaseImagePath, docText, extractTags, findTrigger, inventoryCandidates, inventoryOf, normalizeTag, removeMention, replaceRange, setBodyText, setTags, SHEET_TEMPLATES, templateAppliesToCardType, templateCardTypeNames, type TextTrigger, type TiptapNode } from '@atlas/core/browser'
+import { addMention, asDoc, cleanAliases, docInlineSegments, formatAliases, matchesCardQuery, matchingAlias, segmentAutoLinks, cardBaseImagePath, docText, extractTags, findTrigger, inventoryCandidates, inventoryOf, normalizeTag, removeMention, replaceRange, setBodyText, setTags, SHEET_TEMPLATES, templateAppliesToCardType, templateCardTypeNames, type TextTrigger, type TiptapNode } from '@atlas/core/browser'
 import { useCardAutosave } from '../lib/autosave'
 import { isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
@@ -8,6 +8,7 @@ import { useLocale, useT } from '../store/locale'
 import { useUi } from '../store/ui'
 import { usePlayerMode } from '../store/player'
 import { useWorkspace } from '../store/workspace'
+import { useAutoLinkIndex } from '../store/autoLink'
 import { ConfirmButton, ConfirmDialog } from './ConfirmDialog'
 import { DateFieldInput } from './DateFieldInput'
 import { ImportByLink } from './ImportByLink'
@@ -41,6 +42,9 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
   const textRef = useRef<HTMLTextAreaElement | null>(null)
 
   const [title, setTitle] = useState(card.title)
+  // Apelidos (0.6.48): texto do campo como foi digitado; o que salva
+  // é a lista limpa (separada por vírgula).
+  const [aliasesText, setAliasesText] = useState(() => formatAliases(card.aliases))
   const [doc, setDoc] = useState<CardContent>(card.content)
   const [properties, setProperties] = useState<Record<string, unknown>>(card.properties)
   const [mentions, setMentions] = useState<Card[]>([])
@@ -108,6 +112,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
   }
 
   const type = cardTypes.find((t) => t.id === card.typeId) ?? null
+  const autoLink = useAutoLinkIndex(cards)
   const tags = extractTags(doc)
   const inventory = inventoryOf({ properties } as Card)
   const candidates = inventoryCandidates(cards, cardTypes, card.id).filter((c) => !inventory.includes(c.id))
@@ -146,6 +151,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
 
   useEffect(() => {
     setTitle(card.title)
+    setAliasesText(formatAliases(card.aliases))
     setDoc(card.content)
     setProperties(card.properties)
     setShowCoverLibrary(false)
@@ -259,12 +265,12 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
     await loadLinks()
   }
 
-  const otherCards = cards.filter((c) => c.id !== card.id && c.title.toLowerCase().includes(mentionQuery.toLowerCase()))
+  const otherCards = cards.filter((c) => c.id !== card.id && matchesCardQuery(c, mentionQuery))
 
   /* ---- sugestão ao digitar @ (card) ou # (tag) dentro do texto ---- */
 
   // Cards do mundo filtrados pelo que foi digitado depois do @.
-  const triggerCards = trigger?.kind === 'mention' ? cards.filter((c) => c.id !== card.id && c.title.toLowerCase().includes(trigger.query.toLowerCase())).slice(0, 8) : []
+  const triggerCards = trigger?.kind === 'mention' ? cards.filter((c) => c.id !== card.id && matchesCardQuery(c, trigger.query)).slice(0, 8) : []
   // Tags existentes filtradas + opção de criar a tag digitada.
   const knownTags = [...new Set([...worldTags.map((t) => t.tag), ...tags])]
   const triggerTags = trigger?.kind === 'tag' ? knownTags.filter((t) => t.toLowerCase().includes(trigger.query.toLowerCase())).slice(0, 8) : []
@@ -422,9 +428,33 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
     }
     if (node.type === 'text') {
       // Trecho secreto `||…||` (0.6.28): destacado na leitura do mestre;
-      // no modo jogador ele nem chega aqui (o main já removeu).
+      // no modo jogador ele nem chega aqui (o main já removeu). Fora do
+      // segredo, nome/apelido liga sozinho (0.6.48) — a lista de cards
+      // já vem filtrada, então segredo não liga no modo jogador.
+      const renderAutoLinked = (part: string, partKey: number) =>
+        autoLink ? (
+          <span key={partKey}>
+            {segmentAutoLinks(part, autoLink, { excludeCardId: card.id }).map((seg, j) =>
+              seg.kind === 'autolink' ? (
+                <MentionLink
+                  key={j}
+                  target={{ kind: 'card', cardId: seg.cardId }}
+                  label={seg.text}
+                  currentCardId={card.id}
+                  onOpenCard={onOpenCard}
+                  onOpenTag={onOpenTag}
+                  autoLink
+                />
+              ) : (
+                <span key={j}>{seg.text}</span>
+              ),
+            )}
+          </span>
+        ) : (
+          <span key={partKey}>{part}</span>
+        )
       const parts = (node.text ?? '').split('||')
-      if (parts.length === 1) return <span key={key}>{node.text ?? ''}</span>
+      if (parts.length === 1) return renderAutoLinked(node.text ?? '', key)
       return (
         <span key={key}>
           {parts.map((part, i) =>
@@ -433,7 +463,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
                 🔒 {part}
               </mark>
             ) : (
-              <span key={i}>{part}</span>
+              renderAutoLinked(part, i)
             ),
           )}
         </span>
@@ -587,6 +617,26 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
           </label>
         )}
         </div>
+        {(!readOnly || aliasesText.trim() !== '') && (
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="text-muted">{t('cardeditor.aliases')}</span>
+          <input
+            data-card-aliases
+            className="rounded bg-panel px-3 py-2 outline-none"
+            value={aliasesText}
+            onChange={(e) => {
+              setAliasesText(e.target.value)
+              const aliases = cleanAliases(e.target.value)
+              stage({ aliases })
+              patchCardLocal(card.id, { aliases })
+            }}
+            placeholder={t('cardeditor.aliasesPlaceholder')}
+            aria-label={t('cardeditor.aliases')}
+            readOnly={readOnly}
+          />
+          {!readOnly && <span className="text-xs text-muted">{t('cardeditor.aliasesHint')}</span>}
+        </label>
+        )}
       {type && type.schema.length > 0 && (
         <fieldset className="rounded-lg border border-line p-4" disabled={readOnly}>
           <legend className="px-2 text-sm text-muted">{type.name}</legend>
@@ -756,7 +806,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
           ref={textRef}
           spellCheck
           lang={locale}
-          segments={docInlineSegments(doc)}
+          segments={docInlineSegments(doc, { autoLink, excludeCardId: card.id })}
           currentCardId={card.id}
           onOpenCard={onOpenCard}
           onOpenTag={onOpenTag}
@@ -792,6 +842,9 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
                       }}
                     >
                       @{c.title}
+                      {matchingAlias(c, trigger.query) && (
+                        <span className="opacity-70"> · {t('cardeditor.aliases')}: {matchingAlias(c, trigger.query)}</span>
+                      )}
                     </button>
                   </li>
                 ))}
