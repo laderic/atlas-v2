@@ -365,6 +365,55 @@ export interface QuickMonster {
 }
 
 /**
+ * Quadros livres dos cards (0.6.52, pedido do laderic): além dos
+ * quadros automáticos da visão Quadro (Canon/Rascunho e propriedade
+ * de escolha), a pessoa cria os quadros dela — "Arcos da história",
+ * "Mortos e vivos", "Facções em guerra" — com as colunas que ela
+ * quiser, e arrasta os cards entre elas. O mesmo card pode estar em
+ * quadros diferentes, em colunas diferentes; card sem coluna num
+ * quadro aparece na entrada "Sem coluna". Apagar quadro ou coluna
+ * nunca apaga card nenhum.
+ */
+export interface CustomBoard {
+  id: string
+  worldId: string
+  name: string
+  /** Ordem de criação na lista de quadros do mundo. */
+  seq: number
+  createdAt: number
+  updatedAt: number
+}
+
+/** Uma coluna criada pela pessoa dentro de um quadro livre. */
+export interface CustomBoardColumn {
+  id: string
+  boardId: string
+  name: string
+  /** Ordem da coluna dentro do quadro (reordenável). */
+  seq: number
+  createdAt: number
+  updatedAt: number
+}
+
+/** Em qual coluna de um quadro livre um card está. */
+export interface CustomBoardPlacement {
+  boardId: string
+  cardId: string
+  columnId: string
+  /** Ordem de chegada na coluna. */
+  seq: number
+  updatedAt: number
+}
+
+/** Todos os quadros livres de um mundo, com colunas e posições. */
+export interface CustomBoardsData {
+  worldId: string
+  boards: CustomBoard[]
+  columns: CustomBoardColumn[]
+  placements: CustomBoardPlacement[]
+}
+
+/**
  * Blocos da caixa de informações da Wiki (0.6.29, referência do
  * LegendKeeper que o laderic mandou): além das propriedades do tipo
  * (que aparecem sozinhas), o usuário monta a caixa lateral da página

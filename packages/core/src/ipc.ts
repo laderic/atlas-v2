@@ -4,7 +4,7 @@
  * usa `safeApi` (toast + estado de erro) e nunca deixa uma falha silenciosa
  * virar tela vazia (revisão, item 5).
  */
-import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, BookCatalog, BookDesign, Card, ChapterImage, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, DailyGoalToday, CombatState, DiceRoll, DiceSelectionEntry, GmNotes, QuickMonster, RollTable, RollTableResult, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioRepeatMode, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, WikiBlock, WikiBlockInput, WikiBlockPatch, World, WorldGraph, WorldStatistics, Contradiction, FamilyTree, LanguageLetter, LanguageWord, MapFog, MapRegion, MapScale, WorldCalendar, WorldDocument, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
+import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, BookCatalog, BookDesign, Card, ChapterImage, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, CustomBoardsData, DailyGoalToday, CombatState, DiceRoll, DiceSelectionEntry, GmNotes, QuickMonster, RollTable, RollTableResult, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioRepeatMode, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, WikiBlock, WikiBlockInput, WikiBlockPatch, World, WorldGraph, WorldStatistics, Contradiction, FamilyTree, LanguageLetter, LanguageWord, MapFog, MapRegion, MapScale, WorldCalendar, WorldDocument, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
 import type { BackupReminderState, SaveImportSummary } from './services/backup'
 import type { MarkdownDuplicateMode, MarkdownExportSummary, MarkdownImportSummary } from './services/markdown'
 import type { UpdateState } from './services/updater'
@@ -221,6 +221,16 @@ export const CHANNELS = {
   mesaMonstersUpdate: 'atlas:mesa:monsters-update',
   mesaMonstersRemove: 'atlas:mesa:monsters-remove',
   mesaMonstersSendToCombat: 'atlas:mesa:monsters-send-to-combat',
+  /** Quadros livres dos cards (0.6.52): quadros e colunas da pessoa. */
+  cardBoardsList: 'atlas:card-boards:list',
+  cardBoardsCreate: 'atlas:card-boards:create',
+  cardBoardsRename: 'atlas:card-boards:rename',
+  cardBoardsRemove: 'atlas:card-boards:remove',
+  cardBoardsColumnCreate: 'atlas:card-boards:column-create',
+  cardBoardsColumnRename: 'atlas:card-boards:column-rename',
+  cardBoardsColumnRemove: 'atlas:card-boards:column-remove',
+  cardBoardsColumnMove: 'atlas:card-boards:column-move',
+  cardBoardsMoveCard: 'atlas:card-boards:move-card',
   /** Blocos da caixa de informações da Wiki (0.6.29). */
   wikiBlocksList: 'atlas:wiki-blocks:list',
   wikiBlocksCreate: 'atlas:wiki-blocks:create',
@@ -451,6 +461,26 @@ export interface AtlasApi {
     updateMonster: (id: string, patch: { name?: string; hp?: number; defense?: string; attack?: string; notes?: string }) => Promise<IpcResult<QuickMonster>>
     removeMonster: (id: string) => Promise<IpcResult<void>>
     sendMonsterToCombat: (id: string) => Promise<IpcResult<CombatState>>
+  }
+  /**
+   * Quadros livres dos cards (0.6.52): quadros e colunas criados pela
+   * pessoa na visão Quadro, além dos automáticos. No modo jogador a
+   * leitura sai sem segredo e a escrita é recusada no main.
+   */
+  cardBoards: {
+    /** Quadros, colunas e posições do mundo. */
+    list: (worldId: string) => Promise<IpcResult<CustomBoardsData>>
+    create: (worldId: string, name: string) => Promise<IpcResult<CustomBoardsData>>
+    rename: (boardId: string, name: string) => Promise<IpcResult<CustomBoardsData>>
+    /** Apaga o quadro e as posições dele — card nenhum é apagado. */
+    remove: (boardId: string) => Promise<IpcResult<CustomBoardsData>>
+    createColumn: (boardId: string, name: string) => Promise<IpcResult<CustomBoardsData>>
+    renameColumn: (columnId: string, name: string) => Promise<IpcResult<CustomBoardsData>>
+    /** Apaga a coluna; os cards dela voltam para "Sem coluna". */
+    removeColumn: (columnId: string) => Promise<IpcResult<CustomBoardsData>>
+    moveColumn: (columnId: string, direction: 'left' | 'right') => Promise<IpcResult<CustomBoardsData>>
+    /** Arrasta o card para a coluna, ou para "Sem coluna" com null. */
+    moveCard: (boardId: string, cardId: string, columnId: string | null) => Promise<IpcResult<CustomBoardsData>>
   }
   /** Blocos da caixa de informações da Wiki (0.6.29). */
   wikiBlocks: {
