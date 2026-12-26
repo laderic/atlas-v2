@@ -458,6 +458,41 @@ CREATE INDEX IF NOT EXISTS idx_card_versions_card ON card_versions (card_id, cre
     version: 27,
     sql: `-- v27 (0.6.43): ver ensure0643 em migrations.ts.`,
   },
+  // v28 (0.6.46): Mesa de RPG — combate/iniciativa, notas rápidas da
+  // sessão e fichas rápidas de monstro/NPC por mundo. Quem cria é o
+  // `ensure0646`, em JS, na abertura (inclusive completando/reconstruindo
+  // tabela antiga de mesmo nome sem apagar dado — lições 0.6.40/0.6.43).
+  {
+    version: 28,
+    sql: `-- v28 (0.6.46): ver ensure0646 em migrations.ts.`,
+  },
+  // v29 (0.6.47): escala customizável do mapa (tamanho, unidade e
+  // velocidades de viagem por mapa, tabela `map_scales`). Quem cria é
+  // o `ensure0647`, em JS, na abertura (inclusive completando/
+  // reconstruindo tabela antiga de mesmo nome sem apagar dado —
+  // lições 0.6.40/0.6.43).
+  {
+    version: 29,
+    sql: `-- v29 (0.6.47): ver ensure0647 em migrations.ts.`,
+  },
+  // v30 (0.6.48): apelidos do card (`cards.aliases`, lista em JSON) —
+  // busca e sugestão do `@` pelo apelido e ligação automática do
+  // nome/apelido no texto. Mesmo padrão da v22 (`cards.secret`): o
+  // ALTER entra aqui e o `ensure0648` repete a garantia em toda
+  // abertura, para bancos cujo `user_version` já passou de 30 sem a
+  // coluna (banco antigo restaurado/importado — lição da 0.6.40).
+  {
+    version: 30,
+    sql: `ALTER TABLE cards ADD COLUMN aliases TEXT NOT NULL DEFAULT '[]';`,
+  },
+  // v31 (0.6.50): editorial do livro — `books.isbn` (ISBN-13 só com
+  // dígitos) e `books.catalog` (ficha catalográfica em JSON). Mesmo
+  // padrão da v18: quem cria é o `ensure0650`, em JS, porque banco
+  // antigo pode ainda não ter a tabela `books` quando a migração roda.
+  {
+    version: 31,
+    sql: `-- v31 (0.6.50): ver ensure0650 em migrations.ts.`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -1493,6 +1528,68 @@ const ENSURE_TABLES_0643: Record<string, EnsureTableSpec> = {
       updated_at: 'INTEGER NOT NULL',
     },
   },
+  // Mesa de RPG (0.6.46): mesma garantia — tabela antiga de mesmo nome
+  // com coluna extra NOT NULL sem padrão é reconstruída sem perder linha.
+  combatants: {
+    columns: {
+      id: 'TEXT PRIMARY KEY',
+      world_id: 'TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE',
+      card_id: 'TEXT REFERENCES cards(id) ON DELETE SET NULL',
+      name: 'TEXT NOT NULL',
+      initiative: 'INTEGER',
+      initiative_bonus: 'INTEGER NOT NULL DEFAULT 0',
+      hp_current: 'INTEGER NOT NULL DEFAULT 10',
+      hp_max: 'INTEGER NOT NULL DEFAULT 10',
+      condition: `TEXT NOT NULL DEFAULT ''`,
+      seq: 'INTEGER NOT NULL DEFAULT 0',
+      created_at: 'INTEGER NOT NULL',
+      updated_at: 'INTEGER NOT NULL',
+    },
+    indexes: ['CREATE INDEX IF NOT EXISTS idx_combatants_world ON combatants (world_id, seq)'],
+  },
+  combat_state: {
+    columns: {
+      world_id: 'TEXT PRIMARY KEY REFERENCES worlds(id) ON DELETE CASCADE',
+      round: 'INTEGER NOT NULL DEFAULT 1',
+      current_combatant_id: 'TEXT REFERENCES combatants(id) ON DELETE SET NULL',
+      updated_at: 'INTEGER NOT NULL',
+    },
+  },
+  gm_notes: {
+    columns: {
+      world_id: 'TEXT PRIMARY KEY REFERENCES worlds(id) ON DELETE CASCADE',
+      text: `TEXT NOT NULL DEFAULT ''`,
+      updated_at: 'INTEGER NOT NULL',
+    },
+  },
+  quick_monsters: {
+    columns: {
+      id: 'TEXT PRIMARY KEY',
+      world_id: 'TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE',
+      name: 'TEXT NOT NULL',
+      hp: 'INTEGER NOT NULL DEFAULT 10',
+      defense: `TEXT NOT NULL DEFAULT ''`,
+      attack: `TEXT NOT NULL DEFAULT ''`,
+      notes: `TEXT NOT NULL DEFAULT ''`,
+      created_at: 'INTEGER NOT NULL',
+      updated_at: 'INTEGER NOT NULL',
+    },
+  },
+  // Escala do mapa (0.6.47): mesma garantia — tabela antiga de mesmo
+  // nome com coluna extra NOT NULL sem padrão é reconstruída sem
+  // perder a linha (o tamanho que o usuário já tinha definido fica).
+  map_scales: {
+    columns: {
+      map_id: 'TEXT PRIMARY KEY REFERENCES maps(id) ON DELETE CASCADE',
+      width_value: 'REAL NOT NULL DEFAULT 1000',
+      unit: `TEXT NOT NULL DEFAULT 'km'`,
+      unit_name: `TEXT NOT NULL DEFAULT ''`,
+      walk_per_day: 'REAL NOT NULL DEFAULT 30',
+      horse_per_day: 'REAL NOT NULL DEFAULT 60',
+      boat_cart_per_day: 'REAL NOT NULL DEFAULT 40',
+      updated_at: 'INTEGER NOT NULL',
+    },
+  },
 }
 
 export function ensure0643(db: SqliteDatabase): void {
@@ -1594,4 +1691,196 @@ export function ensure0643(db: SqliteDatabase): void {
   } finally {
     if (fkWasOn) db.pragma('foreign_keys = ON')
   }
+}
+
+/**
+ * Garante a 0.6.46 (migração v28) em qualquer banco: as tabelas da Mesa
+ * de RPG — `combatants` + `combat_state` (iniciativa, rodada e vez),
+ * `gm_notes` (notas rápidas da sessão) e `quick_monsters` (fichas
+ * rápidas de monstro/NPC), tudo por mundo. Idempotente: roda em toda
+ * abertura, no restore de backup e na importação de mundo.
+ *
+ * Banco antigo pode JÁ TER tabela com um desses nomes em outro formato
+ * (sem coluna, ou com coluna extra NOT NULL sem padrão — lições da
+ * 0.6.40 e da 0.6.43): cria o que falta, completa as colunas que
+ * faltam sem apagar dado e, no fim, o `ensure0643` reconstrói no
+ * formato novo qualquer tabela que ainda bloqueie o INSERT novo
+ * (as specs da Mesa entraram no mecanismo de reconstrução).
+ */
+export function ensure0646(db: SqliteDatabase): void {
+  const tableExists = (name: string) =>
+    (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ?`).get(name) as { n: number }).n > 0
+  const columnsOf = (name: string) =>
+    (db.pragma(`table_info(${name})`) as { name: string }[]).map((c) => c.name)
+  const ensureColumns = (table: string, columns: Record<string, string>) => {
+    if (!tableExists(table)) return
+    const cols = columnsOf(table)
+    for (const [name, ddl] of Object.entries(columns)) {
+      if (!cols.includes(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${ddl}`)
+    }
+  }
+
+  db.exec(`CREATE TABLE IF NOT EXISTS combatants (
+  id TEXT PRIMARY KEY,
+  world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  card_id TEXT REFERENCES cards(id) ON DELETE SET NULL,
+  name TEXT NOT NULL,
+  initiative INTEGER,
+  initiative_bonus INTEGER NOT NULL DEFAULT 0,
+  hp_current INTEGER NOT NULL DEFAULT 10,
+  hp_max INTEGER NOT NULL DEFAULT 10,
+  condition TEXT NOT NULL DEFAULT '',
+  seq INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+)`)
+  ensureColumns('combatants', {
+    world_id: `TEXT REFERENCES worlds(id) ON DELETE CASCADE`,
+    card_id: `TEXT REFERENCES cards(id) ON DELETE SET NULL`,
+    name: `TEXT NOT NULL DEFAULT ''`,
+    initiative: `INTEGER`,
+    initiative_bonus: `INTEGER NOT NULL DEFAULT 0`,
+    hp_current: `INTEGER NOT NULL DEFAULT 10`,
+    hp_max: `INTEGER NOT NULL DEFAULT 10`,
+    condition: `TEXT NOT NULL DEFAULT ''`,
+    seq: `INTEGER NOT NULL DEFAULT 0`,
+    created_at: `INTEGER NOT NULL DEFAULT 0`,
+    updated_at: `INTEGER NOT NULL DEFAULT 0`,
+  })
+
+  db.exec(`CREATE TABLE IF NOT EXISTS combat_state (
+  world_id TEXT PRIMARY KEY REFERENCES worlds(id) ON DELETE CASCADE,
+  round INTEGER NOT NULL DEFAULT 1,
+  current_combatant_id TEXT REFERENCES combatants(id) ON DELETE SET NULL,
+  updated_at INTEGER NOT NULL
+)`)
+  ensureColumns('combat_state', {
+    round: `INTEGER NOT NULL DEFAULT 1`,
+    current_combatant_id: `TEXT REFERENCES combatants(id) ON DELETE SET NULL`,
+    updated_at: `INTEGER NOT NULL DEFAULT 0`,
+  })
+
+  db.exec(`CREATE TABLE IF NOT EXISTS gm_notes (
+  world_id TEXT PRIMARY KEY REFERENCES worlds(id) ON DELETE CASCADE,
+  text TEXT NOT NULL DEFAULT '',
+  updated_at INTEGER NOT NULL
+)`)
+  ensureColumns('gm_notes', {
+    text: `TEXT NOT NULL DEFAULT ''`,
+    updated_at: `INTEGER NOT NULL DEFAULT 0`,
+  })
+
+  db.exec(`CREATE TABLE IF NOT EXISTS quick_monsters (
+  id TEXT PRIMARY KEY,
+  world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  hp INTEGER NOT NULL DEFAULT 10,
+  defense TEXT NOT NULL DEFAULT '',
+  attack TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+)`)
+  ensureColumns('quick_monsters', {
+    world_id: `TEXT REFERENCES worlds(id) ON DELETE CASCADE`,
+    name: `TEXT NOT NULL DEFAULT ''`,
+    hp: `INTEGER NOT NULL DEFAULT 10`,
+    defense: `TEXT NOT NULL DEFAULT ''`,
+    attack: `TEXT NOT NULL DEFAULT ''`,
+    notes: `TEXT NOT NULL DEFAULT ''`,
+    created_at: `INTEGER NOT NULL DEFAULT 0`,
+    updated_at: `INTEGER NOT NULL DEFAULT 0`,
+  })
+
+  // Tabela antiga com coluna extra NOT NULL sem padrão (ou chave
+  // diferente) bloqueando o INSERT novo: reconstrói preservando linhas.
+  ensure0643(db)
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_combatants_world ON combatants (world_id, seq)`)
+}
+
+/**
+ * Garante a 0.6.47 (migração v29) em qualquer banco: a tabela
+ * `map_scales` — tamanho customizável do mapa (quanto a largura
+ * inteira mede), unidade (km/léguas/milhas/própria) e velocidades de
+ * viagem por dia, uma linha por mapa. Idempotente: roda em toda
+ * abertura, no restore de backup e na importação de mundo.
+ *
+ * Banco antigo sem a tabela: mapa sem linha usa o padrão na leitura,
+ * nada quebra. Tabela antiga de mesmo nome em outro formato (sem
+ * coluna, ou com coluna extra NOT NULL sem padrão — lições da 0.6.40
+ * e da 0.6.43): completa as colunas que faltam sem apagar dado e, no
+ * fim, o `ensure0643` reconstrói no formato novo se ainda bloquear o
+ * INSERT novo (a spec entrou no mecanismo de reconstrução).
+ */
+export function ensure0647(db: SqliteDatabase): void {
+  const tableExists = (name: string) =>
+    (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ?`).get(name) as { n: number }).n > 0
+  const columnsOf = (name: string) =>
+    (db.pragma(`table_info(${name})`) as { name: string }[]).map((c) => c.name)
+
+  db.exec(`CREATE TABLE IF NOT EXISTS map_scales (
+  map_id TEXT PRIMARY KEY REFERENCES maps(id) ON DELETE CASCADE,
+  width_value REAL NOT NULL DEFAULT 1000,
+  unit TEXT NOT NULL DEFAULT 'km',
+  unit_name TEXT NOT NULL DEFAULT '',
+  walk_per_day REAL NOT NULL DEFAULT 30,
+  horse_per_day REAL NOT NULL DEFAULT 60,
+  boat_cart_per_day REAL NOT NULL DEFAULT 40,
+  updated_at INTEGER NOT NULL
+)`)
+  if (tableExists('map_scales')) {
+    const cols = columnsOf('map_scales')
+    const missing: Record<string, string> = {
+      width_value: `REAL NOT NULL DEFAULT 1000`,
+      unit: `TEXT NOT NULL DEFAULT 'km'`,
+      unit_name: `TEXT NOT NULL DEFAULT ''`,
+      walk_per_day: `REAL NOT NULL DEFAULT 30`,
+      horse_per_day: `REAL NOT NULL DEFAULT 60`,
+      boat_cart_per_day: `REAL NOT NULL DEFAULT 40`,
+      updated_at: `INTEGER NOT NULL DEFAULT 0`,
+    }
+    for (const [name, ddl] of Object.entries(missing)) {
+      if (!cols.includes(name)) db.exec(`ALTER TABLE map_scales ADD COLUMN ${name} ${ddl}`)
+    }
+  }
+
+  // Tabela antiga com coluna extra NOT NULL sem padrão (ou chave
+  // diferente) bloqueando o INSERT novo: reconstrói preservando linhas.
+  ensure0643(db)
+}
+
+/**
+ * Garante a 0.6.48 (migração v30) em qualquer banco: a coluna
+ * `cards.aliases` (apelidos do card, lista em JSON). Idempotente:
+ * roda em toda abertura, no restore de backup e na importação de
+ * mundo. Card antigo nasce sem apelido (`'[]'`); banco sem a tabela
+ * `cards` ainda (estilo v1) não quebra — a coluna entra quando a
+ * tabela existir, na próxima abertura.
+ */
+export function ensure0648(db: SqliteDatabase): void {
+  const tableExists =
+    (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'cards'`).get() as { n: number }).n > 0
+  if (!tableExists) return
+  const cols = db.pragma('table_info(cards)') as { name: string }[]
+  if (!cols.some((c) => c.name === 'aliases')) {
+    db.exec(`ALTER TABLE cards ADD COLUMN aliases TEXT NOT NULL DEFAULT '[]'`)
+  }
+}
+
+/**
+ * Garante a 0.6.50 (migração v31) em qualquer banco: as colunas
+ * `books.isbn` (ISBN-13 só com dígitos, '' = sem ISBN) e
+ * `books.catalog` (ficha catalográfica em JSON). Idempotente: roda em
+ * toda abertura, no restore de backup e na importação de mundo, depois
+ * do `ensurePhase3Tables`/`ensure0617`. Livro antigo nasce sem ISBN e
+ * sem ficha; banco sem a tabela `books` ainda não quebra.
+ */
+export function ensure0650(db: SqliteDatabase): void {
+  const tableExists =
+    (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'books'`).get() as { n: number }).n > 0
+  if (!tableExists) return
+  const cols = db.pragma('table_info(books)') as { name: string }[]
+  const has = (name: string) => cols.some((c) => c.name === name)
+  if (!has('isbn')) db.exec(`ALTER TABLE books ADD COLUMN isbn TEXT NOT NULL DEFAULT ''`)
+  if (!has('catalog')) db.exec(`ALTER TABLE books ADD COLUMN catalog TEXT`)
 }

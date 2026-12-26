@@ -22,6 +22,10 @@ import {
   ensure0639,
   ensure0642,
   ensure0643,
+  ensure0646,
+  ensure0647,
+  ensure0648,
+  ensure0650,
   ensure061Tables,
   ensure062,
   ensure068,
@@ -128,6 +132,14 @@ export function initializeDatabase(db: SqliteDatabase): void {
   // Símbolo próprio da palavra do dicionário (0.6.42).
   ensure0642(db)
   ensure0643(db)
+  // Mesa de RPG: combate/iniciativa, notas e fichas rápidas (0.6.46).
+  ensure0646(db)
+  // Escala customizável do mapa, régua e tempo de viagem (0.6.47).
+  ensure0647(db)
+  // Apelidos do card e ligação automática (0.6.48).
+  ensure0648(db)
+  // Editorial do livro: ISBN e ficha catalográfica (0.6.50).
+  ensure0650(db)
   if (!checkIntegrity(db)) {
     throw new IntegrityError()
   }
