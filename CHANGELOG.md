@@ -10,6 +10,25 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.52 — Quadros livres dos cards (2026-12-26)
+
+### Novo
+
+- **Criar quadros novos na visão Quadro dos Cards** (pedido do laderic: "na parte de quadros deixe que possa criar quadros novos na parte de cards, aí a pessoa pode organizar em quadros que ela quer"): botão **+ Novo quadro** com o nome que a pessoa quiser — "Arcos da história", "Mortos e vivos", "Facções em guerra" — **vários quadros por mundo**, trocando entre eles no seletor **Quadro**, com **renomear** e **apagar** (com confirmação, **sem apagar card nenhum**). O quadro escolhido fica lembrado, como a visão.
+- **Colunas que a pessoa cria** dentro de cada quadro (**+ Nova coluna**), com nome próprio, **renomear, apagar e reordenar** (setas ← → no cabeçalho). **Arrastar um cartão entre as colunas salva em qual coluna ele está naquele quadro** — e o **mesmo card pode estar em quadros diferentes, em colunas diferentes**, ao mesmo tempo. Card novo ou ainda não organizado aparece na entrada **Sem coluna**, pronto para arrastar; apagar uma coluna devolve os cards dela para Sem coluna.
+- Os **quadros automáticos continuam como estão**: Rascunho/Canon e o agrupamento por propriedade de escolha seguem no mesmo seletor, ao lado dos quadros livres.
+- **Modo jogador**: os quadros livres aparecem só para leitura — sem criar, renomear, apagar nem arrastar (arrastar e soltar longe também não abre o card sem querer), card secreto fora e nome de quadro/coluna limpo de trecho secreto. A escrita é travada também no processo principal, e a cópia do jogador leva os quadros sem posição de card secreto.
+- Save do mundo e backup carregam quadros, colunas e posições; save antigo importa sem quadro nenhum; migração v32 com ensure idempotente (banco antigo, inclusive tabela de mesmo nome em formato velho, abre sem perder nada). No celular, núcleo e banco compatíveis (os quadros viajam), sem tela nova por enquanto.
+- **Tutorial**: o passo dos Cards explica os quadros livres.
+
+### Limitações
+
+- A ordem dos cartões dentro da coluna é a ordem em que foram arrastados para ela; não dá para reordenar cartão dentro da mesma coluna arrastando (soltar na mesma coluna manda para o fim). Quadros são por mundo e a tela nova é só no PC por enquanto.
+
+### Testes
+
+- Núcleo 793/793 (10 novos em `v0652.test.ts`: criar vários quadros/colunas, renomear, reordenar, apagar sem apagar card, mesmo card em dois quadros, Sem coluna, modo jogador sem posição de segredo, save carregando, cópia do jogador filtrada, save antigo importando, banco antigo hostil), mobile 60/60, typechecks desktop/mobile e `build:core` verdes. Sonda no app empacotado com gestos reais de mouse/teclado 21/21: criar quadro e colunas pela tela, arrastar cards, mesmo card em outro quadro, trocar de quadro, renomear/reordenar/apagar coluna, reabrir com tudo salvo e modo jogador sem segredo, sem criar e sem arrastar.
+
 ## 0.6.51 — Cards só com cards; Galeria sem aba própria (2026-12-26)
 
 ### Alterado

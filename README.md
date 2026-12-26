@@ -129,7 +129,12 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   como número, card ligado pelo nome). No **Quadro**, colunas
   **Rascunho e Canon** com cartões de foto: **arrastar para a outra
   coluna muda o status e salva na hora**; com um tipo que tem
-  propriedade de escolha, dá para **agrupar por ela**. Na **Galeria**,
+  propriedade de escolha, dá para **agrupar por ela**; e dá para
+  **criar quadros seus (0.6.52)** — nome e colunas próprios ("Arcos da
+  história", "Mortos e vivos"), vários por mundo, arrastando os cards
+  entre as colunas, com o mesmo card em quadros diferentes e uma
+  entrada **Sem coluna** para quem ainda não foi organizado. Apagar
+  quadro ou coluna nunca apaga card. Na **Galeria**,
   grade de fotos com nome e tipo. As três buscam por **nome ou
   apelido** e filtram por **tipo, tag e status**; clicar abre o card.
   No modo jogador, segredo não aparece e o Quadro não arrasta.
@@ -727,7 +732,12 @@ Drive, with no account and no server.
   linked cards by name). The **Board** has **Draft and Canon**
   columns with photo cards: **dragging to the other column changes
   the status and saves right away**; with a type that has a choice
-  property, you can **group by it**. The **Gallery** is a photo grid
+  property, you can **group by it**; and you can **create your own
+  boards (0.6.52)** — your own name and columns ("Story arcs", "Dead
+  and alive"), several per world, dragging cards between columns,
+  with the same card on different boards and a **No column** entry
+  for whatever is not organized yet. Deleting a board or column
+  never deletes a card. The **Gallery** is a photo grid
   with name and type. All three search by **name or alias** and
   filter by **type, tag and status**; clicking opens the card. In
   player mode, secrets never show and the Board does not drag.
