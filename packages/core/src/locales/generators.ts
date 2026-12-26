@@ -1,4 +1,4 @@
-/** Geradores e tabelas próprias (0.6.27): seção na aba Dados. */
+/** Geradores e tabelas próprias (0.6.27): seção na subaba Dados e geradores da Mesa. */
 
 export const ptGenerators = {
   'gen.title': 'Geradores e tabelas',

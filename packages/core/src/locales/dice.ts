@@ -48,7 +48,7 @@ export const ptDice = {
   'dice.when': '{date} às {time}',
   'dice.modifierLabel': 'modificador {modifier}',
   'dice.settingsTitle': 'Sistema de dados',
-  'dice.settingsDescription': 'Uma bolinha flutuante sobre a tela para jogar dados de RPG (d20, d12, d10, d8, d6, d4, d100 e os dados especiais do Assimilação, de sucesso, fracasso e mudança) sem sair do Atlas. O histórico fica na aba Dados do mundo.',
+  'dice.settingsDescription': 'Uma bolinha flutuante sobre a tela para jogar dados de RPG (d20, d12, d10, d8, d6, d4, d100 e os dados especiais do Assimilação, de sucesso, fracasso e mudança) sem sair do Atlas. O histórico fica na subaba Dados e geradores da Mesa do mundo.',
   'dice.sound': 'Som dos dados',
   'dice.soundHint': 'Os dados fazem barulho ao cair, bater uns nos outros e rolar. Desligado, a jogada é silenciosa. A escolha fica salva.',
 } as const
@@ -101,7 +101,7 @@ export const enDice = {
   'dice.when': '{date} at {time}',
   'dice.modifierLabel': 'modifier {modifier}',
   'dice.settingsTitle': 'Dice system',
-  'dice.settingsDescription': 'A small floating ball over the screen to roll RPG dice (d20, d12, d10, d8, d6, d4, d100 and the Assimilação special dice of success, failure and change) without leaving Atlas. The history lives in the world Dice tab.',
+  'dice.settingsDescription': 'A small floating ball over the screen to roll RPG dice (d20, d12, d10, d8, d6, d4, d100 and the Assimilação special dice of success, failure and change) without leaving Atlas. The history lives on the Dice and generators subtab of the Game table for the world.',
   'dice.sound': 'Dice sound',
   'dice.soundHint': 'The dice clatter as they fall, hit each other and roll. Off, rolls are silent. The choice is saved.',
 } as const

@@ -31,6 +31,9 @@ export const ptSettings = {
   'settings.dataDir.resetError': 'Não foi possível voltar para a pasta padrão',
   'settings.dataDir.migrated': 'Dados migrados ({count} arquivos) — reiniciando o app na nova pasta…',
   'settings.dataDir.migratedBack': 'Dados migrados de volta ({count} arquivos) — reiniciando o app…',
+  'settings.autolink.title': 'Ligação automática de nomes',
+  'settings.autolink.description':
+    'Nome ou apelido de um card escrito no texto (card, capítulo e Wiki) ganha um sublinhado pontilhado discreto: passar o mouse abre o cartãozinho e clicar abre o card, sem precisar do @. Desligar tira o sublinhado na hora — a busca e a sugestão do @ pelo apelido continuam valendo.',
   'settings.search.title': 'Busca',
   'settings.search.description':
     'Se a busca parar de achar cards que existem, o índice pode ter dessincronizado. Reconstruir refaz o índice do zero — não apaga nada, só reindexa todos os cards.',
@@ -112,6 +115,9 @@ export const enSettings = {
   'settings.dataDir.resetError': 'Could not go back to the default folder',
   'settings.dataDir.migrated': 'Data migrated ({count} files) — restarting the app in the new folder…',
   'settings.dataDir.migratedBack': 'Data migrated back ({count} files) — restarting the app…',
+  'settings.autolink.title': 'Automatic name linking',
+  'settings.autolink.description':
+    'A card name or alias written in text (card, chapter and Wiki) gets a discreet dotted underline: hovering opens its little card and clicking opens the card, no @ needed. Turning it off removes the underline right away — search and the @ suggestion by alias keep working.',
   'settings.search.title': 'Search',
   'settings.search.description':
     'If search stops finding cards that exist, the index may be out of sync. Rebuilding recreates the index from scratch — it deletes nothing, it only reindexes all cards.',
