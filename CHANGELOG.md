@@ -10,6 +10,18 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.51 — Cards só com cards; Galeria sem aba própria (2026-12-26)
+
+### Alterado
+
+- **Seção Cards é só cards** (print e pedido do laderic): ao abrir os Cards, a home do mundo não aparece mais junto — sem banner, mapa em destaque, Fixados e grafo ocupando a tela. Ficam só as visões **Lista | Tabela | Quadro | Galeria** ocupando a tela, como na imagem aprovada; na Lista, sem card selecionado, o painel ao lado só convida a escolher um card. A home continua inteira na seção **Mundos**.
+- **Galeria sem aba própria na barra lateral**: a aba Galeria de baixo saiu (barra menor, como ele vem pedindo) e a galeria fica como **opção de visualização dos cards**, na aba Galeria da seção Cards. A tela antiga era a grade de cards — a mesma coisa — e foi removida sem perder função: **gerenciar mídia** (enviar, renomear, mover e apagar imagem) continua na **Biblioteca de mídia**, que segue na barra.
+- **Tutorial**: o passo dos Cards explica a organização nova (Cards só com cards, home nos Mundos, Galeria como visão).
+
+### Testes
+
+- Núcleo 783/783 (3 novos em `v0651.test.ts`), mobile 60/60, typechecks desktop/mobile e `build:core` verdes. Sonda no app empacotado com cliques reais 18/18: barra sem Galeria e com Biblioteca, home intacta nos Mundos, Cards sem banner/Fixados/grafo e com as 4 visões, Galeria em grade abrindo o card, Biblioteca alcançável e home de volta ao clicar em Mundos.
+
 ## 0.6.50 — Editorial brasileiro: ISBN, ficha catalográfica e molde KDP (2026-12-25)
 
 ### Novo

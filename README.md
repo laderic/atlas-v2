@@ -121,8 +121,6 @@ ano opcional), que alimenta os aniversários da linha do tempo.
 - **Fixar:** a estrela fixa o card na home do mundo.
 - **Imprimir ficha:** imprime o card limpo (nome, capa, tipo, propriedades,
   texto, tags, inventário e menções) em PDF, sem a interface do app.
-- **Galeria:** grade com todos os cards do mundo, com capa, filtros por
-  tipo e por tag, busca e ordenação.
 - **Tabela, Quadro e Galeria dos cards (0.6.49):** na seção de Cards,
   abas **Lista | Tabela | Quadro | Galeria** (a Lista é a de sempre e
   a escolha fica lembrada). Na **Tabela**, foto circular, nome e as
@@ -135,6 +133,10 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   grade de fotos com nome e tipo. As três buscam por **nome ou
   apelido** e filtram por **tipo, tag e status**; clicar abre o card.
   No modo jogador, segredo não aparece e o Quadro não arrasta.
+  A seção de Cards é só cards (0.6.51): a home do mundo — banner,
+  mapa em destaque, Fixados e grafo — fica na seção **Mundos**, e a
+  Galeria não tem aba própria na barra lateral; gerenciar imagens
+  continua na **Biblioteca de mídia**.
 
 ### Mapas
 
@@ -729,6 +731,10 @@ Drive, with no account and no server.
   with name and type. All three search by **name or alias** and
   filter by **type, tag and status**; clicking opens the card. In
   player mode, secrets never show and the Board does not drag.
+  The Cards section is cards only (0.6.51): the world home — banner,
+  featured map, Pinned and the graph — lives in the **Worlds**
+  section, and the Gallery has no sidebar tab of its own; managing
+  images stays in the **Media library**.
 - **Maps:** image maps with pins linked to cards (the pin shows the card's
   cover), and drawn parchment maps with a terrain brush whose coastline forms itself as you paint land, 100 hand-drawn
   stamps in 10 categories, freehand paths, and PNG export.
