@@ -10,6 +10,56 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.57 — Fichas: modelos completos (2026-12-26)
+
+### Novo
+
+- **Quatro modelos completos** ao lado dos de sempre, já montados com recurso, caixinhas, tabela, calculado e botão de rolar — só preencher (inspirados nos jeitos das 5 fichas que o laderic mandou, sem copiar arte nem texto de nenhum sistema):
+  - **Herói clássico**: identidade, seis atributos, PV/PM, **Defesa calculada** (10 + Destreza), Iniciativa com 🎲, tabela de perícias e de ataques rolando d20 com o bônus da linha, equipamento.
+  - **Investigador de horror**: Corpo/Mente/Presença, Vida, **Sanidade**, Esforço em caixinhas, perícias de investigação e **condições marcáveis** (Ferido, Abalado, Exausto).
+  - **Exploração simples**: Vida, **Provisões e Tochas em caixinhas**, perícias rolando d6, equipamento com espaços e mapa/rumos.
+  - **Personagem narrativo**: traços e vínculos em tabela, **Fôlego** e **Pontos de história** em caixinhas, aparência/personalidade/objetivo.
+- Em inglês, os modelos nascem traduzidos por inteiro — nomes, colunas, linhas das tabelas e até a conta da Defesa apontando para o campo certo (10 + Dexterity). **Tutorial**: o passo das Fichas apresenta os modelos completos.
+
+### Testes
+
+- Núcleo 826/826 (7 novos em `v0657.test.ts`: os 4 modelos ao lado dos antigos sem seção vazia, herói usando recurso/calculado/tabela/rolagem, criar pelo modelo sem mexer nele, inglês completo com a conta certa, tutorial, versão; teste antigo de modelos por tipo de card atualizado), mobile 60/60, typechecks e `build:core` verdes. Sonda no app empacotado com gestos reais 21/21: criar pelo Herói clássico, Defesa calculada mudando com a Destreza, PV com −/+ e temporário, tabela de perícias com linha nova e reordenar, rolar Furtividade d20+7 e ver no histórico, caixinhas da Exploração com restaurar, reabrir com tudo salvo.
+
+## 0.6.56 — Fichas: campo calculado e rolar da ficha (2026-12-26)
+
+### Novo
+
+- **Campo calculado** na ficha simples: a conta em português simples pelo nome dos outros campos — **Defesa = 10 + Destreza + Armadura** — mudando sozinha quando um valor da conta muda. Nome com espaço vai entre **[colchetes]**, sem se importar com acento; operadores + − × ÷, parênteses e **MÍNIMO/MÁXIMO/MÉDIA/SOMA**. Recurso entra pelo atual, bolinhas/caixinhas pelas marcadas, e um calculado pode usar outro calculado. Erro aparece explicado embaixo (campo que não existe, conta incompleta, ciclo, divisão por zero) e a impressão mostra o resultado.
+- **Botão de rolar 🎲 na ficha**: em campo de **número, calculado ou tabela**, a configuração **Rolar:** escolhe o dado (d20, d12, d10, d8, d6, d4, d100). Clicar rola já com o **bônus somado** — o valor do campo, ou, na tabela, o número da **coluna de bônus** daquela linha (perícia, ataque…) — usando os dados da Mesa, com o resultado na hora embaixo do campo e a jogada **guardada no histórico** com o nome da ficha e do campo/linha.
+- **Tutorial**: o passo das Fichas explica o calculado e o botão de rolar. Sem migração (JSON da ficha); modo jogador rola como sempre e a ficha continua só leitura.
+
+### Testes
+
+- Núcleo 819/819 (9 novos em `v0656.test.ts`: conta pelo nome com precedência/parênteses/colchetes/funções, erros claros, valor numérico por tipo, normalização da rolagem, histórico com rótulo e bônus, tela e IPC, textos pt/en e tutorial, versão), typechecks e `build:core` verdes.
+
+## 0.6.55 — Fichas: tabela de linhas (2026-12-26)
+
+### Novo
+
+- **Campo Tabela de linhas** na ficha simples: **colunas que a pessoa escolhe** (nome e tipo — texto, número ou caixinha, até 8) e **linhas que adiciona, apaga e reordena** (setas ↑ ↓, até 100). É a base para montar **perícias, ataques, magias e inventário** de verdade, em vez de um campo de texto para cada coisa — como nas fichas que o laderic mandou.
+- A tabela imprime como tabela na prévia da ficha, viaja no save/backup (JSON da ficha, sem migração) e no modo jogador continua só leitura, com trecho secreto limpo das células. **Tutorial**: o passo das Fichas explica a tabela.
+
+### Testes
+
+- Núcleo 810/810 (6 novos em `v0655.test.ts`: normalização de colunas/linhas e tetos, viagem no save, cópia do jogador sem segredo, tela e impressão, textos pt/en e tutorial, versão), typechecks e `build:core` verdes.
+
+## 0.6.54 — Fichas: recursos e caixinhas de uso (2026-12-26)
+
+### Novo
+
+- **Campo de recurso atual/máximo** na ficha simples (o laderic mandou 5 fichas de sistemas diferentes — Tormenta 20, Pathfinder, Ordem Paranormal, Oblívio e NoteQuest — e delegou a escolha das melhorias): PV, PM, PE, Sanidade e afins com botões **− e +** (o − gasta o **valor temporário** primeiro, como na mesa; o + cura até o máximo), atual/máximo/temporário editáveis e **barrinha de quanto resta** (vermelha quando está acabando).
+- **Caixinhas de uso**: provisões, tochas, espaços de magia — até **60 caixinhas** (mais que as 10 bolinhas), clicar marca o que já usou e **Restaurar tudo** limpa as marcas.
+- Os dois tipos novos entram no **+ Campo** da ficha, imprimem na prévia da ficha e viajam no save/backup (moram no JSON da ficha, sem migração; save antigo importa como antes). Modo jogador continua só leitura, com segredo fora. **Tutorial**: o passo das Fichas explica os dois campos.
+
+### Testes
+
+- Núcleo 804/804 (7 novos em `v0654.test.ts`: normalização de recurso/caixinhas com tetos, salvar e reler, viagem no save do mundo, save antigo, tela com −/+ e restaurar, textos pt/en e tutorial, versão), typechecks e `build:core` verdes.
+
 ## 0.6.53 — Tags e Documentos compactos: Grade e Lista (2026-12-26)
 
 ### Alterado

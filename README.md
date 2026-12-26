@@ -393,13 +393,29 @@ ano opcional), que alimenta os aniversários da linha do tempo.
 
 ### Fichas de personagem (subaba Fichas da Mesa)
 
-- **Modelos prontos:** Ficha de Personagem RPG, Ficha de NPC simples e
-  Ficha de Criatura. Dá para ligar a ficha a um card — o app cria uma
+- **Modelos prontos:** Ficha de Personagem RPG, Ficha de NPC simples,
+  Ficha de Criatura e os **modelos completos** — **Herói clássico**
+  (atributos, PV/PM, Defesa calculada, perícias e ataques com botão de
+  rolar), **Investigador de horror** (vida, sanidade, esforço, condições
+  marcáveis), **Exploração simples** (provisões e tochas em caixinhas) e
+  **Personagem narrativo** (traços, vínculos, fôlego) — já montados com
+  recurso, caixinhas, tabela, calculado e rolagem, só preencher. Dá para ligar a ficha a um card — o app cria uma
   cópia com o nome do card, e a base continua intacta como modelo. As
   cópias ficam na pasta **"Fichas de cards"**.
 - **Campos de vários tipos:** texto, bloco de notas, bolinhas (1 a 10
-  círculos clicáveis), número, data, caixa de seleção (Sim/Não) e lista de
-  opções. Dá para adicionar e remover campos e seções.
+  círculos clicáveis), número, data, caixa de seleção (Sim/Não), lista de
+  opções, **recurso atual/máximo** (PV, PM, Sanidade… com botões − e +,
+  valor temporário que gasta primeiro e barrinha de quanto resta) e
+  **caixinhas de uso** (até 60: provisões, tochas, espaços de magia, com
+  **Restaurar tudo**) e **tabela de linhas** (colunas de texto, número ou
+  caixinha que você escolhe; linhas que adiciona, apaga e reordena — a
+  base de perícias, ataques, magias e inventário) e **campo calculado**
+  (a conta em português simples pelo nome dos outros campos —
+  `10 + Destreza + Armadura` — mudando sozinha). Em campo de número,
+  calculado ou tabela dá para ligar o **botão de rolar 🎲**: rola o dado
+  escolhido já com o bônus somado (na tabela, da coluna de bônus de cada
+  linha) e a jogada entra no histórico da Mesa. Dá para adicionar e
+  remover campos e seções.
 - **Importar ficha pronta:** PDF preenchível (os campos são editáveis em
   cima do PDF renderizado, e os valores ficam salvos na ficha e dentro do
   arquivo) ou planilha Excel (.xlsx).
