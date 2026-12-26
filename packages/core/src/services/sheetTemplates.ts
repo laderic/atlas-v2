@@ -1,4 +1,4 @@
-import type { SheetField, SheetFieldKind, SheetTemplate, SimpleSheetData } from '../types'
+import type { SheetField, SheetFieldKind, SheetTableColumn, SheetTableRow, SheetTemplate, SimpleSheetData } from '../types'
 import type { Locale } from '../locales'
 import { translate } from '../locales'
 import { enSheets, ptSheets } from '../locales/sheetsData'
@@ -24,17 +24,49 @@ import { cardTypeKeyFromName } from './store'
 export type SheetFieldSpec = {
   label: string
   kind?: SheetFieldKind
+  /** Valor inicial (ex.: atributo começando em 0). */
+  value?: string
   /** Nº de bolinhas (kind 'dots', 1..10). */
   dots?: number
   /** Opções (kind 'select'). */
   options?: string[]
+  /** Máximo do recurso (kind 'resource', 0.6.54). */
+  max?: number
+  /** Quantidade de caixinhas (kind 'uses', 0.6.54). */
+  uses?: number
+  /** Conta do campo calculado (kind 'calculated', 0.6.56). */
+  formula?: string
+  /** Dado do botão de rolar (0.6.56). */
+  rollDie?: SheetField['rollDie']
+  /** Colunas da tabela (kind 'table', 0.6.55), com ids estáveis para traduzir. */
+  columns?: SheetTableColumn[]
+  /** Linhas iniciais da tabela (kind 'table'). */
+  rows?: SheetTableRow[]
+  /** Coluna de bônus da rolagem da tabela. */
+  rollBonusColumnId?: string
 }
 
 function toField(spec: SheetFieldSpec, sectionIdx: number, fieldIdx: number): SheetField {
   const kind: SheetFieldKind = spec.kind ?? 'text'
-  const field: SheetField = { id: `campo-${sectionIdx + 1}-${fieldIdx + 1}`, label: spec.label, kind, value: '' }
+  const field: SheetField = { id: `campo-${sectionIdx + 1}-${fieldIdx + 1}`, label: spec.label, kind, value: spec.value ?? '' }
   if (kind === 'dots') field.dots = Math.max(1, Math.min(10, spec.dots ?? 5))
   if (kind === 'select') field.options = (spec.options ?? []).filter((o) => o.trim() !== '').slice(0, 20)
+  if (kind === 'resource') {
+    field.max = spec.max ?? 10
+    field.temp = 0
+    if (field.value === '') field.value = String(field.max)
+  }
+  if (kind === 'uses') {
+    field.uses = Math.max(1, Math.min(60, spec.uses ?? 6))
+    if (field.value === '') field.value = '0'
+  }
+  if (kind === 'calculated') field.formula = spec.formula ?? ''
+  if (kind === 'table') {
+    field.columns = JSON.parse(JSON.stringify(spec.columns ?? [])) as SheetTableColumn[]
+    field.rows = JSON.parse(JSON.stringify(spec.rows ?? [])) as SheetTableRow[]
+    if (spec.rollBonusColumnId) field.rollBonusColumnId = spec.rollBonusColumnId
+  }
+  if (spec.rollDie) field.rollDie = spec.rollDie
   return field
 }
 
@@ -124,6 +156,324 @@ export const SHEET_TEMPLATES: SheetTemplate[] = [
       { title: 'Anotações', fields: [{ label: 'Anotações', kind: 'notes' }] },
     ],
   ),
+  // Modelos completos (0.6.57): já montados com recurso, caixinhas,
+  // tabela, calculado e botão de rolar — inspirados nos jeitos das
+  // fichas que o laderic mandou, sem copiar arte nem texto de sistema.
+  simpleTemplate(
+    'heroi-classico',
+    'Herói clássico (completo)',
+    'Ficha completa de aventura: atributos, PV/PM, defesa calculada, perícias e ataques com botão de rolar.',
+    ['Personagem'],
+    [
+      {
+        title: 'Identidade',
+        fields: [
+          { label: 'Nome' },
+          { label: 'Jogador' },
+          { label: 'Raça / Ancestralidade' },
+          { label: 'Classe' },
+          { label: 'Nível', kind: 'number', value: '1' },
+          { label: 'Origem' },
+        ],
+      },
+      {
+        title: 'Atributos',
+        fields: [
+          { label: 'Força', kind: 'number', value: '0' },
+          { label: 'Destreza', kind: 'number', value: '0' },
+          { label: 'Constituição', kind: 'number', value: '0' },
+          { label: 'Inteligência', kind: 'number', value: '0' },
+          { label: 'Sabedoria', kind: 'number', value: '0' },
+          { label: 'Carisma', kind: 'number', value: '0' },
+        ],
+      },
+      {
+        title: 'Recursos',
+        fields: [
+          { label: 'PV', kind: 'resource', max: 20 },
+          { label: 'PM', kind: 'resource', max: 10 },
+          { label: 'Defesa', kind: 'calculated', formula: '10 + Destreza' },
+          { label: 'Iniciativa', kind: 'calculated', formula: 'Destreza', rollDie: 'd20' },
+          { label: 'Ouro', kind: 'number', value: '0' },
+        ],
+      },
+      {
+        title: 'Perícias',
+        fields: [
+          {
+            label: 'Perícias',
+            kind: 'table',
+            rollDie: 'd20',
+            rollBonusColumnId: 'bonus',
+            columns: [
+              { id: 'pericia', label: 'Perícia', kind: 'text' },
+              { id: 'bonus', label: 'Bônus', kind: 'number' },
+              { id: 'treinada', label: 'Treinada', kind: 'checkbox' },
+            ],
+            rows: [
+              { id: 'linha-1', cells: { pericia: 'Atletismo', bonus: '0', treinada: 'false' } },
+              { id: 'linha-2', cells: { pericia: 'Furtividade', bonus: '0', treinada: 'false' } },
+              { id: 'linha-3', cells: { pericia: 'Percepção', bonus: '0', treinada: 'false' } },
+              { id: 'linha-4', cells: { pericia: 'Persuasão', bonus: '0', treinada: 'false' } },
+              { id: 'linha-5', cells: { pericia: 'Sobrevivência', bonus: '0', treinada: 'false' } },
+            ],
+          },
+        ],
+      },
+      {
+        title: 'Ataques',
+        fields: [
+          {
+            label: 'Ataques',
+            kind: 'table',
+            rollDie: 'd20',
+            rollBonusColumnId: 'bonus',
+            columns: [
+              { id: 'ataque', label: 'Ataque', kind: 'text' },
+              { id: 'bonus', label: 'Bônus', kind: 'number' },
+              { id: 'dano', label: 'Dano', kind: 'text' },
+            ],
+            rows: [
+              { id: 'linha-1', cells: { ataque: '', bonus: '0', dano: '' } },
+              { id: 'linha-2', cells: { ataque: '', bonus: '0', dano: '' } },
+            ],
+          },
+        ],
+      },
+      {
+        title: 'Equipamento',
+        fields: [
+          {
+            label: 'Equipamento',
+            kind: 'table',
+            columns: [
+              { id: 'item', label: 'Item', kind: 'text' },
+              { id: 'qtd', label: 'Qtd.', kind: 'number' },
+              { id: 'peso', label: 'Peso', kind: 'number' },
+            ],
+            rows: [{ id: 'linha-1', cells: { item: '', qtd: '1', peso: '0' } }],
+          },
+        ],
+      },
+      { title: 'Anotações', fields: [{ label: 'Anotações', kind: 'notes' }] },
+    ],
+  ),
+  simpleTemplate(
+    'investigador-horror',
+    'Investigador de horror (completo)',
+    'Para mistério e medo: vida, sanidade, esforço, perícias de investigação e condições marcáveis.',
+    ['Personagem'],
+    [
+      {
+        title: 'Identidade',
+        fields: [{ label: 'Nome' }, { label: 'Ocupação' }, { label: 'Idade', kind: 'number' }],
+      },
+      {
+        title: 'Atributos',
+        fields: [
+          { label: 'Corpo', kind: 'number', value: '0' },
+          { label: 'Mente', kind: 'number', value: '0' },
+          { label: 'Presença', kind: 'number', value: '0' },
+        ],
+      },
+      {
+        title: 'Recursos',
+        fields: [
+          { label: 'Vida', kind: 'resource', max: 12 },
+          { label: 'Sanidade', kind: 'resource', max: 10 },
+          { label: 'Esforço', kind: 'uses', uses: 6 },
+        ],
+      },
+      {
+        title: 'Perícias',
+        fields: [
+          {
+            label: 'Perícias',
+            kind: 'table',
+            rollDie: 'd20',
+            rollBonusColumnId: 'bonus',
+            columns: [
+              { id: 'pericia', label: 'Perícia', kind: 'text' },
+              { id: 'bonus', label: 'Bônus', kind: 'number' },
+            ],
+            rows: [
+              { id: 'linha-1', cells: { pericia: 'Investigação', bonus: '0' } },
+              { id: 'linha-2', cells: { pericia: 'Medicina', bonus: '0' } },
+              { id: 'linha-3', cells: { pericia: 'Ocultismo', bonus: '0' } },
+              { id: 'linha-4', cells: { pericia: 'Luta', bonus: '0' } },
+              { id: 'linha-5', cells: { pericia: 'Fuga', bonus: '0' } },
+            ],
+          },
+        ],
+      },
+      {
+        title: 'Condições',
+        fields: [
+          {
+            label: 'Condições',
+            kind: 'table',
+            columns: [
+              { id: 'condicao', label: 'Condição', kind: 'text' },
+              { id: 'ativa', label: 'Ativa', kind: 'checkbox' },
+            ],
+            rows: [
+              { id: 'linha-1', cells: { condicao: 'Ferido', ativa: 'false' } },
+              { id: 'linha-2', cells: { condicao: 'Abalado', ativa: 'false' } },
+              { id: 'linha-3', cells: { condicao: 'Exausto', ativa: 'false' } },
+            ],
+          },
+        ],
+      },
+      {
+        title: 'Inventário',
+        fields: [
+          {
+            label: 'Inventário',
+            kind: 'table',
+            columns: [
+              { id: 'item', label: 'Item', kind: 'text' },
+              { id: 'qtd', label: 'Qtd.', kind: 'number' },
+            ],
+            rows: [{ id: 'linha-1', cells: { item: '', qtd: '1' } }],
+          },
+        ],
+      },
+      {
+        title: 'Anotações',
+        fields: [
+          { label: 'Pistas', kind: 'notes' },
+          { label: 'Anotações', kind: 'notes' },
+        ],
+      },
+    ],
+  ),
+  simpleTemplate(
+    'exploracao-simples',
+    'Exploração simples (completo)',
+    'Para desbravar o mapa: vida, provisões e tochas em caixinhas, equipamento e rumos.',
+    ['Personagem'],
+    [
+      {
+        title: 'Identidade',
+        fields: [{ label: 'Nome' }, { label: 'Papel' }],
+      },
+      {
+        title: 'Atributos',
+        fields: [
+          { label: 'Força', kind: 'number', value: '0' },
+          { label: 'Agilidade', kind: 'number', value: '0' },
+          { label: 'Mente', kind: 'number', value: '0' },
+        ],
+      },
+      {
+        title: 'Recursos',
+        fields: [
+          { label: 'Vida', kind: 'resource', max: 10 },
+          { label: 'Provisões', kind: 'uses', uses: 10 },
+          { label: 'Tochas', kind: 'uses', uses: 6 },
+          { label: 'Ouro', kind: 'number', value: '0' },
+        ],
+      },
+      {
+        title: 'Perícias',
+        fields: [
+          {
+            label: 'Perícias',
+            kind: 'table',
+            rollDie: 'd6',
+            rollBonusColumnId: 'bonus',
+            columns: [
+              { id: 'pericia', label: 'Perícia', kind: 'text' },
+              { id: 'bonus', label: 'Bônus', kind: 'number' },
+            ],
+            rows: [
+              { id: 'linha-1', cells: { pericia: 'Explorar', bonus: '0' } },
+              { id: 'linha-2', cells: { pericia: 'Furtividade', bonus: '0' } },
+              { id: 'linha-3', cells: { pericia: 'Negociar', bonus: '0' } },
+            ],
+          },
+        ],
+      },
+      {
+        title: 'Equipamento',
+        fields: [
+          {
+            label: 'Equipamento',
+            kind: 'table',
+            columns: [
+              { id: 'item', label: 'Item', kind: 'text' },
+              { id: 'qtd', label: 'Qtd.', kind: 'number' },
+              { id: 'espacos', label: 'Espaços', kind: 'number' },
+            ],
+            rows: [{ id: 'linha-1', cells: { item: '', qtd: '1', espacos: '1' } }],
+          },
+        ],
+      },
+      { title: 'Mapa e rumos', fields: [{ label: 'Mapa e rumos', kind: 'notes' }] },
+    ],
+  ),
+  simpleTemplate(
+    'personagem-narrativo',
+    'Personagem narrativo (completo)',
+    'Para histórias sem muita conta: traços, vínculos, fôlego e pontos de história.',
+    ['Personagem'],
+    [
+      {
+        title: 'Identidade',
+        fields: [{ label: 'Nome' }, { label: 'Conceito' }, { label: 'Origem' }],
+      },
+      {
+        title: 'Traços',
+        fields: [
+          {
+            label: 'Traços',
+            kind: 'table',
+            rollDie: 'd6',
+            rollBonusColumnId: 'forca',
+            columns: [
+              { id: 'traco', label: 'Traço', kind: 'text' },
+              { id: 'forca', label: 'Força', kind: 'number' },
+            ],
+            rows: [
+              { id: 'linha-1', cells: { traco: '', forca: '1' } },
+              { id: 'linha-2', cells: { traco: '', forca: '1' } },
+              { id: 'linha-3', cells: { traco: '', forca: '1' } },
+            ],
+          },
+        ],
+      },
+      {
+        title: 'Vínculos',
+        fields: [
+          {
+            label: 'Vínculos',
+            kind: 'table',
+            columns: [
+              { id: 'quem', label: 'Quem', kind: 'text' },
+              { id: 'ligacao', label: 'Ligação', kind: 'text' },
+            ],
+            rows: [{ id: 'linha-1', cells: { quem: '', ligacao: '' } }],
+          },
+        ],
+      },
+      {
+        title: 'Recursos',
+        fields: [
+          { label: 'Fôlego', kind: 'uses', uses: 5 },
+          { label: 'Pontos de história', kind: 'uses', uses: 3 },
+        ],
+      },
+      {
+        title: 'Detalhes',
+        fields: [
+          { label: 'Aparência', kind: 'notes' },
+          { label: 'Personalidade', kind: 'notes' },
+          { label: 'Objetivo', kind: 'notes' },
+        ],
+      },
+      { title: 'Anotações', fields: [{ label: 'Anotações', kind: 'notes' }] },
+    ],
+  ),
 ]
 
 export function getSheetTemplate(id: string): SheetTemplate | null {
@@ -148,6 +498,25 @@ export function localizeSheetTemplate(locale: Locale, template: SheetTemplate): 
   const base = `sheets.template.${template.id}`
   const data = template.data
   if (!('sections' in data)) return { ...template }
+  // Rótulo original -> traduzido, para a conta do campo calculado
+  // continuar apontando para o campo certo no outro idioma (0.6.57).
+  const labelMap = new Map<string, string>()
+  for (const section of data.sections) {
+    for (const field of section.fields) {
+      labelMap.set(field.label, sheetText(locale, `${base}.${section.id}.${field.id}.label`, field.label))
+    }
+  }
+  const translateFormula = (formula: string | undefined): string | undefined => {
+    if (!formula) return formula
+    let out = formula
+    // Do nome mais longo para o mais curto, para um não comer o outro.
+    for (const [from, to] of [...labelMap.entries()].sort((a, b) => b[0].length - a[0].length)) {
+      if (from === to) continue
+      out = out.split(`[${from}]`).join(`[${to}]`)
+      out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}_])${from.replace(/[.*+?^${'{}'}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_])`, 'gu'), to)
+    }
+    return out
+  }
   return {
     ...template,
     name: sheetText(locale, `${base}.name`, template.name),
@@ -162,6 +531,20 @@ export function localizeSheetTemplate(locale: Locale, template: SheetTemplate): 
           options: field.options?.map((opt, i) =>
             sheetText(locale, `${base}.${section.id}.${field.id}.option.${i}`, opt),
           ),
+          formula: translateFormula(field.formula),
+          columns: field.columns?.map((col) => ({
+            ...col,
+            label: sheetText(locale, `${base}.${section.id}.${field.id}.column.${col.id}.label`, col.label),
+          })),
+          rows: field.rows?.map((row) => ({
+            ...row,
+            cells: Object.fromEntries(
+              Object.entries(row.cells).map(([colId, value]) => [
+                colId,
+                sheetText(locale, `${base}.${section.id}.${field.id}.row.${row.id}.${colId}`, value),
+              ]),
+            ),
+          })),
         })),
       })),
     },

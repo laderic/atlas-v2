@@ -1,5 +1,5 @@
 import type { SqliteDatabase } from '../db/database'
-import type { CharacterSheet, CharacterSheetData, CharacterSheetInput, CharacterSheetKind, SheetFieldKind, SimpleSheetData, SpreadsheetSheetData } from '../types'
+import type { CharacterSheet, CharacterSheetData, CharacterSheetInput, CharacterSheetKind, SheetField, SheetFieldKind, SheetTableColumn, SheetTableColumnKind, SheetTableRow, SimpleSheetData, SpreadsheetSheetData } from '../types'
 import type { Locale } from '../locales'
 import { translate } from '../locales'
 import { normalizeSpreadsheetData } from './sheets'
@@ -36,7 +36,59 @@ export const SIMPLE_SHEET_MAX_VALUE_LENGTH = 2000
 export const SIMPLE_SHEET_MAX_NOTES_LENGTH = 10000
 
 /** Tipos de campo válidos (0.4.2); qualquer outro vira 'text'. */
-const SHEET_FIELD_KINDS: SheetFieldKind[] = ['text', 'notes', 'dots', 'number', 'date', 'checkbox', 'select']
+const SHEET_FIELD_KINDS: SheetFieldKind[] = ['text', 'notes', 'dots', 'number', 'date', 'checkbox', 'select', 'resource', 'uses', 'table', 'calculated']
+
+/** Tetos do campo de tabela (0.6.55): colunas e linhas por tabela. */
+export const SIMPLE_SHEET_MAX_TABLE_COLUMNS = 8
+export const SIMPLE_SHEET_MAX_TABLE_ROWS = 100
+const SHEET_TABLE_COLUMN_KINDS: SheetTableColumnKind[] = ['text', 'number', 'checkbox']
+
+/** Colunas padrão de uma tabela nova: Nome + Valor. */
+export function defaultSheetTableColumns(): SheetTableColumn[] {
+  return [
+    { id: newId(), label: 'Nome', kind: 'text' },
+    { id: newId(), label: 'Valor', kind: 'number' },
+  ]
+}
+
+/** Normaliza colunas e linhas de um campo de tabela (0.6.55). */
+export function normalizeSheetTable(rawColumns: unknown, rawRows: unknown): { columns: SheetTableColumn[]; rows: SheetTableRow[] } {
+  const columns: SheetTableColumn[] = []
+  if (Array.isArray(rawColumns)) {
+    for (const c of rawColumns as unknown[]) {
+      if (columns.length >= SIMPLE_SHEET_MAX_TABLE_COLUMNS) break
+      if (typeof c !== 'object' || c === null) continue
+      const col = c as Record<string, unknown>
+      const label = typeof col.label === 'string' && col.label.trim() !== '' ? col.label.trim().slice(0, 60) : 'Coluna'
+      const kind: SheetTableColumnKind =
+        typeof col.kind === 'string' && (SHEET_TABLE_COLUMN_KINDS as string[]).includes(col.kind)
+          ? (col.kind as SheetTableColumnKind)
+          : 'text'
+      columns.push({ id: typeof col.id === 'string' && col.id !== '' ? col.id : newId(), label, kind })
+    }
+  }
+  if (columns.length === 0) columns.push(...defaultSheetTableColumns())
+  const rows: SheetTableRow[] = []
+  if (Array.isArray(rawRows)) {
+    for (const r of rawRows as unknown[]) {
+      if (rows.length >= SIMPLE_SHEET_MAX_TABLE_ROWS) break
+      if (typeof r !== 'object' || r === null) continue
+      const row = r as Record<string, unknown>
+      const rawCells = typeof row.cells === 'object' && row.cells !== null ? (row.cells as Record<string, unknown>) : {}
+      const cells: Record<string, string> = {}
+      for (const col of columns) {
+        const v = rawCells[col.id]
+        if (col.kind === 'checkbox') cells[col.id] = v === 'true' || v === true ? 'true' : 'false'
+        else cells[col.id] = typeof v === 'string' ? v.slice(0, 500) : typeof v === 'number' ? String(v) : ''
+      }
+      rows.push({ id: typeof row.id === 'string' && row.id !== '' ? row.id : newId(), cells })
+    }
+  }
+  return { columns, rows }
+}
+
+/** Teto de caixinhas de uso num campo (0.6.54) — provisões, tochas, espaços de magia. */
+export const SIMPLE_SHEET_MAX_USES = 60
 
 function rowToCharacterSheet(row: Record<string, unknown>): CharacterSheet {
   let data: CharacterSheetData
@@ -60,7 +112,24 @@ function rowToCharacterSheet(row: Record<string, unknown>): CharacterSheet {
 }
 
 /** Normaliza UM campo da ficha simples: tipo, bolinhas e opções. */
-export function normalizeSheetField(raw: unknown): { id: string; label: string; kind: SheetFieldKind; value: string; dots?: number; options?: string[] } | null {
+export function normalizeSheetField(
+  raw: unknown,
+): {
+  id: string
+  label: string
+  kind: SheetFieldKind
+  value: string
+  dots?: number
+  options?: string[]
+  max?: number
+  temp?: number
+  uses?: number
+  columns?: SheetTableColumn[]
+  rows?: SheetTableRow[]
+  formula?: string
+  rollDie?: SheetField['rollDie']
+  rollBonusColumnId?: string
+} | null {
   if (typeof raw !== 'object' || raw === null) return null
   const field = raw as Record<string, unknown>
   const label = typeof field.label === 'string' ? field.label.trim().slice(0, SIMPLE_SHEET_MAX_LABEL_LENGTH) : ''
@@ -77,6 +146,40 @@ export function normalizeSheetField(raw: unknown): { id: string; label: string; 
   if (kind === 'dots') {
     const n = typeof field.dots === 'number' && Number.isFinite(field.dots) ? Math.floor(field.dots) : 5
     out.dots = Math.max(1, Math.min(10, n))
+  }
+  if (kind === 'resource') {
+    // Atual em `value` (texto numérico, pode passar do máximo — cura
+    // temporária e afins); máximo e temporário são números limpos.
+    const max = typeof field.max === 'number' && Number.isFinite(field.max) ? Math.floor(field.max) : 10
+    out.max = Math.max(0, Math.min(9999, max))
+    const temp = typeof field.temp === 'number' && Number.isFinite(field.temp) ? Math.floor(field.temp) : 0
+    out.temp = Math.max(0, Math.min(9999, temp))
+    const current = Number(String(value).replace(',', '.'))
+    out.value = value.trim() === '' || !Number.isFinite(current) ? '' : String(Math.max(-9999, Math.min(9999, Math.floor(current))))
+  }
+  if (kind === 'uses') {
+    const n = typeof field.uses === 'number' && Number.isFinite(field.uses) ? Math.floor(field.uses) : 6
+    out.uses = Math.max(1, Math.min(SIMPLE_SHEET_MAX_USES, n))
+    const marked = Math.floor(Number(value) || 0)
+    out.value = String(Math.max(0, Math.min(out.uses, marked)))
+  }
+  if (kind === 'table') {
+    const table = normalizeSheetTable(field.columns, field.rows)
+    out.columns = table.columns
+    out.rows = table.rows
+    out.value = ''
+  }
+  if (kind === 'calculated') {
+    out.formula = typeof field.formula === 'string' ? field.formula.slice(0, 300) : ''
+    out.value = ''
+  }
+  // Botão de rolar (0.6.56): só em número, calculado e tabela.
+  if ((kind === 'number' || kind === 'calculated' || kind === 'table') && typeof field.rollDie === 'string') {
+    const dice = ['d20', 'd12', 'd10', 'd8', 'd6', 'd4', 'd100', 'especial-d6', 'especial-d10', 'especial-d12']
+    if (dice.includes(field.rollDie)) out.rollDie = field.rollDie as SheetField['rollDie']
+  }
+  if (kind === 'table' && typeof field.rollBonusColumnId === 'string' && field.rollBonusColumnId !== '') {
+    out.rollBonusColumnId = field.rollBonusColumnId
   }
   if (kind === 'select') {
     const options = Array.isArray(field.options)
