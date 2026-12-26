@@ -923,7 +923,7 @@ function registerIpc(): void {
   })
   // Sistema de dados (0.6.24): sortear grava no histórico do mundo na
   // mesma tacada — o resultado da animação é o que fica registrado.
-  handle(CHANNELS.diceRoll, (_e, input: { worldId: string; selection: DiceSelectionEntry[]; modifier?: number }) => {
+  handle(CHANNELS.diceRoll, (_e, input: { worldId: string; selection: DiceSelectionEntry[]; modifier?: number; label?: string | null }) => {
     try {
       return ok(recordDiceRoll(db, input))
     } catch (err) {
