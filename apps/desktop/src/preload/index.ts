@@ -104,6 +104,25 @@ const api: AtlasApi = {
     duplicate: (id, name) => ipcRenderer.invoke(CHANNELS.tablesDuplicate, id, name),
     roll: (id) => ipcRenderer.invoke(CHANNELS.tablesRoll, id),
   },
+  /** Mesa de RPG (0.6.46): combate, notas e fichas rápidas do mestre. */
+  mesa: {
+    combat: (worldId) => ipcRenderer.invoke(CHANNELS.mesaCombatGet, worldId),
+    addCombatant: (worldId, input) => ipcRenderer.invoke(CHANNELS.mesaCombatAdd, worldId, input),
+    addCombatantFromCard: (worldId, cardId) => ipcRenderer.invoke(CHANNELS.mesaCombatAddFromCard, worldId, cardId),
+    updateCombatant: (id, patch) => ipcRenderer.invoke(CHANNELS.mesaCombatUpdate, id, patch),
+    combatantHp: (id, delta) => ipcRenderer.invoke(CHANNELS.mesaCombatHp, id, delta),
+    removeCombatant: (id) => ipcRenderer.invoke(CHANNELS.mesaCombatRemove, id),
+    clearCombat: (worldId) => ipcRenderer.invoke(CHANNELS.mesaCombatClear, worldId),
+    nextTurn: (worldId) => ipcRenderer.invoke(CHANNELS.mesaCombatNextTurn, worldId),
+    rollInitiative: (worldId, combatantId) => ipcRenderer.invoke(CHANNELS.mesaCombatRollInitiative, worldId, combatantId),
+    notes: (worldId) => ipcRenderer.invoke(CHANNELS.mesaNotesGet, worldId),
+    saveNotes: (worldId, text) => ipcRenderer.invoke(CHANNELS.mesaNotesSave, worldId, text),
+    monsters: (worldId) => ipcRenderer.invoke(CHANNELS.mesaMonstersList, worldId),
+    createMonster: (worldId, input) => ipcRenderer.invoke(CHANNELS.mesaMonstersCreate, worldId, input),
+    updateMonster: (id, patch) => ipcRenderer.invoke(CHANNELS.mesaMonstersUpdate, id, patch),
+    removeMonster: (id) => ipcRenderer.invoke(CHANNELS.mesaMonstersRemove, id),
+    sendMonsterToCombat: (id) => ipcRenderer.invoke(CHANNELS.mesaMonstersSendToCombat, id),
+  },
   /** Blocos da caixa de informações da Wiki (0.6.29). */
   wikiBlocks: {
     list: (cardId) => ipcRenderer.invoke(CHANNELS.wikiBlocksList, cardId),
@@ -170,6 +189,8 @@ const api: AtlasApi = {
     updateRegion: (id, patch) => ipcRenderer.invoke(CHANNELS.regionsUpdate, id, patch),
     fog: (mapId) => ipcRenderer.invoke(CHANNELS.fogGet, mapId),
     saveFog: (fog) => ipcRenderer.invoke(CHANNELS.fogSave, fog),
+    scale: (mapId) => ipcRenderer.invoke(CHANNELS.scaleGet, mapId),
+    saveScale: (scale) => ipcRenderer.invoke(CHANNELS.scaleSave, scale),
     stamps: (mapId) => ipcRenderer.invoke(CHANNELS.stampsList, mapId),
     addStamp: (input) => ipcRenderer.invoke(CHANNELS.stampsAdd, input),
     updateStamp: (id, patch) => ipcRenderer.invoke(CHANNELS.stampsUpdate, id, patch),
@@ -274,6 +295,7 @@ const api: AtlasApi = {
     bookEpub: (bookId) => ipcRenderer.invoke(CHANNELS.booksExportEpub, bookId),
     bookCoverPdf: (bookId) => ipcRenderer.invoke(CHANNELS.booksExportCoverPdf, bookId),
     bookCoverPng: (bookId, png) => ipcRenderer.invoke(CHANNELS.booksExportCoverPng, bookId, png),
+    bookBarcodePng: (bookId, png) => ipcRenderer.invoke(CHANNELS.booksExportBarcodePng, bookId, png),
     wikiPdf: (worldId) => ipcRenderer.invoke(CHANNELS.wikiExportPdf, worldId),
   },
   /** Pasta de dados (Fase 4, 0.5.0). */
