@@ -230,7 +230,14 @@ describe('modelos de ficha (0.4.2)', () => {
   })
 
   it('cada modelo diz para qual tipo de card ele serve', () => {
-    expect(templatesForCardType('Personagem').map((t) => t.id).sort()).toEqual(['npc-simples', 'personagem-rpg'])
+    expect(templatesForCardType('Personagem').map((t) => t.id).sort()).toEqual([
+      'exploracao-simples',
+      'heroi-classico',
+      'investigador-horror',
+      'npc-simples',
+      'personagem-narrativo',
+      'personagem-rpg',
+    ])
     expect(templatesForCardType('Criatura').map((t) => t.id)).toEqual(['criatura'])
     expect(templatesForCardType('Item')).toEqual([])
     expect(templatesForCardType(null)).toEqual([])

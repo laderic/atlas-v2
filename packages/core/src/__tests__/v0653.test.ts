@@ -70,11 +70,11 @@ describe('0.6.53 — Documentos em Grade/Lista', () => {
     expect(translate('en', 'tutorial.step.24.text')).toContain('Grid (little cards in columns) or a List')
   })
 
-  it('versão raiz 0.6.53', () => {
+  it('versão raiz atual', () => {
     const pkg = JSON.parse(readSource('package.json'))
     const lock = JSON.parse(readSource('package-lock.json'))
-    expect(pkg.version).toBe('0.6.53')
-    expect(lock.version).toBe('0.6.53')
-    expect(lock.packages[''].version).toBe('0.6.53')
+    expect(pkg.version).toBe('0.6.57')
+    expect(lock.version).toBe('0.6.57')
+    expect(lock.packages[''].version).toBe('0.6.57')
   })
 })
