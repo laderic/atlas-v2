@@ -12,6 +12,7 @@ import {
   listCards,
   listCardTypes,
   listWorldTags,
+  matchesCardQuery,
   normalizeTag,
   parseBirthdayValue,
   removeCard,
@@ -262,9 +263,7 @@ export function CardScreen({
     trigger?.kind === 'mention'
       ? worldCards
           .filter(
-            (c) =>
-              c.id !== card.id &&
-              c.title.toLowerCase().includes(trigger.query.toLowerCase()),
+            (c) => c.id !== card.id && matchesCardQuery(c, trigger.query),
           )
           .slice(0, 8)
       : []
