@@ -123,6 +123,18 @@ const api: AtlasApi = {
     removeMonster: (id) => ipcRenderer.invoke(CHANNELS.mesaMonstersRemove, id),
     sendMonsterToCombat: (id) => ipcRenderer.invoke(CHANNELS.mesaMonstersSendToCombat, id),
   },
+  /** Quadros livres dos cards (0.6.52). */
+  cardBoards: {
+    list: (worldId) => ipcRenderer.invoke(CHANNELS.cardBoardsList, worldId),
+    create: (worldId, name) => ipcRenderer.invoke(CHANNELS.cardBoardsCreate, worldId, name),
+    rename: (boardId, name) => ipcRenderer.invoke(CHANNELS.cardBoardsRename, boardId, name),
+    remove: (boardId) => ipcRenderer.invoke(CHANNELS.cardBoardsRemove, boardId),
+    createColumn: (boardId, name) => ipcRenderer.invoke(CHANNELS.cardBoardsColumnCreate, boardId, name),
+    renameColumn: (columnId, name) => ipcRenderer.invoke(CHANNELS.cardBoardsColumnRename, columnId, name),
+    removeColumn: (columnId) => ipcRenderer.invoke(CHANNELS.cardBoardsColumnRemove, columnId),
+    moveColumn: (columnId, direction) => ipcRenderer.invoke(CHANNELS.cardBoardsColumnMove, columnId, direction),
+    moveCard: (boardId, cardId, columnId) => ipcRenderer.invoke(CHANNELS.cardBoardsMoveCard, boardId, cardId, columnId),
+  },
   /** Blocos da caixa de informações da Wiki (0.6.29). */
   wikiBlocks: {
     list: (cardId) => ipcRenderer.invoke(CHANNELS.wikiBlocksList, cardId),
