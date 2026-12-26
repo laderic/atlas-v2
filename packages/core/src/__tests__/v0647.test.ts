@@ -170,8 +170,8 @@ describe('0.6.47 — unidade, calibração e persistência', () => {
 describe('0.6.47 — migração v29 e banco antigo', () => {
   it('banco novo nasce na v29 com map_scales; ensure é idempotente', () => {
     const db = openTestDb()
-    expect(LATEST_VERSION).toBe(31)
-    expect(currentVersion(db)).toBe(31)
+    expect(LATEST_VERSION).toBe(32)
+    expect(currentVersion(db)).toBe(32)
     ensure0647(db)
     ensure0647(db)
     initializeDatabase(db)

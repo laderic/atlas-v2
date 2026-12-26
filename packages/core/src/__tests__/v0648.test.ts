@@ -232,8 +232,8 @@ describe('0.6.48 — segmentação da ligação automática', () => {
 describe('0.6.48 — migração v30 e banco antigo', () => {
   it('banco novo nasce na v30 com cards.aliases; ensure é idempotente', () => {
     const db = openTestDb()
-    expect(LATEST_VERSION).toBe(31)
-    expect(currentVersion(db)).toBe(31)
+    expect(LATEST_VERSION).toBe(32)
+    expect(currentVersion(db)).toBe(32)
     ensure0648(db)
     ensure0648(db)
     initializeDatabase(db)

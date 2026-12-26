@@ -223,8 +223,8 @@ describe('0.6.46 — tela do mestre: notas e fichas rápidas', () => {
 describe('0.6.46 — migração v28 e banco antigo', () => {
   it('banco novo nasce na v28 com as tabelas da Mesa; ensure é idempotente', () => {
     const db = openTestDb()
-    expect(LATEST_VERSION).toBe(31)
-    expect(currentVersion(db)).toBe(31)
+    expect(LATEST_VERSION).toBe(32)
+    expect(currentVersion(db)).toBe(32)
     ensure0646(db)
     ensure0646(db)
     initializeDatabase(db)
