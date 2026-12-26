@@ -51,6 +51,11 @@ import {
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 
+/** Lê fonte normalizando CRLF: no Windows o checkout vem com \r\n. */
+function readSource(...parts: string[]): string {
+  return readFileSync(join(ROOT, ...parts), 'utf8').replace(/\r\n/g, '\n')
+}
+
 function openTestDb() {
   const db = new Database(':memory:')
   db.pragma('foreign_keys = ON')
@@ -338,17 +343,17 @@ describe('0.6.46 — navegação, textos e tutorial', () => {
   })
 
   it('barra lateral sem Fichas/Dados/Eventos e com Mesa; main recusa a Mesa no modo jogador', () => {
-    const nav = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/components/IconNav.tsx'), 'utf8')
+    const nav = readSource('apps/desktop/src/renderer/src/components/IconNav.tsx')
     expect(nav).toContain("id: 'mesa'")
     expect(nav).not.toContain("id: 'fichas'")
     expect(nav).not.toContain("id: 'dados'")
     expect(nav).not.toContain("id: 'eventos'")
-    const main = readFileSync(join(ROOT, 'apps/desktop/src/main/index.ts'), 'utf8')
+    const main = readSource('apps/desktop/src/main/index.ts')
     for (const channel of ['mesaCombatGet', 'mesaNotesGet', 'mesaMonstersList', 'mesaCombatAdd', 'mesaNotesSave']) {
       expect(main).toContain(`CHANNELS.${channel}`)
     }
     expect(main).toContain('PLAYER_READONLY')
-    const app = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/App.tsx'), 'utf8')
+    const app = readSource('apps/desktop/src/renderer/src/App.tsx')
     expect(app).toContain("openSection('mesa:fichas')")
     expect(app).not.toContain("setSection('fichas')")
     expect(app).not.toContain("section === 'dados'")
@@ -369,7 +374,7 @@ describe('0.6.46 — navegação, textos e tutorial', () => {
     expect(translate('pt-BR', 'tutorial.step.32.title')).toBe('Pronto!')
     expect(translate('pt-BR', 'tutorial.step.19.text')).toContain('subaba Fichas da Mesa')
     expect(translate('pt-BR', 'tutorial.step.25.text')).toContain('subaba Missões e sessões da Mesa')
-    const tutorial = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/components/Tutorial.tsx'), 'utf8')
+    const tutorial = readSource('apps/desktop/src/renderer/src/components/Tutorial.tsx')
     expect(tutorial).toContain("step(18, 'mesa:combate', 'mesa')")
     expect(tutorial).toContain("step(19, 'mesa:fichas', 'mesa')")
     expect(tutorial).toContain("step(25, 'mesa:missoes', 'mesa')")
