@@ -26,6 +26,7 @@ import {
   ensure0647,
   ensure0648,
   ensure0650,
+  ensure0652,
   ensure061Tables,
   ensure062,
   ensure068,
@@ -140,6 +141,9 @@ export function initializeDatabase(db: SqliteDatabase): void {
   ensure0648(db)
   // Editorial do livro: ISBN e ficha catalográfica (0.6.50).
   ensure0650(db)
+  // Quadros livres dos cards (0.6.52).
+  ensure0652(db)
+  ensure0652(db)
   if (!checkIntegrity(db)) {
     throw new IntegrityError()
   }

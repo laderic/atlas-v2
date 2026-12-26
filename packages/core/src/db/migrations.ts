@@ -493,6 +493,15 @@ CREATE INDEX IF NOT EXISTS idx_card_versions_card ON card_versions (card_id, cre
     version: 31,
     sql: `-- v31 (0.6.50): ver ensure0650 em migrations.ts.`,
   },
+  // v32 (0.6.52): quadros livres dos cards — `card_boards`,
+  // `card_board_columns` e `card_board_cards` (em qual coluna de
+  // cada quadro cada card está). Quem cria é o `ensure0652`, em JS,
+  // na abertura (inclusive completando/reconstruindo tabela antiga
+  // de mesmo nome sem apagar dado — lições 0.6.40/0.6.43).
+  {
+    version: 32,
+    sql: `-- v32 (0.6.52): ver ensure0652 em migrations.ts.`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -1590,6 +1599,42 @@ const ENSURE_TABLES_0643: Record<string, EnsureTableSpec> = {
       updated_at: 'INTEGER NOT NULL',
     },
   },
+  // Quadros livres dos cards (0.6.52): mesma garantia — tabela antiga
+  // de mesmo nome com coluna extra NOT NULL sem padrão é reconstruída
+  // sem perder linha. A ordem importa: quadro, coluna, posição.
+  card_boards: {
+    columns: {
+      id: 'TEXT PRIMARY KEY',
+      world_id: 'TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE',
+      name: 'TEXT NOT NULL',
+      seq: 'INTEGER NOT NULL DEFAULT 0',
+      created_at: 'INTEGER NOT NULL',
+      updated_at: 'INTEGER NOT NULL',
+    },
+    indexes: ['CREATE INDEX IF NOT EXISTS idx_card_boards_world ON card_boards (world_id, seq)'],
+  },
+  card_board_columns: {
+    columns: {
+      id: 'TEXT PRIMARY KEY',
+      board_id: 'TEXT NOT NULL REFERENCES card_boards(id) ON DELETE CASCADE',
+      name: 'TEXT NOT NULL',
+      seq: 'INTEGER NOT NULL DEFAULT 0',
+      created_at: 'INTEGER NOT NULL',
+      updated_at: 'INTEGER NOT NULL',
+    },
+    indexes: ['CREATE INDEX IF NOT EXISTS idx_card_board_columns_board ON card_board_columns (board_id, seq)'],
+  },
+  card_board_cards: {
+    columns: {
+      board_id: 'TEXT NOT NULL REFERENCES card_boards(id) ON DELETE CASCADE',
+      card_id: 'TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE',
+      column_id: 'TEXT NOT NULL REFERENCES card_board_columns(id) ON DELETE CASCADE',
+      seq: 'INTEGER NOT NULL DEFAULT 0',
+      updated_at: 'INTEGER NOT NULL',
+    },
+    constraints: ['PRIMARY KEY (board_id, card_id)'],
+    indexes: ['CREATE INDEX IF NOT EXISTS idx_card_board_cards_board ON card_board_cards (board_id, column_id, seq)'],
+  },
 }
 
 export function ensure0643(db: SqliteDatabase): void {
@@ -1883,4 +1928,87 @@ export function ensure0650(db: SqliteDatabase): void {
   const has = (name: string) => cols.some((c) => c.name === name)
   if (!has('isbn')) db.exec(`ALTER TABLE books ADD COLUMN isbn TEXT NOT NULL DEFAULT ''`)
   if (!has('catalog')) db.exec(`ALTER TABLE books ADD COLUMN catalog TEXT`)
+}
+
+/**
+ * Garante a 0.6.52 (migração v32) em qualquer banco: as tabelas dos
+ * quadros livres dos cards — `card_boards` (o quadro, por mundo),
+ * `card_board_columns` (as colunas que a pessoa cria) e
+ * `card_board_cards` (em qual coluna de cada quadro cada card está).
+ * Idempotente: roda em toda abertura, no restore de backup e na
+ * importação de mundo.
+ *
+ * Banco antigo pode JÁ TER tabela com um desses nomes em outro
+ * formato (sem coluna, ou com coluna extra NOT NULL sem padrão —
+ * lições da 0.6.40 e da 0.6.43): cria o que falta, completa as
+ * colunas que faltam sem apagar dado e, no fim, o `ensure0643`
+ * reconstrói no formato novo qualquer tabela que ainda bloqueie o
+ * INSERT novo (as specs entraram no mecanismo de reconstrução).
+ * Apagar quadro/coluna apaga só as posições (FK em cascata) — card
+ * nenhum é apagado junto.
+ */
+export function ensure0652(db: SqliteDatabase): void {
+  const tableExists = (name: string) =>
+    (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ?`).get(name) as { n: number }).n > 0
+  const columnsOf = (name: string) =>
+    (db.pragma(`table_info(${name})`) as { name: string }[]).map((c) => c.name)
+  const ensureColumns = (table: string, columns: Record<string, string>) => {
+    if (!tableExists(table)) return
+    const cols = columnsOf(table)
+    for (const [name, ddl] of Object.entries(columns)) {
+      if (!cols.includes(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${ddl}`)
+    }
+  }
+
+  db.exec(`CREATE TABLE IF NOT EXISTS card_boards (
+  id TEXT PRIMARY KEY,
+  world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  seq INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+)`)
+  ensureColumns('card_boards', {
+    world_id: `TEXT REFERENCES worlds(id) ON DELETE CASCADE`,
+    name: `TEXT NOT NULL DEFAULT ''`,
+    seq: `INTEGER NOT NULL DEFAULT 0`,
+    created_at: `INTEGER NOT NULL DEFAULT 0`,
+    updated_at: `INTEGER NOT NULL DEFAULT 0`,
+  })
+
+  db.exec(`CREATE TABLE IF NOT EXISTS card_board_columns (
+  id TEXT PRIMARY KEY,
+  board_id TEXT NOT NULL REFERENCES card_boards(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  seq INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+)`)
+  ensureColumns('card_board_columns', {
+    board_id: `TEXT REFERENCES card_boards(id) ON DELETE CASCADE`,
+    name: `TEXT NOT NULL DEFAULT ''`,
+    seq: `INTEGER NOT NULL DEFAULT 0`,
+    created_at: `INTEGER NOT NULL DEFAULT 0`,
+    updated_at: `INTEGER NOT NULL DEFAULT 0`,
+  })
+
+  db.exec(`CREATE TABLE IF NOT EXISTS card_board_cards (
+  board_id TEXT NOT NULL REFERENCES card_boards(id) ON DELETE CASCADE,
+  card_id TEXT NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+  column_id TEXT NOT NULL REFERENCES card_board_columns(id) ON DELETE CASCADE,
+  seq INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (board_id, card_id)
+)`)
+  ensureColumns('card_board_cards', {
+    seq: `INTEGER NOT NULL DEFAULT 0`,
+    updated_at: `INTEGER NOT NULL DEFAULT 0`,
+  })
+
+  // Tabela antiga com coluna extra NOT NULL sem padrão (ou chave
+  // diferente) bloqueando o INSERT novo: reconstrói preservando linhas.
+  ensure0643(db)
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_card_boards_world ON card_boards (world_id, seq)`)
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_card_board_columns_board ON card_board_columns (board_id, seq)`)
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_card_board_cards_board ON card_board_cards (board_id, column_id, seq)`)
 }
