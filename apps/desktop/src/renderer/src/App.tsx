@@ -1,29 +1,32 @@
 import { useEffect, useRef, useState } from 'react'
 import { translateError } from '@atlas/core/locales'
+import { gameTableTabForSection } from '@atlas/core/browser'
+import type { GameTableTab } from '@atlas/core'
 import { useUi } from './store/ui'
 import { tNow, useLocale, useT } from './store/locale'
 import { usePomodoro } from './store/pomodoro'
 import { useDice } from './store/dice'
+import { useAutoLink } from './store/autoLink'
 import { useWorkspace } from './store/workspace'
 import { usePlayer } from './store/player'
 import { AboutView } from './components/AboutView'
 import { BoardView } from './components/BoardView'
 import { CardEditor } from './components/CardEditor'
 import { CardList } from './components/CardList'
-import { CharacterSheetsView } from './components/CharacterSheetsView'
+import { CardsSection } from './components/CardViews'
 import { CommandPalette, useCommandPaletteShortcut } from './components/CommandPalette'
 import { DailyGoalsView } from './components/DailyGoalsView'
-import { DiceBall, DiceView } from './components/DiceSystem'
+import { DiceBall } from './components/DiceSystem'
 import { DocumentsView } from './components/DocumentsView'
 import { Gallery } from './components/Gallery'
-import { IconNav, type NavSection } from './components/IconNav'
+import { IconNav, type NavSection, type OpenSection } from './components/IconNav'
 import { Import } from './components/Import'
 import { LoadingState } from './components/LoadingState'
 import { MediaLibrary } from './components/MediaLibrary'
 import { MapsView } from './components/MapsView'
 import { MiniPomodoro } from './components/MiniPomodoro'
 import { Pomodoro } from './components/Pomodoro'
-import { QuestsView } from './components/QuestsView'
+import { MesaView } from './components/MesaView'
 import { RadioBar } from './components/RadioBar'
 import { RadioView } from './components/RadioView'
 import { SettingsView } from './components/SettingsView'
@@ -54,10 +57,24 @@ export default function App() {
   // Mapas, Linha do tempo, Quadro, Escrever livros, Eventos, Wiki, Tags,
   // Pomodoro, Galeria e Biblioteca funcionam; o resto é "Em breve".
   const [section, setSection] = useState<NavSection>('mundos')
+  // Subaba interna da Mesa (0.6.46): Combate, Tela do mestre, Dados e
+  // geradores, Missões e sessões e Fichas moram nela — atalho interno
+  // ('mesa:dados', 'mesa:fichas', 'mesa:missoes' ou as seções antigas
+  // 'dados'/'fichas'/'eventos') abre a Mesa já na subaba certa.
+  const [mesaTab, setMesaTab] = useState<GameTableTab>('combate')
+  const openSection = (target: OpenSection | string) => {
+    const tab = gameTableTabForSection(target)
+    if (tab) {
+      setMesaTab(tab)
+      setSection('mesa')
+      return
+    }
+    setSection(target as NavSection)
+  }
   // Tag selecionada na tela de Tags (0.2.4): clicar numa tag em qualquer
   // lugar leva para a tela de Tags com ela selecionada.
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
-  // Ficha a abrir na seção Fichas (0.4.2): "Abrir ficha" no card ou a
+  // Ficha a abrir na subaba Fichas da Mesa (0.4.2, Mesa na 0.6.46): "Abrir ficha" no card ou a
   // cópia recém-criada por "Escolher ficha".
   const [openSheetId, setOpenSheetId] = useState<string | null>(null)
   // Mapa a abrir na seção Mapas, vindo do "Abrir mapa" da home (0.6.0).
@@ -89,6 +106,13 @@ export default function App() {
   useEffect(() => {
     void loadDice()
   }, [loadDice])
+
+  // Ligação automática de nomes/apelidos (0.6.48): ligada por padrão,
+  // a escolha das Configurações vem das configurações do app.
+  const loadAutoLink = useAutoLink((s) => s.load)
+  useEffect(() => {
+    void loadAutoLink()
+  }, [loadAutoLink])
 
   const openMap = (mapId: string) => {
     if (mapId) setFocusMapId(mapId)
@@ -209,6 +233,46 @@ export default function App() {
       .catch(() => undefined)
   }, [loaded, activeWorld, startTutorial])
 
+  // Lista de cards + editor/home ao lado: é a visão Lista da seção de
+  // Cards (0.6.49) e também o que aparece em Mundos com um card aberto.
+  const cardsSplit = activeWorld ? (
+    <div className="flex min-h-0 flex-1 gap-4">
+      <section className="flex w-[380px] shrink-0 flex-col" aria-label={t('home.cardsAria')}>
+        <CardList />
+      </section>
+      <section className="flex min-w-0 flex-1 flex-col rounded-xl border border-line bg-panel p-5" aria-label={t('home.detailsAria')}>
+        {selectedCard ? (
+          <CardEditor
+            key={selectedCard.id}
+            card={selectedCard}
+            onClose={() => selectCard(null)}
+            onOpenCard={(id) => selectCard(id)}
+            onOpenSheet={(sheetId) => {
+              setOpenSheetId(sheetId)
+              openSection('mesa:fichas')
+            }}
+            onOpenTag={(tag) => {
+              // Clicar numa tag (na leitura ou nos chips) vai
+              // para a tela de Tags com ela selecionada (0.2.4).
+              setSelectedTag(tag)
+              setSection('tags')
+            }}
+          />
+        ) : (
+          <WorldHome
+            world={activeWorld}
+            onOpenCard={(id) => selectCard(id)}
+            onOpenTag={(tag) => {
+              setSelectedTag(tag)
+              setSection('tags')
+            }}
+            onOpenMap={openMap}
+          />
+        )}
+      </section>
+    </div>
+  ) : null
+
   if (!loaded) {
     return (
       <div className="flex h-full items-center justify-center bg-bg p-6 text-ink">
@@ -322,19 +386,24 @@ export default function App() {
             : 'flex shrink-0 items-center gap-3 border-b border-line bg-panel px-4 py-1.5'
         }
       >
-        <MiniPomodoro onOpenSection={setSection} />
+        <MiniPomodoro onOpenSection={openSection} />
         <span className="min-w-0 flex-1" />
         {activeWorld && !focusMode && !playerMode && (
           <button
             className="shrink-0 rounded-full border border-line px-3 py-1 text-sm hover:bg-raised"
             title={t('player.enter.title')}
-            onClick={() => void setPlayerWorld(activeWorld.id)}
+            onClick={() => {
+              // Aviso do mestre (ex.: monstro mandado para a iniciativa)
+              // não pode ficar na tela ao ligar o modo jogador.
+              clearToast()
+              void setPlayerWorld(activeWorld.id)
+            }}
           >
             {t('player.enter')}
           </button>
         )}
         <div className={focusMode ? 'hidden' : 'contents'}>
-          <RadioBar onOpenSection={setSection} />
+          <RadioBar onOpenSection={openSection} />
         </div>
       </div>
       {playerMode && !focusMode && (
@@ -375,7 +444,7 @@ export default function App() {
                 modo que a prévia da mídia selecionada não cabia na altura
                 da janela e ficava cortada. Sem ele, a grade e a prévia
                 ganham esse espaço. */}
-            {section !== 'biblioteca' && section !== 'documentos' && section !== 'dados' && section !== 'estatisticas' && section !== 'revisao' && section !== 'idiomas' && (
+            {section !== 'biblioteca' && section !== 'documentos' && section !== 'mesa' && section !== 'estatisticas' && section !== 'revisao' && section !== 'idiomas' && (
               <div className={focusMode ? 'hidden' : 'contents'}>
                 <WorldBanner world={activeWorld} />
               </div>
@@ -418,11 +487,13 @@ export default function App() {
                   setSection('tags')
                 }}
               />
-            ) : section === 'fichas' ? (
-              <CharacterSheetsView worldId={activeWorld.id} openSheetId={openSheetId} />
-            ) : section === 'eventos' ? (
-              <QuestsView
+            ) : section === 'mesa' ? (
+              <MesaView
                 worldId={activeWorld.id}
+                tab={mesaTab}
+                onTabChange={setMesaTab}
+                openSheetId={openSheetId}
+                playerMode={playerMode}
                 onOpenCard={(id) => {
                   selectCard(id)
                   setSection('cards')
@@ -486,14 +557,12 @@ export default function App() {
                   setSection('tags')
                 }}
               />
-            ) : section === 'dados' ? (
-              <DiceView worldId={activeWorld.id} />
             ) : section === 'biblioteca' ? (
               <MediaLibrary />
             ) : section === 'pomodoro' ? (
               <Pomodoro />
             ) : section === 'metas' ? (
-              <DailyGoalsView onOpenSection={setSection} />
+              <DailyGoalsView onOpenSection={openSection} />
             ) : section === 'radio' ? (
               <RadioView />
             ) : section === 'tags' ? (
@@ -525,41 +594,11 @@ export default function App() {
                 onOpenMap={openMap}
               />
             ) : (
-              <div className="flex min-h-0 flex-1 gap-4">
-                <section className="flex w-[380px] shrink-0 flex-col" aria-label={t('home.cardsAria')}>
-                  <CardList />
-                </section>
-                <section className="flex min-w-0 flex-1 flex-col rounded-xl border border-line bg-panel p-5" aria-label={t('home.detailsAria')}>
-                  {selectedCard ? (
-                    <CardEditor
-                      key={selectedCard.id}
-                      card={selectedCard}
-                      onClose={() => selectCard(null)}
-                      onOpenCard={(id) => selectCard(id)}
-                      onOpenSheet={(sheetId) => {
-                        setOpenSheetId(sheetId)
-                        setSection('fichas')
-                      }}
-                      onOpenTag={(tag) => {
-                        // Clicar numa tag (na leitura ou nos chips) vai
-                        // para a tela de Tags com ela selecionada (0.2.4).
-                        setSelectedTag(tag)
-                        setSection('tags')
-                      }}
-                    />
-                  ) : (
-                    <WorldHome
-                      world={activeWorld}
-                      onOpenCard={(id) => selectCard(id)}
-                      onOpenTag={(tag) => {
-                        setSelectedTag(tag)
-                        setSection('tags')
-                      }}
-                      onOpenMap={openMap}
-                    />
-                  )}
-                </section>
-              </div>
+              section === 'cards' ? (
+                <CardsSection>{cardsSplit}</CardsSection>
+              ) : (
+                cardsSplit
+              )
             )}
           </>
         ) : (
@@ -572,7 +611,7 @@ export default function App() {
       </div>
 
       <div className={focusMode ? 'hidden' : 'contents'}>
-        <Tutorial onOpenSection={setSection} />
+        <Tutorial onOpenSection={openSection} />
       </div>
 
       <CommandPalette />
