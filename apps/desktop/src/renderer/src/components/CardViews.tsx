@@ -13,6 +13,7 @@ import {
   extractTags,
   filterCardsForView,
   groupCardsForBoard,
+  groupCardsForCustomBoard,
   nextCardSort,
   parseCardViewMode,
   plainText,
@@ -23,7 +24,7 @@ import {
   type CardTableColumn,
   type CardViewMode,
 } from '@atlas/core/browser'
-import type { Card, CardStatus, CardType } from '@atlas/core'
+import type { Card, CardStatus, CardType, CustomBoardsData, IpcResult } from '@atlas/core'
 import { isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { TypeFallback } from '../lib/typeGlyphs'
@@ -38,7 +39,8 @@ import { useWorkspace } from '../store/workspace'
  * nome, colunas das propriedades do tipo e selo Canon/Rascunho,
  * ordenando pelo título da coluna) | **Quadro** (colunas Canon/
  * Rascunho — ou por propriedade de escolha do tipo — com arrastar
- * salvando) | **Galeria** (grade de fotos). A escolha de visão fica
+ * salvando; desde a 0.6.52 também quadros livres criados pela
+ * pessoa, com colunas dela, ao lado dos automáticos) | **Galeria** (grade de fotos). A escolha de visão fica
  * lembrada nas configurações do app; abrir um card mostra a Lista com
  * o editor (sem apagar a visão lembrada). No modo jogador a lista já
  * vem sem secretos e o Quadro não arrasta (a escrita também é
@@ -169,7 +171,7 @@ function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'list
   const t = useT()
   const locale = useLocale((s) => s.locale)
   const readOnly = usePlayerMode()
-  const { cards, cardTypes, tags, selectCard, patchCardLocal, ensureMediaItems, media } = useWorkspace()
+  const { cards, cardTypes, tags, selectCard, patchCardLocal, ensureMediaItems, media, activeWorldId } = useWorkspace()
 
   const [query, setQuery] = useState('')
   // 'todos' | 'sem-tipo' | id do tipo — o mesmo desenho da Lista.
@@ -179,6 +181,53 @@ function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'list
   const [sort, setSort] = useState<CardSort>({ key: 'title', direction: 'asc' })
   const [groupFieldKey, setGroupFieldKey] = useState<string | null>(null)
   const [shown, setShown] = useState(CARD_VIEW_PAGE_SIZE)
+  // Quadros livres (0.6.52): os quadros da pessoa, ao lado dos
+  // automáticos. `selectedBoardId` null = quadro automático.
+  const [customBoards, setCustomBoards] = useState<CustomBoardsData | null>(null)
+  const [selectedBoardId, setSelectedBoardId] = useState<string | null>(null)
+  const [boardForm, setBoardForm] = useState<
+    | { kind: 'new-board' | 'rename-board' | 'new-column'; name: string }
+    | { kind: 'rename-column'; columnId: string; name: string }
+    | null
+  >(null)
+
+  // Carrega os quadros livres ao abrir o Quadro (e recarrega ao
+  // trocar de mundo ou ligar/desligar o modo jogador, para a leitura
+  // vir filtrada na origem).
+  useEffect(() => {
+    if (view !== 'quadro' || !activeWorldId) return
+    let alive = true
+    window.atlas.cardBoards
+      .list(activeWorldId)
+      .then((result) => {
+        if (alive && result.ok) setCustomBoards(result.data)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [view, activeWorldId, readOnly])
+
+  // O quadro escolhido fica lembrado (como a visão): ligar o modo
+  // jogador remonta a seção, e o quadro não pode "sumir" para o
+  // automático bem na hora de mostrar aos jogadores.
+  useEffect(() => {
+    let alive = true
+    window.atlas.appSettings
+      .get('cards.board')
+      .then((result) => {
+        if (alive && result.ok && result.data) setSelectedBoardId(result.data)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  const pickBoard = (boardId: string | null) => {
+    setSelectedBoardId(boardId)
+    void window.atlas.appSettings.set('cards.board', boardId ?? '').catch(() => undefined)
+  }
 
   useEffect(() => {
     void ensureMediaItems(cards.map((c) => c.coverMediaId))
@@ -220,6 +269,87 @@ function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'list
     return field ? { kind: 'property', field } : { kind: 'status' }
   }, [groupFields, groupFieldKey])
   const boardColumns = useMemo(() => groupCardsForBoard(sorted, grouping), [sorted, grouping])
+
+  // Quadro livre selecionado (se ele ainda existe) e as colunas dele
+  // com os cards dentro — "Sem coluna" primeiro.
+  const selectedBoard = useMemo(
+    () => customBoards?.boards.find((b) => b.id === selectedBoardId) ?? null,
+    [customBoards, selectedBoardId],
+  )
+  const customColumns = useMemo(() => {
+    if (!selectedBoard || !customBoards) return []
+    return groupCardsForCustomBoard(
+      sorted,
+      customBoards.columns.filter((c) => c.boardId === selectedBoard.id),
+      customBoards.placements.filter((p) => p.boardId === selectedBoard.id),
+    )
+  }, [selectedBoard, customBoards, sorted])
+
+  const runBoardAction = async (action: () => Promise<IpcResult<CustomBoardsData>>) => {
+    try {
+      const data = await safeCall(t('cards.view.board.error'), action)
+      setCustomBoards(data)
+      return data
+    } catch {
+      return null
+    }
+  }
+
+  const submitBoardForm = async () => {
+    if (!boardForm || readOnly) return
+    const name = boardForm.name.trim()
+    if (!name) return
+    if (boardForm.kind === 'new-board') {
+      if (!activeWorldId) return
+      const data = await runBoardAction(() => window.atlas.cardBoards.create(activeWorldId, name))
+      const created = data?.boards[data.boards.length - 1]
+      if (created) pickBoard(created.id)
+    } else if (boardForm.kind === 'rename-board' && selectedBoard) {
+      await runBoardAction(() => window.atlas.cardBoards.rename(selectedBoard.id, name))
+    } else if (boardForm.kind === 'new-column' && selectedBoard) {
+      await runBoardAction(() => window.atlas.cardBoards.createColumn(selectedBoard.id, name))
+    } else if (boardForm.kind === 'rename-column') {
+      await runBoardAction(() => window.atlas.cardBoards.renameColumn(boardForm.columnId, name))
+    }
+    setBoardForm(null)
+  }
+
+  const removeBoard = async () => {
+    if (!selectedBoard || readOnly) return
+    if (!window.confirm(t('cards.view.board.removeConfirm', { name: stripSecretText(selectedBoard.name) }))) return
+    const data = await runBoardAction(() => window.atlas.cardBoards.remove(selectedBoard.id))
+    if (data) pickBoard(null)
+  }
+
+  const removeColumn = async (columnId: string, name: string) => {
+    if (readOnly) return
+    if (!window.confirm(t('cards.view.board.columnRemoveConfirm', { name }))) return
+    await runBoardAction(() => window.atlas.cardBoards.removeColumn(columnId))
+  }
+
+  const moveCustomCard = async (card: Card, targetKey: string) => {
+    if (!selectedBoard || readOnly || !customBoards) return
+    // Otimista: a posição muda na tela e o banco confirma; se falhar,
+    // volta ao que era (o toast do safeCall avisa).
+    const before = customBoards
+    const placements = customBoards.placements.filter(
+      (p) => !(p.boardId === selectedBoard.id && p.cardId === card.id),
+    )
+    if (targetKey !== '') {
+      placements.push({
+        boardId: selectedBoard.id,
+        cardId: card.id,
+        columnId: targetKey,
+        seq: Number.MAX_SAFE_INTEGER,
+        updatedAt: Date.now(),
+      })
+    }
+    setCustomBoards({ ...customBoards, placements })
+    const data = await runBoardAction(() =>
+      window.atlas.cardBoards.moveCard(selectedBoard.id, card.id, targetKey === '' ? null : targetKey),
+    )
+    if (!data) setCustomBoards(before)
+  }
 
   const openCard = (id: string) => {
     onOpenCard()
@@ -311,31 +441,105 @@ function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'list
           <option value="canon">{t('cards.status.canon')}</option>
           <option value="rascunho">{t('cards.status.draft')}</option>
         </select>
-        {view === 'quadro' && groupFields.length > 0 && (
-          <label className="flex items-center gap-2 text-sm text-muted">
-            {t('cards.view.groupBy')}
-            <select
-              className="rounded bg-panel px-2 py-2 text-sm text-ink outline-none"
-              value={grouping.kind === 'property' ? grouping.field.key : 'status'}
-              onChange={(e) => setGroupFieldKey(e.target.value === 'status' ? null : e.target.value)}
-              aria-label={t('cards.view.groupByAria')}
-              data-card-board-group
-            >
-              <option value="status">{t('cards.view.groupBy.status')}</option>
-              {groupFields.map((field) => (
-                <option key={field.key} value={field.key}>
-                  {field.label}
+        {view === 'quadro' && (
+          <>
+            <label className="flex items-center gap-2 text-sm text-muted">
+              {t('cards.view.board.pick')}
+              <select
+                className="rounded bg-panel px-2 py-2 text-sm text-ink outline-none"
+                value={selectedBoard ? `board:${selectedBoard.id}` : grouping.kind === 'property' ? `prop:${grouping.field.key}` : 'status'}
+                onChange={(e) => {
+                  const value = e.target.value
+                  setBoardForm(null)
+                  if (value.startsWith('board:')) {
+                    pickBoard(value.slice('board:'.length))
+                  } else {
+                    pickBoard(null)
+                    setGroupFieldKey(value.startsWith('prop:') ? value.slice('prop:'.length) : null)
+                  }
+                }}
+                aria-label={t('cards.view.board.pickAria')}
+                data-card-board-pick
+              >
+                <option value="status">
+                  {t('cards.view.board.automatic', { group: t('cards.view.groupBy.status') })}
                 </option>
-              ))}
-            </select>
-          </label>
+                {groupFields.map((field) => (
+                  <option key={field.key} value={`prop:${field.key}`}>
+                    {t('cards.view.board.automatic', { group: field.label })}
+                  </option>
+                ))}
+                {(customBoards?.boards ?? []).map((board) => (
+                  <option key={board.id} value={`board:${board.id}`}>
+                    {stripSecretText(board.name)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {!readOnly && (
+              <button
+                className="btn btn-ghost btn-sm"
+                data-card-board-new
+                onClick={() => setBoardForm({ kind: 'new-board', name: '' })}
+              >
+                {t('cards.view.board.new')}
+              </button>
+            )}
+          </>
         )}
         <span className="ml-auto text-sm text-muted" data-card-view-count>
           {countText}
         </span>
       </div>
 
-      {filtered.length === 0 ? (
+      {view === 'quadro' && boardForm && !readOnly && (
+        <form
+          className="flex flex-wrap items-center gap-2"
+          data-card-board-form={boardForm.kind}
+          onSubmit={(e) => {
+            e.preventDefault()
+            void submitBoardForm()
+          }}
+        >
+          <input
+            autoFocus
+            className="min-w-64 rounded bg-panel px-3 py-2 text-ink outline-none"
+            value={boardForm.name}
+            onChange={(e) => setBoardForm({ ...boardForm, name: e.target.value })}
+            placeholder={t(
+              boardForm.kind === 'new-board'
+                ? 'cards.view.board.newPlaceholder'
+                : boardForm.kind === 'new-column'
+                  ? 'cards.view.board.columnNewPlaceholder'
+                  : 'cards.view.board.newPlaceholder',
+            )}
+            aria-label={t(
+              boardForm.kind === 'new-board'
+                ? 'cards.view.board.newAria'
+                : boardForm.kind === 'rename-board'
+                  ? 'cards.view.board.renameAria'
+                  : boardForm.kind === 'new-column'
+                    ? 'cards.view.board.columnNewAria'
+                    : 'cards.view.board.columnRenameAria',
+            )}
+            data-card-board-form-input
+          />
+          <button type="submit" className="btn btn-sm" disabled={!boardForm.name.trim()}>
+            {t(
+              boardForm.kind === 'new-board'
+                ? 'cards.view.board.create'
+                : boardForm.kind === 'new-column'
+                  ? 'cards.view.board.columnCreate'
+                  : 'cards.view.board.save',
+            )}
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBoardForm(null)}>
+            {t('cards.view.board.cancel')}
+          </button>
+        </form>
+      )}
+
+      {filtered.length === 0 && !(view === 'quadro' && selectedBoard) ? (
         <p className="py-10 text-center text-sm text-muted">{t('cards.view.empty')}</p>
       ) : view === 'tabela' ? (
         <>
@@ -401,18 +605,120 @@ function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'list
           )}
         </>
       ) : view === 'quadro' ? (
-        <>
-          <p className="text-sm text-muted">{readOnly ? t('cards.view.boardHintPlayer') : t('cards.view.boardHint')}</p>
-          <BoardColumns
-            columns={boardColumns}
-            grouping={grouping}
-            readOnly={readOnly}
-            typeOf={typeOf}
-            detailOf={(card) => cardShortDetail(card, typeOf(card), ctx)}
-            onOpenCard={openCard}
-            onMoveCard={(card, targetKey) => void moveCard(card, targetKey)}
-          />
-        </>
+        selectedBoard ? (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="min-w-0 flex-1 text-sm text-muted">
+                {readOnly ? t('cards.view.boardHintPlayer') : t('cards.view.board.hint')}
+              </p>
+              {!readOnly && (
+                <>
+                  <button
+                    className="btn btn-ghost btn-sm"
+                    data-card-board-rename
+                    onClick={() => setBoardForm({ kind: 'rename-board', name: selectedBoard.name })}
+                  >
+                    {t('cards.view.board.rename')}
+                  </button>
+                  <button className="btn btn-ghost btn-sm" data-card-board-remove onClick={() => void removeBoard()}>
+                    {t('cards.view.board.remove')}
+                  </button>
+                </>
+              )}
+            </div>
+            <BoardColumns
+              columns={customColumns}
+              readOnly={readOnly}
+              typeOf={typeOf}
+              detailOf={(card) => cardShortDetail(card, typeOf(card), ctx)}
+              onOpenCard={openCard}
+              onMoveCard={(card, targetKey) => void moveCustomCard(card, targetKey)}
+              showStatusBadge
+              columnLabel={(column) => (column.key === '' ? t('cards.view.board.noColumn') : column.label)}
+              dotClass={() => 'bg-accent'}
+              headerActions={(column) =>
+                readOnly || column.key === '' ? null : (
+                  <span className="flex shrink-0 items-center gap-0.5">
+                    <button
+                      className="rounded px-1 text-muted hover:bg-raised hover:text-ink"
+                      aria-label={t('cards.view.board.columnMoveLeft', { name: column.label })}
+                      data-card-board-column-left={column.key}
+                      onClick={() => void runBoardAction(() => window.atlas.cardBoards.moveColumn(column.key, 'left'))}
+                    >
+                      ←
+                    </button>
+                    <button
+                      className="rounded px-1 text-muted hover:bg-raised hover:text-ink"
+                      aria-label={t('cards.view.board.columnMoveRight', { name: column.label })}
+                      data-card-board-column-right={column.key}
+                      onClick={() => void runBoardAction(() => window.atlas.cardBoards.moveColumn(column.key, 'right'))}
+                    >
+                      →
+                    </button>
+                    <button
+                      className="rounded px-1 text-muted hover:bg-raised hover:text-ink"
+                      aria-label={t('cards.view.board.columnRename', { name: column.label })}
+                      data-card-board-column-rename={column.key}
+                      onClick={() => setBoardForm({ kind: 'rename-column', columnId: column.key, name: column.label })}
+                    >
+                      ✎
+                    </button>
+                    <button
+                      className="rounded px-1 text-muted hover:bg-raised hover:text-ink"
+                      aria-label={t('cards.view.board.columnRemove', { name: column.label })}
+                      data-card-board-column-remove={column.key}
+                      onClick={() => void removeColumn(column.key, column.label)}
+                    >
+                      🗑
+                    </button>
+                  </span>
+                )
+              }
+              footer={
+                readOnly ? null : (
+                  <section className="flex w-80 shrink-0 flex-col rounded-xl border border-dashed border-line bg-panel/40 p-3">
+                    <button
+                      className="btn btn-ghost btn-sm self-start"
+                      data-card-board-column-new
+                      onClick={() => setBoardForm({ kind: 'new-column', name: '' })}
+                    >
+                      {t('cards.view.board.columnNew')}
+                    </button>
+                  </section>
+                )
+              }
+            />
+          </>
+        ) : (
+          <>
+            <p className="text-sm text-muted">{readOnly ? t('cards.view.boardHintPlayer') : t('cards.view.boardHint')}</p>
+            <BoardColumns
+              columns={boardColumns}
+              readOnly={readOnly}
+              typeOf={typeOf}
+              detailOf={(card) => cardShortDetail(card, typeOf(card), ctx)}
+              onOpenCard={openCard}
+              onMoveCard={(card, targetKey) => void moveCard(card, targetKey)}
+              showStatusBadge={grouping.kind !== 'status'}
+              columnLabel={(column) =>
+                grouping.kind === 'status'
+                  ? column.key === 'canon'
+                    ? t('cards.view.status.canon')
+                    : t('cards.view.status.draft')
+                  : column.key === ''
+                    ? t('cards.view.noValue')
+                    : column.label
+              }
+              dotClass={(column) =>
+                grouping.kind === 'status'
+                  ? column.key === 'canon'
+                    ? 'bg-emerald-600'
+                    : 'bg-amber-500'
+                  : 'bg-accent'
+              }
+            />
+          </>
+        )
       ) : (
         <>
           <ul className="grid min-h-0 flex-1 auto-rows-max grid-cols-[repeat(auto-fill,minmax(180px,1fr))] content-start gap-3 overflow-auto pr-1">
@@ -493,24 +799,35 @@ interface DragState {
 
 function BoardColumns({
   columns,
-  grouping,
   readOnly,
   typeOf,
   detailOf,
   onOpenCard,
   onMoveCard,
+  showStatusBadge,
+  columnLabel,
+  dotClass,
+  headerActions,
+  footer,
 }: {
   columns: ReturnType<typeof groupCardsForBoard>
-  grouping: CardBoardGrouping
   readOnly: boolean
   typeOf: (card: Card) => CardType | null
   detailOf: (card: Card) => string
   onOpenCard: (id: string) => void
   onMoveCard: (card: Card, targetKey: string) => void
+  /** Selo Canon/Rascunho no cartão (fora do quadro por status). */
+  showStatusBadge: boolean
+  columnLabel: (column: ReturnType<typeof groupCardsForBoard>[number]) => string
+  dotClass: (column: ReturnType<typeof groupCardsForBoard>[number]) => string
+  /** Botões no cabeçalho da coluna (quadro livre: mover/renomear/apagar). */
+  headerActions?: (column: ReturnType<typeof groupCardsForBoard>[number]) => ReactNode
+  /** Bloco depois da última coluna (quadro livre: "+ Nova coluna"). */
+  footer?: ReactNode
 }) {
   const t = useT()
   const [drag, setDrag] = useState<DragState | null>(null)
-  const pressRef = useRef<{ card: Card; startX: number; startY: number; active: boolean; cancelled: boolean } | null>(null)
+  const pressRef = useRef<{ card: Card; startX: number; startY: number; active: boolean; moved: boolean; cancelled: boolean } | null>(null)
 
   // Esc cancela o arrasto no meio: soltar depois não muda nada.
   useEffect(() => {
@@ -525,21 +842,20 @@ function BoardColumns({
     return () => window.removeEventListener('keydown', onKey)
   }, [drag])
 
-  const columnLabel = (key: string, label: string): string => {
-    if (grouping.kind === 'status') return key === 'canon' ? t('cards.view.status.canon') : t('cards.view.status.draft')
-    return key === '' ? t('cards.view.noValue') : label
-  }
-
   const onPointerDown = (card: Card) => (e: React.PointerEvent<HTMLElement>) => {
     if (e.button !== 0) return
-    pressRef.current = { card, startX: e.clientX, startY: e.clientY, active: false, cancelled: false }
+    pressRef.current = { card, startX: e.clientX, startY: e.clientY, active: false, moved: false, cancelled: false }
     e.currentTarget.setPointerCapture(e.pointerId)
   }
 
   const onPointerMove = (e: React.PointerEvent<HTMLElement>) => {
     const press = pressRef.current
-    if (!press || press.cancelled || readOnly) return
-    if (!press.active && Math.hypot(e.clientX - press.startX, e.clientY - press.startY) < 6) return
+    if (!press || press.cancelled) return
+    if (Math.hypot(e.clientX - press.startX, e.clientY - press.startY) >= 6) press.moved = true
+    // No modo jogador arrastar não move — e também não vira clique
+    // ao soltar longe: só toque curto abre o card.
+    if (readOnly) return
+    if (!press.active && !press.moved) return
     press.active = true
     const over = document
       .elementFromPoint(e.clientX, e.clientY)
@@ -554,7 +870,7 @@ function BoardColumns({
     setDrag(null)
     if (!press || cancelled || press.cancelled) return
     if (!press.active) {
-      onOpenCard(press.card.id)
+      if (!press.moved) onOpenCard(press.card.id)
       return
     }
     if (current && current.overKey !== null) onMoveCard(press.card, current.overKey)
@@ -568,23 +884,15 @@ function BoardColumns({
         <section
           key={column.key || '__sem-valor__'}
           data-board-column={column.key}
-          aria-label={columnLabel(column.key, column.label)}
+          aria-label={columnLabel(column)}
           className={`flex max-h-full w-80 shrink-0 flex-col rounded-xl border bg-panel/70 ${
             drag && drag.overKey === column.key ? 'border-accent ring-2 ring-accent' : 'border-line'
           }`}
         >
           <header className="flex items-center gap-2 px-3 py-2.5">
-            <span
-              aria-hidden
-              className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                grouping.kind === 'status'
-                  ? column.key === 'canon'
-                    ? 'bg-emerald-600'
-                    : 'bg-amber-500'
-                  : 'bg-accent'
-              }`}
-            />
-            <h3 className="min-w-0 flex-1 truncate font-serif text-lg">{columnLabel(column.key, column.label)}</h3>
+            <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${dotClass(column)}`} />
+            <h3 className="min-w-0 flex-1 truncate font-serif text-lg">{columnLabel(column)}</h3>
+            {headerActions?.(column)}
             <span className="shrink-0 rounded-full bg-raised px-2 py-0.5 text-xs text-muted">{column.cards.length}</span>
           </header>
           <ul className="flex min-h-24 flex-col gap-2 overflow-y-auto px-2 pb-2">
@@ -624,7 +932,7 @@ function BoardColumns({
                         </span>
                       )}
                     </span>
-                    {grouping.kind !== 'status' && <StatusBadge status={card.status} />}
+                    {showStatusBadge && <StatusBadge status={card.status} />}
                   </article>
                 </li>
               )
@@ -632,6 +940,7 @@ function BoardColumns({
           </ul>
         </section>
       ))}
+      {footer}
       {drag && draggedCard && (
         <div
           aria-hidden
