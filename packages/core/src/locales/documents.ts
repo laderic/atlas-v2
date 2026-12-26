@@ -41,6 +41,9 @@ export const ptDocuments = {
   'documents.zoomIn': 'Aproximar',
   'documents.zoomOut': 'Afastar',
   'documents.addedOn': 'Adicionado em {date}',
+  'documents.viewModeAria': 'Modo de visualização dos documentos',
+  'documents.list': 'Lista',
+  'documents.grid': 'Grade',
 } as const
 
 export const enDocuments = {
@@ -84,4 +87,7 @@ export const enDocuments = {
   'documents.zoomIn': 'Zoom in',
   'documents.zoomOut': 'Zoom out',
   'documents.addedOn': 'Added on {date}',
+  'documents.viewModeAria': 'Documents view mode',
+  'documents.list': 'List',
+  'documents.grid': 'Grid',
 } as const
