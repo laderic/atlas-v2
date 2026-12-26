@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { CharacterSheet, MediaItem, PdfFormField, SheetField, SheetFieldKind, SimpleSheetData, SpreadsheetSheetData } from '@atlas/core'
-import { cellRefName, displayCellValue, evaluateSheet, localizedSheetTemplates, SHEET_TEMPLATES, spreadsheetBounds, spreadsheetMergeMap, templateAppliesToCardType, templateCardTypeNames } from '@atlas/core/browser'
+import type { CharacterSheet, DiceKind, MediaItem, PdfFormField, SheetField, SheetFieldKind, SheetTableColumn, SheetTableColumnKind, SheetTableRow, SimpleSheetData, SpreadsheetSheetData } from '@atlas/core'
+import { cellRefName, displayCellValue, evaluateSheet, evaluateSheetFormula, formatSheetNumber, localizedSheetTemplates, SHEET_TEMPLATES, sheetFieldNumericValue, spreadsheetBounds, spreadsheetMergeMap, templateAppliesToCardType, templateCardTypeNames } from '@atlas/core/browser'
 import { translateError } from '@atlas/core/locales'
 import { safeCall } from '../lib/safeApi'
 import { useLocale, useT } from '../store/locale'
@@ -36,7 +36,14 @@ const FIELD_KINDS: { kind: SheetFieldKind; labelKey: string; hintKey: string }[]
   { kind: 'date', labelKey: 'sheets.fieldKind.date.label', hintKey: 'sheets.fieldKind.date.hint' },
   { kind: 'checkbox', labelKey: 'sheets.fieldKind.checkbox.label', hintKey: 'sheets.fieldKind.checkbox.hint' },
   { kind: 'select', labelKey: 'sheets.fieldKind.select.label', hintKey: 'sheets.fieldKind.select.hint' },
+  { kind: 'resource', labelKey: 'sheets.fieldKind.resource.label', hintKey: 'sheets.fieldKind.resource.hint' },
+  { kind: 'uses', labelKey: 'sheets.fieldKind.uses.label', hintKey: 'sheets.fieldKind.uses.hint' },
+  { kind: 'table', labelKey: 'sheets.fieldKind.table.label', hintKey: 'sheets.fieldKind.table.hint' },
+  { kind: 'calculated', labelKey: 'sheets.fieldKind.calculated.label', hintKey: 'sheets.fieldKind.calculated.hint' },
 ]
+
+/** Dados do botão de rolar da ficha (0.6.56). */
+const ROLL_DICE: Exclude<DiceKind, 'especial'>[] = ['d20', 'd12', 'd10', 'd8', 'd6', 'd4', 'd100']
 
 function fieldKindLabel(t: ReturnType<typeof useT>, kind: SheetFieldKind): string {
   return t(FIELD_KINDS.find((k) => k.kind === kind)?.labelKey ?? 'sheets.fieldKind.text.label')
@@ -68,6 +75,268 @@ function DotsInput({ field, onChange }: { field: SheetField; onChange: (value: s
   )
 }
 
+/**
+ * Recurso atual/máximo (0.6.54): PV, PM, Sanidade… Botões − e +
+ * (o − gasta o temporário primeiro, como na mesa), atual/máximo/
+ * temporário editáveis e barrinha de quanto resta.
+ */
+function ResourceInput({ field, onChange }: { field: SheetField; onChange: (patch: Partial<SheetField>) => void }) {
+  const t = useT()
+  const max = field.max ?? 10
+  const temp = field.temp ?? 0
+  const current = field.value === '' ? 0 : Number(field.value) || 0
+  const pct = max > 0 ? Math.max(0, Math.min(100, (current / max) * 100)) : 0
+  const minus = () => {
+    if (temp > 0) onChange({ temp: temp - 1 })
+    else onChange({ value: String(current - 1) })
+  }
+  const plus = () => onChange({ value: String(max > 0 ? Math.min(max, current + 1) : current + 1) })
+  const num = (v: string) => Math.max(0, Math.min(9999, Math.floor(Number(v) || 0)))
+  return (
+    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+      <button type="button" className="rounded border border-line px-2.5 py-1 text-base leading-none" onClick={minus} aria-label={t('sheets.simple.resource.minusAria', { label: field.label })}>
+        −
+      </button>
+      <input
+        type="number"
+        className="w-20 rounded bg-raised px-2 py-1.5 text-center text-base font-medium outline-none"
+        value={field.value}
+        onChange={(e) => onChange({ value: e.target.value })}
+        placeholder="0"
+        aria-label={t('sheets.simple.resource.currentAria', { label: field.label })}
+      />
+      <span className="text-muted">/</span>
+      <input
+        type="number"
+        min={0}
+        className="w-20 rounded bg-raised px-2 py-1.5 text-center outline-none"
+        value={max}
+        onChange={(e) => onChange({ max: num(e.target.value) })}
+        aria-label={t('sheets.simple.resource.maxAria', { label: field.label })}
+      />
+      <button type="button" className="rounded border border-line px-2.5 py-1 text-base leading-none" onClick={plus} aria-label={t('sheets.simple.resource.plusAria', { label: field.label })}>
+        +
+      </button>
+      <label className="flex items-center gap-1 text-xs text-muted">
+        {t('sheets.simple.resource.tempLabel')}
+        <input
+          type="number"
+          min={0}
+          className="w-16 rounded bg-raised px-2 py-1 text-center text-sm outline-none"
+          value={temp}
+          onChange={(e) => onChange({ temp: num(e.target.value) })}
+          aria-label={t('sheets.simple.resource.tempAria', { label: field.label })}
+        />
+      </label>
+      <span
+        className="h-2.5 min-w-24 flex-1 overflow-hidden rounded-full bg-raised"
+        role="progressbar"
+        aria-label={t('sheets.simple.resource.barAria', { label: field.label, current, max })}
+        aria-valuenow={current}
+        aria-valuemin={0}
+        aria-valuemax={max}
+      >
+        <span className={`block h-full rounded-full ${pct <= 25 ? 'bg-danger' : 'bg-accent'}`} style={{ width: `${pct}%` }} />
+      </span>
+    </span>
+  )
+}
+
+/**
+ * Caixinhas de uso (0.6.54): provisões, tochas, espaços de magia.
+ * Clicar marca até ali (usado); clicar na última marcada desmarca.
+ * "Restaurar tudo" limpa as marcas (descanso, reabastecer…).
+ */
+function UsesInput({ field, onChange }: { field: SheetField; onChange: (value: string) => void }) {
+  const t = useT()
+  const total = field.uses ?? 6
+  const marked = Math.min(Number(field.value) || 0, total)
+  return (
+    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1" role="group" aria-label={t('sheets.simple.usesGroupAria', { label: field.label, marked, total })}>
+      {Array.from({ length: total }, (_, i) => (
+        <button
+          key={i}
+          type="button"
+          className="text-xl leading-none text-accent"
+          onClick={() => onChange(String(marked === i + 1 ? i : i + 1))}
+          aria-label={t('sheets.simple.usesBoxAria', { label: field.label, n: i + 1 })}
+          aria-pressed={i < marked}
+        >
+          {i < marked ? '☑' : '☐'}
+        </button>
+      ))}
+      <span className="ml-1 text-xs text-muted">
+        {marked}/{total}
+      </span>
+      <button
+        type="button"
+        className="ml-2 rounded border border-line px-2 py-1 text-xs"
+        onClick={() => onChange('0')}
+        aria-label={t('sheets.simple.usesRestoreAria', { label: field.label })}
+      >
+        {t('sheets.simple.usesRestore')}
+      </button>
+    </span>
+  )
+}
+
+/**
+ * Campo de tabela (0.6.55): linhas que a pessoa adiciona, apaga e
+ * reordena (↑ ↓), colunas que ela escolhe (nome + texto/número/
+ * caixinha). É a base de perícias, ataques, magias e inventário.
+ */
+function TableInput({ field, onChange, onRollRow }: { field: SheetField; onChange: (patch: Partial<SheetField>) => void; onRollRow?: (row: SheetTableRow) => void }) {
+  const t = useT()
+  const columns: SheetTableColumn[] = field.columns ?? []
+  const rows: SheetTableRow[] = field.rows ?? []
+  const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+  const setCell = (rowId: string, colId: string, value: string) =>
+    onChange({ rows: rows.map((r) => (r.id === rowId ? { ...r, cells: { ...r.cells, [colId]: value } } : r)) })
+  const moveRow = (index: number, delta: number) => {
+    const target = index + delta
+    if (target < 0 || target >= rows.length) return
+    const next = [...rows]
+    const [row] = next.splice(index, 1)
+    next.splice(target, 0, row)
+    onChange({ rows: next })
+  }
+  return (
+    <span className="flex min-w-0 flex-1 flex-col gap-2">
+      <span className="overflow-x-auto">
+        <table className="w-full table-fixed border-collapse text-sm" aria-label={t('sheets.simple.table.aria', { label: field.label })}>
+          <colgroup>
+            {columns.map((col, ci) => (
+              <col key={col.id} style={{ width: ci === 0 ? '34%' : `${66 / Math.max(1, columns.length - 1)}%` }} />
+            ))}
+            <col style={{ width: '7.5rem' }} />
+          </colgroup>
+          <thead>
+            <tr>
+              {columns.map((col) => (
+                <th key={col.id} className="border border-line bg-raised px-1 py-1 text-left align-top">
+                  <span className="flex items-center gap-1">
+                    <input
+                      className="min-w-0 flex-1 rounded bg-panel px-2 py-1 text-sm font-medium outline-none"
+                      value={col.label}
+                      onChange={(e) => onChange({ columns: columns.map((c) => (c.id === col.id ? { ...c, label: e.target.value } : c)) })}
+                      aria-label={t('sheets.simple.table.columnLabelAria', { label: col.label })}
+                    />
+                    <select
+                      className="rounded bg-panel px-1 py-1 text-xs outline-none"
+                      value={col.kind}
+                      onChange={(e) =>
+                        onChange({ columns: columns.map((c) => (c.id === col.id ? { ...c, kind: e.target.value as SheetTableColumnKind } : c)) })
+                      }
+                      aria-label={t('sheets.simple.table.columnKindAria', { label: col.label })}
+                    >
+                      <option value="text">{t('sheets.simple.table.kindText')}</option>
+                      <option value="number">{t('sheets.simple.table.kindNumber')}</option>
+                      <option value="checkbox">{t('sheets.simple.table.kindCheckbox')}</option>
+                    </select>
+                    {columns.length > 1 && (
+                      <button
+                        type="button"
+                        className="shrink-0 rounded border border-line px-1.5 py-0.5 text-xs text-danger"
+                        onClick={() =>
+                          onChange({
+                            columns: columns.filter((c) => c.id !== col.id),
+                            rows: rows.map((r) => {
+                              const cells = { ...r.cells }
+                              delete cells[col.id]
+                              return { ...r, cells }
+                            }),
+                          })
+                        }
+                        aria-label={t('sheets.simple.table.removeColumnAria', { label: col.label })}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </span>
+                </th>
+              ))}
+              <th className="w-24 border border-line bg-raised px-1 py-1" />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, ri) => (
+              <tr key={row.id}>
+                {columns.map((col) => (
+                  <td key={col.id} className="border border-line px-1 py-1">
+                    {col.kind === 'checkbox' ? (
+                      <input
+                        type="checkbox"
+                        className="mx-auto block"
+                        checked={row.cells[col.id] === 'true'}
+                        onChange={(e) => setCell(row.id, col.id, e.target.checked ? 'true' : 'false')}
+                        aria-label={t('sheets.simple.table.cellAria', { column: col.label, n: ri + 1 })}
+                      />
+                    ) : (
+                      <input
+                        type={col.kind === 'number' ? 'number' : 'text'}
+                        className="w-full min-w-0 rounded bg-raised px-2 py-1 outline-none"
+                        value={row.cells[col.id] ?? ''}
+                        onChange={(e) => setCell(row.id, col.id, e.target.value)}
+                        aria-label={t('sheets.simple.table.cellAria', { column: col.label, n: ri + 1 })}
+                      />
+                    )}
+                  </td>
+                ))}
+                <td className="border border-line px-1 py-1">
+                  <span className="flex items-center gap-1">
+                    <button type="button" className="rounded border border-line px-1.5 py-0.5 text-xs disabled:opacity-30" disabled={ri === 0} onClick={() => moveRow(ri, -1)} aria-label={t('sheets.simple.table.moveRowUpAria', { label: field.label, n: ri + 1 })}>
+                      ↑
+                    </button>
+                    <button type="button" className="rounded border border-line px-1.5 py-0.5 text-xs disabled:opacity-30" disabled={ri === rows.length - 1} onClick={() => moveRow(ri, 1)} aria-label={t('sheets.simple.table.moveRowDownAria', { label: field.label, n: ri + 1 })}>
+                      ↓
+                    </button>
+                    {field.rollDie && onRollRow && (
+                      <button
+                        type="button"
+                        className="rounded border border-line px-1.5 py-0.5 text-xs"
+                        onClick={() => onRollRow(row)}
+                        aria-label={t('sheets.simple.roll.rowButtonAria', { name: row.cells[columns[0]?.id ?? ''] || field.label })}
+                      >
+                        🎲
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="rounded border border-line px-1.5 py-0.5 text-xs text-danger"
+                      onClick={() => onChange({ rows: rows.filter((r) => r.id !== row.id) })}
+                      aria-label={t('sheets.simple.table.removeRowAria', { label: field.label, n: ri + 1 })}
+                    >
+                      ×
+                    </button>
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </span>
+      <span className="flex gap-2">
+        <button
+          type="button"
+          className="rounded border border-line px-2.5 py-1 text-xs"
+          onClick={() => onChange({ rows: [...rows, { id: newId(), cells: Object.fromEntries(columns.map((c) => [c.id, c.kind === 'checkbox' ? 'false' : ''])) }] })}
+        >
+          {t('sheets.simple.table.addRow')}
+        </button>
+        {columns.length < 8 && (
+          <button
+            type="button"
+            className="rounded border border-line px-2.5 py-1 text-xs"
+            onClick={() => onChange({ columns: [...columns, { id: newId(), label: t('sheets.simple.table.newColumnLabel'), kind: 'text' }] })}
+          >
+            {t('sheets.simple.table.addColumn')}
+          </button>
+        )}
+      </span>
+    </span>
+  )
+}
+
 /* ---------------- editor da ficha simples ---------------- */
 
 function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
@@ -81,6 +350,10 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
   const [newFieldKind, setNewFieldKind] = useState<SheetFieldKind>('text')
   const [newFieldDots, setNewFieldDots] = useState(5)
   const [newFieldOptions, setNewFieldOptions] = useState('')
+  const [newFieldMax, setNewFieldMax] = useState(10)
+  const [newFieldUses, setNewFieldUses] = useState(6)
+  const [newFieldFormula, setNewFieldFormula] = useState('')
+  const [rollResult, setRollResult] = useState<{ key: string; text: string } | null>(null)
   const timerRef = useRef<number | undefined>(undefined)
   const sheetIdRef = useRef(sheet.id)
 
@@ -118,6 +391,41 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
 
   const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 
+  const allFields = sections.flatMap((s) => s.fields)
+
+  /**
+   * Rolar da ficha (0.6.56): o dado configurado no campo, com o valor
+   * dele (ou da coluna de bônus da linha) somado, usando os dados da
+   * Mesa — a jogada entra no histórico com o nome da ficha e do campo.
+   */
+  const rollFromSheet = async (key: string, field: SheetField, bonus: number, label: string) => {
+    if (!field.rollDie) return
+    const modifier = Math.max(-100, Math.min(100, Math.floor(bonus) || 0))
+    try {
+      const roll = await safeCall(t('sheets.simple.roll.error'), () =>
+        window.atlas.dice.roll({
+          worldId: sheet.worldId,
+          selection: [{ kind: field.rollDie!, count: 1 }],
+          modifier,
+          label: `${sheet.name}: ${label}`,
+        }),
+      )
+      const face = roll.items[0]?.value ?? 0
+      const text =
+        modifier === 0
+          ? t('sheets.simple.roll.resultNoBonus', { die: field.rollDie, total: roll.total ?? face })
+          : t('sheets.simple.roll.result', {
+              die: field.rollDie,
+              face,
+              bonus: modifier > 0 ? `+ ${modifier}` : `− ${Math.abs(modifier)}`,
+              total: roll.total ?? face + modifier,
+            })
+      setRollResult({ key, text })
+    } catch {
+      setRollResult(null)
+    }
+  }
+
   const updateField = (si: number, fi: number, patch: Partial<SheetField>) => {
     const next = sections.map((s, i) => (i === si ? { ...s, fields: s.fields.map((f, j) => (j === fi ? { ...f, ...patch } : f)) } : s))
     setNext(next)
@@ -127,6 +435,22 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
     if (!newFieldLabel.trim()) return
     const field: SheetField = { id: newId(), label: newFieldLabel.trim(), kind: newFieldKind, value: '' }
     if (newFieldKind === 'dots') field.dots = Math.max(1, Math.min(10, newFieldDots))
+    if (newFieldKind === 'resource') {
+      field.max = Math.max(0, Math.min(9999, newFieldMax))
+      field.temp = 0
+      field.value = String(field.max)
+    }
+    if (newFieldKind === 'calculated') field.formula = newFieldFormula.trim()
+    if (newFieldKind === 'table') {
+      const nameCol = { id: newId(), label: t('sheets.simple.table.defaultNameColumn'), kind: 'text' as SheetTableColumnKind }
+      const valueCol = { id: newId(), label: t('sheets.simple.table.defaultValueColumn'), kind: 'number' as SheetTableColumnKind }
+      field.columns = [nameCol, valueCol]
+      field.rows = [{ id: newId(), cells: { [nameCol.id]: '', [valueCol.id]: '' } }]
+    }
+    if (newFieldKind === 'uses') {
+      field.uses = Math.max(1, Math.min(60, newFieldUses))
+      field.value = '0'
+    }
     if (newFieldKind === 'select') {
       field.options = newFieldOptions
         .split(',')
@@ -138,6 +462,7 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
     setNext(next)
     setNewFieldLabel('')
     setNewFieldOptions('')
+    setNewFieldFormula('')
     setAddingTo(null)
   }
 
@@ -191,6 +516,54 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
                     />
                   ) : kind === 'dots' ? (
                     <DotsInput field={field} onChange={(value) => updateField(si, fi, { value })} />
+                  ) : kind === 'resource' ? (
+                    <ResourceInput field={field} onChange={(patch) => updateField(si, fi, patch)} />
+                  ) : kind === 'uses' ? (
+                    <UsesInput field={field} onChange={(value) => updateField(si, fi, { value })} />
+                  ) : kind === 'table' ? (
+                    <TableInput
+                      field={field}
+                      onChange={(patch) => updateField(si, fi, patch)}
+                      onRollRow={(row) => {
+                        const bonusCol = (field.columns ?? []).find((c) => c.id === field.rollBonusColumnId)
+                        const bonus = bonusCol ? Number(String(row.cells[bonusCol.id] ?? '').replace(',', '.')) || 0 : 0
+                        const name = row.cells[(field.columns ?? [])[0]?.id ?? ''] || field.label
+                        void rollFromSheet(`${field.id}:${row.id}`, field, bonus, name)
+                      }}
+                    />
+                  ) : kind === 'calculated' ? (
+                    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                      {(() => {
+                        const result = evaluateSheetFormula(field.formula ?? '', allFields)
+                        return (
+                          <>
+                            <span className="min-w-16 rounded bg-raised px-3 py-2 text-center text-lg font-semibold" aria-label={field.label}>
+                              {result.value !== null ? formatSheetNumber(result.value) : '—'}
+                            </span>
+                            <input
+                              className="min-w-40 flex-1 rounded bg-raised px-3 py-2 text-sm outline-none"
+                              value={field.formula ?? ''}
+                              onChange={(e) => updateField(si, fi, { formula: e.target.value })}
+                              placeholder={t('sheets.simple.calculated.formulaPlaceholder')}
+                              aria-label={t('sheets.simple.calculated.formulaAria', { label: field.label })}
+                            />
+                            {result.error && (
+                              <span className="w-full text-xs text-danger">
+                                {t(
+                                  result.error === 'formula-campo'
+                                    ? 'sheets.simple.calculated.errorField'
+                                    : result.error === 'formula-ciclo'
+                                      ? 'sheets.simple.calculated.errorCycle'
+                                      : result.error === 'formula-divisao'
+                                        ? 'sheets.simple.calculated.errorDivision'
+                                        : 'sheets.simple.calculated.errorSyntax',
+                                )}
+                              </span>
+                            )}
+                          </>
+                        )
+                      })()}
+                    </span>
                   ) : kind === 'checkbox' ? (
                     <label className="flex min-w-0 flex-1 items-center gap-2 text-sm">
                       <input type="checkbox" checked={field.value === 'true'} onChange={(e) => updateField(si, fi, { value: e.target.checked ? 'true' : 'false' })} aria-label={field.label || t('sheets.fieldKind.checkbox.label')} />
@@ -236,6 +609,16 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
                       aria-label={t('sheets.simple.valueAria', { label: field.label || t('sheets.simple.unnamedField') })}
                     />
                   )}
+                  {(kind === 'number' || kind === 'calculated') && field.rollDie && (
+                    <button
+                      type="button"
+                      className="shrink-0 rounded border border-line px-2 py-1 text-sm"
+                      onClick={() => void rollFromSheet(field.id, field, sheetFieldNumericValue(field, allFields) ?? 0, field.label)}
+                      aria-label={t('sheets.simple.roll.buttonAria', { label: field.label })}
+                    >
+                      🎲 {field.rollDie}
+                    </button>
+                  )}
                   <button
                     className="shrink-0 rounded border border-line px-2 py-1 text-xs text-danger"
                     onClick={() => {
@@ -249,6 +632,45 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
                 </div>
                 <div className="flex items-center gap-2 pl-48 text-xs text-muted">
                   <span>{fieldKindLabel(t, kind)}</span>
+                  {(kind === 'number' || kind === 'calculated' || kind === 'table') && (
+                    <label className="flex items-center gap-1">
+                      {t('sheets.simple.roll.label')}
+                      <select
+                        className="rounded bg-raised px-1 py-1 text-xs outline-none"
+                        value={field.rollDie ?? ''}
+                        onChange={(e) => updateField(si, fi, { rollDie: e.target.value === '' ? undefined : (e.target.value as SheetField['rollDie']) })}
+                        aria-label={t('sheets.simple.roll.dieAria', { label: field.label })}
+                      >
+                        <option value="">{t('sheets.simple.roll.none')}</option>
+                        {ROLL_DICE.map((die) => (
+                          <option key={die} value={die}>
+                            {die}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {kind === 'table' && field.rollDie && (
+                    <label className="flex items-center gap-1">
+                      {t('sheets.simple.roll.bonusColumnLabel')}
+                      <select
+                        className="rounded bg-raised px-1 py-1 text-xs outline-none"
+                        value={field.rollBonusColumnId ?? ''}
+                        onChange={(e) => updateField(si, fi, { rollBonusColumnId: e.target.value === '' ? undefined : e.target.value })}
+                        aria-label={t('sheets.simple.roll.bonusColumnAria', { label: field.label })}
+                      >
+                        <option value="">—</option>
+                        {(field.columns ?? [])
+                          .filter((c) => c.kind === 'number')
+                          .map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.label}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                  )}
+                  {kind === 'calculated' && <span>{t('sheets.simple.calculated.hint')}</span>}
                   {kind === 'dots' && (
                     <label className="flex items-center gap-1">
                       {t('sheets.simple.dotsLabel')}
@@ -264,6 +686,23 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
                           updateField(si, fi, { dots, value: String(Math.min(Number(field.value) || 0, dots)) })
                         }}
                         aria-label={t('sheets.simple.dotsCountAria', { label: field.label })}
+                      />
+                    </label>
+                  )}
+                  {kind === 'uses' && (
+                    <label className="flex items-center gap-1">
+                      {t('sheets.simple.usesCountLabel')}
+                      <input
+                        type="number"
+                        min={1}
+                        max={60}
+                        className="w-14 rounded bg-raised px-2 py-1 text-xs outline-none"
+                        value={field.uses ?? 6}
+                        onChange={(e) => {
+                          const uses = Math.max(1, Math.min(60, Number(e.target.value) || 6))
+                          updateField(si, fi, { uses, value: String(Math.min(Number(field.value) || 0, uses)) })
+                        }}
+                        aria-label={t('sheets.simple.usesCountAria', { label: field.label })}
                       />
                     </label>
                   )}
@@ -288,6 +727,11 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
                     </label>
                   )}
                 </div>
+                {rollResult && (rollResult.key === field.id || rollResult.key.startsWith(`${field.id}:`)) && (
+                  <p className="pl-48 text-sm font-medium text-accent" role="status">
+                    🎲 {rollResult.text}
+                  </p>
+                )}
               </div>
             )
           })}
@@ -321,6 +765,46 @@ function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
                     value={newFieldDots}
                     onChange={(e) => setNewFieldDots(Math.max(1, Math.min(10, Number(e.target.value) || 5)))}
                     aria-label={t('sheets.simple.newFieldDotsAria')}
+                  />
+                </label>
+              )}
+              {newFieldKind === 'calculated' && (
+                <label className="flex flex-col gap-1 text-sm">
+                  {t('sheets.simple.newFieldFormulaLabel')}
+                  <input
+                    className="rounded bg-panel px-3 py-2 text-sm outline-none"
+                    value={newFieldFormula}
+                    onChange={(e) => setNewFieldFormula(e.target.value)}
+                    placeholder={t('sheets.simple.calculated.formulaPlaceholder')}
+                    aria-label={t('sheets.simple.newFieldFormulaAria')}
+                  />
+                  <span className="text-xs text-muted">{t('sheets.simple.calculated.hint')}</span>
+                </label>
+              )}
+              {newFieldKind === 'resource' && (
+                <label className="flex items-center gap-2 text-sm">
+                  {t('sheets.simple.newFieldMaxLabel')}
+                  <input
+                    type="number"
+                    min={0}
+                    className="w-20 rounded bg-panel px-2 py-1 text-sm outline-none"
+                    value={newFieldMax}
+                    onChange={(e) => setNewFieldMax(Math.max(0, Math.min(9999, Number(e.target.value) || 0)))}
+                    aria-label={t('sheets.simple.newFieldMaxAria')}
+                  />
+                </label>
+              )}
+              {newFieldKind === 'uses' && (
+                <label className="flex items-center gap-2 text-sm">
+                  {t('sheets.simple.newFieldUsesLabel')}
+                  <input
+                    type="number"
+                    min={1}
+                    max={60}
+                    className="w-16 rounded bg-panel px-2 py-1 text-sm outline-none"
+                    value={newFieldUses}
+                    onChange={(e) => setNewFieldUses(Math.max(1, Math.min(60, Number(e.target.value) || 6)))}
+                    aria-label={t('sheets.simple.newFieldUsesAria')}
                   />
                 </label>
               )}
@@ -441,12 +925,25 @@ function PdfSheetPanel({ sheet, onSaved }: { sheet: CharacterSheet; onSaved: (up
 
 /* ---------------- impressão da ficha ---------------- */
 
-function fieldPrintValue(field: SheetField, t: ReturnType<typeof useT>): string {
+function fieldPrintValue(field: SheetField, t: ReturnType<typeof useT>, allFields: SheetField[] = []): string {
   const kind = field.kind ?? 'text'
   if (kind === 'dots') {
     const total = field.dots ?? 5
     const marked = Number(field.value) || 0
     return Array.from({ length: total }, (_, i) => (i < marked ? '●' : '○')).join(' ')
+  }
+  if (kind === 'resource') {
+    const temp = field.temp ?? 0
+    return `${field.value === '' ? '0' : field.value}/${field.max ?? 10}${temp > 0 ? ` (+${temp} ${t('sheets.simple.resource.tempLabel')})` : ''}`
+  }
+  if (kind === 'uses') {
+    const total = field.uses ?? 6
+    const marked = Math.min(Number(field.value) || 0, total)
+    return Array.from({ length: total }, (_, i) => (i < marked ? '☑' : '☐')).join(' ')
+  }
+  if (kind === 'calculated') {
+    const result = evaluateSheetFormula(field.formula ?? '', allFields)
+    return result.value !== null ? formatSheetNumber(result.value) : '—'
   }
   if (kind === 'checkbox') return field.value === 'true' ? t('common.yes') : t('common.no')
   return field.value === '' ? '—' : field.value
@@ -502,12 +999,42 @@ function PrintCharacterSheet({ sheet, onClose }: { sheet: CharacterSheet; onClos
             <section key={section.id} className="mt-6">
               <h2 className="font-serif text-lg font-bold">{section.title}</h2>
               <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-2">
-                {section.fields.map((field) => (
-                  <div key={field.id} className="flex flex-col">
-                    <dt className="text-sm text-neutral-500">{field.label}</dt>
-                    <dd className={`font-medium ${(field.kind ?? 'text') === 'notes' ? 'whitespace-pre-wrap font-normal' : ''}`}>{fieldPrintValue(field, t)}</dd>
-                  </div>
-                ))}
+                {section.fields.map((field) =>
+                  field.kind === 'table' ? (
+                    <div key={field.id} className="col-span-2 flex flex-col">
+                      <dt className="text-sm text-neutral-500">{field.label}</dt>
+                      <dd>
+                        <table className="mt-1 w-full border-collapse text-sm">
+                          <thead>
+                            <tr>
+                              {(field.columns ?? []).map((col) => (
+                                <th key={col.id} className="border border-neutral-300 bg-neutral-100 px-2 py-1 text-left font-medium">
+                                  {col.label}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {(field.rows ?? []).map((row) => (
+                              <tr key={row.id}>
+                                {(field.columns ?? []).map((col) => (
+                                  <td key={col.id} className="border border-neutral-300 px-2 py-1">
+                                    {col.kind === 'checkbox' ? (row.cells[col.id] === 'true' ? '☑' : '☐') : row.cells[col.id] || '—'}
+                                  </td>
+                                ))}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </dd>
+                    </div>
+                  ) : (
+                    <div key={field.id} className="flex flex-col">
+                      <dt className="text-sm text-neutral-500">{field.label}</dt>
+                      <dd className={`font-medium ${(field.kind ?? 'text') === 'notes' ? 'whitespace-pre-wrap font-normal' : ''}`}>{fieldPrintValue(field, t, simple.flatMap((s) => s.fields))}</dd>
+                    </div>
+                  ),
+                )}
               </dl>
             </section>
           ))}
