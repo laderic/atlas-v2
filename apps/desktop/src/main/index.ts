@@ -22,7 +22,7 @@ import {
   fetchYouTubePlaylistTitle,
   fetchYouTubeVideoTitles,
   autoBackup,
-  BOOK_PAGE_SIZES,
+  bookPageSizeMm,
   addChapterImage,
   addDocument,
   clearDiceRolls,
@@ -55,9 +55,27 @@ import {
   updateMapRegion,
   getMapFog,
   saveMapFog,
+  getMapScale,
+  saveMapScale,
   listWorldWikiBlocks,
   rollOnTable,
   updateRollTable,
+  getCombatState,
+  addCombatant,
+  addCombatantFromCard,
+  updateCombatant,
+  applyCombatantHp,
+  removeCombatant,
+  clearCombat,
+  nextCombatTurn,
+  rollInitiative,
+  getGmNotes,
+  saveGmNotes,
+  listQuickMonsters,
+  createQuickMonster,
+  updateQuickMonster,
+  removeQuickMonster,
+  sendQuickMonsterToCombat,
   DOCUMENT_EXTENSIONS,
   documentFilePath,
   listDocuments,
@@ -211,6 +229,7 @@ import {
   snapshotCardDelete,
   spellcheckLanguage,
   storeMedia,
+  stripBookSecrets,
   updateBoard,
   updateBook,
   updateCard,
@@ -440,13 +459,21 @@ function registerIpc(): void {
     CHANNELS.documentsAdd, CHANNELS.documentsPick, CHANNELS.documentsRename, CHANNELS.documentsRemove,
     CHANNELS.documentsOpenExternal,
     CHANNELS.diceClearHistory,
+    // Mesa do mestre (0.6.46): nem ler combate/notas/fichas rápidas
+    // no modo jogador — a tela esconde e o main recusa também.
+    CHANNELS.mesaCombatGet, CHANNELS.mesaCombatAdd, CHANNELS.mesaCombatAddFromCard,
+    CHANNELS.mesaCombatUpdate, CHANNELS.mesaCombatHp, CHANNELS.mesaCombatRemove,
+    CHANNELS.mesaCombatClear, CHANNELS.mesaCombatNextTurn, CHANNELS.mesaCombatRollInitiative,
+    CHANNELS.mesaNotesGet, CHANNELS.mesaNotesSave,
+    CHANNELS.mesaMonstersList, CHANNELS.mesaMonstersCreate, CHANNELS.mesaMonstersUpdate,
+    CHANNELS.mesaMonstersRemove, CHANNELS.mesaMonstersSendToCombat,
     CHANNELS.tablesCreate, CHANNELS.tablesUpdate, CHANNELS.tablesRemove, CHANNELS.tablesDuplicate,
     CHANNELS.wikiBlocksCreate, CHANNELS.wikiBlocksUpdate, CHANNELS.wikiBlocksRemove, CHANNELS.wikiBlocksReorder,
     CHANNELS.backupNow, CHANNELS.backupImport,
     CHANNELS.markdownImportFilesDialog, CHANNELS.markdownImportFolderDialog,
     CHANNELS.mapsCreate, CHANNELS.mapsUpdate, CHANNELS.mapsRemove,
     CHANNELS.pinsAdd, CHANNELS.pinsMove, CHANNELS.pinsRemove,
-    CHANNELS.pinsSetTarget, CHANNELS.regionsCreate, CHANNELS.regionsRemove, CHANNELS.regionsUpdate, CHANNELS.fogSave,
+    CHANNELS.pinsSetTarget, CHANNELS.regionsCreate, CHANNELS.regionsRemove, CHANNELS.regionsUpdate, CHANNELS.fogSave, CHANNELS.scaleSave,
     CHANNELS.reviewDismiss, CHANNELS.reviewRestore,
     CHANNELS.languageWordCreate, CHANNELS.languageWordUpdate, CHANNELS.languageWordRemove,
     CHANNELS.languageLetterSet, CHANNELS.languageLetterRemove,
@@ -904,7 +931,7 @@ function registerIpc(): void {
     }
   })
   // Geradores e tabelas próprias (0.6.27): as tabelas moram no mundo e
-  // rolar numa delas grava no mesmo histórico da aba Dados.
+  // rolar numa delas grava no mesmo histórico da subaba Dados da Mesa.
   handle(CHANNELS.tablesList, (_e, worldId: string) => {
     try {
       return ok(listRollTables(db, worldId, poW(worldId)))
@@ -943,6 +970,127 @@ function registerIpc(): void {
   handle(CHANNELS.tablesRoll, (_e, id: string) => {
     try {
       return ok(rollOnTable(db, id))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Mesa de RPG (0.6.46): combate/iniciativa, notas rápidas e fichas
+  // rápidas do mestre. Todos estes canais estão no PLAYER_READONLY —
+  // no modo jogador o main recusa leitura e escrita, sem vazar segredo.
+  // Rolar dados continua permitido, como sempre foi.
+  handle(CHANNELS.mesaCombatGet, (_e, worldId: string) => {
+    try {
+      return ok(getCombatState(db, worldId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.mesaCombatAdd, (_e, worldId: string, input: Parameters<typeof addCombatant>[2]) => {
+    try {
+      return ok(addCombatant(db, worldId, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.mesaCombatAddFromCard, (_e, worldId: string, cardId: string) => {
+    try {
+      return ok(addCombatantFromCard(db, worldId, cardId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.mesaCombatUpdate, (_e, id: string, patch: Parameters<typeof updateCombatant>[2]) => {
+    try {
+      return ok(updateCombatant(db, id, patch))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.mesaCombatHp, (_e, id: string, delta: number) => {
+    try {
+      return ok(applyCombatantHp(db, id, delta))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.mesaCombatRemove, (_e, id: string) => {
+    try {
+      return ok(removeCombatant(db, id))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.mesaCombatClear, (_e, worldId: string) => {
+    try {
+      return ok(clearCombat(db, worldId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.mesaCombatNextTurn, (_e, worldId: string) => {
+    try {
+      return ok(nextCombatTurn(db, worldId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.mesaCombatRollInitiative, (_e, worldId: string, combatantId: string | null) => {
+    try {
+      return ok(
+        rollInitiative(db, worldId, combatantId, Math.random, (name) =>
+          mainT('mesa.combat.initiativeLabel', { name }),
+        ),
+      )
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.mesaNotesGet, (_e, worldId: string) => {
+    try {
+      return ok(getGmNotes(db, worldId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.mesaNotesSave, (_e, worldId: string, text: string) => {
+    try {
+      return ok(saveGmNotes(db, worldId, text))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.mesaMonstersList, (_e, worldId: string) => {
+    try {
+      return ok(listQuickMonsters(db, worldId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.mesaMonstersCreate, (_e, worldId: string, input: Parameters<typeof createQuickMonster>[2]) => {
+    try {
+      return ok(createQuickMonster(db, worldId, input))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.mesaMonstersUpdate, (_e, id: string, patch: Parameters<typeof updateQuickMonster>[2]) => {
+    try {
+      return ok(updateQuickMonster(db, id, patch))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.mesaMonstersRemove, (_e, id: string) => {
+    try {
+      removeQuickMonster(db, id)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.mesaMonstersSendToCombat, (_e, id: string) => {
+    try {
+      return ok(sendQuickMonsterToCombat(db, id))
     } catch (err) {
       return fail(err)
     }
@@ -1434,6 +1582,22 @@ function registerIpc(): void {
   handle(CHANNELS.fogSave, (_e, fog: Parameters<typeof saveMapFog>[1]) => {
     try {
       return ok(saveMapFog(db, fog))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Escala customizável do mapa (0.6.47): ler vale no modo jogador
+  // (medir pode); salvar está no PLAYER_READONLY (mudar, não).
+  handle(CHANNELS.scaleGet, (_e, mapId: string) => {
+    try {
+      return ok(getMapScale(db, mapId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.scaleSave, (_e, scale: Parameters<typeof saveMapScale>[1]) => {
+    try {
+      return ok(saveMapScale(db, scale))
     } catch (err) {
       return fail(err)
     }
@@ -2120,9 +2284,7 @@ function registerIpc(): void {
     if (!rawWorld) throw new Error('world-not-found')
     // Exportação com o modo jogador ligado sai sem segredos (0.6.28).
     const player = poW(rawBook.worldId).playerMode
-    const book = player
-      ? { ...rawBook, title: stripSecretText(rawBook.title), author: stripSecretText(rawBook.author), synopsis: stripSecretText(rawBook.synopsis) }
-      : rawBook
+    const book = player ? stripBookSecrets(rawBook) : rawBook
     const world = player ? { ...rawWorld, name: stripSecretText(rawWorld.name) } : rawWorld
     const chapters = listChapters(db, bookId, poW(rawBook.worldId))
     const rawImages = listBookChapterImages(db, bookId)
@@ -2178,7 +2340,7 @@ function registerIpc(): void {
   handle(CHANNELS.booksExportEpub, async (_e, bookId: string) => {
     try {
       const { book, world, chapters, imagesByChapter, mediaBytes } = bookExportContext(bookId)
-      const pageWidthMm = BOOK_PAGE_SIZES[book.design.pageSize].widthMm
+      const pageWidthMm = bookPageSizeMm(book.design).widthMm
       const chapterImages: Record<string, { bytes: Uint8Array; mime: 'image/jpeg' | 'image/png'; caption: string; float: 'left' | 'right' | 'none'; widthPercent: number }[]> = {}
       for (const [chapterId, images] of Object.entries(imagesByChapter)) {
         chapterImages[chapterId] = images
@@ -2198,11 +2360,25 @@ function registerIpc(): void {
           }))
       }
       const cover = readMediaImage(book.coverMediaId)
+      // Ficha catalográfica no automático: o nº de páginas sai do
+      // miolo diagramado de verdade (igual à capa).
+      let pageCount: number | undefined
+      if (book.catalog.includeInBook && book.catalog.pages === 0) {
+        pageCount = (
+          await buildDesignedBookPdf(book, chapters, {
+            worldName: world.name,
+            imagesByChapter,
+            mediaBytes,
+            locale: currentLocale,
+          })
+        ).pageCount
+      }
       const buffer = buildBookEpub(book, chapters, {
         worldName: world.name,
         locale: currentLocale,
         coverImage: cover ? { ...cover, caption: '', float: 'none', widthPercent: 100 } : undefined,
         chapterImages,
+        pageCount,
       })
       const filePath = await saveDialogFor(
         mainT('main.dialog.exportBookEpub', { name: book.title }),
@@ -2248,10 +2424,30 @@ function registerIpc(): void {
     try {
       const rawBook = getBook(db, bookId)
       if (!rawBook) throw new Error('livro-not-found')
-      const book = poW(rawBook.worldId).playerMode ? { ...rawBook, title: stripSecretText(rawBook.title) } : rawBook
+      const book = poW(rawBook.worldId).playerMode ? stripBookSecrets(rawBook) : rawBook
       const choice = await dialog.showSaveDialog({
         title: mainT('main.dialog.exportBookCover', { name: book.title }),
         defaultPath: `${safeBookName(book.title)}-capa.png`,
+        filters: [{ name: 'PNG', extensions: ['png'] }],
+      })
+      if (choice.canceled || !choice.filePath) return ok({ cancelled: true })
+      writeFileSync(choice.filePath, Buffer.from(png))
+      return ok({ cancelled: false, path: choice.filePath })
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Código de barras do ISBN em PNG (0.6.50): renderizado no renderer
+  // (canvas), salvo aqui pelo diálogo "Salvar como", como a capa PNG.
+  handle(CHANNELS.booksExportBarcodePng, async (_e, bookId: string, png: Uint8Array) => {
+    try {
+      const rawBook = getBook(db, bookId)
+      if (!rawBook) throw new Error('livro-not-found')
+      if (!rawBook.isbn) throw new Error('isbn-empty')
+      const book = poW(rawBook.worldId).playerMode ? stripBookSecrets(rawBook) : rawBook
+      const choice = await dialog.showSaveDialog({
+        title: mainT('main.dialog.exportBarcode', { name: book.title }),
+        defaultPath: `${safeBookName(book.title)}-isbn-${rawBook.isbn}.png`,
         filters: [{ name: 'PNG', extensions: ['png'] }],
       })
       if (choice.canceled || !choice.filePath) return ok({ cancelled: true })
