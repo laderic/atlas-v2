@@ -18,7 +18,6 @@ import { CommandPalette, useCommandPaletteShortcut } from './components/CommandP
 import { DailyGoalsView } from './components/DailyGoalsView'
 import { DiceBall } from './components/DiceSystem'
 import { DocumentsView } from './components/DocumentsView'
-import { Gallery } from './components/Gallery'
 import { IconNav, type NavSection, type OpenSection } from './components/IconNav'
 import { Import } from './components/Import'
 import { LoadingState } from './components/LoadingState'
@@ -233,8 +232,12 @@ export default function App() {
       .catch(() => undefined)
   }, [loaded, activeWorld, startTutorial])
 
-  // Lista de cards + editor/home ao lado: é a visão Lista da seção de
+  // Lista de cards + editor ao lado: é a visão Lista da seção de
   // Cards (0.6.49) e também o que aparece em Mundos com um card aberto.
+  // Sem card selecionado, o painel ao lado é só um convite para escolher
+  // um card (0.6.51): a home do mundo (banner, mapa, Fixados, grafo)
+  // fica só na seção Mundos — Cards é só cards, como na imagem que o
+  // laderic aprovou.
   const cardsSplit = activeWorld ? (
     <div className="flex min-h-0 flex-1 gap-4">
       <section className="flex w-[380px] shrink-0 flex-col" aria-label={t('home.cardsAria')}>
@@ -259,15 +262,10 @@ export default function App() {
             }}
           />
         ) : (
-          <WorldHome
-            world={activeWorld}
-            onOpenCard={(id) => selectCard(id)}
-            onOpenTag={(tag) => {
-              setSelectedTag(tag)
-              setSection('tags')
-            }}
-            onOpenMap={openMap}
-          />
+          <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
+            <p className="font-serif text-2xl">{t('home.noCard.title')}</p>
+            <p className="max-w-sm text-sm text-muted">{t('home.noCard.hint')}</p>
+          </div>
         )}
       </section>
     </div>
@@ -303,7 +301,15 @@ export default function App() {
   return (
     <div className="flex h-full bg-bg text-ink">
       <div className={focusMode ? 'hidden' : 'contents'}>
-        <IconNav section={section} onSelect={setSection} />
+        <IconNav
+          section={section}
+          onSelect={(next) => {
+            // Mundos é a home do mundo (0.6.51): clicar nela fecha o
+            // card aberto para a home aparecer, em vez da lista+editor.
+            if (next === 'mundos') selectCard(null)
+            setSection(next)
+          }}
+        />
       </div>
       {section === 'mundos' && (
       <aside className="flex w-64 shrink-0 flex-col gap-3 border-r border-line bg-panel p-4">
@@ -444,7 +450,7 @@ export default function App() {
                 modo que a prévia da mídia selecionada não cabia na altura
                 da janela e ficava cortada. Sem ele, a grade e a prévia
                 ganham esse espaço. */}
-            {section !== 'biblioteca' && section !== 'documentos' && section !== 'mesa' && section !== 'estatisticas' && section !== 'revisao' && section !== 'idiomas' && (
+            {section !== 'cards' && section !== 'biblioteca' && section !== 'documentos' && section !== 'mesa' && section !== 'estatisticas' && section !== 'revisao' && section !== 'idiomas' && (
               <div className={focusMode ? 'hidden' : 'contents'}>
                 <WorldBanner world={activeWorld} />
               </div>
@@ -460,14 +466,7 @@ export default function App() {
                 </button>
               </div>
             )}
-            {section === 'galeria' ? (
-              <Gallery
-                onOpenCard={(id) => {
-                  selectCard(id)
-                  setSection('cards')
-                }}
-              />
-            ) : section === 'timeline' ? (
+            {section === 'timeline' ? (
               <TimelineView
                 worldId={activeWorld.id}
                 onOpenCard={(id) => {
