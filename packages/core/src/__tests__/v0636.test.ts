@@ -282,12 +282,12 @@ describe('0.6.36 — grade do calendário, eras e presets', () => {
         'timeline.grid.today',
         'timeline.calendar.erasLabel',
         'tutorial.step.10.title',
-        'tutorial.step.29.title',
-        'tutorial.step.31.title',
+        'tutorial.step.30.title',
+        'tutorial.step.32.title',
       ]) {
         expect(translate(locale, key)).not.toBe(key)
       }
     }
-    expect(translate('pt-BR', 'tutorial.step.31.title')).toBe('Pronto!')
+    expect(translate('pt-BR', 'tutorial.step.32.title')).toBe('Pronto!')
   })
 })

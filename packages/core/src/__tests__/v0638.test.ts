@@ -195,13 +195,13 @@ describe('0.6.38 — Estatísticas do mundo', () => {
         'statistics.activity',
         'statistics.totals',
         'tutorial.step.13.title',
-        'tutorial.step.31.title',
+        'tutorial.step.32.title',
       ]) {
         expect(translate(locale, key)).not.toBe(key)
       }
     }
     expect(translate('pt-BR', 'tutorial.step.13.title')).toBe('Estatísticas do mundo')
     expect(translate('en', 'tutorial.step.13.title')).toBe('World statistics')
-    expect(translate('pt-BR', 'tutorial.step.31.title')).toBe('Pronto!')
+    expect(translate('pt-BR', 'tutorial.step.32.title')).toBe('Pronto!')
   })
 })

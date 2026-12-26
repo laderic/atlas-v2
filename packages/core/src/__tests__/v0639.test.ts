@@ -365,11 +365,11 @@ describe('0.6.39 — save, save antigo e cópia do jogador', () => {
         'language.title', 'language.dictionary', 'maps.regions.title',
         'maps.fog.title', 'maps.nested.open',
         'tutorial.step.14.title', 'tutorial.step.15.title',
-        'tutorial.step.16.title', 'tutorial.step.31.title',
+        'tutorial.step.16.title', 'tutorial.step.32.title',
       ]) {
         expect(translate(locale, key)).not.toBe(key)
       }
     }
-    expect(translate('pt-BR', 'tutorial.step.31.title')).toBe('Pronto!')
+    expect(translate('pt-BR', 'tutorial.step.32.title')).toBe('Pronto!')
   })
 })
