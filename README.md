@@ -418,8 +418,10 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   e imagens** (PNG, JPG, GIF, WebP, AVIF), pelo botão **Adicionar
   documento** (vários de uma vez) ou **arrastando os arquivos** para a
   tela. O mesmo arquivo duas vezes não duplica.
-- A lista mostra nome, tipo, tamanho e data, com **busca pelo nome**,
-  **renomear** e **apagar com confirmação**.
+- Dá para ver em **Lista** enxuta (linhas fininhas com nome, tipo,
+  tamanho, data e ações) ou em **Grade** de cartõezinhos (miniatura
+  da imagem quando houver) — a escolha fica lembrada. **Busca pelo
+  nome**, **renomear** e **apagar com confirmação** nos dois modos.
 - **Consultar dentro do app:** PDF página a página com zoom, imagem com
   zoom, texto legível e o **texto do Word extraído e limpo** (com os
   títulos marcados). Para ver o arquivo original com a formatação
@@ -482,9 +484,11 @@ ano opcional), que alimenta os aniversários da linha do tempo.
 
 ### Tags
 
-- Tela de Tags com os modos lista e grade: cada tag mostra quantos cards
-  usam ela e tem uma descrição editável (o que ela significa no seu
-  mundo). Clicar numa tag mostra os cards dela.
+- Tela de Tags compacta, com os modos **Grade** (cartõezinhos em
+  colunas) e **Lista** (linhas fininhas em duas colunas), a escolha
+  lembrada: cada tag mostra quantos cards usam ela e tem uma
+  descrição editável (o que ela significa no seu mundo). Clicar numa
+  tag mostra a descrição; o botão **Ver cards** filtra os cards dela.
 
 ### Biblioteca de mídia
 
@@ -897,7 +901,9 @@ Drive, with no account and no server.
   fillable-PDF and Excel import, spreadsheet formulas and `.xlsx` export.
 - **Documents:** a sidebar tool to keep reference files inside the
   world — **PDF, Word (.docx), text (.txt/.md) and images** — added by
-  picker or drag-and-drop, with search, rename and delete. Read them
+  picker or drag-and-drop, with search, rename and delete, in a thin
+  **List** or a **Grid** of little cards (image thumbnails included),
+  your choice remembered. Read them
   inside Atlas (PDF page by page with zoom, image zoom, clean text,
   extracted Word text) or open the original in your system program.
   Documents travel with the world save (`.zip`) and the backup.

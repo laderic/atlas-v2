@@ -10,6 +10,18 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.53 — Tags e Documentos compactos: Grade e Lista (2026-12-26)
+
+### Alterado
+
+- **Tags sem o blocozão vazio** (print e pedido do laderic: "elas pegam muito espaço ficando vazio"; ele escolheu as opções 2 e 3 das imagens de exemplo): como nos Cards, a tela tem opções de visualização — **Grade** de cartõezinhos em colunas (tag, quantidade, descrição curta e **Ver cards**) e **Lista** enxuta em duas colunas (linhas fininhas com tag, quantidade, descrição e Ver cards na mesma linha; em tela estreita, uma coluna). A escolha fica lembrada. Clicar numa tag continua mostrando e editando a descrição no painel de cima, e **Ver cards** continua filtrando os cards da tag.
+- **Documentos com o mesmo tratamento** (pedido dele: "faça isso para a aba dos documentos também"): alternância **Lista | Grade** lembrada — Lista enxuta (linhas fininhas com nome, tipo, tamanho, data e ações) e Grade de cartõezinhos (miniatura da imagem quando houver, selo do tipo nos outros, nome, tipo/tamanho/data). Todas as ações continuam nos dois modos: **Consultar** dentro do Atlas, **Renomear**, **Apagar** com confirmação, busca pelo nome e arrastar arquivos para adicionar. No modo jogador, continua só leitura.
+- **Tutorial**: os passos de Documentos e Tags explicam as duas visualizações. Sem migração (a preferência fica salva como as outras visões); celular sem mudança.
+
+### Testes
+
+- Núcleo 797/797 (4 novos em `v0653.test.ts`: grade/lista compactas das Tags sem o blocozão, alternância lembrada dos Documentos com miniatura e ações nos dois modos, textos pt/en e tutorial, versão), mobile 60/60, typechecks desktop/mobile e `build:core` verdes. Sonda no app empacotado com cliques reais 21/21: Tags em Lista (duas colunas, linha fininha) e Grade (cartõezinhos), descrição editada e salva, Ver cards filtrando, escolha lembrada ao reabrir; Documentos em Lista e Grade (miniatura da imagem), documento abrindo com o texto e escolha lembrada ao reabrir.
+
 ## 0.6.52 — Quadros livres dos cards (2026-12-26)
 
 ### Novo
