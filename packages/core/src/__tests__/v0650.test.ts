@@ -444,8 +444,8 @@ describe('0.6.50 — textos, tutorial e versão', () => {
       version: string
       packages: Record<string, { version: string }>
     }
-    expect(pkg.version).toBe('0.6.52')
-    expect(lock.version).toBe('0.6.52')
-    expect(lock.packages[''].version).toBe('0.6.52')
+    expect(pkg.version).toBe('0.6.53')
+    expect(lock.version).toBe('0.6.53')
+    expect(lock.packages[''].version).toBe('0.6.53')
   })
 })
