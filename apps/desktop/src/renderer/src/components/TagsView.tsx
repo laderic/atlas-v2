@@ -13,15 +13,19 @@ function loadMode(): TagsViewMode {
 }
 
 /**
- * Tela de Tags (0.2.3, com grade/lista na 0.2.4): lista as tags do mundo
+ * Tela de Tags (0.2.3, com grade/lista na 0.2.4; refeita compacta na
+ * 0.6.53, das imagens que o laderic aprovou): lista as tags do mundo
  * ativo com a quantidade de cards que usam cada uma e um campo para
  * descrever o que a tag significa.
  *
  * - Clicar numa tag (na lista, na grade ou no texto do card) vem para
  *   ESTA tela, com a tag selecionada — antes, o clique saía daqui e
  *   filtrava os cards direto. O botão "Ver cards" é quem filtra.
- * - Dois modos de ver: lista (como antes) e grade, com as tags como
- *   pequenos cards quadrados. O botão alterna e o app lembra a escolha.
+ * - Dois modos de ver, como nos Cards: **Grade** (cartõezinhos em
+ *   colunas, tag + quantidade + descrição curta + Ver cards) e
+ *   **Lista** (linhas fininhas em duas colunas, tudo na mesma linha).
+ *   O botão alterna e o app lembra a escolha. Sem o blocozão vazio
+ *   de antes (cada tag ocupava a largura toda).
  */
 export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) => void; selectedTag?: string | null }) {
   const t = useT()
@@ -170,62 +174,90 @@ export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) 
       {tags.length === 0 && <p className="text-muted">{t('tags.empty')}</p>}
 
       {mode === 'grid' ? (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+        // Grade de cartõezinhos (opção 2 aprovada): colunas de cartões
+        // baixos — tag, quantidade, descrição curta e Ver cards.
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3">
           {tags.map(({ tag, count }) => {
             const desc = descriptionOf(tag)
             const active = selected === tag
             return (
               <li key={tag}>
-                <button
-                  className={`flex aspect-square w-full flex-col items-start gap-1 overflow-hidden rounded-xl border bg-panel p-3 text-left hover:border-accent ${
+                <div
+                  className={`flex h-full cursor-pointer flex-col gap-1.5 rounded-xl border bg-panel p-3.5 hover:border-accent ${
                     active ? 'border-accent ring-1 ring-accent' : 'border-line'
                   }`}
-                  aria-pressed={active}
-                  title={t(count === 1 ? 'tags.gridTitle.one' : 'tags.gridTitle.other', { tag, count })}
                   onClick={() => setSelected(tag)}
                 >
-                  <span className="font-medium text-tag">#{tag}</span>
-                  <span className="text-xs text-muted">
-                    {t(count === 1 ? 'tags.count.one' : 'tags.count.other', { count })}
-                  </span>
-                  <span className="mt-1 line-clamp-4 text-left text-xs text-muted">{desc ?? t('tags.noDescription')}</span>
-                </button>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      className="rounded bg-raised px-2.5 py-1 font-medium text-tag hover:underline"
+                      aria-pressed={active}
+                      title={t(count === 1 ? 'tags.gridTitle.one' : 'tags.gridTitle.other', { tag, count })}
+                      onClick={() => setSelected(tag)}
+                    >
+                      #{tag}
+                    </button>
+                    <span className="text-sm text-muted">
+                      {t(count === 1 ? 'tags.count.one' : 'tags.count.other', { count })}
+                    </span>
+                  </div>
+                  <p className="line-clamp-2 flex-1 text-sm text-muted" title={desc ?? undefined}>
+                    {desc ?? t('tags.noDescription')}
+                  </p>
+                  <div>
+                    <button
+                      className="rounded border border-line px-3 py-1 text-sm"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onOpenTag(tag)
+                      }}
+                    >
+                      {t('tags.viewCardsShort')}
+                    </button>
+                  </div>
+                </div>
               </li>
             )
           })}
         </ul>
       ) : (
-        <ul className="flex flex-col gap-3">
+        // Lista enxuta em duas colunas (opção 3 aprovada): linhas
+        // fininhas com tag, quantidade, descrição e Ver cards na
+        // mesma linha — a descrição completa fica no painel de cima
+        // ao clicar. Em tela estreita vira uma coluna só.
+        <ul className="grid grid-cols-1 gap-2 xl:grid-cols-2">
           {tags.map(({ tag, count }) => {
+            const desc = descriptionOf(tag)
             const active = selected === tag
             return (
-              // A linha TODA seleciona a tag (0.2.5): antes só o botão com o
-              // nome selecionava — clicar no espaço da linha não fazia nada.
               <li
                 key={tag}
-                className={`cursor-pointer rounded-xl border bg-panel p-4 hover:border-accent ${active ? 'border-accent ring-1 ring-accent' : 'border-line'}`}
+                className={`flex cursor-pointer items-center gap-3 rounded-xl border bg-panel px-3.5 py-2 hover:border-accent ${active ? 'border-accent ring-1 ring-accent' : 'border-line'}`}
                 onClick={() => setSelected(tag)}
-              >                <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    className="rounded bg-raised px-2.5 py-1 font-medium text-tag hover:underline"
-                    aria-pressed={active}
-                    onClick={() => setSelected(tag)}
-                    title={t('tags.viewDescription')}
-                  >
-                    #{tag}
-                  </button>
-                  <span className="text-sm text-muted">
-                    {t(count === 1 ? 'tags.count.one' : 'tags.count.other', { count })}
-                  </span>
-                  <span className="flex-1" />
-                  <button className="rounded border border-line px-3 py-1 text-sm" onClick={() => onOpenTag(tag)}>
-                    {t('tags.viewCardsShort')}
-                  </button>
-                </div>
-                {active && descriptionEditor(tag)}
-                {!active && (
-                  <p className="mt-2 text-sm text-muted">{descriptionOf(tag) ?? t('tags.noDescription')}</p>
-                )}
+              >
+                <button
+                  className="shrink-0 rounded bg-raised px-2.5 py-1 font-medium text-tag hover:underline"
+                  aria-pressed={active}
+                  onClick={() => setSelected(tag)}
+                  title={t('tags.viewDescription')}
+                >
+                  #{tag}
+                </button>
+                <span className="shrink-0 text-sm text-muted">
+                  {t(count === 1 ? 'tags.count.one' : 'tags.count.other', { count })}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-sm text-muted" title={desc ?? undefined}>
+                  {desc ?? t('tags.noDescription')}
+                </span>
+                <button
+                  className="shrink-0 rounded border border-line px-3 py-1 text-sm"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onOpenTag(tag)
+                  }}
+                >
+                  {t('tags.viewCardsShort')}
+                </button>
               </li>
             )
           })}

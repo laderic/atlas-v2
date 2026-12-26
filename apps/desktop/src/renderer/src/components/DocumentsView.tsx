@@ -17,13 +17,26 @@ import { InlineMentionText } from './MentionHover'
  * - Adicionar pelo seletor de arquivos (vários de uma vez) ou
  *   arrastando os arquivos para a tela. O mesmo arquivo duas vezes não
  *   duplica (dedup por conteúdo no núcleo).
- * - Lista com nome, tipo, tamanho e data; busca por nome; renomear e
- *   apagar (com confirmação).
+ * - Dois modos de ver, como nos Cards e nas Tags (0.6.53): **Lista**
+ *   enxuta (linhas fininhas com nome, tipo, tamanho e ações) e
+ *   **Grade** de cartõezinhos (miniatura da imagem quando houver,
+ *   nome, tipo e tamanho). O botão alterna e o app lembra a escolha.
+ *   Busca por nome; renomear e apagar (com confirmação) nos dois.
  * - Consultar dentro do app: PDF página a página com zoom (o mesmo
  *   visualizador das fichas), imagem com zoom, texto e Word com o
  *   texto extraído e legível. O botão de abrir no programa do sistema
  *   fica para quem quiser o original.
  */
+
+type DocumentsViewMode = 'list' | 'grid'
+
+function loadMode(): DocumentsViewMode {
+  try {
+    return window.localStorage.getItem('atlas-documents-view') === 'grid' ? 'grid' : 'list'
+  } catch {
+    return 'list'
+  }
+}
 export function DocumentsView({ worldId, onOpenCard, onOpenTag }: { worldId: string; onOpenCard: (id: string) => void; onOpenTag: (tag: string) => void }) {
   const t = useT()
   const readOnly = usePlayerMode()
@@ -37,6 +50,16 @@ export function DocumentsView({ worldId, onOpenCard, onOpenTag }: { worldId: str
   const [renameDraft, setRenameDraft] = useState('')
   const [confirmDelete, setConfirmDelete] = useState<WorldDocument | null>(null)
   const [dragging, setDragging] = useState(false)
+  const [mode, setMode] = useState<DocumentsViewMode>(loadMode)
+
+  const setViewMode = (next: DocumentsViewMode) => {
+    setMode(next)
+    try {
+      window.localStorage.setItem('atlas-documents-view', next)
+    } catch {
+      // Sem localStorage, o modo só vale nesta sessão.
+    }
+  }
 
   // Sem `t` nas dependências: o useT devolve uma função nova a cada
   // render e o efeito abaixo recarregaria a lista sem parar (a tela
@@ -145,6 +168,59 @@ export function DocumentsView({ worldId, onOpenCard, onOpenTag }: { worldId: str
     }
   }
 
+  const metaOf = (doc: WorldDocument) =>
+    `${t(`documents.kind.${doc.kind}`)} · ${formatMediaSize(doc.size)} · ${t('documents.addedOn', {
+      date: new Date(doc.createdAt).toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' }),
+    })}`
+
+  const renameForm = (doc: WorldDocument) => (
+    <form
+      className="flex gap-2"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void submitRename(doc.id)
+      }}
+    >
+      <input
+        className="min-w-0 flex-1 rounded bg-raised px-2 py-1 text-sm outline-none"
+        value={renameDraft}
+        onChange={(e) => setRenameDraft(e.target.value)}
+        aria-label={t('documents.renameAria')}
+        autoFocus
+      />
+      <button className="rounded bg-accent px-3 py-1 text-sm text-accent-ink" type="submit">
+        {t('common.save')}
+      </button>
+      <button className="rounded border border-line px-3 py-1 text-sm" type="button" onClick={() => setRenamingId(null)}>
+        {t('common.cancel')}
+      </button>
+    </form>
+  )
+
+  const actions = (doc: WorldDocument) => (
+    <>
+      <button className="shrink-0 rounded bg-accent px-3 py-1.5 text-sm font-medium text-accent-ink" onClick={() => setOpenId(doc.id)}>
+        {t('documents.open')}
+      </button>
+      {!readOnly && (
+        <>
+          <button
+            className="shrink-0 rounded border border-line px-3 py-1.5 text-sm"
+            onClick={() => {
+              setRenamingId(doc.id)
+              setRenameDraft(doc.name)
+            }}
+          >
+            {t('documents.rename')}
+          </button>
+          <button className="shrink-0 rounded border border-line px-3 py-1.5 text-sm text-danger" onClick={() => setConfirmDelete(doc)}>
+            {t('documents.delete')}
+          </button>
+        </>
+      )}
+    </>
+  )
+
   if (open) {
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -211,6 +287,22 @@ export function DocumentsView({ worldId, onOpenCard, onOpenTag }: { worldId: str
         >
           {adding ? t('documents.adding') : t('documents.add')}
         </button>)}
+        <div className="flex rounded-lg border border-line p-0.5" role="group" aria-label={t('documents.viewModeAria')}>
+          <button
+            className={`rounded-md px-3 py-1.5 text-sm ${mode === 'list' ? 'bg-accent font-medium text-accent-ink' : 'text-muted hover:text-ink'}`}
+            aria-pressed={mode === 'list'}
+            onClick={() => setViewMode('list')}
+          >
+            {t('documents.list')}
+          </button>
+          <button
+            className={`rounded-md px-3 py-1.5 text-sm ${mode === 'grid' ? 'bg-accent font-medium text-accent-ink' : 'text-muted hover:text-ink'}`}
+            aria-pressed={mode === 'grid'}
+            onClick={() => setViewMode('grid')}
+          >
+            {t('documents.grid')}
+          </button>
+        </div>
       </div>
       <p className="text-sm text-muted">{t('documents.intro')}</p>
 
@@ -221,72 +313,68 @@ export function DocumentsView({ worldId, onOpenCard, onOpenTag }: { worldId: str
           <p className="max-w-md text-muted">{query.trim() ? t('documents.emptySearch') : t('documents.empty')}</p>
         </div>
       ) : (
-        <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto" aria-label={t('documents.title')}>
-          {visible.map((doc) => (
-            <li key={doc.id} className="flex items-center gap-3 rounded-xl border border-line bg-panel px-4 py-3">
-              <span
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-raised font-serif text-xs font-bold text-accent"
-                aria-hidden
-              >
-                {doc.ext.replace('.', '').toUpperCase().slice(0, 4)}
-              </span>
-              <div className="min-w-0 flex-1">
+        mode === 'grid' ? (
+          // Grade de cartõezinhos: miniatura (imagem) ou selo do tipo,
+          // nome, tipo/tamanho/data e as mesmas ações da lista.
+          <ul
+            className="grid min-h-0 flex-1 grid-cols-[repeat(auto-fill,minmax(220px,1fr))] content-start gap-3 overflow-auto"
+            aria-label={t('documents.title')}
+          >
+            {visible.map((doc) => (
+              <li key={doc.id} className="flex flex-col gap-2 rounded-xl border border-line bg-panel p-3.5 hover:border-accent">
+                <button
+                  className="flex h-28 items-center justify-center overflow-hidden rounded-lg bg-raised"
+                  title={doc.name}
+                  aria-label={`${t('documents.open')} — ${doc.name}`}
+                  onClick={() => setOpenId(doc.id)}
+                >
+                  {doc.kind === 'image' ? (
+                    <img src={mediaUrl(doc.filePath)} alt="" className="h-full w-full object-cover" draggable={false} />
+                  ) : (
+                    <span className="font-serif text-lg font-bold text-accent" aria-hidden>
+                      {doc.ext.replace('.', '').toUpperCase().slice(0, 4)}
+                    </span>
+                  )}
+                </button>
                 {renamingId === doc.id ? (
-                  <form
-                    className="flex gap-2"
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      void submitRename(doc.id)
-                    }}
-                  >
-                    <input
-                      className="min-w-0 flex-1 rounded bg-raised px-2 py-1 text-sm outline-none"
-                      value={renameDraft}
-                      onChange={(e) => setRenameDraft(e.target.value)}
-                      aria-label={t('documents.renameAria')}
-                      autoFocus
-                    />
-                    <button className="rounded bg-accent px-3 py-1 text-sm text-accent-ink" type="submit">
-                      {t('common.save')}
-                    </button>
-                    <button className="rounded border border-line px-3 py-1 text-sm" type="button" onClick={() => setRenamingId(null)}>
-                      {t('common.cancel')}
-                    </button>
-                  </form>
+                  renameForm(doc)
                 ) : (
-                  <button className="block max-w-full truncate text-left font-medium hover:text-accent" title={doc.name} onClick={() => setOpenId(doc.id)}>
+                  <button className="line-clamp-2 text-left font-medium hover:text-accent" title={doc.name} onClick={() => setOpenId(doc.id)}>
                     {doc.name}
                   </button>
                 )}
-                <p className="text-xs text-muted">
-                  {t(`documents.kind.${doc.kind}`)} · {formatMediaSize(doc.size)} ·{' '}
-                  {t('documents.addedOn', {
-                    date: new Date(doc.createdAt).toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' }),
-                  })}
-                </p>
-              </div>
-              <button className="shrink-0 rounded bg-accent px-3 py-1.5 text-sm font-medium text-accent-ink" onClick={() => setOpenId(doc.id)}>
-                {t('documents.open')}
-              </button>
-              {!readOnly && (
-                <>
-                  <button
-                    className="shrink-0 rounded border border-line px-3 py-1.5 text-sm"
-                    onClick={() => {
-                      setRenamingId(doc.id)
-                      setRenameDraft(doc.name)
-                    }}
-                  >
-                    {t('documents.rename')}
-                  </button>
-                  <button className="shrink-0 rounded border border-line px-3 py-1.5 text-sm text-danger" onClick={() => setConfirmDelete(doc)}>
-                    {t('documents.delete')}
-                  </button>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
+                <p className="text-xs text-muted">{metaOf(doc)}</p>
+                <div className="mt-auto flex flex-wrap gap-2">{actions(doc)}</div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          // Lista enxuta: linhas fininhas com nome, tipo, tamanho,
+          // data e ações na mesma linha.
+          <ul className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-auto" aria-label={t('documents.title')}>
+            {visible.map((doc) => (
+              <li key={doc.id} className="flex items-center gap-3 rounded-xl border border-line bg-panel px-3.5 py-2 hover:border-accent">
+                <span
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-raised font-serif text-[11px] font-bold text-accent"
+                  aria-hidden
+                >
+                  {doc.ext.replace('.', '').toUpperCase().slice(0, 4)}
+                </span>
+                <div className="min-w-0 flex-1">
+                  {renamingId === doc.id ? (
+                    renameForm(doc)
+                  ) : (
+                    <button className="block max-w-full truncate text-left font-medium hover:text-accent" title={doc.name} onClick={() => setOpenId(doc.id)}>
+                      {doc.name}
+                    </button>
+                  )}
+                  <p className="text-xs text-muted">{metaOf(doc)}</p>
+                </div>
+                {actions(doc)}
+              </li>
+            ))}
+          </ul>
+        )
       )}
 
       {confirmDelete && (
