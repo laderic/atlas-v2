@@ -208,6 +208,11 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   vivem só no quadro. Dá para apagar uma ligação pelo botão ou pela tecla
   Delete — e **editar o rótulo de uma ligação que já existe**: clique na
   linha e mude o texto no campo que aparece.
+- **Ligar pelos "+":** passe o mouse sobre um item e aparecem
+  botõezinhos **"+" nos quatro lados** dele. Clique num "+" e o
+  **traçado tracejado segue o mouse** — clique em outro item e a ligação
+  nasce (ou arraste do "+" até ele e solte). Esc ou clique no vazio
+  cancela; se os dois já estiverem ligados, nada duplica.
 - **Redimensionar texto e foto:** arraste a borda direita (largura) ou o
   canto inferior direito (largura e altura) de um item de texto, foto ou
   card em branco. O texto quebra as linhas na nova largura e a foto
@@ -796,7 +801,11 @@ Drive, with no account and no server.
   (dropping a photo on the empty canvas works too). Any item — card,
   blank card, text or image — can be linked to any other, with a label on
   the line, and the label of an existing link can be edited by clicking
-  the line. Text, photo and blank-card items can be **resized by dragging
+  the line. **Link from the "+":** hover an item and **"+" buttons appear
+  on its four sides** — click one and the **dashed trace follows your
+  mouse**; click another item and the link is born (or drag from the "+"
+  to it and let go). Esc or clicking empty space cancels, and an
+  existing link is never duplicated. Text, photo and blank-card items can be **resized by dragging
   the edge or corner**; photos keep their proportions and are shown
   whole, without distortion or cropping.
 - **Visual timeline (0.6.34):** a configurable fantasy calendar (months,

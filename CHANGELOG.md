@@ -10,6 +10,18 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 0.6.58 — Quadro: ligar pelos "+" (2026-12-27)
+
+### Novo
+
+- **Ligação rápida pelos botõezinhos "+"** no quadro (canvas livre), do jeito da imagem que o laderic mandou: **passar o mouse sobre um item mostra "+" nos quatro lados** dele. **Clicar num "+"** arma o **traçado tracejado seguindo o mouse** — aí é só **clicar em outro item** e a ligação nasce. Também dá para **arrastar do "+" até o outro item e soltar**. O tracejado gruda no lado mais perto do item sob o mouse, que fica destacado.
+- **Esc, clique no vazio ou clique direito cancelam** o traçado. Se os dois **já estiverem ligados**, nada duplica: a ligação existente é selecionada e um aviso aparece.
+- A ligação criada é **a mesma de sempre** (card com card vira relação de verdade no banco, com o rótulo do campo se houver, Ctrl+Z desfaz) e o **modo Ligar continua existindo** como caminho alternativo. No **modo jogador** não aparecem os "+" nem o botão Ligar — só leitura. **Tutorial**: o passo do Quadro explica os "+".
+
+### Testes
+
+- Núcleo **834/834** (8 novos em `v0658.test.ts`:os "+" nos quatro lados ao passar o mouse, clique que arma e completa, arrasto, Esc/vazio cancelando, mesmo caminho de criação do modo Ligar sem duplicar, modo jogador sem "+", textos pt/en, tutorial, versão; testes antigos renumerados para a versão nova), mobile **60/60**, typechecks desktop/mobile e `build:core` verdes. Sonda no app empacotado com mouse de verdade **25/25**: passar sobre o card e ver os "+" nos quatro lados, clicar no "+", mover até o outro card vendo o tracejado, clicar e conferir a ligação criada, duplicada avisando sem duplicar, arrastar do "+" ligando, Esc e clique no vazio cancelando, modo Ligar antigo ligando, modo jogador sem "+" nem botão Ligar e tudo salvo ao reabrir.
+
 ## 0.6.57 — Fichas: modelos completos (2026-12-26)
 
 ### Novo
