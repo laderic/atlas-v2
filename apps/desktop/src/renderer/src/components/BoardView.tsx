@@ -4,6 +4,8 @@ import { BOARD_NODE_SIZE_LIMITS, cardBaseImagePath, extractTags, matchesCardQuer
 import { isPdfMedia, isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { useLocale, useT } from '../store/locale'
+import { usePlayerMode } from '../store/player'
+import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { LoadingState } from './LoadingState'
 import { MediaLibrary } from './MediaLibrary'
@@ -29,6 +31,15 @@ import { MediaLibrary } from './MediaLibrary'
  * borda direita ou o canto inferior direito (tamanho salvo no nó), e o
  * rótulo de uma ligação já criada pode ser editado na faixa da ligação
  * selecionada. Ctrl+Z desfaz os dois.
+ *
+ * 0.6.58: ligação rápida pelos botõezinhos "+" — ao passar o mouse
+ * sobre um item, aparecem "+" nos quatro lados (como na imagem de
+ * referência do laderic). Clicar num "+" arma o traçado tracejado
+ * seguindo o mouse e clicar em outro item completa a ligação; também
+ * dá para arrastar do "+" até o outro item e soltar. Esc ou clique no
+ * vazio cancela. É o mesmo tipo de ligação do modo Ligar (card com
+ * card é relação de verdade, com o rótulo do campo se houver); o modo
+ * Ligar continua existindo. No modo jogador não há "+" nem Ligar.
  */
 const NODE_W = 160
 const NODE_H = 116
@@ -45,6 +56,10 @@ const INTERACTIVE_SELECTOR = 'button, textarea, input, select, a, [data-board-ed
 
 const clampSize = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
+/** Lado do item onde fica o "+" da ligação rápida (0.6.58). */
+type QuickSide = 'top' | 'bottom' | 'left' | 'right'
+const QUICK_SIDES: QuickSide[] = ['top', 'bottom', 'left', 'right']
+
 /** Uma ação desfeita pelo Ctrl+Z — guarda o inverso, não o estado. */
 type UndoAction =
   | { kind: 'addNode'; nodeId: string; cardId: string | null }
@@ -60,6 +75,8 @@ type UndoAction =
 
 export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard: (id: string) => void }) {
   const t = useT()
+  const playerMode = usePlayerMode()
+  const showToast = useUi((s) => s.showToast)
   const locale = useLocale((s) => s.locale)
   const { cards, cardTypes, tags } = useWorkspace()
   const [boards, setBoards] = useState<Board[]>([])
@@ -82,6 +99,19 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
   // qualquer tipo de nó liga, não só card).
   const [linkFrom, setLinkFrom] = useState<string | null>(null)
   const [linkLabel, setLinkLabel] = useState('')
+  // Ligação rápida pelos "+" (0.6.58): item sob o mouse (mostra os
+  // "+") e o traçado em andamento. `armed` = clicou no "+" e soltou —
+  // o tracejado segue o mouse até clicar em outro item (ou cancelar);
+  // sem `armed`, é o arrasto do "+" com o botão apertado.
+  const [hoverNodeId, setHoverNodeId] = useState<string | null>(null)
+  const [quickLink, setQuickLink] = useState<{
+    fromId: string
+    side: QuickSide
+    cursor: { x: number; y: number }
+    targetId: string | null
+    armed: boolean
+  } | null>(null)
+  const quickDrag = useRef<{ fromId: string; side: QuickSide; startX: number; startY: number; moved: boolean } | null>(null)
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
   // Posição otimista enquanto um nó é arrastado.
   const [dragPos, setDragPos] = useState<{ id: string; x: number; y: number } | null>(null)
@@ -199,6 +229,9 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     setNodeMenu(null)
     setLinkMode(false)
     setLinkFrom(null)
+    setQuickLink(null)
+    quickDrag.current = null
+    setHoverNodeId(null)
     setSelectedEdgeId(null)
     setEdgeLabelDraft('')
     setResizePreview(null)
@@ -669,6 +702,271 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedEdgeId, edges, nodeEdges])
 
+  // --- Ligação rápida pelos "+" (0.6.58) ---
+  // Passar o mouse sobre um item mostra "+" nos quatro lados. Clicar
+  // num "+" arma o traçado (tracejado seguindo o mouse) e clicar em
+  // outro item completa; arrastar do "+" e soltar sobre outro item
+  // também liga. Esc ou clique no vazio cancela. A ligação criada é a
+  // mesma do modo Ligar — card com card é relação de verdade
+  // (`edges`), o resto é ligação do quadro (`nodeEdges`), com o rótulo
+  // do campo se houver e Ctrl+Z desfazendo.
+
+  /** Posição atual do nó (prévia do arrasto, se houver). */
+  const posOf = (node: BoardNode) =>
+    dragPos?.id === node.id ? { x: dragPos.x, y: dragPos.y } : { x: node.x, y: node.y }
+
+  /** Ponto do meio de um lado do item, em coordenadas do canvas. */
+  const sidePoint = (node: BoardNode, side: QuickSide): { x: number; y: number } => {
+    const pos = posOf(node)
+    const w = nodeWidth(node)
+    const h = nodeHeight(node)
+    if (side === 'top') return { x: pos.x + w / 2, y: pos.y }
+    if (side === 'bottom') return { x: pos.x + w / 2, y: pos.y + h }
+    if (side === 'left') return { x: pos.x, y: pos.y + h / 2 }
+    return { x: pos.x + w, y: pos.y + h / 2 }
+  }
+
+  /** Lado do item alvo mais perto do cursor — o tracejado "gruda" nele. */
+  const nearestSidePoint = (node: BoardNode, point: { x: number; y: number }): { x: number; y: number } => {
+    let best = sidePoint(node, 'top')
+    let bestDist = Infinity
+    for (const side of QUICK_SIDES) {
+      const p = sidePoint(node, side)
+      const dist = (p.x - point.x) ** 2 + (p.y - point.y) ** 2
+      if (dist < bestDist) {
+        bestDist = dist
+        best = p
+      }
+    }
+    return best
+  }
+
+  /**
+   * Cria a ligação entre dois itens (o caminho do modo Ligar e o dos
+   * "+" são o mesmo). Com `blockReverse` (caminho dos "+"), uma
+   * ligação que já existe em qualquer sentido não duplica: ela é
+   * selecionada e um aviso aparece. Sem ele, vale o comportamento de
+   * sempre do modo Ligar (o núcleo recusa a duplicada no mesmo
+   * sentido com toast e o primeiro extremo fica escolhido).
+   */
+  const createLink = async (fromNode: BoardNode, toNode: BoardNode, blockReverse: boolean): Promise<boolean> => {
+    if (!board) return false
+    const bothCards = fromNode.kind === 'card' && fromNode.cardId && toNode.kind === 'card' && toNode.cardId
+    if (blockReverse) {
+      const existing = bothCards
+        ? edges.find(
+            (e) =>
+              (e.sourceCardId === fromNode.cardId && e.targetCardId === toNode.cardId) ||
+              (e.sourceCardId === toNode.cardId && e.targetCardId === fromNode.cardId),
+          )
+        : nodeEdges.find(
+            (e) =>
+              (e.fromNodeId === fromNode.id && e.toNodeId === toNode.id) ||
+              (e.fromNodeId === toNode.id && e.toNodeId === fromNode.id),
+          )
+      if (existing) {
+        setSelectedEdgeId(existing.id)
+        setEdgeLabelDraft(existing.label ?? '')
+        showToast(t('board.quickLink.exists'))
+        return true
+      }
+    }
+    try {
+      if (bothCards) {
+        const edge = await safeCall(t('board.edge.createError'), () =>
+          window.atlas.boards.addEdge({
+            boardId: board.id,
+            sourceCardId: fromNode.cardId!,
+            targetCardId: toNode.cardId!,
+            label: linkLabel.trim() || null,
+          }),
+        )
+        setEdges((prev) => [...prev, edge])
+        pushUndo({ kind: 'addEdge', edgeId: edge.id })
+      } else {
+        const edge = await safeCall(t('board.edge.createError'), () =>
+          window.atlas.boards.addNodeEdge({
+            boardId: board.id,
+            fromNodeId: fromNode.id,
+            toNodeId: toNode.id,
+            label: linkLabel.trim() || null,
+          }),
+        )
+        setNodeEdges((prev) => [...prev, edge])
+        pushUndo({ kind: 'addNodeEdge', edgeId: edge.id })
+      }
+      return true
+    } catch {
+      // O safeCall já mostrou o toast de erro.
+      return false
+    }
+  }
+
+  const cancelQuickLink = useCallback(() => {
+    quickDrag.current = null
+    setQuickLink(null)
+  }, [])
+
+  /** Completa o traçado armado ligando no item clicado. */
+  const completeQuickLink = (toNode: BoardNode) => {
+    if (!quickLink || toNode.id === quickLink.fromId) return
+    const fromNode = nodes.find((n) => n.id === quickLink.fromId)
+    setQuickLink(null)
+    if (fromNode) void createLink(fromNode, toNode, true)
+  }
+
+  /** Atualiza a ponta do tracejado e o item alvo sob o cursor. */
+  const updateQuickCursor = (clientX: number, clientY: number) => {
+    const pos = toCanvas(clientX, clientY)
+    if (!pos) return
+    const under = document.elementFromPoint(clientX, clientY)?.closest('[data-board-node-id]')
+    const underId = under?.getAttribute('data-board-node-id') ?? null
+    setQuickLink((prev) =>
+      prev ? { ...prev, cursor: pos, targetId: underId && underId !== prev.fromId ? underId : null } : prev,
+    )
+  }
+
+  // Traçado armado (clicou no "+" e soltou): o tracejado segue o mouse
+  // mesmo fora do canvas, até clicar num item, no vazio ou Esc.
+  const quickArmed = quickLink?.armed ?? false
+  useEffect(() => {
+    if (!quickArmed) return
+    const onMove = (e: PointerEvent) => updateQuickCursor(e.clientX, e.clientY)
+    window.addEventListener('pointermove', onMove)
+    return () => window.removeEventListener('pointermove', onMove)
+    // updateQuickCursor lê pan/zoom do render atual; reassina quando mudam.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quickArmed, pan, zoom])
+
+  // Esc cancela o traçado em andamento.
+  useEffect(() => {
+    if (!quickLink) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') cancelQuickLink()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [quickLink, cancelQuickLink])
+
+  const onQuickPlusPointerDown = (e: React.PointerEvent, node: BoardNode, side: QuickSide) => {
+    if (e.button !== 0) return
+    e.stopPropagation()
+    e.preventDefault()
+    clearMenuTimer()
+    setNodeMenu(null)
+    // Com o traçado armado, apertar o "+" de outro item completa a
+    // ligação nele; apertar o do próprio item cancela.
+    if (quickLink?.armed) {
+      if (node.id === quickLink.fromId) cancelQuickLink()
+      else completeQuickLink(node)
+      return
+    }
+    const pos = toCanvas(e.clientX, e.clientY) ?? sidePoint(node, side)
+    quickDrag.current = { fromId: node.id, side, startX: e.clientX, startY: e.clientY, moved: false }
+    setQuickLink({ fromId: node.id, side, cursor: pos, targetId: null, armed: false })
+    // Sem setPointerCapture: quem ouve o arrasto é a janela (efeito
+    // abaixo) — a captura no botãozinho nem sempre segura os
+    // movimentos seguintes, e sem ela o hover do item alvo continua
+    // mostrando os "+" dele durante o arrasto.
+  }
+
+  const onQuickPlusPointerMove = (e: React.PointerEvent) => {
+    const drag = quickDrag.current
+    if (!drag) return
+    e.stopPropagation()
+    if (Math.abs(e.clientX - drag.startX) + Math.abs(e.clientY - drag.startY) > 4) drag.moved = true
+    updateQuickCursor(e.clientX, e.clientY)
+  }
+
+  const onQuickPlusPointerUp = (e: React.PointerEvent, node: BoardNode) => {
+    if (!quickDrag.current) return
+    e.stopPropagation()
+    finishQuickDrag(e.clientX, e.clientY, node)
+  }
+
+  /**
+   * Termina o arrasto do "+": clique parado arma o traçado; arrasto
+   * soltando sobre outro item liga; soltando no vazio cancela. Quem
+   * chama é o pointerup do botão ou o da janela (o que chegar
+   * primeiro — o segundo encontra `quickDrag` vazio e não faz nada).
+   */
+  const finishQuickDrag = (clientX: number, clientY: number, fromNodeHint?: BoardNode) => {
+    const drag = quickDrag.current
+    if (!drag) return
+    quickDrag.current = null
+    if (!drag.moved) {
+      // Clique no "+": arma o traçado — agora é só clicar no outro item.
+      setQuickLink((prev) => (prev ? { ...prev, armed: true } : prev))
+      return
+    }
+    const fromNode = fromNodeHint ?? nodes.find((n) => n.id === drag.fromId)
+    const under = document.elementFromPoint(clientX, clientY)?.closest('[data-board-node-id]')
+    const targetId = under?.getAttribute('data-board-node-id') ?? null
+    const target = targetId && targetId !== drag.fromId ? nodes.find((n) => n.id === targetId) : undefined
+    setQuickLink(null)
+    if (fromNode && target) void createLink(fromNode, target, true)
+  }
+
+  // Arrasto do "+" com o botão apertado: mover e soltar são ouvidos na
+  // janela, não só no botãozinho — o cursor sai de cima dele na hora.
+  const quickDragging = !!quickLink && !quickLink.armed
+  useEffect(() => {
+    if (!quickDragging) return
+    const onMove = (e: PointerEvent) => {
+      const drag = quickDrag.current
+      if (!drag) return
+      if (Math.abs(e.clientX - drag.startX) + Math.abs(e.clientY - drag.startY) > 4) drag.moved = true
+      updateQuickCursor(e.clientX, e.clientY)
+    }
+    const onUp = (e: PointerEvent) => finishQuickDrag(e.clientX, e.clientY)
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+    }
+    // finishQuickDrag/updateQuickCursor leem o estado do render atual;
+    // reassina quando o que eles usam muda.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quickDragging, nodes, edges, nodeEdges, board, linkLabel, pan, zoom])
+
+  /** Botõezinhos "+" nos quatro lados do item (0.6.58). */
+  const quickPlusButtons = (node: BoardNode) => {
+    if (playerMode || linkMode || editingNodeId === node.id || dragPos?.id === node.id) return null
+    const visible =
+      hoverNodeId === node.id || quickLink?.fromId === node.id || quickLink?.targetId === node.id
+    if (!visible) return null
+    const place: Record<QuickSide, React.CSSProperties> = {
+      top: { left: '50%', top: 0, transform: 'translate(-50%, -50%)' },
+      bottom: { left: '50%', bottom: 0, transform: 'translate(-50%, 50%)' },
+      left: { left: 0, top: '50%', transform: 'translate(-50%, -50%)' },
+      right: { right: 0, top: '50%', transform: 'translate(50%, -50%)' },
+    }
+    return (
+      <>
+        {QUICK_SIDES.map((side) => (
+          <button
+            key={side}
+            type="button"
+            data-board-quick-link={side}
+            title={t('board.quickLink.fromHere')}
+            aria-label={t('board.quickLink.fromHere')}
+            className="absolute z-30 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-line bg-panel text-base leading-none shadow hover:bg-accent hover:text-accent-ink"
+            style={place[side]}
+            onPointerDown={(e) => onQuickPlusPointerDown(e, node, side)}
+            onPointerMove={onQuickPlusPointerMove}
+            onPointerUp={(e) => onQuickPlusPointerUp(e, node)}
+            onPointerCancel={cancelQuickLink}
+            onClick={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+          >
+            +
+          </button>
+        ))}
+      </>
+    )
+  }
+
   // --- Pan do fundo ---
   // O botão do meio sempre move o quadro, como se não houvesse
   // ferramenta/modo na mão (0.4.0, igual aos mapas na 0.3.5): vale com o
@@ -706,12 +1004,20 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     if (drag.moved) setPan({ x: drag.panX + dx, y: drag.panY + dy })
   }
 
-  const onCanvasPointerUp = () => {
+  const onCanvasPointerUp = (e: React.PointerEvent) => {
     const drag = panDrag.current
     panDrag.current = null
     // Pan do botão do meio: soltar não faz nada — nem liga cards, nem
     // abre o menu do nó, nem troca o modo.
     if (drag?.button === 1) return
+    // Clique no vazio com o traçado dos "+" armado cancela (0.6.58).
+    // Arrastar o fundo (pan) não cancela — só o clique parado.
+    if (quickLink?.armed && drag && !drag.moved) {
+      const target = e.target as HTMLElement
+      if (!target.closest('[data-board-node-id]') && !target.closest('[data-minimap]')) {
+        cancelQuickLink()
+      }
+    }
   }
 
   // --- Arrastar nós ---
@@ -719,6 +1025,18 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
 
   const onNodePointerDown = (e: React.PointerEvent, node: BoardNode) => {
     if (e.button !== 0) return
+    // Traçado dos "+" armado (0.6.58): apertar outro item completa a
+    // ligação nele; apertar o próprio item cancela. Vale mesmo sobre
+    // botões dentro do item — o item inteiro é o alvo.
+    if (quickLink?.armed) {
+      e.stopPropagation()
+      e.preventDefault()
+      clearMenuTimer()
+      setNodeMenu(null)
+      if (node.id === quickLink.fromId) cancelQuickLink()
+      else completeQuickLink(node)
+      return
+    }
     // Botões e caixa de texto dentro do nó têm clique próprio — não
     // começam o arrastar do nó (0.6.8: botões do card em branco e a
     // edição de texto). O stopPropagation é essencial (0.6.9): sem ele
@@ -775,36 +1093,11 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
             setLinkFrom(null)
             return
           }
-          try {
-            if (fromNode.kind === 'card' && fromNode.cardId && node.kind === 'card' && node.cardId) {
-              const edge = await safeCall(t('board.edge.createError'), () =>
-                window.atlas.boards.addEdge({
-                  boardId: board.id,
-                  sourceCardId: fromNode.cardId!,
-                  targetCardId: node.cardId!,
-                  label: linkLabel.trim() || null,
-                }),
-              )
-              setEdges((prev) => [...prev, edge])
-              pushUndo({ kind: 'addEdge', edgeId: edge.id })
-            } else {
-              const edge = await safeCall(t('board.edge.createError'), () =>
-                window.atlas.boards.addNodeEdge({
-                  boardId: board.id,
-                  fromNodeId: fromNode.id,
-                  toNodeId: node.id,
-                  label: linkLabel.trim() || null,
-                }),
-              )
-              setNodeEdges((prev) => [...prev, edge])
-              pushUndo({ kind: 'addNodeEdge', edgeId: edge.id })
-            }
-            setLinkFrom(null)
-          } catch {
-            // O safeCall já mostrou o toast de erro (ex.: ligação
-            // duplicada no mesmo sentido — o primeiro extremo fica
-            // escolhido para tentar outro destino).
-          }
+          // Mesmo caminho dos "+" (0.6.58), sem bloquear o sentido
+          // contrário — comportamento de sempre do modo Ligar. Se o
+          // núcleo recusar (duplicada no mesmo sentido), o primeiro
+          // extremo fica escolhido para tentar outro destino.
+          if (await createLink(fromNode, node, false)) setLinkFrom(null)
         }
       } else {
         // Fora do modo Ligar, o clique abre o menu do nó (com o atraso
@@ -1218,23 +1511,30 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
               >
                 + {t('board.addBlank')}
               </button>
-              <input
-                className="w-36 rounded bg-panel px-2 py-1.5 text-sm outline-none"
-                value={linkLabel}
-                onChange={(e) => setLinkLabel(e.target.value)}
-                placeholder={t('board.linkLabelPlaceholder')}
-                aria-label={t('board.linkLabel')}
-                maxLength={200}
-              />
-              <button
-                className={`rounded px-3 py-1.5 text-sm ${linkMode ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
-                onClick={() => {
-                  setLinkMode(!linkMode)
-                  setLinkFrom(null)
-                }}
-              >
-                {linkMode ? (linkFrom ? t('board.linkingSecond') : t('board.linkingFirst')) : t('board.link')}
-              </button>
+              {/* Rótulo + modo Ligar: no modo jogador não há ligar
+                  (0.6.58) — nem pelo botão, nem pelos "+". */}
+              {!playerMode && (
+                <>
+                  <input
+                    className="w-36 rounded bg-panel px-2 py-1.5 text-sm outline-none"
+                    value={linkLabel}
+                    onChange={(e) => setLinkLabel(e.target.value)}
+                    placeholder={t('board.linkLabelPlaceholder')}
+                    aria-label={t('board.linkLabel')}
+                    maxLength={200}
+                  />
+                  <button
+                    className={`rounded px-3 py-1.5 text-sm ${linkMode ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
+                    onClick={() => {
+                      cancelQuickLink()
+                      setLinkMode(!linkMode)
+                      setLinkFrom(null)
+                    }}
+                  >
+                    {linkMode ? (linkFrom ? t('board.linkingSecond') : t('board.linkingFirst')) : t('board.link')}
+                  </button>
+                </>
+              )}
               <span className="flex items-center gap-1">
                 <button className="rounded bg-raised px-2.5 py-1.5 text-sm" onClick={() => zoomAt(1 / 1.2)} aria-label={t('board.zoomOut')}>
                   −
@@ -1335,6 +1635,13 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
               onPointerDown={onCanvasPointerDown}
               onPointerMove={onCanvasPointerMove}
               onPointerUp={onCanvasPointerUp}
+              onContextMenu={(e) => {
+                // Clique direito cancela o traçado dos "+" (0.6.58).
+                if (quickLink) {
+                  e.preventDefault()
+                  cancelQuickLink()
+                }
+              }}
               onMouseDown={(e) => {
                 // Cinto e suspensórios contra o autoscroll do clique do
                 // meio (0.4.0, igual aos mapas): se o preventDefault do
@@ -1458,20 +1765,58 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                       </g>
                     )
                   })}
+                  {/* Traçado da ligação rápida (0.6.58): tracejado do
+                      "+" apertado até o cursor — ou grudado no lado
+                      mais perto do item alvo sob o mouse. */}
+                  {quickLink &&
+                    (() => {
+                      const from = nodes.find((n) => n.id === quickLink.fromId)
+                      if (!from) return null
+                      const a = sidePoint(from, quickLink.side)
+                      const target = quickLink.targetId
+                        ? nodes.find((n) => n.id === quickLink.targetId)
+                        : undefined
+                      const b = target ? nearestSidePoint(target, quickLink.cursor) : quickLink.cursor
+                      return (
+                        <g data-quick-link-trace="true" className="pointer-events-none">
+                          <line
+                            x1={a.x}
+                            y1={a.y}
+                            x2={b.x}
+                            y2={b.y}
+                            stroke="#b3541e"
+                            strokeWidth={2.5}
+                            strokeDasharray="7 6"
+                            strokeLinecap="round"
+                          />
+                          <circle cx={b.x} cy={b.y} r={5} fill="none" stroke="#b3541e" strokeWidth={2} />
+                        </g>
+                      )
+                    })()}
                 </svg>
 
                 {/* Nós (0.6.8: card, card em branco, texto e imagem) */}
                 {nodes.map((node) => {
                   const pos = nodePos(node)
-                  const isLinkFrom = linkFrom === node.id
+                  const isLinkFrom = linkFrom === node.id || quickLink?.fromId === node.id
+                  const isQuickTarget = quickLink?.targetId === node.id
                   const isDragOver = dragOverNodeId === node.id
                   return (
                     <div
                       key={node.id}
                       data-board-node-id={node.id}
                       data-board-node-kind={node.kind}
-                      className={`absolute z-10 touch-none ${isLinkFrom ? 'outline-2 outline-accent' : ''}`}
-                      style={{ left: pos.x, top: pos.y, width: nodeWidth(node), cursor: linkMode ? 'pointer' : 'grab' }}
+                      className={`absolute touch-none ${
+                        hoverNodeId === node.id || isLinkFrom || isQuickTarget ? 'z-30' : 'z-10'
+                      } ${isLinkFrom || isQuickTarget ? 'outline-2 outline-accent' : ''}`}
+                      style={{
+                        left: pos.x,
+                        top: pos.y,
+                        width: nodeWidth(node),
+                        cursor: linkMode || quickLink ? 'pointer' : 'grab',
+                      }}
+                      onMouseEnter={() => setHoverNodeId(node.id)}
+                      onMouseLeave={() => setHoverNodeId((prev) => (prev === node.id ? null : prev))}
                       onPointerDown={(e) => onNodePointerDown(e, node)}
                       onPointerMove={(e) => onNodePointerMove(e, node)}
                       onPointerUp={(e) => void onNodePointerUp(e, node)}
@@ -1595,6 +1940,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                         </div>
                       )}
                       {resizeHandles(node)}
+                      {quickPlusButtons(node)}
                     </div>
                   )
                 })}
@@ -1625,6 +1971,12 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
               )}
 
               <p className="pointer-events-none absolute bottom-2 left-3 z-10 text-xs text-muted">{t('board.footer')}</p>
+              {/* Aviso do traçado dos "+" em andamento (0.6.58). */}
+              {quickLink && (
+                <p className="pointer-events-none absolute left-1/2 top-3 z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-line bg-panel px-3 py-1 text-xs shadow">
+                  {t('board.quickLink.hint')}
+                </p>
+              )}
             </div>
           </>
         )}
@@ -1672,17 +2024,21 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                 {t('board.openCard')}
               </button>
             )}
-            {/* Ligar vale para qualquer nó (0.6.10): card, em branco, texto e imagem. */}
-            <button
-              className="block w-full px-3 py-2 text-left text-sm hover:bg-raised"
-              onClick={() => {
-                setNodeMenu(null)
-                setLinkMode(true)
-                setLinkFrom(menuNode.id)
-              }}
-            >
-              {t('board.linkToOther')}
-            </button>
+            {/* Ligar vale para qualquer nó (0.6.10): card, em branco, texto e imagem.
+                No modo jogador não há ligar (0.6.58). */}
+            {!playerMode && (
+              <button
+                className="block w-full px-3 py-2 text-left text-sm hover:bg-raised"
+                onClick={() => {
+                  setNodeMenu(null)
+                  cancelQuickLink()
+                  setLinkMode(true)
+                  setLinkFrom(menuNode.id)
+                }}
+              >
+                {t('board.linkToOther')}
+              </button>
+            )}
             {(menuNode.kind === 'blank' || menuNode.kind === 'text') && (
               <button
                 className="block w-full px-3 py-2 text-left text-sm hover:bg-raised"
