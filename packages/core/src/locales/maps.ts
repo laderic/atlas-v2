@@ -210,7 +210,7 @@ export const ptMaps = {
   'board.newNamePlaceholder': 'Nome do novo quadro…',
   'board.newName': 'Nome do novo quadro',
   'board.newBoard': 'Novo quadro',
-  'board.hint': 'Arraste um card para o canvas ou clique nele para adicioná-lo no centro da vista. Clique num nó para abrir o menu dele; duplo clique abre o card. O botão "Card em branco" cria um nó vazio: dois cliques para escrever, arraste uma foto para virar imagem. No modo Ligar, qualquer item do quadro liga com qualquer outro. Arraste a borda ou o canto de um texto, foto ou card em branco para redimensionar.',
+  'board.hint': 'Arraste um card para o canvas ou clique nele para adicioná-lo no centro da vista. Clique num nó para abrir o menu dele; duplo clique abre o card. O botão "Card em branco" cria um nó vazio: dois cliques para escrever, arraste uma foto para virar imagem. Para ligar, passe o mouse sobre um item e use os "+" que aparecem nos lados dele: clique num "+" e depois em outro item, ou arraste do "+" até ele. No modo Ligar, qualquer item do quadro liga com qualquer outro. Arraste a borda ou o canto de um texto, foto ou card em branco para redimensionar.',
   'board.noCards': 'Nenhum card neste mundo ainda. Crie cards primeiro na seção Cards — depois volte aqui para organizá-los no quadro.',
   'board.searchPlaceholder': 'Buscar card pelo nome…',
   'board.searchAria': 'Buscar card pelo nome',
@@ -245,7 +245,7 @@ export const ptMaps = {
   'board.removeLink': 'Remover ligação',
   'board.linkFallback': 'Ligação',
   'board.minimap': 'Clique para centralizar a vista',
-  'board.footer': 'Arraste o fundo para mover · roda do mouse dá zoom · arraste os cards para mover · clique num card para o menu · duplo clique abre o card · card em branco: dois cliques para escrever, arraste uma foto para virar imagem · Ligar liga qualquer item com qualquer outro · arraste a borda/canto de texto, foto ou em branco para redimensionar · clique numa ligação para editar o rótulo',
+  'board.footer': 'Arraste o fundo para mover · roda do mouse dá zoom · arraste os cards para mover · clique num card para o menu · duplo clique abre o card · card em branco: dois cliques para escrever, arraste uma foto para virar imagem · passe o mouse num item e ligue pelos "+" dos lados · Ligar liga qualquer item com qualquer outro · arraste a borda/canto de texto, foto ou em branco para redimensionar · clique numa ligação para editar o rótulo',
   'board.nodeMenu': 'Ações de {title}',
   'board.openCard': 'Abrir card',
   'board.linkToOther': 'Ligar a outro item',
@@ -271,6 +271,10 @@ export const ptMaps = {
   'board.image.setError': 'Não foi possível colocar a foto',
   'board.resizeHandle': 'Arraste a borda para redimensionar',
   'board.resizeCorner': 'Arraste o canto para redimensionar',
+  // Ligação rápida pelos "+" (0.6.58)
+  'board.quickLink.fromHere': 'Ligar a partir daqui — clique e depois clique em outro item, ou arraste até ele',
+  'board.quickLink.hint': 'Clique em outro item para ligar · Esc ou clique no vazio cancela',
+  'board.quickLink.exists': 'Esses dois já estão ligados',
 } as const
 
 export const enMaps = {
@@ -483,7 +487,7 @@ export const enMaps = {
   'board.newNamePlaceholder': 'New board name…',
   'board.newName': 'New board name',
   'board.newBoard': 'New board',
-  'board.hint': 'Drag a card onto the canvas or click it to add it at the center of the view. Click a node to open its menu; double-click opens the card. The "Blank card" button creates an empty node: double-click to write, drag a photo onto it to make it an image. In Link mode, any board item links to any other. Drag the edge or corner of a text, photo or blank card to resize it.',
+  'board.hint': 'Drag a card onto the canvas or click it to add it at the center of the view. Click a node to open its menu; double-click opens the card. The "Blank card" button creates an empty node: double-click to write, drag a photo onto it to make it an image. To link, hover an item and use the "+" buttons that appear on its sides: click a "+" and then another item, or drag from the "+" to it. In Link mode, any board item links to any other. Drag the edge or corner of a text, photo or blank card to resize it.',
   'board.noCards': 'No cards in this world yet. Create cards first in the Cards section — then come back here to organize them on the board.',
   'board.searchPlaceholder': 'Search cards by name…',
   'board.searchAria': 'Search cards by name',
@@ -518,7 +522,7 @@ export const enMaps = {
   'board.removeLink': 'Remove link',
   'board.linkFallback': 'Link',
   'board.minimap': 'Click to center the view',
-  'board.footer': 'Drag the background to move · mouse wheel zooms · drag the cards to move · click a card for the menu · double-click opens the card · blank card: double-click to write, drag a photo onto it to make it an image · Link connects any item to any other · drag the edge/corner of text, photo or blank card to resize · click a link to edit its label',
+  'board.footer': 'Drag the background to move · mouse wheel zooms · drag the cards to move · click a card for the menu · double-click opens the card · blank card: double-click to write, drag a photo onto it to make it an image · hover an item and link from the "+" on its sides · Link connects any item to any other · drag the edge/corner of text, photo or blank card to resize · click a link to edit its label',
   'board.nodeMenu': 'Actions for {title}',
   'board.openCard': 'Open card',
   'board.linkToOther': 'Link to another item',
@@ -544,4 +548,8 @@ export const enMaps = {
   'board.image.setError': 'Could not set the photo',
   'board.resizeHandle': 'Drag the edge to resize',
   'board.resizeCorner': 'Drag the corner to resize',
+  // Quick link from the "+" buttons (0.6.58)
+  'board.quickLink.fromHere': 'Link from here — click, then click another item, or drag to it',
+  'board.quickLink.hint': 'Click another item to link · Esc or click empty space to cancel',
+  'board.quickLink.exists': 'Those two are already linked',
 } as const
