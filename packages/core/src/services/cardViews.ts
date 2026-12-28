@@ -38,10 +38,11 @@ import { stripSecretText } from './secrets'
  *   muda (soltar na mesma coluna não salva nada).
  */
 
-/** As quatro visões da seção de Cards; a Lista é a de sempre. */
-export type CardViewMode = 'lista' | 'tabela' | 'quadro' | 'galeria'
+/** As cinco visões da seção de Cards; a Lista é a de sempre e Tags
+ * entrou na 1.0.6 (antes era aba própria da barra lateral). */
+export type CardViewMode = 'lista' | 'tabela' | 'quadro' | 'galeria' | 'tags'
 
-export const CARD_VIEW_MODES: readonly CardViewMode[] = ['lista', 'tabela', 'quadro', 'galeria']
+export const CARD_VIEW_MODES: readonly CardViewMode[] = ['lista', 'tabela', 'quadro', 'galeria', 'tags']
 
 /** Chave da escolha de visão nas configurações do app (lembrada). */
 export const CARD_VIEW_SETTING_KEY = 'cards.view'
