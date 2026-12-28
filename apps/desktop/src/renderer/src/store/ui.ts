@@ -28,7 +28,9 @@ interface UiState {
    * Configurações); quem fecha marca "visto" nas configurações do app.
    */
   tutorialOpen: boolean
-  startTutorial: () => void
+  /** Trilha curta escolhida (1.0.12, item 13); 'full' = passeio inteiro. */
+  tutorialTrail: string
+  startTutorial: (trail?: string) => void
   closeTutorial: () => void
   /**
    * Modo foco da escrita (0.6.18): esconde tudo — barra de ícones, barra
@@ -56,7 +58,8 @@ export const useUi = create<UiState>()((set, get) => ({
   saveStatus: { state: 'idle', at: null },
   setSaveStatus: (state) => set({ saveStatus: { state, at: state === 'saved' ? Date.now() : get().saveStatus.at } }),
   tutorialOpen: false,
-  startTutorial: () => set({ tutorialOpen: true }),
+  tutorialTrail: 'full',
+  startTutorial: (trail = 'full') => set({ tutorialOpen: true, tutorialTrail: trail }),
   closeTutorial: () => set({ tutorialOpen: false }),
   writingFocus: false,
   setWritingFocus: (focus) => set({ writingFocus: focus }),

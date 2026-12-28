@@ -64,7 +64,7 @@ interface WorkspaceState {
   selectedCardId: string | null
   selectCard: (id: string | null) => void
 
-  /** Busca e filtros da lista de cards. */
+  /** Busca e filtros dos Cards — um estado só para as cinco visões (1.0.10). */
   searchQuery: string
   setSearchQuery: (q: string) => void
   searchResults: Card[] | null
@@ -78,6 +78,8 @@ interface WorkspaceState {
   /** Filtro Canon/Rascunho (0.6.1). */
   statusFilter: 'canon' | 'rascunho' | null
   setStatusFilter: (status: 'canon' | 'rascunho' | null) => void
+  /** Limpa busca e filtros dos Cards de uma vez (1.0.10, item 10). */
+  clearCardFilters: () => void
 }
 
 export const useWorkspace = create<WorkspaceState>()((set, get) => ({
@@ -357,4 +359,5 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
   setTagFilter: (tag) => set({ tagFilter: tag }),
   statusFilter: null,
   setStatusFilter: (status) => set({ statusFilter: status }),
+  clearCardFilters: () => set({ searchQuery: '', searchResults: null, typeFilter: null, folderFilter: null, tagFilter: null, statusFilter: null }),
 }))
