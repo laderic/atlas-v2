@@ -50,6 +50,7 @@ import {
   ensure0648,
   ensure0650,
   ensure0652,
+  ensure1025,
   ensure068,
   ensureCharacterSheetsTable,
   ensurePhase3Tables,
@@ -142,6 +143,9 @@ export const TABLE_REGISTRY: readonly TableSpec[] = [
   { name: 'card_boards', world: world(true), optionalInManifest: true, player: 'filtered', importOrder: 40 },
   { name: 'card_board_columns', world: parent('card_boards', 'board_id', true), optionalInManifest: true, player: 'filtered', importOrder: 41 },
   { name: 'card_board_cards', world: parent('card_boards', 'board_id', true), optionalInManifest: true, player: 'filtered', importOrder: 41.5 },
+  // Lixeira (1.0.25): viaja no save do mundo, mas é só do mestre —
+  // fora da cópia do jogador inteira (nem nome de segredo apagado).
+  { name: 'trash_items', world: world(true), optionalInManifest: true, player: 'master-only', importOrder: 43.5 },
 ]
 
 /** Tabelas do backup completo, na ordem de sempre. */
@@ -199,6 +203,7 @@ export const ENSURE_BEFORE_IMPORT: readonly ((db: SqliteDatabase) => void)[] = [
   ensure0648,
   ensure0650,
   ensure0652,
+  ensure1025,
 ]
 
 export function runEnsuresBeforeImport(db: SqliteDatabase): void {

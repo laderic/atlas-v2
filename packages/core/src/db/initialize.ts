@@ -24,6 +24,7 @@ import {
   ensure0650,
   ensure0652,
   ensure0664,
+  ensure1025,
   ensure061Tables,
   ensure062,
   ensure068,
@@ -141,6 +142,7 @@ export function initializeDatabase(db: SqliteDatabase): void {
   // Quadros livres dos cards (0.6.52).
   ensure0652(db)
   // Índices de leitura (0.6.64): depois de todas as tabelas existirem.
+  ensure1025(db)
   ensure0664(db)
   if (!checkIntegrity(db)) {
     throw new IntegrityError()

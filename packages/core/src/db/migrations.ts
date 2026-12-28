@@ -510,6 +510,12 @@ CREATE INDEX IF NOT EXISTS idx_card_versions_card ON card_versions (card_id, cre
     version: 33,
     sql: `-- v33 (0.6.64): ver ensure0664 em migrations.ts.`,
   },
+  // v34 (1.0.25): lixeira do mundo — quem cria é o `ensure1025`, em
+  // JS, na abertura (banco antigo sem a tabela abre igual, vazia).
+  {
+    version: 34,
+    sql: `-- v34 (1.0.25): ver ensure1025 em migrations.ts.`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -2086,4 +2092,37 @@ export function ensure0664(db: SqliteDatabase): void {
       `CREATE INDEX IF NOT EXISTS ${index.name} ON ${index.table} (${index.columns.join(', ')})`,
     )
   }
+}
+
+/**
+ * Lixeira do mundo (1.0.25): `trash_items` guarda o retrato JSON do
+ * card/pasta/mapa apagado. Ensure no padrão da casa: cria se falta,
+ * completa colunas se a tabela antiga (de mesmo nome) veio sem elas,
+ * e o `ensure0643` reconstrói se algo bloquear o INSERT — sem apagar
+ * dado. Idempotente: roda em toda abertura, restore e importação.
+ */
+export function ensure1025(db: SqliteDatabase): void {
+  db.exec(`CREATE TABLE IF NOT EXISTS trash_items (
+  id TEXT PRIMARY KEY,
+  world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  ref_id TEXT NOT NULL,
+  name TEXT NOT NULL DEFAULT '',
+  payload TEXT NOT NULL DEFAULT '{}',
+  deleted_at INTEGER NOT NULL DEFAULT 0
+)`)
+  const cols = (db.pragma(`table_info(trash_items)`) as { name: string }[]).map((c) => c.name)
+  const wanted: Record<string, string> = {
+    world_id: `TEXT REFERENCES worlds(id) ON DELETE CASCADE`,
+    kind: `TEXT NOT NULL DEFAULT 'card'`,
+    ref_id: `TEXT NOT NULL DEFAULT ''`,
+    name: `TEXT NOT NULL DEFAULT ''`,
+    payload: `TEXT NOT NULL DEFAULT '{}'`,
+    deleted_at: `INTEGER NOT NULL DEFAULT 0`,
+  }
+  for (const [name, ddl] of Object.entries(wanted)) {
+    if (!cols.includes(name)) db.exec(`ALTER TABLE trash_items ADD COLUMN ${name} ${ddl}`)
+  }
+  ensure0643(db)
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_trash_items_world ON trash_items (world_id, deleted_at DESC)`)
 }
