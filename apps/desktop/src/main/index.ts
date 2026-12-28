@@ -110,6 +110,7 @@ import {
   createMap,
   createQuest,
   createSession,
+  createTag,
   createTimelineEvent,
   createWorld,
   ensureBoard,
@@ -463,7 +464,7 @@ function registerIpc(): void {
     CHANNELS.foldersCreate, CHANNELS.foldersUpdate, CHANNELS.foldersRemove, CHANNELS.foldersMove,
     CHANNELS.cardsCreate, CHANNELS.cardsUpdate, CHANNELS.cardsRemove, CHANNELS.cardsRestore,
     CHANNELS.cardVersionsRestore, CHANNELS.cardVersionsRemove,
-    CHANNELS.tagsMetaSet,
+    CHANNELS.tagsMetaSet, CHANNELS.tagsCreate,
     CHANNELS.mediaStore, CHANNELS.mediaStoreBytes, CHANNELS.mediaImportUrl, CHANNELS.mediaRemove, CHANNELS.mediaMove, CHANNELS.mediaRename,
     CHANNELS.documentsAdd, CHANNELS.documentsPick, CHANNELS.documentsRename, CHANNELS.documentsRemove,
     CHANNELS.documentsOpenExternal,
@@ -809,6 +810,13 @@ function registerIpc(): void {
   handle(CHANNELS.tagsMetaSet, (_e, worldId: string, tag: string, description: string) => {
     try {
       return ok(setTagDescription(db, worldId, tag, description))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.tagsCreate, (_e, worldId: string, name: string, description: string) => {
+    try {
+      return ok(createTag(db, worldId, name, description))
     } catch (err) {
       return fail(err)
     }
