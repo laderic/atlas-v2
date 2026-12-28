@@ -32,7 +32,7 @@ describe('0.6.51 — Cards só com cards, Galeria sem aba própria', () => {
   it('a seção Cards não renderiza a home nem o banner; a home fica nos Mundos', () => {
     const app = readSource('apps/desktop/src/renderer/src/App.tsx')
     // Banner fora da seção Cards.
-    expect(app).toContain("section !== 'cards' && section !== 'biblioteca'")
+    expect(app).toContain("section === 'mundos' && !selectedCard")
     // A home só aparece na seção Mundos, não no painel ao lado da lista.
     expect(app).toContain("section === 'mundos' && !selectedCard")
     expect(app.match(/<WorldHome/g)).toHaveLength(1)

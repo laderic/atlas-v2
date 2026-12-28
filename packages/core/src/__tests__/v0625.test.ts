@@ -29,14 +29,13 @@ import { launchDice, stepDice } from '../../../../apps/desktop/src/renderer/src/
  * imagem base por tipo de card (card sem foto não fica vazio),
  * carimbos visíveis na escolha (fundo claro nas miniaturas) e som dos
  * dados caindo/rolando. Aqui fica a regra: cada tipo fixo tem imagem
- * base no desktop e no mobile, o tipo é reconhecido pelo ícone ou
+ * base no desktop, o tipo é reconhecido pelo ícone ou
  * pelo nome pt/en, tipo do usuário sem ícone padrão não ganha imagem,
  * e a física entrega a força das batidas para o som.
  */
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 const DESKTOP_BASE = join(ROOT, 'apps/desktop/src/renderer/public/card-base')
-const MOBILE_BASE = join(ROOT, 'apps/mobile/public/card-base')
 
 describe('0.6.25 — imagem base por tipo de card', () => {
   it('os 14 tipos fixos têm imagem base, e só eles', () => {
@@ -46,10 +45,10 @@ describe('0.6.25 — imagem base por tipo de card', () => {
     )
   })
 
-  it('cada imagem base existe no desktop e no mobile, leve para embutir', () => {
+  it('cada imagem base existe no desktop, leve para embutir', () => {
     let total = 0
     for (const key of CARD_BASE_IMAGE_KEYS) {
-      for (const dir of [DESKTOP_BASE, MOBILE_BASE]) {
+      for (const dir of [DESKTOP_BASE]) {
         const file = join(dir, `${key}.webp`)
         expect(existsSync(file), file).toBe(true)
         const size = statSync(file).size

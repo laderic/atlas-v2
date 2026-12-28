@@ -247,23 +247,23 @@ describe('0.6.52 — modo jogador, save e banco antigo', () => {
   })
 
   it('migração v32 e versão do pacote', () => {
-    expect(LATEST_VERSION).toBe(32)
+    expect(LATEST_VERSION).toBe(33)
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf-8')) as { version: string }
     const lock = JSON.parse(readFileSync(join(ROOT, 'package-lock.json'), 'utf-8')) as {
       version: string
       packages: Record<string, { version: string }>
     }
-    expect(pkg.version).toBe('0.6.58')
-    expect(lock.version).toBe('0.6.58')
-    expect(lock.packages[''].version).toBe('0.6.58')
+    expect(pkg.version).toBe('1.0.0')
+    expect(lock.version).toBe('1.0.0')
+    expect(lock.packages[''].version).toBe('1.0.0')
   })
 
   it('textos pt/en dos quadros livres e tutorial atualizado', () => {
-    expect(translate('pt-BR', 'cards.view.board.new')).toBe('+ Novo quadro')
-    expect(translate('en', 'cards.view.board.new')).toBe('+ New board')
+    expect(translate('pt-BR', 'cards.view.board.new')).toBe('+ Novo conjunto')
+    expect(translate('en', 'cards.view.board.new')).toBe('+ New set')
     expect(translate('pt-BR', 'cards.view.board.noColumn')).toBe('Sem coluna')
     expect(translate('en', 'cards.view.board.noColumn')).toBe('No column')
-    expect(translate('pt-BR', 'tutorial.step.3.text')).toContain('quadros seus')
-    expect(translate('en', 'tutorial.step.3.text')).toContain('your own boards')
+    expect(translate('pt-BR', 'tutorial.step.3.text')).toContain('conjuntos seus')
+    expect(translate('en', 'tutorial.step.3.text')).toContain('your own sets')
   })
 })

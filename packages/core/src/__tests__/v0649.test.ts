@@ -304,11 +304,11 @@ describe('0.6.49 — modo jogador, visão lembrada, textos e tutorial', () => {
   it('textos das abas, selos e quadro nos dois idiomas', () => {
     expect(translate('pt-BR', 'cards.view.lista')).toBe('Lista')
     expect(translate('pt-BR', 'cards.view.tabela')).toBe('Tabela')
-    expect(translate('pt-BR', 'cards.view.quadro')).toBe('Quadro')
+    expect(translate('pt-BR', 'cards.view.quadro')).toBe('Colunas')
     expect(translate('pt-BR', 'cards.view.galeria')).toBe('Galeria')
     expect(translate('en', 'cards.view.lista')).toBe('List')
     expect(translate('en', 'cards.view.tabela')).toBe('Table')
-    expect(translate('en', 'cards.view.quadro')).toBe('Board')
+    expect(translate('en', 'cards.view.quadro')).toBe('Columns')
     expect(translate('en', 'cards.view.galeria')).toBe('Gallery')
     expect(translate('pt-BR', 'cards.view.status.canon')).toContain('Canon')
     expect(translate('pt-BR', 'cards.view.status.draft')).toContain('Rascunho')
@@ -321,10 +321,10 @@ describe('0.6.49 — modo jogador, visão lembrada, textos e tutorial', () => {
 
   it('tutorial dos cards menciona as quatro visões', () => {
     expect(translate('pt-BR', 'tutorial.step.3.text')).toContain('Tabela')
-    expect(translate('pt-BR', 'tutorial.step.3.text')).toContain('Quadro')
+    expect(translate('pt-BR', 'tutorial.step.3.text')).toContain('Colunas')
     expect(translate('pt-BR', 'tutorial.step.3.text')).toContain('Galeria')
     expect(translate('en', 'tutorial.step.3.text')).toContain('Table')
-    expect(translate('en', 'tutorial.step.3.text')).toContain('Board')
+    expect(translate('en', 'tutorial.step.3.text')).toContain('Columns')
     expect(translate('en', 'tutorial.step.3.text')).toContain('Gallery')
   })
 
@@ -353,8 +353,8 @@ describe('0.6.49 — modo jogador, visão lembrada, textos e tutorial', () => {
   it('versão 0.6.49 na raiz e no lock', () => {
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
     const lock = JSON.parse(readFileSync(join(ROOT, 'package-lock.json'), 'utf8'))
-    expect(pkg.version).toBe('0.6.58')
-    expect(lock.version).toBe('0.6.58')
-    expect(lock.packages[''].version).toBe('0.6.58')
+    expect(pkg.version).toBe('1.0.0')
+    expect(lock.version).toBe('1.0.0')
+    expect(lock.packages[''].version).toBe('1.0.0')
   })
 })

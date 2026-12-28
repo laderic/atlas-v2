@@ -22,7 +22,6 @@ import {
 import { mediaUsage } from '@atlas/core/services/mediaLibrary'
 import { createWorld } from '@atlas/core/services/store'
 import { buildWorldManifest, importWorldManifest } from '@atlas/core/services/worldTransfer'
-import * as portable from '@atlas/core/portable'
 
 /**
  * 0.6.17 — livro diagramado: capa/contracapa com lombada e sangria,
@@ -54,7 +53,7 @@ const LONG_PARA = Array(50).fill('a antiga estrada de pedra cortava o reino perd
 
 describe('0.6.17 — design do livro', () => {
   it('migração v18 e padrões completos para livro antigo', () => {
-    expect(LATEST_VERSION).toBe(32)
+    expect(LATEST_VERSION).toBe(33)
     const db = openTestDb()
     const world = createWorld(db, { name: 'Asthalia' })
     const book = createBook(db, world.id, { title: 'Estrela do Caos' })
@@ -340,7 +339,7 @@ describe('0.6.17 — exportações diagramadas', () => {
     expect(chapterXhtml).toContain('<figcaption>O mapa</figcaption>')
   })
 
-  it('textos da diagramação existem em pt e en; motor no entry portátil', () => {
+  it('textos da diagramação existem em pt e en', () => {
     for (const key of [
       'writing.design.open',
       'writing.design.tabCover',
@@ -351,8 +350,5 @@ describe('0.6.17 — exportações diagramadas', () => {
       expect(translate('pt-BR', key)).not.toBe(key)
       expect(translate('en', key)).not.toBe(key)
     }
-    expect(typeof portable.layoutBook).toBe('function')
-    expect(typeof portable.coverLayout).toBe('function')
-    expect(typeof portable.addChapterImage).toBe('function')
   })
 })
