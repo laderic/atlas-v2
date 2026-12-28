@@ -26,11 +26,11 @@ export interface WorldStats {
   totalTypes: number
   totalFolders: number
   byType: { typeId: string | null; name: string; color: string | null; count: number }[]
-  recent: Card[]
+  recent: CardSummary[]
   /** Cards fixados pelo usuário (0.6.0) — aparecem primeiro na home. */
-  pinned: Card[]
+  pinned: CardSummary[]
   /** Cards com capa (0.6.0) — os destaques visuais da home. */
-  featured: Card[]
+  featured: CardSummary[]
 }
 
 export type CardFieldKind = 'text' | 'number' | 'select' | 'card' | 'chips' | 'date'
@@ -110,6 +110,26 @@ export interface Card {
 }
 
 export type CardPatch = Partial<Pick<Card, 'title' | 'content' | 'properties' | 'typeId' | 'folderId' | 'coverMediaId' | 'pinned' | 'status' | 'secret' | 'aliases'>>
+
+/**
+ * Resumo leve do card (1.0.18, Fase 4 item 19): o card sem o texto
+ * inteiro, com o trecho inicial e as tags já derivados. É o que
+ * lista, home, busca e grafo recebem; o `Card` completo só vem ao
+ * abrir o card.
+ */
+/** Card completo OU resumo — para quem só lê título/tipo/propriedades. */
+export type CardLike = Omit<Card, 'content'> & {
+  content?: CardContent
+  excerpt?: string
+  tags?: string[]
+}
+
+export interface CardSummary extends Omit<Card, 'content'> {
+  /** Começo do texto, sem trecho secreto — para a lista/galeria. */
+  excerpt: string
+  /** Tags do card, já extraídas do conteúdo. */
+  tags: string[]
+}
 
 /**
  * Uma versão (snapshot) do conteúdo e das propriedades de um card, com

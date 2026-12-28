@@ -4,7 +4,7 @@
  * usa `safeApi` (toast + estado de erro) e nunca deixa uma falha silenciosa
  * virar tela vazia (revisão, item 5).
  */
-import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, BookCatalog, BookDesign, Card, ChapterImage, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, CustomBoardsData, DailyGoalToday, CombatState, DiceRoll, DiceSelectionEntry, GmNotes, QuickMonster, RollTable, RollTableResult, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioRepeatMode, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, WikiBlock, WikiBlockInput, WikiBlockPatch, World, WorldGraph, WorldStatistics, Contradiction, FamilyTree, LanguageLetter, LanguageWord, MapFog, MapRegion, MapScale, WorldCalendar, WorldDocument, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
+import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, BookCatalog, BookDesign, Card, CardSummary, ChapterImage, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, CustomBoardsData, DailyGoalToday, CombatState, DiceRoll, DiceSelectionEntry, GmNotes, QuickMonster, RollTable, RollTableResult, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioRepeatMode, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, WikiBlock, WikiBlockInput, WikiBlockPatch, World, WorldGraph, WorldStatistics, Contradiction, FamilyTree, LanguageLetter, LanguageWord, MapFog, MapRegion, MapScale, WorldCalendar, WorldDocument, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
 import type { BackupReminderState, SaveImportSummary } from './services/backup'
 import type { MarkdownDuplicateMode, MarkdownExportSummary, MarkdownImportSummary } from './services/markdown'
 import type { UpdateState } from './services/updater'
@@ -29,6 +29,8 @@ export const CHANNELS = {
   foldersRemove: 'atlas:folders:remove',
   foldersMove: 'atlas:folders:move',
   cardsList: 'atlas:cards:list',
+  /** Um card completo, com texto — só ao abrir (1.0.18, item 19). */
+  cardsGet: 'atlas:cards:get',
   cardsCreate: 'atlas:cards:create',
   cardsUpdate: 'atlas:cards:update',
   cardsRemove: 'atlas:cards:remove',
@@ -341,15 +343,18 @@ export interface AtlasApi {
     move: (id: string, direction: 'up' | 'down') => Promise<IpcResult<Folder>>
   }
   cards: {
-    list: (worldId: string, filters?: CardFilters) => Promise<IpcResult<Card[]>>
+    /** Resumos leves, sem o texto inteiro (1.0.18, item 19). */
+    list: (worldId: string, filters?: CardFilters) => Promise<IpcResult<CardSummary[]>>
+    /** O card completo, com texto — abrir o card busca aqui. */
+    get: (id: string) => Promise<IpcResult<Card | null>>
     create: (input: { worldId: string; title: string; typeId?: string | null; folderId?: string | null }) => Promise<IpcResult<Card>>
     update: (id: string, patch: CardPatch) => Promise<IpcResult<Card>>
     remove: (id: string) => Promise<IpcResult<void>>
     /** Desfaz a última exclusão de card (snapshot por id estável). */
     restore: () => Promise<IpcResult<Card | null>>
-    search: (worldId: string, query: string) => Promise<IpcResult<Card[]>>
-    mentions: (cardId: string) => Promise<IpcResult<Card[]>>
-    backlinks: (cardId: string) => Promise<IpcResult<Card[]>>
+    search: (worldId: string, query: string) => Promise<IpcResult<CardSummary[]>>
+    mentions: (cardId: string) => Promise<IpcResult<CardSummary[]>>
+    backlinks: (cardId: string) => Promise<IpcResult<CardSummary[]>>
     tags: (worldId: string) => Promise<IpcResult<{ tag: string; count: number }[]>>
     /** Descrições das tags do mundo (tabela `tags`, 0.2.3). */
     tagsMeta: (worldId: string) => Promise<IpcResult<TagMeta[]>>
