@@ -10,15 +10,13 @@ import {
   verifyManifest,
   type BackupManifest,
 } from '@atlas/core/services/worldTransfer'
-import { translate } from '@atlas/core/locales'
 
 /**
- * 0.7.0 — fundação do mobile: o core passa a falar com o banco pela
- * interface `SqliteDatabase` (desktop: better-sqlite3; celular: SQLite
- * WASM), a abertura lógica vira `initializeDatabase` compartilhada e a
- * transferência de mundo (manifesto do .zip) sai do código de disco para
- * `worldTransfer.ts`, para o celular importar/exportar o mesmo formato
- * que o PC gera.
+ * 0.7.0 — o core passa a falar com o banco pela interface
+ * `SqliteDatabase`, a abertura lógica vira `initializeDatabase` e a
+ * transferência de mundo (manifesto do .zip) sai do código de disco
+ * para `worldTransfer.ts`. (Nasceu para o app de celular, removido
+ * na 0.6.59; o formato do save continua o mesmo.)
  */
 
 function freshDb(): Database.Database {
@@ -86,14 +84,5 @@ describe('0.7.0 — transferência de mundo sem disco (worldTransfer)', () => {
     expect(verifyManifest({ ...base, version: 99 as never })).toContain('backup-versao-nao-suportada')
     expect(verifyManifest({ ...base, scope: 'world' })).toContain('backup-mundo-sem-id')
     expect(verifyManifest(null as never)).toEqual(['backup-formato-invalido'])
-  })
-})
-
-describe('0.7.0 — textos do mobile no dicionário tipado', () => {
-  it('chaves mobile existem em português e inglês', () => {
-    expect(translate('pt-BR', 'mobile.nav.worlds')).toBe('Mundos')
-    expect(translate('en', 'mobile.nav.worlds')).toBe('Worlds')
-    expect(translate('pt-BR', 'mobile.worlds.cardsCount.other', { count: 3 })).toBe('3 cards')
-    expect(translate('en', 'mobile.import.done', { name: 'Asthalia', count: 2 })).toContain('Asthalia')
   })
 })

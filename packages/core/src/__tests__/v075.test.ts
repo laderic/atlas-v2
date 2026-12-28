@@ -14,15 +14,11 @@ import { addMapPin, createMap, listMapPins, listMaps, moveMapPin, removeMap, rem
 import { createCard, createWorld, updateCard, updateWorld } from '@atlas/core/services/store'
 import { getCalendar, saveCalendar } from '@atlas/core/services/timeline'
 import { defaultCalendar } from '@atlas/core/services/calendar'
-import { translate } from '@atlas/core/locales'
-import * as portable from '@atlas/core/portable'
 
 /**
- * 0.7.5 — o mobile funciona sozinho: imagens nascem no celular
- * (biblioteca no mesmo modelo do PC), mapa de imagem nasce no celular
- * com pins colocáveis/movíveis, e o calendário do mundo se configura
- * no celular. Aqui fica a garantia de que o fluxo do celular usa os
- * mesmos serviços e o mesmo formato do desktop.
+ * 0.7.5 — biblioteca de mídia, mapa de imagem com pins e calendário
+ * pelos serviços do núcleo, no mesmo formato de sempre. (Nasceu
+ * para o app de celular, removido na 0.6.59.)
  */
 
 function freshDb(): Database.Database {
@@ -35,50 +31,7 @@ function freshDb(): Database.Database {
 const HASH_A = 'a'.repeat(64)
 const HASH_B = 'b'.repeat(64)
 
-describe('0.7.5 — entry portátil e textos', () => {
-  it('biblioteca de mídia está no portable (sem Node)', () => {
-    for (const name of [
-      'listWorldMedia',
-      'getMediaItem',
-      'insertWorldMedia',
-      'renameWorldMedia',
-      'mediaUsage',
-      'deleteWorldMedia',
-      'mediaContentPath',
-      'createMap',
-      'addMapPin',
-      'moveMapPin',
-      'removeMapPin',
-      'addImageNode',
-      'getCalendar',
-      'saveCalendar',
-    ]) {
-      expect(typeof (portable as Record<string, unknown>)[name]).toBe('function')
-    }
-  })
-
-  it('textos novos existem em pt e en, sem "nasce no PC"', () => {
-    for (const key of [
-      'mobile.nav.media',
-      'mobile.nav.calendar',
-      'mobile.media.title',
-      'mobile.media.fromGallery',
-      'mobile.media.fromCamera',
-      'mobile.maps.newMap',
-      'mobile.map.placePin',
-      'mobile.calendar.title',
-      'mobile.calendar.currentDate',
-    ]) {
-      expect(translate('pt-BR', key)).not.toBe(key)
-      expect(translate('en', key)).not.toBe(key)
-    }
-    expect(translate('pt-BR', 'mobile.maps.empty')).not.toMatch(/nascem no Atlas de PC/)
-    expect(translate('pt-BR', 'mobile.map.noPins')).not.toMatch(/Atlas de PC/)
-    expect(translate('pt-BR', 'mobile.timeline.currentDateHint')).not.toMatch(/Atlas de PC/)
-  })
-})
-
-describe('0.7.5 — imagens nascem no celular', () => {
+describe('0.7.5 — imagens na biblioteca', () => {
   it('registra por hash no caminho do PC, dedup no mundo e renomeia', () => {
     const db = freshDb()
     const world = createWorld(db, { name: 'Asthalia' })
@@ -129,7 +82,7 @@ describe('0.7.5 — imagens nascem no celular', () => {
   })
 })
 
-describe('0.7.5 — mapa de imagem nasce no celular, com pins', () => {
+describe('0.7.5 — mapa de imagem com pins', () => {
   it('cria mapa da imagem, coloca/move/tira pin, renomeia e apaga', () => {
     const db = freshDb()
     const world = createWorld(db, { name: 'Asthalia' })
@@ -177,7 +130,7 @@ describe('0.7.5 — mapa de imagem nasce no celular, com pins', () => {
   })
 })
 
-describe('0.7.5 — calendário se configura no celular', () => {
+describe('0.7.5 — calendário pelos serviços', () => {
   it('salva meses, semana, luas e data atual pelo mesmo serviço do PC', () => {
     const db = freshDb()
     const world = createWorld(db, { name: 'Asthalia' })

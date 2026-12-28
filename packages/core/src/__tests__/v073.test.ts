@@ -26,16 +26,11 @@ import {
 import { addMapPath, listMapPaths } from '@atlas/core/services/paths'
 import { getOrCreateTerrainGrid } from '@atlas/core/services/terrain'
 import { createCard, createWorld } from '@atlas/core/services/store'
-import { translate } from '@atlas/core/locales'
-import * as portable from '@atlas/core/portable'
 
 /**
- * 0.7.3 — mobile: quadros, mapas (só ver) e ícone pena-e-bússola.
- * No núcleo, a mudança é o entry portátil passar a exportar os
- * serviços de quadros e mapas (que já eram puros, sem Node) e os
- * textos novos. Aqui fica a garantia de que o fluxo que o celular
- * usa — listar, mover nó, adicionar, apagar; mapa desenhado com
- * terreno/caminho/carimbo/pin — funciona pelos mesmos serviços do PC.
+ * 0.7.3 — quadros e mapas pelos serviços do núcleo: listar, mover
+ * nó, adicionar, apagar; mapa desenhado com terreno/caminho/
+ * carimbo/pin. (Nasceu para o app de celular, removido na 0.6.59.)
  */
 
 function freshDb(): Database.Database {
@@ -45,51 +40,7 @@ function freshDb(): Database.Database {
   return db
 }
 
-describe('0.7.3 — entry portátil exporta quadros e mapas', () => {
-  it('serviços de quadros e mapas estão no portable (sem Node)', () => {
-    for (const name of [
-      'listBoards',
-      'createBoard',
-      'listBoardNodes',
-      'addBoardNode',
-      'addBlankNode',
-      'setTextNode',
-      'moveBoardNode',
-      'removeBoardNode',
-      'listBoardEdges',
-      'listBoardNodeEdges',
-      'listMaps',
-      'getMap',
-      'listMapPins',
-      'listMapStamps',
-      'listMapPaths',
-      'getOrCreateTerrainGrid',
-      'terrainBorders',
-      'terrainColorByCode',
-      'pathStyleMeta',
-    ]) {
-      expect(typeof (portable as Record<string, unknown>)[name]).toBe('function')
-    }
-  })
-
-  it('textos novos existem em pt e en', () => {
-    for (const key of [
-      'mobile.nav.boards',
-      'mobile.nav.maps',
-      'mobile.boards.title',
-      'mobile.board.add',
-      'mobile.board.hint',
-      'mobile.maps.title',
-      'mobile.maps.empty',
-      'mobile.map.hint',
-    ]) {
-      expect(translate('pt-BR', key)).not.toBe(key)
-      expect(translate('en', key)).not.toBe(key)
-    }
-  })
-})
-
-describe('0.7.3 — quadro pelo fluxo do celular', () => {
+describe('0.7.3 — quadro pelos serviços', () => {
   it('cria quadro, puxa cards, texto, ligação com rótulo, move e tira nó', () => {
     const db = freshDb()
     const world = createWorld(db, { name: 'Asthalia' })
@@ -134,7 +85,7 @@ describe('0.7.3 — quadro pelo fluxo do celular', () => {
   })
 })
 
-describe('0.7.3 — mapa desenhado pelo fluxo do celular (só ver)', () => {
+describe('0.7.3 — mapa desenhado pelos serviços', () => {
   it('lista mapas, pins, carimbos, caminhos e grade de terreno', () => {
     const db = freshDb()
     const world = createWorld(db, { name: 'Asthalia' })

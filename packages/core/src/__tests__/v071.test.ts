@@ -1,6 +1,5 @@
 import Database from 'better-sqlite3'
 import { describe, expect, it } from 'vitest'
-import * as portable from '@atlas/core/portable'
 import { initializeDatabase } from '@atlas/core/db/initialize'
 import { listBirthdays } from '@atlas/core/services/birthdays'
 import {
@@ -11,7 +10,7 @@ import {
   listRevisions,
   updateChapter,
 } from '@atlas/core/services/books'
-import { defaultCalendar } from '@atlas/core/services/calendar'
+import { countWords, defaultCalendar } from '@atlas/core/services/calendar'
 import {
   addMention,
   docFromText,
@@ -31,13 +30,11 @@ import {
   saveCalendar,
   updateTimelineEvent,
 } from '@atlas/core/services/timeline'
-import { translate } from '@atlas/core/locales'
 
 /**
- * 0.7.1 — mobile: menções e tags de verdade, nascimento nos cards,
- * linha do tempo e escrita no celular. Nenhum serviço novo: o entry
- * portátil passa a exportar timeline/birthdays/books (os mesmos do
- * desktop) e as telas do celular usam o que já existia.
+ * 0.7.1 — menções e tags de verdade, nascimento nos cards, linha do
+ * tempo e escrita pelos serviços do núcleo. (Nasceu para o app de
+ * celular, removido na 0.6.59; os serviços são os do PC.)
  */
 
 function freshDb(): Database.Database {
@@ -47,54 +44,14 @@ function freshDb(): Database.Database {
   return db
 }
 
-describe('0.7.1 — entry portátil do mobile', () => {
-  it('exporta linha do tempo, aniversários e escrita para o celular', () => {
-    for (const name of [
-      'listTimelineEvents',
-      'createTimelineEvent',
-      'updateTimelineEvent',
-      'removeTimelineEvent',
-      'getCalendar',
-      'listBirthdays',
-      'listBooks',
-      'createBook',
-      'listChapters',
-      'createChapter',
-      'updateChapter',
-      'countWords',
-      'findTrigger',
-      'extractTags',
-      'listWorldTags',
-    ] as const) {
-      expect(typeof (portable as Record<string, unknown>)[name]).toBe('function')
-    }
-  })
-
-  it('textos novos do mobile existem em pt e en', () => {
-    for (const key of [
-      'mobile.nav.timeline',
-      'mobile.nav.writing',
-      'mobile.card.tags',
-      'mobile.birth.title',
-      'mobile.birth.edit',
-      'mobile.timeline.newEvent',
-      'mobile.writing.newBook',
-      'mobile.writing.newChapter',
-    ]) {
-      expect(translate('pt-BR', key)).not.toBe(key)
-      expect(translate('en', key)).not.toBe(key)
-    }
-  })
-})
-
-describe('0.7.1 — menção e tag inseridas pela sugestão (fluxo do celular)', () => {
+describe('0.7.1 — menção e tag inseridas pela sugestão (pela sugestão)', () => {
   it('@ escolhido vira nó de menção em linha e ligação de verdade', () => {
     const db = freshDb()
     const world = createWorld(db, { name: 'Asthalia' })
     const kael = createCard(db, { worldId: world.id, title: 'Kael' })
     const gali = createCard(db, { worldId: world.id, title: 'Gali Marborda' })
 
-    // O que a tela do celular faz: digita "@Gal", toca na sugestão.
+    // Digita "@Gal", toca na sugestão.
     const typed = 'Nasceu em @Gal'
     const trigger = findTrigger(typed, typed.length)!
     expect(trigger).toMatchObject({ kind: 'mention', query: 'Gal' })
@@ -151,7 +108,7 @@ describe('0.7.1 — nascimento no card e aniversários', () => {
     expect(birthday.daysUntil).toBe(15)
     expect(birthday.nextAge).toBe(35)
 
-    // Editar pelo celular é o mesmo updateCard de propriedades do PC.
+    // Editar é o updateCard de propriedades.
     updateCard(db, kael.id, {
       properties: { nascimento: { day: 20, month: 11, year: 306 } },
     })
@@ -162,7 +119,7 @@ describe('0.7.1 — nascimento no card e aniversários', () => {
   })
 })
 
-describe('0.7.1 — linha do tempo no celular', () => {
+describe('0.7.1 — linha do tempo pelos serviços', () => {
   it('eventos em ordem cronológica, editar, excluir e data inválida recusada', () => {
     const db = freshDb()
     const world = createWorld(db, { name: 'Asthalia' })
@@ -195,7 +152,7 @@ describe('0.7.1 — linha do tempo no celular', () => {
   })
 })
 
-describe('0.7.1 — escrita no celular', () => {
+describe('0.7.1 — escrita pelos serviços', () => {
   it('livro, capítulo, autosave com revisão e contagem de palavras', () => {
     const db = freshDb()
     const world = createWorld(db, { name: 'Asthalia' })
@@ -207,7 +164,7 @@ describe('0.7.1 — escrita no celular', () => {
 
     const text = Array.from({ length: 30 }, (_, i) => `palavra${i}`).join(' ')
     updateChapter(db, chapter.id, { content: text })
-    expect(portable.countWords(text)).toBe(30)
+    expect(countWords(text)).toBe(30)
     expect(listRevisions(db, chapter.id)).toHaveLength(1)
     expect(listChapters(db, book.id)[0].content).toBe(text)
     db.close()
