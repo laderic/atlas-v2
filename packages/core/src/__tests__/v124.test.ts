@@ -77,9 +77,10 @@ describe('1.0.24 — substituir todos', () => {
 })
 
 describe('1.0.24 — barra no card e no capítulo', () => {
-  it('botão, Ctrl+F e edição nativa (Ctrl+Z desfaz) nas duas telas', () => {
+  it('botão, Ctrl+F e troca pela API do editor (Ctrl+Z desfaz) nas duas telas', () => {
     const bar = read('apps/desktop/src/renderer/src/components/FindReplaceBar.tsx')
-    expect(bar).toContain("document.execCommand('insertText'")
+    // 1.0.30: a troca entra pela API do editor rico, um passo de desfazer.
+    expect(bar).toContain('el.replaceRange(range.start, range.end, value)')
     expect(bar).toContain('data-find-bar')
     for (const file of ['CardEditor.tsx', 'WritingView.tsx']) {
       const source = read(`apps/desktop/src/renderer/src/components/${file}`)
@@ -98,12 +99,12 @@ describe('1.0.24 — barra no card e no capítulo', () => {
 
 describe('1.0.24 — versão', () => {
   it('package, lock, README e CHANGELOG na 1.0.24', () => {
-    expect(JSON.parse(read('package.json')).version).toBe('1.0.29')
+    expect(JSON.parse(read('package.json')).version).toBe('1.0.31')
     const lock = JSON.parse(read('package-lock.json'))
-    expect(lock.version).toBe('1.0.29')
-    expect(lock.packages[''].version).toBe('1.0.29')
-    expect(read('README.md')).toContain('Versão atual: **1.0.29**')
-    expect(read('README.md')).toContain('Current version: **1.0.29**')
+    expect(lock.version).toBe('1.0.31')
+    expect(lock.packages[''].version).toBe('1.0.31')
+    expect(read('README.md')).toContain('Versão atual: **1.0.31**')
+    expect(read('README.md')).toContain('Current version: **1.0.31**')
     expect(read('CHANGELOG.md')).toContain('## 1.0.24')
   })
 })

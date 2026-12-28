@@ -113,9 +113,9 @@ describe('0.6.6 — áreas de escrita pedem o corretor (idioma segue o locale, 0
   it('todo <textarea> do app tem spellCheck e lang={locale}', () => {
     for (const rel of TEXTAREA_FILES) {
       const src = readFileSync(join(ROOT, rel), 'utf8')
-      // 0.6.31: card e capítulo usam o MentionTextarea (texto único),
-      // que repassa spellCheck/lang ao textarea de dentro.
-      const tags = src.match(/<(?:textarea|MentionTextarea)[\s\S]*?>/g) ?? []
+      // 1.0.30: card e capítulo usam o RichTextEditor (texto único),
+      // que repassa spellCheck/lang ao contenteditable de dentro.
+      const tags = src.match(/<(?:textarea|RichTextEditor)[\s\S]*?>/g) ?? []
       expect(tags.length, `${rel}: nenhum <textarea> achado (o arquivo mudou?)`).toBeGreaterThan(0)
       for (const tag of tags) {
         expect(tag, `${rel}: textarea sem spellCheck`).toContain('spellCheck')

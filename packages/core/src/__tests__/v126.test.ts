@@ -54,8 +54,8 @@ describe('1.0.26 — botão Aa nas três telas', () => {
     const control = read('apps/desktop/src/renderer/src/components/FontSizeControl.tsx')
     expect(control).toContain('data-font-control')
     expect(control).toContain('data-font-dot')
-    // O fundo pintado do editor acompanha o tamanho (senão desalinhava).
-    expect(read('apps/desktop/src/renderer/src/components/MentionHover.tsx')).toContain('style={rest.style}')
+    // 1.0.30: o editor rico recebe o tamanho da tela no próprio texto.
+    expect(read('apps/desktop/src/renderer/src/components/RichTextEditor.tsx')).toContain('style={{ ...style')
     expect(Object.keys(enEditor).sort()).toEqual(Object.keys(ptEditor).sort())
     expect(ptTutorial['tutorial.step.3.text']).toContain('botão Aa')
     expect(enTutorial['tutorial.step.3.text']).toContain('Aa button')
@@ -64,11 +64,11 @@ describe('1.0.26 — botão Aa nas três telas', () => {
 
 describe('1.0.26 — versão', () => {
   it('package, lock, README e CHANGELOG na 1.0.26', () => {
-    expect(JSON.parse(read('package.json')).version).toBe('1.0.29')
+    expect(JSON.parse(read('package.json')).version).toBe('1.0.31')
     const lock = JSON.parse(read('package-lock.json'))
-    expect(lock.version).toBe('1.0.29')
-    expect(lock.packages[''].version).toBe('1.0.29')
-    expect(read('README.md')).toContain('Versão atual: **1.0.29**')
+    expect(lock.version).toBe('1.0.31')
+    expect(lock.packages[''].version).toBe('1.0.31')
+    expect(read('README.md')).toContain('Versão atual: **1.0.31**')
     expect(read('CHANGELOG.md')).toContain('## 1.0.26')
   })
 })
