@@ -1,15 +1,19 @@
 import type { SheetField } from '../types'
+import { calcError, evaluateCalc, normalizeCalcName, parseCalc, type CalcResult } from './calcEngine'
 
 /**
- * Campo calculado da ficha simples (0.6.56): a conta em português
- * simples referenciando outros campos pelo nome — "10 + Destreza +
- * Armadura", "[Bônus de ataque] + Força", "MÍNIMO(PV; 20)". O
- * resultado muda sozinho quando um campo da conta muda.
+ * Campo calculado da ficha simples (0.6.56) — adaptador de sintaxe do
+ * motor de conta único (calcEngine.ts, Fase 5 item 34). A conta em
+ * português simples referencia outros campos pelo nome — "10 + Destreza +
+ * Armadura", "[Bônus de ataque] + Força", "MÍNIMO(PV; 20)". O resultado
+ * muda sozinho quando um campo da conta muda.
  *
  * Nome com espaço vai entre colchetes; nome de uma palavra só pode ir
  * solto. A comparação ignora acento e maiúscula. Operadores + − × ÷
- * (ou * e /), parênteses e as funções MÍNIMO, MÁXIMO e MÉDIA com
- * argumentos separados por ; — como na planilha.
+ * (ou * e /), parênteses e as funções MÍNIMO, MÁXIMO, MÉDIA e SOMA com
+ * argumentos separados por ; — como na planilha. Aqui fica só o que é da
+ * ficha: achar o campo pelo nome, o valor numérico de cada tipo de campo
+ * e traduzir o erro do motor para os códigos de sempre.
  */
 
 export interface SheetFormulaResult {
@@ -19,14 +23,7 @@ export interface SheetFormulaResult {
 }
 
 /** Nome comparável: sem acento, minúsculo, espaços colapsados. */
-export function normalizeSheetFieldName(name: string): string {
-  return name
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim()
-}
+export const normalizeSheetFieldName = normalizeCalcName
 
 /** Número de um texto de campo ("7", "-2", "1,5"); null quando não é número. */
 export function parseSheetNumber(raw: string): number | null {
@@ -64,79 +61,13 @@ export function sheetFieldNumericValue(field: SheetField, allFields: SheetField[
   }
 }
 
-type Token =
-  | { type: 'number'; value: number }
-  | { type: 'name'; value: string }
-  | { type: 'op'; value: string }
-  | { type: 'open' }
-  | { type: 'close' }
-  | { type: 'sep' }
-
-function tokenize(formula: string): Token[] | null {
-  const tokens: Token[] = []
-  let i = 0
-  const text = formula.replace(/^=/, '')
-  while (i < text.length) {
-    const ch = text[i]
-    if (/\s/.test(ch)) {
-      i++
-      continue
-    }
-    if (/[0-9]/.test(ch) || ((ch === ',' || ch === '.') && /[0-9]/.test(text[i + 1] ?? ''))) {
-      let j = i
-      let seenSep = false
-      while (j < text.length && (/[0-9]/.test(text[j]) || ((text[j] === ',' || text[j] === '.') && !seenSep))) {
-        if (text[j] === ',' || text[j] === '.') seenSep = true
-        j++
-      }
-      const value = Number(text.slice(i, j).replace(',', '.'))
-      if (!Number.isFinite(value)) return null
-      tokens.push({ type: 'number', value })
-      i = j
-      continue
-    }
-    if (ch === '[') {
-      const end = text.indexOf(']', i)
-      if (end === -1) return null
-      const name = text.slice(i + 1, end).trim()
-      if (name === '') return null
-      tokens.push({ type: 'name', value: name })
-      i = end + 1
-      continue
-    }
-    if (/[\p{L}_]/u.test(ch)) {
-      let j = i
-      while (j < text.length && /[\p{L}\p{N}_]/u.test(text[j])) j++
-      tokens.push({ type: 'name', value: text.slice(i, j) })
-      i = j
-      continue
-    }
-    if (ch === '(') tokens.push({ type: 'open' })
-    else if (ch === ')') tokens.push({ type: 'close' })
-    else if (ch === ';') tokens.push({ type: 'sep' })
-    else if (ch === '+') tokens.push({ type: 'op', value: '+' })
-    else if (ch === '-' || ch === '−') tokens.push({ type: 'op', value: '-' })
-    else if (ch === '*' || ch === '×' || ch === 'x' || ch === 'X') tokens.push({ type: 'op', value: '*' })
-    else if (ch === '/' || ch === '÷') tokens.push({ type: 'op', value: '/' })
-    else return null
-    i++
-  }
-  return tokens
-}
-
-const FUNCTIONS: Record<string, (args: number[]) => number> = {
-  minimo: (args) => Math.min(...args),
-  maximo: (args) => Math.max(...args),
-  media: (args) => args.reduce((a, b) => a + b, 0) / args.length,
-  soma: (args) => args.reduce((a, b) => a + b, 0),
-}
-
 /** Avalia a conta do campo calculado contra os campos da ficha inteira. */
 export function evaluateSheetFormula(formula: string, allFields: SheetField[], seen: Set<string> = new Set()): SheetFormulaResult {
   const text = formula.trim()
   if (text === '') return { value: null, error: null }
-  const tokens = tokenize(text)
-  if (!tokens || tokens.length === 0) return { value: null, error: 'formula-sintaxe' }
+  const body = text.startsWith('=') ? text.slice(1) : text
+  const parsed = parseCalc(body, 'field')
+  if (!parsed) return { value: null, error: 'formula-sintaxe' }
 
   const byName = new Map<string, SheetField>()
   for (const field of allFields) {
@@ -146,98 +77,28 @@ export function evaluateSheetFormula(formula: string, allFields: SheetField[], s
     if (!byName.has(compact)) byName.set(compact, field)
   }
 
-  const list: Token[] = tokens
-  let pos = 0
-  let error: string | null = null
-  const peek = () => list[pos]
-
-  function parseExpression(): number {
-    let value = parseTerm()
-    while (peek()?.type === 'op' && (peek() as { value: string }).value !== '*' && (peek() as { value: string }).value !== '/') {
-      const op = (list[pos++] as { value: string }).value
-      const right = parseTerm()
-      value = op === '+' ? value + right : value - right
+  const resolveName = (name: string): CalcResult => {
+    const key = normalizeSheetFieldName(name)
+    const field = byName.get(key) ?? byName.get(key.replace(/\s+/g, ''))
+    if (!field) return calcError('formula-campo', 'não achei um campo da conta (confira o nome)')
+    if (field.kind === 'calculated' && seen.has(field.id)) {
+      return calcError('formula-ciclo', 'a conta depende dela mesma')
     }
-    return value
-  }
-  function parseTerm(): number {
-    let value = parseFactor()
-    while (peek()?.type === 'op' && ((peek() as { value: string }).value === '*' || (peek() as { value: string }).value === '/')) {
-      const op = (list[pos++] as { value: string }).value
-      const right = parseFactor()
-      if (op === '/') {
-        if (right === 0) {
-          error = 'formula-divisao'
-          return 0
-        }
-        value = value / right
-      } else {
-        value = value * right
-      }
+    const value = sheetFieldNumericValue(field, allFields, seen)
+    if (value === null) {
+      return field.kind === 'calculated'
+        ? calcError('formula-ciclo', 'a conta depende dela mesma')
+        : calcError('formula-campo', 'não achei um campo da conta (confira o nome)')
     }
-    return value
-  }
-  function parseFactor(): number {
-    const token = list[pos]
-    if (!token) {
-      error = 'formula-sintaxe'
-      return 0
-    }
-    if (token.type === 'op' && (token.value === '-' || token.value === '+')) {
-      pos++
-      const value = parseFactor()
-      return token.value === '-' ? -value : value
-    }
-    if (token.type === 'number') {
-      pos++
-      return token.value
-    }
-    if (token.type === 'open') {
-      pos++
-      const value = parseExpression()
-      if (peek()?.type !== 'close') error = 'formula-sintaxe'
-      else pos++
-      return value
-    }
-    if (token.type === 'name') {
-      pos++
-      const key = normalizeSheetFieldName(token.value)
-      const fn = FUNCTIONS[key]
-      if (fn && peek()?.type === 'open') {
-        pos++
-        const args: number[] = [parseExpression()]
-        while (peek()?.type === 'sep') {
-          pos++
-          args.push(parseExpression())
-        }
-        if (peek()?.type !== 'close') error = 'formula-sintaxe'
-        else pos++
-        return fn(args)
-      }
-      const field = byName.get(key) ?? byName.get(key.replace(/\s+/g, ''))
-      if (!field) {
-        error = 'formula-campo'
-        return 0
-      }
-      if (field.kind === 'calculated' && seen.has(field.id)) {
-        error = 'formula-ciclo'
-        return 0
-      }
-      const value = sheetFieldNumericValue(field, allFields, seen)
-      if (value === null) {
-        error = field.kind === 'calculated' ? 'formula-ciclo' : 'formula-campo'
-        return 0
-      }
-      return value
-    }
-    error = 'formula-sintaxe'
-    pos++
-    return 0
+    return { ok: true, value }
   }
 
-  const value = parseExpression()
-  if (!error && pos < list.length) error = 'formula-sintaxe'
-  if (error) return { value: null, error }
+  const result = evaluateCalc(parsed.expr, { dialect: 'field', resolveName })
+  if (!result.ok) return { value: null, error: result.error.split(':')[0] }
+  // Sobra depois da conta ("10 20"): sintaxe — salvo quando a conta em
+  // si já tinha um erro para explicar, que é o que volta acima.
+  if (parsed.trailing) return { value: null, error: 'formula-sintaxe' }
+  const value = typeof result.value === 'number' ? result.value : 0
   return { value: Math.round(value * 10000) / 10000, error: null }
 }
 

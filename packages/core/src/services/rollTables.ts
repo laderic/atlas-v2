@@ -161,6 +161,7 @@ export function rollOnTable(
   db: SqliteDatabase,
   id: string,
   random: DiceRandom = Math.random,
+  opts?: PlayerViewOptions,
 ): RollTableResult {
   ensure0624(db)
   const table = requireTable(db, id)
@@ -182,5 +183,17 @@ export function rollOnTable(
   db.prepare(
     `INSERT INTO dice_rolls (id, world_id, modifier, total, items, label, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
   ).run(roll.id, roll.worldId, roll.modifier, roll.total, JSON.stringify(roll.items), roll.label, roll.createdAt)
+  // Modo jogador (1.0.22): a rolagem continua, mas nome/item/rótulo
+  // saem limpos de trecho secreto, igual à lista de tabelas — antes
+  // o item sorteado voltava cru e vazava o segredo na tela.
+  if (opts?.playerMode) {
+    return {
+      tableId: table.id,
+      tableName: stripSecretText(table.name),
+      item: stripSecretText(item),
+      index,
+      roll: { ...roll, label: roll.label ? stripSecretText(roll.label) : roll.label },
+    }
+  }
   return { tableId: table.id, tableName: table.name, item, index, roll }
 }
