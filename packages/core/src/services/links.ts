@@ -12,7 +12,8 @@
  * dentro de um trecho `||…||`.
  */
 import type { SqliteDatabase } from '../db/database'
-import { asDoc, countCardTags, plainText } from './content'
+import { ensureTagsTable } from '../db/migrations'
+import { asDoc, countCardTags, mergeTagCounts, plainText } from './content'
 import { playerCards, secretCardIds, type PlayerViewOptions } from './secrets'
 import { listCards, rowToCard } from './store'
 import type { Card } from '../types'
@@ -54,13 +55,24 @@ export function listBacklinks(db: SqliteDatabase, cardId: string, opts?: PlayerV
   return playerCards(cards, secretIds)
 }
 
-/** Todas as tags usadas num mundo, com contagem, ordenadas por uso. */
+/**
+ * Todas as tags de um mundo, com contagem, ordenadas por uso: as dos
+ * cards e as que existem sozinhas na tabela `tags` (criadas pelo
+ * "+ Tag", 1.0.7, ou com descrição) — essas entram com 0 até um card
+ * usar. No modo jogador só aparecem as tags dos cards públicos: tag
+ * sozinha ou só de card secreto não vaza para a tela compartilhada
+ * (o mesmo critério da cópia do jogador).
+ */
 export function listWorldTags(
   db: SqliteDatabase,
   worldId: string,
   opts?: PlayerViewOptions,
 ): { tag: string; count: number }[] {
-  return countCardTags(listCards(db, worldId, undefined, opts))
+  const counts = countCardTags(listCards(db, worldId, undefined, opts))
+  if (opts?.playerMode) return counts
+  ensureTagsTable(db)
+  const rows = db.prepare(`SELECT name FROM tags WHERE world_id = ?`).all(worldId) as { name: string }[]
+  return mergeTagCounts(counts, rows.map((r) => r.name))
 }
 
 /** Normaliza para comparar com a busca: minúsculas, sem acentos. */

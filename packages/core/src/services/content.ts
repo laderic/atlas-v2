@@ -136,6 +136,26 @@ export function countCardTags(
     .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
 }
 
+/**
+ * Junta à contagem as tags que existem sozinhas (1.0.7): criadas pelo
+ * botão "+ Tag" (ou com descrição guardada) e ainda sem card nenhum
+ * entram com 0, na mesma ordem de sempre (uso, depois nome). Quem já
+ * está na contagem mantém o número dela.
+ */
+export function mergeTagCounts(
+  counts: readonly { tag: string; count: number }[],
+  extraTagNames: readonly string[],
+): { tag: string; count: number }[] {
+  const byTag = new Map(counts.map((c) => [c.tag, c.count]))
+  for (const raw of extraTagNames) {
+    const tag = normalizeTag(raw)
+    if (tag && !byTag.has(tag)) byTag.set(tag, 0)
+  }
+  return [...byTag.entries()]
+    .map(([tag, count]) => ({ tag, count }))
+    .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
+}
+
 export function normalizeTag(raw: string): string {
   return raw.trim().replace(/^#+/, '').trim().toLowerCase()
 }

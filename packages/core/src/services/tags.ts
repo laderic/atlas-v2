@@ -8,9 +8,11 @@ import { listWorldTags } from './links'
 
 /**
  * Metadados das tags (0.2.3): cada tag de um mundo pode ter uma descrição
- * — "o que essa tag significa" — guardada na tabela `tags` (v3).
- * As tags em si continuam vivendo no conteúdo dos cards (nós tagMention);
- * aqui fica só a descrição (e a cor), por (mundo, tag normalizada).
+ * — "o que essa tag significa" — guardada na tabela `tags` (v3), por
+ * (mundo, tag normalizada). Desde a 1.0.7 a linha da tabela também é a
+ * existência da tag sozinha: o botão "+ Tag" cria a tag antes de
+ * qualquer card usar, e ela aparece na lista com 0 cards até ser usada
+ * (a contagem continua vindo do conteúdo dos cards, nós tagMention).
  */
 export function listTagMeta(db: SqliteDatabase, worldId: string, opts?: PlayerViewOptions): TagMeta[] {
   ensureTagsTable(db)
@@ -48,5 +50,27 @@ export function setTagDescription(db: SqliteDatabase, worldId: string, tag: stri
       newId(), worldId, clean, desc,
     )
   }
+  return { tag: clean, description: desc, color: '#9a9cab' }
+}
+
+/**
+ * Cria uma tag nova sozinha (1.0.7, botão "+ Tag" na visão Tags): a
+ * linha na tabela `tags` faz ela existir e aparecer na lista com 0
+ * cards, pronta para usar num card depois (a sugestão do editor a
+ * conhece). Nome que já existe — na tabela ou usado em algum card,
+ * com ou sem `#`, maiúscula ou minúscula — avisa em vez de duplicar.
+ * No modo jogador quem barra é o main (canal de escrita recusado).
+ */
+export function createTag(db: SqliteDatabase, worldId: string, name: string, description = ''): TagMeta {
+  ensureTagsTable(db)
+  const clean = normalizeTag(name)
+  if (!clean) throw new Error('tag-name-required')
+  if (listWorldTags(db, worldId).some((t) => t.tag === clean)) {
+    throw new Error(`tag-already-exists: a tag #${clean} já existe neste mundo`)
+  }
+  const desc = description.trim() || null
+  db.prepare(`INSERT INTO tags (id, world_id, name, color, description) VALUES (?, ?, ?, '#9a9cab', ?)`).run(
+    newId(), worldId, clean, desc,
+  )
   return { tag: clean, description: desc, color: '#9a9cab' }
 }
