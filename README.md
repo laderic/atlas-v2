@@ -11,7 +11,7 @@ fichas, tudo ligado e guardado num só lugar.
 - **Gratuito:** o Atlas é grátis, e continua grátis — ver
   [Licença](#licença).
 
-Versão atual: **1.0.22** — interface em português e inglês.
+Versão atual: **1.0.23** — interface em português e inglês.
 
 _English? See [Atlas in English](#atlas-in-english) below._
 
@@ -154,7 +154,10 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   10 categorias: montanhas, floresta, cidades, costa, água, construções,
   terreno, marcadores, estradas e ornamentos. Escolhe o carimbo, ajusta
   tamanho e rotação, e coloca no mapa — dá até para pintar vários de uma
-  vez, arrastando como um pincel.
+  vez, arrastando como um pincel. E os **pincéis de Floresta e
+  Montanha** espalham os carimbos arrastando, variando desenho, tamanho
+  e posição, com tamanho do pincel e densidade ajustáveis — um Ctrl+Z
+  desfaz a passada inteira.
 - **Pincel de terreno com costa automática:** pinte Terra arrastando o
   mouse e a ilha se monta enquanto você desenha — a costa nasce sozinha
   na borda, com praia, águas rasas e ondinhas no mar, no estilo de mapa
@@ -671,7 +674,7 @@ apps/desktop/           Casca Electron + React 18 + TypeScript + Tailwind
 ```bash
 npm install
 npm run dev        # roda o app em desenvolvimento
-npm test           # Vitest (998 testes na 1.0.22)
+npm test           # Vitest (1009 testes na 1.0.23)
 npm run typecheck  # tsc --noEmit
 npm run build      # gera o instalador Windows (precisa ser no Windows)
 ```
@@ -705,7 +708,7 @@ books and character sheets, all linked and stored in one place.
 - **Your data stays on your computer:** nothing is sent to any server.
 - **Free:** Atlas is free, and it stays free — see [License](#license).
 
-Current version: **1.0.22** — the interface is available in Portuguese and
+Current version: **1.0.23** — the interface is available in Portuguese and
 English.
 
 ### Download and install

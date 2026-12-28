@@ -12,6 +12,16 @@ Configurações → Sobre e novidades mostra só as novidades — subseções `#
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 1.0.23 — Pincéis de floresta e montanha (2026-12-28)
+
+### Adicionado
+
+- **Pincéis de Floresta e Montanha no mapa desenhado**: na barra lateral de Mapas, escolha **Floresta** ou **Montanha** e arraste no mapa — os carimbos de pergaminho que o app já tem se espalham ao longo do caminho variando desenho, tamanho, posição, rotação leve e espelho, para a mata e a cordilheira não virarem fileira de carimbo repetido. **Tamanho do pincel** e **Densidade** ajustáveis, com anel de prévia seguindo o mouse; arrasto rápido não deixa buraco e fora do mapa não espalha. Um **Ctrl+Z desfaz a passada inteira**, igual ao pincel de terreno. O que foi espalhado continua sendo carimbo normal: selecionar, mover, apagar e exportar PNG como sempre, sem formato novo — save e mapa antigos abrem igual. No modo jogador o pincel não aparece (só leitura). Tutorial atualizado no passo dos carimbos.
+
+### Testes
+
+- Núcleo **1009/1009** (11 novos em `v123.test.ts`: desenhos existentes sem lugar especial, variação de desenho/tamanho/rotação sem empilhar no mesmo centro, borda sem nascer fora nem grudado nela, densidade e tamanho do pincel mudando o resultado, centros intermediários no arrasto rápido, botão do meio continuando a mover, painel/passada única no Ctrl+Z/modo jogador sem pincel, carimbo espalhado gravando/movendo/apagando como normal, textos pt/en e tutorial, versão), typecheck e `build:core` verdes. Sonda no app empacotado (tema escuro) com arrasto real pintando floresta e montanha, desfazendo a passada e conferindo o resultado.
+
 ## 1.0.22 — Modo jogador blindado contra esquecimento (2026-12-28)
 
 ### Alterado
