@@ -237,12 +237,15 @@ export default function App() {
   // Sem card selecionado, o painel ao lado é só um convite para escolher
   // um card (0.6.51): a home do mundo (banner, mapa, Fixados, grafo)
   // fica só na seção Mundos — Cards é só cards, como na imagem que o
-  // laderic aprovou.
-  const cardsSplit = activeWorld ? (
-    <div className="flex min-h-0 flex-1 gap-4">
-      <section className="flex w-[380px] shrink-0 flex-col" aria-label={t('home.cardsAria')}>
-        <CardList />
-      </section>
+  // laderic aprovou. Dentro da seção Cards, o botão "+ Card" mora no
+  // topo da seção (igual nas quatro visões, 1.0.1) e a Lista não o
+  // repete; em Mundos, a Lista mostra o botão dela.
+  const cardsSplit = (inCardsSection: boolean) =>
+    activeWorld ? (
+      <div className="flex min-h-0 flex-1 gap-4">
+        <section className="flex w-[380px] shrink-0 flex-col" aria-label={t('home.cardsAria')}>
+          <CardList hideCreateButton={inCardsSection} />
+        </section>
       <section className="flex min-w-0 flex-1 flex-col rounded-xl border border-line bg-panel p-5" aria-label={t('home.detailsAria')}>
         {selectedCard ? (
           <CardEditor
@@ -591,9 +594,9 @@ export default function App() {
               />
             ) : (
               section === 'cards' ? (
-                <CardsSection>{cardsSplit}</CardsSection>
+                <CardsSection>{cardsSplit(true)}</CardsSection>
               ) : (
-                cardsSplit
+                cardsSplit(false)
               )
             )}
           </>
