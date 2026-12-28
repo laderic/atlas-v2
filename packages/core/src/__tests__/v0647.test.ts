@@ -276,11 +276,15 @@ describe('0.6.47 — textos pt/en, tutorial e modo jogador', () => {
     const main = readFileSync(join(ROOT, 'apps/desktop/src/main/index.ts'), 'utf8')
     expect(main).toContain('CHANNELS.scaleSave')
     expect(main).toContain('CHANNELS.scaleGet')
-    // scaleSave está na lista de escrita recusada; scaleGet, não.
-    const readonlyBlock = main.slice(main.indexOf('PLAYER_READONLY'), main.indexOf('const handle'))
-    expect(readonlyBlock).toContain('CHANNELS.scaleSave')
-    expect(readonlyBlock).not.toContain('CHANNELS.scaleGet')
-    const view = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/components/MapsView.tsx'), 'utf8')
+    // 1.0.22 (item 35): scaleSave recusado e scaleGet permitido na
+    // classificação única do núcleo.
+    const ipc = readFileSync(join(ROOT, 'packages/core/src/ipc.ts'), 'utf8')
+    expect(ipc).toContain("scaleSave: 'recusado-no-jogador'")
+    expect(ipc).toContain("scaleGet: 'permitido-no-jogador'")
+    // 1.0.20 (item 33): o painel de escala mora em components/maps/.
+    const view =
+      readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/components/MapsView.tsx'), 'utf8') +
+      readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/components/maps/MapScalePanel.tsx'), 'utf8')
     expect(view).toContain('data-map-scale-panel')
     expect(view).toContain('data-scale-bar')
     expect(view).toContain('data-measure-distance')

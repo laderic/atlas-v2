@@ -93,7 +93,8 @@ describe('1.0.17 — criar tag nova sozinha', () => {
     expect(translate('en', 'tutorial.step.24.text')).toContain('+ Tag')
     const main = readSource('apps/desktop/src/main/index.ts')
     expect(main).toContain('CHANNELS.tagsCreate')
-    expect(main).toMatch(/PLAYER_READONLY[\s\S]*?CHANNELS\.tagsCreate/)
+    // 1.0.22 (item 35): a recusa mora na classificação única do núcleo.
+    expect(readSource('packages/core/src/ipc.ts')).toContain("tagsCreate: 'recusado-no-jogador'")
   })
 
   it('tutorial não volta ao início em loop ao trocar de seção', () => {
@@ -118,10 +119,10 @@ describe('1.0.17 — criar tag nova sozinha', () => {
   it('versão raiz 1.0.17', () => {
     const pkg = JSON.parse(readSource('package.json')) as { version: string }
     const lock = JSON.parse(readSource('package-lock.json')) as { version: string; packages: Record<string, { version: string }> }
-    expect(pkg.version).toBe('1.0.19')
-    expect(lock.version).toBe('1.0.19')
-    expect(lock.packages[''].version).toBe('1.0.19')
+    expect(pkg.version).toBe('1.0.22')
+    expect(lock.version).toBe('1.0.22')
+    expect(lock.packages[''].version).toBe('1.0.22')
     expect(readSource('CHANGELOG.md')).toContain('## 1.0.17')
-    expect(readSource('README.md')).toContain('Versão atual: **1.0.19**')
+    expect(readSource('README.md')).toContain('Versão atual: **1.0.22**')
   })
 })

@@ -122,7 +122,11 @@ describe('0.6.54 — campo de recurso atual/máximo', () => {
   })
 
   it('tela: −/+ com temporário primeiro, barrinha, caixinhas e restaurar', () => {
-    const view = readSource('apps/desktop/src/renderer/src/components/CharacterSheetsView.tsx')
+    // 1.0.20 (item 33): inputs/editor/impressão moram em components/sheets/.
+    const view =
+      readSource('apps/desktop/src/renderer/src/components/sheets/sheetFieldInputs.tsx') +
+      readSource('apps/desktop/src/renderer/src/components/sheets/SimpleSheetEditor.tsx') +
+      readSource('apps/desktop/src/renderer/src/components/sheets/PrintCharacterSheet.tsx')
     expect(view).toContain('function ResourceInput')
     expect(view).toContain('if (temp > 0) onChange({ temp: temp - 1 })')
     expect(view).toContain('role="progressbar"')
@@ -144,8 +148,8 @@ describe('0.6.54 — campo de recurso atual/máximo', () => {
   it('versão raiz atual', () => {
     const pkg = JSON.parse(readSource('package.json'))
     const lock = JSON.parse(readSource('package-lock.json'))
-    expect(pkg.version).toBe('1.0.19')
-    expect(lock.version).toBe('1.0.19')
-    expect(lock.packages[''].version).toBe('1.0.19')
+    expect(pkg.version).toBe('1.0.22')
+    expect(lock.version).toBe('1.0.22')
+    expect(lock.packages[''].version).toBe('1.0.22')
   })
 })

@@ -104,7 +104,8 @@ const TEXTAREA_FILES = [
   'apps/desktop/src/renderer/src/components/WorldHome.tsx',
   'apps/desktop/src/renderer/src/components/TimelineView.tsx',
   'apps/desktop/src/renderer/src/components/QuestsView.tsx',
-  'apps/desktop/src/renderer/src/components/CharacterSheetsView.tsx',
+  // 1.0.20 (item 33): o textarea da ficha mora no editor simples.
+  'apps/desktop/src/renderer/src/components/sheets/SimpleSheetEditor.tsx',
   'apps/desktop/src/renderer/src/components/TagsView.tsx',
 ]
 

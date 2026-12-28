@@ -352,7 +352,10 @@ describe('0.6.46 — navegação, textos e tutorial', () => {
     for (const channel of ['mesaCombatGet', 'mesaNotesGet', 'mesaMonstersList', 'mesaCombatAdd', 'mesaNotesSave']) {
       expect(main).toContain(`CHANNELS.${channel}`)
     }
-    expect(main).toContain('PLAYER_READONLY')
+    // 1.0.22 (item 35): a recusa mora na classificação única do núcleo.
+    const ipc = readSource('packages/core/src/ipc.ts')
+    expect(ipc).toContain("mesaCombatGet: 'recusado-no-jogador'")
+    expect(main).toContain('playerChannelAllowed')
     const app = readSource('apps/desktop/src/renderer/src/App.tsx')
     expect(app).toContain("openSection('mesa:fichas')")
     expect(app).not.toContain("setSection('fichas')")

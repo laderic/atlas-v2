@@ -24,7 +24,8 @@ describe('1.0.17 — botões para os gestos escondidos', () => {
   })
 
   it('Mapas: selecionar vários carimbos sem Shift', () => {
-    const maps = readSource(COMPONENTS, 'MapsView.tsx')
+    // 1.0.20 (item 33): a paleta de carimbos mora em components/maps/.
+    const maps = readSource(COMPONENTS, 'MapsView.tsx') + readSource(COMPONENTS, 'maps/MapsToolPanels.tsx')
     expect(maps).toContain('data-stamp-select-many')
     expect(maps).toContain('stampMultiSelect')
     expect(maps).toContain('data-stamp-select-many')
@@ -40,10 +41,10 @@ describe('1.0.17 — botões para os gestos escondidos', () => {
   it('versão raiz 1.0.17', () => {
     const pkg = JSON.parse(readSource('package.json')) as { version: string }
     const lock = JSON.parse(readSource('package-lock.json')) as { version: string; packages: Record<string, { version: string }> }
-    expect(pkg.version).toBe('1.0.19')
-    expect(lock.version).toBe('1.0.19')
-    expect(lock.packages[''].version).toBe('1.0.19')
+    expect(pkg.version).toBe('1.0.22')
+    expect(lock.version).toBe('1.0.22')
+    expect(lock.packages[''].version).toBe('1.0.22')
     expect(readSource('CHANGELOG.md')).toContain('## 1.0.17')
-    expect(readSource('README.md')).toContain('Versão atual: **1.0.19**')
+    expect(readSource('README.md')).toContain('Versão atual: **1.0.22**')
   })
 })

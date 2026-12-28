@@ -349,14 +349,16 @@ describe('0.6.49 — modo jogador, visão lembrada, textos e tutorial', () => {
     // …e a escrita do quadro (cards.update) já é recusada no main.
     const main = read('apps/desktop/src/main/index.ts')
     expect(main).toContain('CHANNELS.cardsUpdate')
-    expect(main).toContain('PLAYER_READONLY')
+    // 1.0.22 (item 35): a recusa mora na classificação única do núcleo.
+    expect(read('packages/core/src/ipc.ts')).toContain("cardsUpdate: 'recusado-no-jogador'")
+    expect(main).toContain('playerChannelAllowed')
   })
 
   it('versão 0.6.49 na raiz e no lock', () => {
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
     const lock = JSON.parse(readFileSync(join(ROOT, 'package-lock.json'), 'utf8'))
-    expect(pkg.version).toBe('1.0.19')
-    expect(lock.version).toBe('1.0.19')
-    expect(lock.packages[''].version).toBe('1.0.19')
+    expect(pkg.version).toBe('1.0.22')
+    expect(lock.version).toBe('1.0.22')
+    expect(lock.packages[''].version).toBe('1.0.22')
   })
 })
