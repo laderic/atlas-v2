@@ -11,7 +11,7 @@ import { createCard, createWorld } from '@atlas/core/services/store'
 import { createTag, listTagMeta, setTagDescription } from '@atlas/core/services/tags'
 
 /**
- * 1.0.7 — botão "+ Tag" na visão Tags dos Cards (pedido do laderic no
+ * 1.0.14 — botão "+ Tag" na visão Tags dos Cards (pedido do laderic no
  * uso real: "na parte de tags tem que ter o +tags para fazer novas").
  * A tag nova nasce sozinha na tabela `tags`, aparece na lista com 0
  * cards e fica pronta para usar num card; nome repetido avisa em vez
@@ -32,7 +32,7 @@ function doc(text: string, extraTags: string[] = []) {
   return setBodyText({ type: 'doc', content: [{ type: 'paragraph' }] }, text, extraTags)
 }
 
-describe('1.0.7 — criar tag nova sozinha', () => {
+describe('1.0.14 — criar tag nova sozinha', () => {
   it('tag criada sem card nenhum existe e aparece com 0 cards', () => {
     const db = openTestDb()
     const world = createWorld(db, { name: 'Starm' })
@@ -115,13 +115,13 @@ describe('1.0.7 — criar tag nova sozinha', () => {
     for (const target of stepNavs) expect(navIds).toContain(target)
   })
 
-  it('versão raiz 1.0.7', () => {
+  it('versão raiz 1.0.14', () => {
     const pkg = JSON.parse(readSource('package.json')) as { version: string }
     const lock = JSON.parse(readSource('package-lock.json')) as { version: string; packages: Record<string, { version: string }> }
-    expect(pkg.version).toBe('1.0.7')
-    expect(lock.version).toBe('1.0.7')
-    expect(lock.packages[''].version).toBe('1.0.7')
-    expect(readSource('CHANGELOG.md')).toContain('## 1.0.7')
-    expect(readSource('README.md')).toContain('Versão atual: **1.0.7**')
+    expect(pkg.version).toBe('1.0.14')
+    expect(lock.version).toBe('1.0.14')
+    expect(lock.packages[''].version).toBe('1.0.14')
+    expect(readSource('CHANGELOG.md')).toContain('## 1.0.14')
+    expect(readSource('README.md')).toContain('Versão atual: **1.0.14**')
   })
 })
