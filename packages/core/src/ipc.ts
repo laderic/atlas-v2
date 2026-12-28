@@ -41,6 +41,7 @@ export const CHANNELS = {
   cardsTags: 'atlas:cards:tags',
   tagsMetaList: 'atlas:tags:meta-list',
   tagsMetaSet: 'atlas:tags:meta-set',
+  tagsCreate: 'atlas:tags:create',
   mapsList: 'atlas:maps:list',
   mapsCreate: 'atlas:maps:create',
   mapsUpdate: 'atlas:maps:update',
@@ -354,6 +355,8 @@ export interface AtlasApi {
     tagsMeta: (worldId: string) => Promise<IpcResult<TagMeta[]>>
     /** Define a descrição de uma tag. */
     setTagDescription: (worldId: string, tag: string, description: string) => Promise<IpcResult<TagMeta>>
+    /** Cria uma tag nova sozinha, sem card ainda (1.0.7, botão "+ Tag"). */
+    createTag: (worldId: string, name: string, description: string) => Promise<IpcResult<TagMeta>>
     /** Salva de forma síncrona (beforeunload). Devolve `true` se salvou. */
     updateSync: (id: string, patch: CardPatch) => boolean
     /** Histórico de versões do card (0.6.1), da mais recente para a mais antiga. */
