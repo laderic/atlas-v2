@@ -102,6 +102,22 @@ export const ptHome = {
   'home.worlds.updateError': 'Não foi possível atualizar o mundo',
   'home.worlds.removeError': 'Não foi possível excluir o mundo',
   'home.overview.noType': 'Sem tipo',
+  // Prateleira "Seus livros" na home (1.0.29)
+  'home.shelf.title': 'Seus livros',
+  'home.shelf.aria': 'Seus livros',
+  'home.shelf.empty': 'Nenhum livro ainda — crie o primeiro aqui na prateleira.',
+  'home.shelf.new': 'Novo livro',
+  'home.shelf.newPlaceholder': 'Título do livro…',
+  'home.shelf.newAria': 'Título do novo livro',
+  'home.shelf.create': 'Criar livro',
+  'home.shelf.open': 'Abrir o livro {title}',
+  'home.shelf.continue': 'Continuar {book} · {chapter}',
+  'home.shelf.words.one': '{count} palavra',
+  'home.shelf.words.other': '{count} palavras',
+  'home.shelf.chapters.one': '{count} capítulo',
+  'home.shelf.chapters.other': '{count} capítulos',
+  'home.shelf.loadError': 'Não foi possível carregar os livros',
+  'home.shelf.createError': 'Não foi possível criar o livro',
 } as const
 
 export const enHome = {
@@ -206,4 +222,20 @@ export const enHome = {
   'home.worlds.updateError': 'Could not update the world',
   'home.worlds.removeError': 'Could not delete the world',
   'home.overview.noType': 'No type',
+  // "Your books" shelf on the home (1.0.29)
+  'home.shelf.title': 'Your books',
+  'home.shelf.aria': 'Your books',
+  'home.shelf.empty': 'No books yet — create the first one here on the shelf.',
+  'home.shelf.new': 'New book',
+  'home.shelf.newPlaceholder': 'Book title…',
+  'home.shelf.newAria': 'Title of the new book',
+  'home.shelf.create': 'Create book',
+  'home.shelf.open': 'Open the book {title}',
+  'home.shelf.continue': 'Continue {book} · {chapter}',
+  'home.shelf.words.one': '{count} word',
+  'home.shelf.words.other': '{count} words',
+  'home.shelf.chapters.one': '{count} chapter',
+  'home.shelf.chapters.other': '{count} chapters',
+  'home.shelf.loadError': 'Could not load the books',
+  'home.shelf.createError': 'Could not create the book',
 } as const
