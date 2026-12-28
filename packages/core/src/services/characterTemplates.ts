@@ -1,0 +1,237 @@
+/**
+ * Modelos de personagem mais profundos (1.0.36, ideia da análise de
+ * concorrentes do X): ao criar um card de Personagem, além do modelo
+ * simples de sempre, dá para nascer com seções guiadas — motivação,
+ * medo, segredo, arco… — nos campos profundos do tipo e no texto do
+ * card. Texto nosso, perguntas curtas para preencher e apagar o que
+ * não servir.
+ */
+
+export type CharacterTemplateId = 'simples' | 'profundo' | 'vilao' | 'mentor' | 'coadjuvante'
+
+export interface CharacterTemplate {
+  id: CharacterTemplateId
+  title: string
+  description: string
+  icon: string
+  /** Texto inicial do card (vazio = card em branco, como sempre). */
+  contentText: string
+}
+
+const PT: CharacterTemplate[] = [
+  {
+    id: 'simples',
+    title: 'Simples',
+    description: 'O de sempre: card em branco, você escreve do seu jeito.',
+    icon: '📄',
+    contentText: '',
+  },
+  {
+    id: 'profundo',
+    title: 'Profundo',
+    description: 'Motivação, medo, segredo, arco, passado, hábitos e comportamento.',
+    icon: '🪞',
+    contentText: [
+      '# Motivação',
+      'O que ele quer de verdade — e o que ele diz que quer?',
+      '',
+      '# Medo',
+      'Do que ele foge? O que ele nunca admitiria temer?',
+      '',
+      '# Segredo',
+      'O que só ele sabe? Quem mais descobriria, e o que aconteceria?',
+      '',
+      '# Arco',
+      'Como ele começa, o que o quebra e quem ele vira no fim?',
+      '',
+      '# Passado',
+      'O fato que formou ele. A ferida antiga que ainda manda nele.',
+      '',
+      '# Hábitos e comportamento',
+      'Manias, jeito de falar, o que faz sob pressão.',
+      '',
+      '# Relações',
+      'Quem ele ama, quem ele deve, quem ele evita.',
+    ].join('\n'),
+  },
+  {
+    id: 'vilao',
+    title: 'Vilão',
+    description: 'Plano, justificativa, fraqueza e o ponto onde ele ainda é humano.',
+    icon: '♟',
+    contentText: [
+      '# O plano',
+      'O que ele está construindo — e em que etapa está?',
+      '',
+      '# A justificativa',
+      'Por que, na cabeça dele, ele está certo?',
+      '',
+      '# Motivação e medo',
+      'O que ele quer proteger ou provar? Do que ele tem medo?',
+      '',
+      '# Fraqueza',
+      'A falha que pode derrubar ele: orgulho, alguém, um limite que não cruza.',
+      '',
+      '# Segredo',
+      'O que os aliados dele não sabem?',
+      '',
+      '# Arco',
+      'Ele cai, foge, se redime ou vence um pedaço?',
+    ].join('\n'),
+  },
+  {
+    id: 'mentor',
+    title: 'Mentor',
+    description: 'O que ele ensina, o que esconde do aluno e o preço do conselho.',
+    icon: '🕯',
+    contentText: [
+      '# O que ele ensina',
+      'A lição que só ele pode dar — e como ele ensina (duro, irônico, pelo exemplo).',
+      '',
+      '# O passado dele',
+      'Ele já foi o aluno um dia. O que deu errado?',
+      '',
+      '# O que ele esconde',
+      'A verdade que ele guarda do aluno, e por quê.',
+      '',
+      '# Medo e arco',
+      'Do que ele tem medo pelo aluno? Como a relação dos dois muda?',
+      '',
+      '# Hábitos',
+      'Frases que ele repete, manias, o objeto que sempre carrega.',
+    ].join('\n'),
+  },
+  {
+    id: 'coadjuvante',
+    title: 'Coadjuvante vivo',
+    description: 'Pouco em cena, mas com vida própria: desejo, problema e uma marca.',
+    icon: '🎭',
+    contentText: [
+      '# Quem é em uma frase',
+      'A primeira impressão que ele causa.',
+      '',
+      '# Desejo próprio',
+      'O que ele quer da vida dele, longe da história principal?',
+      '',
+      '# Problema',
+      'A encrenca que ele carrega quando aparece.',
+      '',
+      '# Marca',
+      'Um hábito, objeto ou jeito de falar que faz lembrar dele.',
+      '',
+      '# Segredo pequeno',
+      'Algo que ele esconde e que pode virar gancho depois.',
+    ].join('\n'),
+  },
+]
+
+const EN: CharacterTemplate[] = [
+  {
+    id: 'simples',
+    title: 'Simple',
+    description: 'The usual one: a blank card, you write it your way.',
+    icon: '📄',
+    contentText: '',
+  },
+  {
+    id: 'profundo',
+    title: 'Deep',
+    description: 'Motivation, fear, secret, arc, past, habits and behavior.',
+    icon: '🪞',
+    contentText: [
+      '# Motivation',
+      'What do they truly want — and what do they say they want?',
+      '',
+      '# Fear',
+      'What do they run from? What would they never admit fearing?',
+      '',
+      '# Secret',
+      'What do only they know? Who else might find out, and what would happen?',
+      '',
+      '# Arc',
+      'How do they start, what breaks them, and who do they become by the end?',
+      '',
+      '# Past',
+      'The event that shaped them. The old wound that still rules them.',
+      '',
+      '# Habits and behavior',
+      'Quirks, way of speaking, what they do under pressure.',
+      '',
+      '# Relationships',
+      'Who they love, who they owe, who they avoid.',
+    ].join('\n'),
+  },
+  {
+    id: 'vilao',
+    title: 'Villain',
+    description: 'Plan, justification, weakness and the point where they are still human.',
+    icon: '♟',
+    contentText: [
+      '# The plan',
+      'What are they building — and what stage is it at?',
+      '',
+      '# The justification',
+      'Why, in their own head, are they right?',
+      '',
+      '# Motivation and fear',
+      'What do they want to protect or prove? What do they fear?',
+      '',
+      '# Weakness',
+      'The flaw that can bring them down: pride, someone, a line they will not cross.',
+      '',
+      '# Secret',
+      'What do their allies not know?',
+      '',
+      '# Arc',
+      'Do they fall, flee, redeem themselves or win a piece?',
+    ].join('\n'),
+  },
+  {
+    id: 'mentor',
+    title: 'Mentor',
+    description: 'What they teach, what they hide from the student and the price of advice.',
+    icon: '🕯',
+    contentText: [
+      '# What they teach',
+      'The lesson only they can give — and how they teach (hard, ironic, by example).',
+      '',
+      '# Their past',
+      'They were the student once. What went wrong?',
+      '',
+      '# What they hide',
+      'The truth they keep from the student, and why.',
+      '',
+      '# Fear and arc',
+      'What do they fear for the student? How does their relationship change?',
+      '',
+      '# Habits',
+      'Phrases they repeat, quirks, the object they always carry.',
+    ].join('\n'),
+  },
+  {
+    id: 'coadjuvante',
+    title: 'Living side character',
+    description: 'Rarely on stage, but with a life of their own: desire, trouble and a mark.',
+    icon: '🎭',
+    contentText: [
+      '# Who they are in one sentence',
+      'The first impression they make.',
+      '',
+      '# A desire of their own',
+      'What do they want from their own life, away from the main story?',
+      '',
+      '# Trouble',
+      'The mess they carry when they show up.',
+      '',
+      '# Mark',
+      'A habit, object or way of speaking that makes them memorable.',
+      '',
+      '# Small secret',
+      'Something they hide that could become a hook later.',
+    ].join('\n'),
+  },
+]
+
+export function characterTemplates(locale: 'pt-BR' | 'en'): CharacterTemplate[] {
+  return locale === 'en' ? EN : PT
+}

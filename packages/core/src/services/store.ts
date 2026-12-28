@@ -9,6 +9,7 @@ import { parseBirthdayValue } from './calendar'
 import { createCardVersion, getCardVersion, latestCardVersion, maybeCreateCardVersion, snapshotOf, snapshotsEqual } from './cardVersions'
 import type { Card, CardContent, CardField, CardFilters, CardPatch, CardSummary, CardType, CardTypeInput, Folder, FolderInput, World, WorldStats, WorldTheme } from '../types'
 import { cardsToSummaries } from './cardSummary'
+import { cleanCardDecor, hasDecor } from './cardDecor'
 
 export function newId(): string {
   return crypto.randomUUID()
@@ -231,14 +232,23 @@ export function ensureDefaultCardTypes(db: SqliteDatabase): void {
   // existia em mundos criados depois). Completa os campos que faltam em
   // cada tipo padrão existente, sem apagar os campos que já estão lá nem
   // os tipos customizados. Idempotente: rodar de novo não faz nada.
-  const existing = db.prepare(`SELECT id, icon, schema FROM card_types`).all() as Record<string, unknown>[]
+  const existing = db.prepare(`SELECT id, name, icon, schema FROM card_types`).all() as Record<string, unknown>[]
   const update = db.prepare(`UPDATE card_types SET schema = ? WHERE id = ?`)
   for (const row of existing) {
     const def = DEFAULT_CARD_TYPES.find((t) => t.icon === String(row.icon))
     if (!def) continue
     const schema = parseJson<CardType['schema']>(String(row.schema ?? '[]'), [])
     const keys = new Set(schema.map((f) => f.key))
-    const missing = def.schema.filter((f) => !keys.has(f.key))
+    // Campo novo entra no idioma do mundo (1.0.36): tipo nomeado em
+    // inglês ganha o rótulo em inglês, não em português.
+    const locale: Locale = String(row.name) === translate('en', `cardtype.${def.key}.name`) ? 'en' : 'pt-BR'
+    const missing = def.schema
+      .filter((f) => !keys.has(f.key))
+      .map((f) =>
+        f.key === QTY_FIELD.key
+          ? f
+          : { ...f, label: translate(locale, `cardtype.${def.key}.field.${f.key}`) },
+      )
     if (missing.length === 0) continue
     update.run(toJson([...schema, ...missing]), row.id)
   }
@@ -256,6 +266,15 @@ export const DEFAULT_CARD_TYPES: { key: string; name: string; icon: string; colo
     { key: 'conjuge', label: 'Cônjuge', kind: 'card' },
     { key: 'ocupacao', label: 'Ocupação', kind: 'text' },
     { key: 'aparencia', label: 'Aparência', kind: 'text' },
+    // Personagem profundo (1.0.36): o que move, o que trava e para
+    // onde ele vai — mundos antigos ganham os campos pelo ensure.
+    { key: 'motivacao', label: 'Motivação', kind: 'text' },
+    { key: 'medo', label: 'Medo', kind: 'text' },
+    { key: 'segredo', label: 'Segredo do personagem', kind: 'text' },
+    { key: 'arco', label: 'Arco', kind: 'text' },
+    { key: 'passado', label: 'Passado', kind: 'text' },
+    { key: 'habitos', label: 'Hábitos', kind: 'text' },
+    { key: 'comportamento', label: 'Comportamento', kind: 'text' },
   ] },
   { key: 'lugar', name: 'Lugar', icon: 'map-pin', color: '#7fb7a4', schema: [
     { key: 'regiao', label: 'Região', kind: 'text' },
@@ -872,6 +891,12 @@ export function cleanProperties(db: SqliteDatabase, card: Card, properties: Reco
   if (properties.inventario !== undefined) {
     const inv = cleanInventory(db, card, properties.inventario)
     if (inv.length > 0) out.inventario = inv
+  }
+  // Decoração do card (1.0.35): ids de catálogo validados; tudo
+  // "nenhum" não ocupa o save.
+  if (properties.decor !== undefined) {
+    const decor = cleanCardDecor(properties.decor)
+    if (hasDecor(decor)) out.decor = decor
   }
   if (!typeId) return { ...properties, ...out }
   const row = db.prepare(`SELECT schema FROM card_types WHERE id = ?`).get(typeId) as { schema: string } | undefined
