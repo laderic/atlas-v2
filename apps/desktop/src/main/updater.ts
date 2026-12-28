@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import {
   CHANNELS,
+  playerChannelAllowed,
   initialUpdateState,
   reduceUpdateState,
   type IpcResult,
@@ -189,11 +190,22 @@ function install(): UpdateState {
 }
 
 /** Handlers IPC da seção Atualização das Configurações. */
-export function registerUpdaterIpc(): void {
-  ipcMain.handle(CHANNELS.updateState, () => ok(state))
-  ipcMain.handle(CHANNELS.updateCheck, async () => ok(await check(false)))
-  ipcMain.handle(CHANNELS.updateDownload, async () => ok(await download()))
-  ipcMain.handle(CHANNELS.updateInstall, () => ok(install()))
+export function registerUpdaterIpc(isPlayerMode: () => boolean = () => false): void {
+  // Mesma trava fail-closed do resto do main (1.0.22): estes canais
+  // são classificados como permitidos no jogador, mas passam pela
+  // classificação como todos os outros — nenhum canal fica de fora.
+  const guard = <T>(channel: string, run: () => T): T | IpcResult<never> =>
+    playerChannelAllowed(channel, isPlayerMode())
+      ? run()
+      : { ok: false, error: { code: 'atlas-error', message: 'modo-jogador-ativo' } }
+  ipcMain.handle(CHANNELS.updateState, () => guard(CHANNELS.updateState, () => ok(state)))
+  ipcMain.handle(CHANNELS.updateCheck, () =>
+    guard(CHANNELS.updateCheck, async () => ok(await check(false))),
+  )
+  ipcMain.handle(CHANNELS.updateDownload, () =>
+    guard(CHANNELS.updateDownload, async () => ok(await download())),
+  )
+  ipcMain.handle(CHANNELS.updateInstall, () => guard(CHANNELS.updateInstall, () => ok(install())))
 }
 
 /**

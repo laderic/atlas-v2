@@ -6,6 +6,7 @@ import { join, sep, basename, extname } from 'node:path'
 import { mkdirSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import {
   CHANNELS,
+  playerChannelAllowed,
   RADIO_AUDIO_EXTENSIONS,
   addBoardEdge,
   addBoardNodeEdge,
@@ -455,73 +456,17 @@ function fail(err: unknown): IpcResult<never> {
 }
 
 function registerIpc(): void {
-  // Canais de escrita recusados no modo jogador (0.6.28): a tela vira
-  // só leitura. Rolar dados/tabela continua (é o jogo acontecendo),
-  // exportar continua (sai filtrado) e o Rádio/Pomodoro/configurações
-  // do app não são segredo de mundo.
-  const PLAYER_READONLY = new Set<string>([
-    CHANNELS.worldsCreate, CHANNELS.worldsUpdate, CHANNELS.worldsRemove,
-    CHANNELS.cardTypesCreate, CHANNELS.cardTypesUpdate, CHANNELS.cardTypesRemove,
-    CHANNELS.foldersCreate, CHANNELS.foldersUpdate, CHANNELS.foldersRemove, CHANNELS.foldersMove,
-    CHANNELS.cardsCreate, CHANNELS.cardsUpdate, CHANNELS.cardsRemove, CHANNELS.cardsRestore,
-    CHANNELS.cardVersionsRestore, CHANNELS.cardVersionsRemove,
-    CHANNELS.tagsMetaSet, CHANNELS.tagsCreate,
-    CHANNELS.mediaStore, CHANNELS.mediaStoreBytes, CHANNELS.mediaImportUrl, CHANNELS.mediaRemove, CHANNELS.mediaMove, CHANNELS.mediaRename,
-    CHANNELS.documentsAdd, CHANNELS.documentsPick, CHANNELS.documentsRename, CHANNELS.documentsRemove,
-    CHANNELS.documentsOpenExternal,
-    CHANNELS.diceClearHistory,
-    // Mesa do mestre (0.6.46): nem ler combate/notas/fichas rápidas
-    // no modo jogador — a tela esconde e o main recusa também.
-    CHANNELS.mesaCombatGet, CHANNELS.mesaCombatAdd, CHANNELS.mesaCombatAddFromCard,
-    CHANNELS.mesaCombatUpdate, CHANNELS.mesaCombatHp, CHANNELS.mesaCombatRemove,
-    CHANNELS.mesaCombatClear, CHANNELS.mesaCombatNextTurn, CHANNELS.mesaCombatRollInitiative,
-    CHANNELS.mesaNotesGet, CHANNELS.mesaNotesSave,
-    CHANNELS.mesaMonstersList, CHANNELS.mesaMonstersCreate, CHANNELS.mesaMonstersUpdate,
-    CHANNELS.mesaMonstersRemove, CHANNELS.mesaMonstersSendToCombat,
-    // Quadros livres (0.6.52): ler pode (sai sem segredo), escrever não.
-    CHANNELS.cardBoardsCreate, CHANNELS.cardBoardsRename, CHANNELS.cardBoardsRemove,
-    CHANNELS.cardBoardsColumnCreate, CHANNELS.cardBoardsColumnRename,
-    CHANNELS.cardBoardsColumnRemove, CHANNELS.cardBoardsColumnMove,
-    CHANNELS.cardBoardsMoveCard,
-    CHANNELS.tablesCreate, CHANNELS.tablesUpdate, CHANNELS.tablesRemove, CHANNELS.tablesDuplicate,
-    CHANNELS.wikiBlocksCreate, CHANNELS.wikiBlocksUpdate, CHANNELS.wikiBlocksRemove, CHANNELS.wikiBlocksReorder,
-    CHANNELS.backupNow, CHANNELS.backupImport,
-    CHANNELS.markdownImportFilesDialog, CHANNELS.markdownImportFolderDialog,
-    CHANNELS.mapsCreate, CHANNELS.mapsUpdate, CHANNELS.mapsRemove,
-    CHANNELS.pinsAdd, CHANNELS.pinsMove, CHANNELS.pinsRemove,
-    CHANNELS.pinsSetTarget, CHANNELS.regionsCreate, CHANNELS.regionsRemove, CHANNELS.regionsUpdate, CHANNELS.fogSave, CHANNELS.scaleSave,
-    CHANNELS.reviewDismiss, CHANNELS.reviewRestore,
-    CHANNELS.languageWordCreate, CHANNELS.languageWordUpdate, CHANNELS.languageWordRemove,
-    CHANNELS.languageLetterSet, CHANNELS.languageLetterRemove,
-    CHANNELS.stampsAdd, CHANNELS.stampsUpdate, CHANNELS.stampsRemove, CHANNELS.stampsRestore,
-    CHANNELS.terrainGridSave,
-    CHANNELS.pathsAdd, CHANNELS.pathsRemove, CHANNELS.pathsRestore,
-    CHANNELS.boardsEnsure, CHANNELS.boardsCreate, CHANNELS.boardsUpdate, CHANNELS.boardsRemove,
-    CHANNELS.boardNodesAdd, CHANNELS.boardNodesAddBlank, CHANNELS.boardNodesAddImage,
-    CHANNELS.boardNodesSetText, CHANNELS.boardNodesSetImage, CHANNELS.boardNodesRestore,
-    CHANNELS.boardNodesMove, CHANNELS.boardNodesResize, CHANNELS.boardNodesRemove,
-    CHANNELS.boardEdgesAdd, CHANNELS.boardEdgesRemove, CHANNELS.boardEdgesSetLabel,
-    CHANNELS.boardNodeEdgesAdd, CHANNELS.boardNodeEdgesRemove, CHANNELS.boardNodeEdgesSetLabel,
-    CHANNELS.calendarSave,
-    CHANNELS.timelineCreate, CHANNELS.timelineUpdate, CHANNELS.timelineRemove,
-    CHANNELS.questsCreate, CHANNELS.questsUpdate, CHANNELS.questsRemove,
-    CHANNELS.questCardsAdd, CHANNELS.questCardsRemove,
-    CHANNELS.sessionsCreate, CHANNELS.sessionsUpdate, CHANNELS.sessionsRemove,
-    CHANNELS.booksCreate, CHANNELS.booksUpdate, CHANNELS.booksRemove,
-    CHANNELS.chaptersCreate, CHANNELS.chaptersUpdate, CHANNELS.chaptersRemove,
-    CHANNELS.revisionsRestore, CHANNELS.revisionsRemove,
-    CHANNELS.chapterImagesAdd, CHANNELS.chapterImagesUpdate, CHANNELS.chapterImagesRemove,
-    CHANNELS.sheetsSave,
-    CHANNELS.fichasCreate, CHANNELS.fichasUpdate, CHANNELS.fichasRemove,
-    CHANNELS.fichasImportXlsx, CHANNELS.fichasImportPdf, CHANNELS.fichasFillPdf, CHANNELS.fichasCopy,
-    CHANNELS.dataDirChoose, CHANNELS.dataDirReset,
-  ])
+  // Modo jogador blindado (Fase 5, item 35 — 1.0.22): a classificação
+  // de TODOS os canais mora no núcleo (PLAYER_CHANNEL_CLASS em ipc.ts)
+  // e a trava é fail-closed — no modo jogador, canal recusado OU sem
+  // classificação nem chega ao handler. Canal novo sem classe quebra
+  // a compilação (Record exaustivo) e, se escapar, é recusado aqui.
   const handle = (
     channel: string,
     listener: (event: Electron.IpcMainInvokeEvent, ...args: never[]) => unknown,
   ): void => {
     ipcMain.handle(channel, (event, ...args) => {
-      if (playerWorldId !== null && PLAYER_READONLY.has(channel)) {
+      if (!playerChannelAllowed(channel, playerWorldId !== null)) {
         return fail(new Error('modo-jogador-ativo'))
       }
       return (listener as (e: Electron.IpcMainInvokeEvent, ...a: unknown[]) => unknown)(event, ...args)
@@ -531,12 +476,15 @@ function registerIpc(): void {
     try {
       const worlds = listWorlds(db)
       return ok(
+        // Com o modo jogador ligado, nome/descrição saem limpos de
+        // TODOS os mundos (1.0.22): a tela compartilhada não mostra
+        // trecho secreto nem de outro mundo da lista.
         playerWorldId
-          ? worlds.map((w) =>
-              w.id === playerWorldId
-                ? { ...w, name: stripSecretText(w.name), description: w.description ? stripSecretText(w.description) : w.description }
-                : w,
-            )
+          ? worlds.map((w) => ({
+              ...w,
+              name: stripSecretText(w.name),
+              description: w.description ? stripSecretText(w.description) : w.description,
+            }))
           : worlds,
       )
     } catch (err) {
@@ -555,7 +503,7 @@ function registerIpc(): void {
     try {
       const world = getWorld(db, id)
       return ok(
-        world && playerWorldId === id
+        world && playerWorldId !== null
           ? { ...world, name: stripSecretText(world.name), description: world.description ? stripSecretText(world.description) : world.description }
           : world,
       )
@@ -1003,13 +951,13 @@ function registerIpc(): void {
   })
   handle(CHANNELS.tablesRoll, (_e, id: string) => {
     try {
-      return ok(rollOnTable(db, id))
+      return ok(rollOnTable(db, id, Math.random, po()))
     } catch (err) {
       return fail(err)
     }
   })
   // Mesa de RPG (0.6.46): combate/iniciativa, notas rápidas e fichas
-  // rápidas do mestre. Todos estes canais estão no PLAYER_READONLY —
+  // rápidas do mestre. Todos estes canais são recusados no jogador —
   // no modo jogador o main recusa leitura e escrita, sem vazar segredo.
   // Rolar dados continua permitido, como sempre foi.
   handle(CHANNELS.mesaCombatGet, (_e, worldId: string) => {
@@ -1131,8 +1079,7 @@ function registerIpc(): void {
   })
   // Quadros livres dos cards (0.6.52): quadros e colunas da pessoa na
   // visão Quadro. A leitura filtra no modo jogador (posição de card
-  // secreto fora, nome limpo) e a escrita é recusada pelo
-  // PLAYER_READONLY.
+  // secreto fora, nome limpo) e a escrita é recusada pela trava.
   handle(CHANNELS.cardBoardsList, (_e, worldId: string) => {
     try {
       return ok(listCustomBoards(db, worldId, poW(worldId)))
@@ -1199,7 +1146,7 @@ function registerIpc(): void {
   // Blocos da caixa de informações da Wiki (0.6.29): texto, imagem e
   // link montados pelo usuário na página do card. A leitura filtra no
   // modo jogador (card secreto sem bloco, trecho limpo, link para
-  // segredo fora) e a escrita é recusada pelo PLAYER_READONLY.
+  // segredo fora) e a escrita é recusada pela trava do modo jogador.
   handle(CHANNELS.wikiBlocksList, (_e, cardId: string) => {
     try {
       return ok(listWikiBlocks(db, cardId, po()))
@@ -1401,7 +1348,7 @@ function registerIpc(): void {
   })
   // Canal síncrono: última chance do autosave no beforeunload (revisão, item 1).
   ipcMain.on(CHANNELS.cardsUpdateSync, (event, id: string, patch: CardPatch) => {
-    if (playerWorldId !== null) {
+    if (!playerChannelAllowed(CHANNELS.cardsUpdateSync, playerWorldId !== null)) {
       event.returnValue = false
       return
     }
@@ -1415,7 +1362,7 @@ function registerIpc(): void {
   })
   // Canal síncrono do autosave de capítulo (Fase 3, 0.4.0): mesma ideia.
   ipcMain.on(CHANNELS.chaptersUpdateSync, (event, id: string, patch: Parameters<typeof updateChapter>[2]) => {
-    if (playerWorldId !== null) {
+    if (!playerChannelAllowed(CHANNELS.chaptersUpdateSync, playerWorldId !== null)) {
       event.returnValue = false
       return
     }
@@ -1688,7 +1635,7 @@ function registerIpc(): void {
     }
   })
   // Escala customizável do mapa (0.6.47): ler vale no modo jogador
-  // (medir pode); salvar está no PLAYER_READONLY (mudar, não).
+  // (medir pode); salvar é recusado no jogador (mudar, não).
   handle(CHANNELS.scaleGet, (_e, mapId: string) => {
     try {
       return ok(getMapScale(db, mapId))
@@ -3055,7 +3002,7 @@ app.whenReady().then(async () => {
   // Atualização do app (0.6.13): handlers da seção Atualização e a
   // verificação discreta alguns segundos depois de abrir — só avisa,
   // nada baixa nem instala sem clique.
-  registerUpdaterIpc()
+  registerUpdaterIpc(() => playerWorldId !== null)
   registerMediaProtocol()
   registerAudioProtocol()
   createWindow()
