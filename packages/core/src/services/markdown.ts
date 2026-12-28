@@ -8,6 +8,7 @@ import { createCard, getWorld, listCards, listCardTypes, updateCard } from './st
 import type { PlayerViewOptions } from './secrets'
 import { formatFantasyDateShort, isFantasyDateValue } from './calendar'
 import { getCalendar } from './timeline'
+import { SPAN_SCALE, parseSpanRuns } from './textFormat'
 
 /**
  * Importar/exportar Markdown (0.6.36) — ponte com o Obsidian e afins.
@@ -74,7 +75,19 @@ function yamlString(value: string): string {
 function paragraphMarkdown(p: TiptapNode): string {
   return (p.content ?? [])
     .map((n) => {
-      if (n.type === 'text') return n.text ?? ''
+      // Tamanho de trecho (1.0.30) vira HTML embutido no Markdown.
+      if (n.type === 'text') {
+        return parseSpanRuns(n.text ?? '')
+          .filter((run) => !run.marker)
+          .map((run) =>
+            run.size === 'pequeno'
+              ? `<small>${run.text}</small>`
+              : run.size
+                ? `<span style="font-size:${SPAN_SCALE[run.size]}em">${run.text}</span>`
+                : run.text,
+          )
+          .join('')
+      }
       if (n.type === 'mention') return `[[${String(n.attrs?.label ?? '')}]]`
       if (n.type === 'tagMention') return `#${String(n.attrs?.label ?? '')}`
       return ''

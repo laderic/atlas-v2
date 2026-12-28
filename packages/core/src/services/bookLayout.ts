@@ -1,6 +1,7 @@
 import type { BookCatalog, BookDesign, BookFontFamily, ChapterImage } from '../types'
 import { MM_PER_PT, bookPageSizeMm, wrapMeasured, type TextMeasurer } from './bookDesign'
 import { KDP_BLEED_MM, buildCatalogLines } from './bookEditorial'
+import { HEADING_SCALE, SPAN_SCALE, headingLevelOfLine, headingPrefixLength, parseSpanRuns } from './textFormat'
 
 /**
  * Motor de diagramação do livro (0.6.17): pagina o miolo de verdade —
@@ -382,11 +383,27 @@ export function layoutBook(input: {
           y += leadingMm * 1.6
           return
         }
-        const words = text.split(/\s+/).filter(Boolean)
+        // Palavras com o tamanho do trecho (1.0.30): {+grande+} sai
+        // maior no livro, {-pequeno-} menor — os marcadores somem.
+        // Título de verdade (1.0.31): linha com # sai maior e em
+        // negrito, com respiro antes e depois.
+        const heading = headingLevelOfLine(text)
+        const headingBase = heading ? bodySize * HEADING_SCALE[heading] : bodySize
+        if (heading && !isFirst) y += leadingMm * 0.9
+        interface SizedWord { text: string; sizePt: number }
+        const words: SizedWord[] = []
+        for (const run of parseSpanRuns(text.slice(headingPrefixLength(text)))) {
+          if (run.marker) continue
+          const sizePt = run.size ? headingBase * SPAN_SCALE[run.size] : headingBase
+          for (const word of run.text.split(/\s+/).filter(Boolean)) words.push({ text: word, sizePt })
+        }
+        const spaceMm = (sizePt: number) => measure(' ', sizePt, family, !!heading, false)
+        const wordMm = (word: SizedWord) => measure(word.text, word.sizePt, family, !!heading, false)
+        const maxLeadingMm = Math.max(leadingMm, ...words.map((w) => w.sizePt * design.lineHeight * MM_PER_PT))
         let wi = 0
         let firstBand = true
         while (wi < words.length) {
-          if (y + leadingMm > contentBottom()) {
+          if (y + maxLeadingMm > contentBottom() && y > marginsFor(current.physicalIndex).top) {
             advancePage()
             continue
           }
@@ -396,7 +413,7 @@ export function layoutBook(input: {
           // Segmentos livres nesta faixa de linha (texto dos dois lados).
           let segments: { x0: number; x1: number }[] = [{ x0: contentLeft, x1: contentRight }]
           for (const ob of obstacles()) {
-            if (y + leadingMm <= ob.y0 || y >= ob.y1) continue
+            if (y + maxLeadingMm <= ob.y0 || y >= ob.y1) continue
             const next: { x0: number; x1: number }[] = []
             for (const seg of segments) {
               if (ob.x1 <= seg.x0 || ob.x0 >= seg.x1) {
@@ -411,7 +428,7 @@ export function layoutBook(input: {
           segments = segments.filter((s) => s.x1 - s.x0 >= MIN_SEGMENT_MM)
           if (segments.length === 0) {
             // Imagem cobre a largura toda nesta faixa: desce até passar dela.
-            const blocking = obstacles().filter((ob) => y + leadingMm > ob.y0 && y < ob.y1)
+            const blocking = obstacles().filter((ob) => y + maxLeadingMm > ob.y0 && y < ob.y1)
             const jumpTo = Math.min(...blocking.map((ob) => ob.y1))
             y = Math.max(y + leadingMm, jumpTo)
             continue
@@ -420,71 +437,83 @@ export function layoutBook(input: {
             segments[0] = { x0: segments[0].x0 + design.firstLineIndentMm, x1: segments[0].x1 }
           }
           // Enche os segmentos da faixa, da esquerda para a direita.
-          const fragments: { text: string; x0: number; segWidth: number; widthMm: number; words: number }[] = []
+          // Cada pedaço de mesmo tamanho vira uma linha colocada.
+          interface Fragment { text: string; x0: number; segWidth: number; widthMm: number; words: number; sizePt: number; aloneInSegment: boolean }
+          const fragments: Fragment[] = []
           for (const seg of segments) {
             if (wi >= words.length) break
             const segWidth = seg.x1 - seg.x0
-            let lineWords: string[] = []
+            const segFragments: Fragment[] = []
+            let x = seg.x0
+            let used = 0
             while (wi < words.length) {
-              const candidate = [...lineWords, words[wi]].join(' ')
-              if (measure(candidate, bodySize, family, false, false) <= segWidth) {
-                lineWords.push(words[wi])
-                wi++
-              } else {
+              const word = words[wi]
+              const gap = used > 0 ? spaceMm(word.sizePt) : 0
+              const width = wordMm(word)
+              if (used > 0 && used + gap + width > segWidth) break
+              if (used === 0 && width > segWidth) {
+                // Palavra maior que o segmento: quebra por caractere.
+                let chunk = ''
+                for (const ch of word.text) {
+                  if (measure(chunk + ch, word.sizePt, family, !!heading, false) > segWidth && chunk) break
+                  chunk += ch
+                }
+                if (!chunk) break
+                segFragments.push({
+                  text: chunk, x0: x, segWidth,
+                  widthMm: measure(chunk, word.sizePt, family, !!heading, false),
+                  words: 1, sizePt: word.sizePt, aloneInSegment: false,
+                })
+                if (chunk === word.text) wi++
+                else words[wi] = { text: word.text.slice(chunk.length), sizePt: word.sizePt }
+                used = segWidth
                 break
               }
-            }
-            if (lineWords.length === 0) {
-              // Palavra maior que o segmento: quebra por caractere.
-              const word = words[wi]
-              let chunk = ''
-              for (const ch of word) {
-                if (measure(chunk + ch, bodySize, family, false, false) > segWidth && chunk) break
-                chunk += ch
-              }
-              if (chunk === word) {
-                lineWords = [word]
-                wi++
-              } else if (chunk) {
-                lineWords = [chunk]
-                words[wi] = word.slice(chunk.length)
+              const last = segFragments[segFragments.length - 1]
+              if (last && last.sizePt === word.sizePt) {
+                last.text += ` ${word.text}`
+                last.widthMm += gap + width
+                last.words++
               } else {
-                continue
+                segFragments.push({
+                  text: word.text, x0: x + gap, segWidth, widthMm: width,
+                  words: 1, sizePt: word.sizePt, aloneInSegment: false,
+                })
               }
+              used += gap + width
+              x = seg.x0 + used
+              wi++
             }
-            const text2 = lineWords.join(' ')
-            fragments.push({
-              text: text2,
-              x0: seg.x0,
-              segWidth,
-              widthMm: measure(text2, bodySize, family, false, false),
-              words: lineWords.length,
-            })
+            if (segFragments.length === 1) segFragments[0].aloneInSegment = true
+            fragments.push(...segFragments)
           }
+          if (fragments.length === 0) break
+          const bandSizePt = Math.max(...fragments.map((f) => f.sizePt))
+          const bandLeadingMm = Math.max(leadingMm, bandSizePt * design.lineHeight * MM_PER_PT)
           const paragraphEnds = wi >= words.length
           fragments.forEach((frag, fi) => {
             const isLastFragment = paragraphEnds && fi === fragments.length - 1
             let wordSpacingMm = 0
-            if (design.align === 'justify' && !isLastFragment && frag.words > 1) {
+            if (design.align === 'justify' && frag.aloneInSegment && !isLastFragment && frag.words > 1) {
               const extra = (frag.segWidth - frag.widthMm) / (frag.words - 1)
               if (extra > 0 && extra <= 2.4) wordSpacingMm = extra
             }
             current.lines.push({
               text: frag.text,
               xMm: frag.x0,
-              baselineYMm: y + bodySize * MM_PER_PT,
-              sizePt: bodySize,
+              baselineYMm: y + bandSizePt * MM_PER_PT,
+              sizePt: frag.sizePt,
               family,
-              bold: false,
+              bold: !!heading,
               italic: false,
               widthMm: frag.widthMm,
               wordSpacingMm,
             })
           })
-          y += leadingMm
+          y += bandLeadingMm
           firstBand = false
         }
-        y += design.paragraphSpacingMm
+        y += design.paragraphSpacingMm + (heading ? leadingMm * 0.5 : 0)
       }
       paragraphs.forEach((p, i) => flowParagraph(p, i === 0))
       ;(current as BookPage & { _cursorY?: number })._cursorY = y

@@ -23,6 +23,7 @@
  */
 import type { Card, CardContent } from '../types'
 import { docText, stripSecretContent } from './content'
+import { stripTextFormat } from './textFormat'
 
 export { stripSecretContent }
 
@@ -78,7 +79,7 @@ export function mentionSummaryText(
   content: CardContent | null | undefined,
   maxLength = 220,
 ): string {
-  const clean = stripSecretText(docText(content))
+  const clean = stripTextFormat(stripSecretText(docText(content)))
     .replace(/@(?=\S)/g, '')
     .replace(/\s+/g, ' ')
     .trim()

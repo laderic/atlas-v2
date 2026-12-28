@@ -9,6 +9,7 @@ import type {
 } from '../types'
 import type { Locale } from '../locales'
 import { translate } from '../locales'
+import { stripTextFormat } from './textFormat'
 
 /**
  * Calendário de fantasia (Fase 3, 0.4.0) — lógica pura, sem banco nem Node.
@@ -305,7 +306,8 @@ export function parseCalendarConfig(raw: unknown): WorldCalendar {
 
 /** Conta as palavras de um texto (para o contador e as revisões). */
 export function countWords(text: string): number {
-  const words = text.split(/\s+/).filter((w) => w !== '')
+  // Marcador de tamanho de trecho (1.0.30) não é palavra.
+  const words = stripTextFormat(text).split(/\s+/).filter((w) => w !== '')
   return words.length
 }
 

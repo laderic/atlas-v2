@@ -1,6 +1,7 @@
 import type { Card, CardSummary } from '../types'
 import { asDoc, extractTags, plainText } from './content'
 import { stripSecretText } from './secrets'
+import { stripTextFormat } from './textFormat'
 
 /**
  * Resumo leve do card (1.0.18, Fase 4 item 19): tudo que lista, home,
@@ -27,7 +28,7 @@ export function cardExcerpt(card: Pick<Card, 'content'>): string {
     raw += plainText(block)
     if (raw.length > CARD_EXCERPT_LENGTH * 3) break
   }
-  return stripSecretText(raw)
+  return stripTextFormat(stripSecretText(raw))
     .replace(/@(?=\S)/g, '')
     .replace(/\s+/g, ' ')
     .trim()

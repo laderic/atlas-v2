@@ -23,6 +23,13 @@ import { enExports, ptExports } from '../locales/exports'
 import { asDoc, extractTags, type TiptapNode } from './content'
 import { isFantasyDateValue } from './calendar'
 import { createZipBuffer } from './zip'
+import {
+  HEADING_SCALE,
+  SPAN_SCALE,
+  headingLevelOfLine,
+  headingPrefixLength,
+  parseSpanRuns,
+} from './textFormat'
 
 /**
  * Exportações de leitura (Fase 4, 0.5.0): livro em PDF e EPUB, e a wiki
@@ -162,8 +169,61 @@ function drawHeading(layout: PdfLayout, text: string, size: number, blankAfter =
 }
 
 function drawParagraph(layout: PdfLayout, text: string): void {
-  const lines = wrapText(text, layout.regular, BODY_SIZE, CONTENT_W)
-  drawLines(layout, lines, layout.regular, BODY_SIZE, BODY_LEADING, { blankAfter: 8 })
+  // Tamanho de trecho (1.0.30): palavra a palavra com o seu tamanho,
+  // marcadores fora. Sem trecho marcado, é o parágrafo de sempre.
+  const clean = sanitizeWinAnsi(text)
+  const heading = headingLevelOfLine(clean)
+  const headingBase = heading ? BODY_SIZE * HEADING_SCALE[heading] : BODY_SIZE
+  if (heading) layout.y -= 6
+  const words: { text: string; size: number }[] = []
+  for (const run of parseSpanRuns(clean.slice(headingPrefixLength(clean)))) {
+    if (run.marker) continue
+    const size = run.size ? headingBase * SPAN_SCALE[run.size] : headingBase
+    for (const word of run.text.split(/\s+/).filter(Boolean)) words.push({ text: word, size })
+  }
+  if (words.length === 0) return
+  const font = heading ? layout.bold : layout.regular
+  const widthOf = (word: { text: string; size: number }) => font.widthOfTextAtSize(word.text, word.size)
+  let line: typeof words = []
+  let lineWidth = 0
+  const flush = () => {
+    if (line.length === 0) return
+    const bandSize = Math.max(...line.map((w) => w.size))
+    const leading = Math.max(BODY_LEADING, bandSize * 1.45)
+    if (layout.y - leading < MARGIN) newPage(layout)
+    let x = MARGIN
+    for (const word of line) {
+      layout.page.drawText(word.text, { x, y: layout.y - bandSize, font, size: word.size, color: DARK })
+      x += widthOf(word) + font.widthOfTextAtSize(' ', word.size)
+    }
+    layout.y -= leading
+    line = []
+    lineWidth = 0
+  }
+  for (const word of words) {
+    const gap = line.length > 0 ? font.widthOfTextAtSize(' ', word.size) : 0
+    if (line.length > 0 && lineWidth + gap + widthOf(word) > CONTENT_W) flush()
+    lineWidth += (line.length > 0 ? font.widthOfTextAtSize(' ', word.size) : 0) + widthOf(word)
+    line.push(word)
+  }
+  flush()
+  layout.y -= 8
+}
+
+/** Parágrafo do EPUB com tamanho de trecho (marcadores fora). */
+export function epubParagraphHtml(paragraph: string): string {
+  const heading = headingLevelOfLine(paragraph)
+  const inner = parseSpanRuns(paragraph.slice(headingPrefixLength(paragraph)))
+    .filter((run) => !run.marker)
+    .map((run) =>
+      run.size
+        ? `<span style="font-size:${SPAN_SCALE[run.size]}em">${escapeXml(run.text)}</span>`
+        : escapeXml(run.text),
+    )
+    .join('')
+  // Título do capítulo é o h1; título dentro do texto desce um nível.
+  if (heading) return `    <h${heading + 1}>${inner}</h${heading + 1}>`
+  return `    <p>${inner}</p>`
 }
 
 /** Rodapé "Página N de M" em todas as páginas a partir da segunda. */
@@ -332,7 +392,7 @@ export function buildBookEpub(
         blocks.push(
           paragraph === '***' || paragraph === '---'
             ? '    <p class="scene-break">· · ·</p>'
-            : `    <p>${escapeXml(paragraph)}</p>`,
+            : epubParagraphHtml(paragraph),
         )
       })
       while (imageIndex < images.length) {
