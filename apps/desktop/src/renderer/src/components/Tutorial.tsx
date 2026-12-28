@@ -165,7 +165,7 @@ export function Tutorial({ onOpenSection }: { onOpenSection: (section: OpenSecti
         className="absolute w-[min(360px,calc(100vw-32px))] rounded-xl border border-line bg-surface p-5 shadow-xl"
         style={
           rect
-            ? { left: 92, top: '50%', transform: 'translateY(-50%)' }
+            ? { left: 112, top: '50%', transform: 'translateY(-50%)' }
             : { left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }
         }
       >

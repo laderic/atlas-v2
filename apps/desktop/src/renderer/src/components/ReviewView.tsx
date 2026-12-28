@@ -6,6 +6,7 @@ import { useT } from '../store/locale'
 import { usePlayerMode } from '../store/player'
 import { useWorkspace } from '../store/workspace'
 import { LoadingState } from './LoadingState'
+import { Tabs } from './Fields'
 
 /**
  * Revisão do mundo (0.6.39): contradições prováveis sem IA (regras do
@@ -68,25 +69,15 @@ export function ReviewView({
         <h2 className="font-serif text-2xl">{t('review.title')}</h2>
         <p className="mt-1 max-w-3xl text-sm text-muted">{t('review.subtitle')}</p>
       </div>
-      <div className="flex gap-2" role="tablist">
-        {(
-          [
-            ['contradictions', t('review.tab.contradictions')],
-            ['family', t('review.tab.family')],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            role="tab"
-            aria-selected={tab === id}
-            className={`rounded-full px-4 py-1.5 text-sm ${tab === id ? 'bg-accent text-accent-ink' : 'bg-raised hover:text-accent'}`}
-            onClick={() => setTab(id)}
-          >
-            {label}
-            {id === 'contradictions' && items && items.length > 0 ? ` (${items.length})` : ''}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        ariaLabel={t('review.title')}
+        value={tab}
+        onChange={setTab}
+        items={[
+          { id: 'contradictions', label: `${t('review.tab.contradictions')}${items && items.length > 0 ? ` (${items.length})` : ''}` },
+          { id: 'family', label: t('review.tab.family') },
+        ]}
+      />
 
       {loadFailed ? (
         <div className="rounded-xl border border-line bg-panel p-6 text-danger">{t('review.loadError')}</div>

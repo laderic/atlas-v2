@@ -25,6 +25,7 @@ import { isPdfMedia, isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { useLocale, useT } from '../store/locale'
 import { useUi } from '../store/ui'
+import { ColorField, Tabs } from './Fields'
 
 /**
  * Diagramação e capa do livro (0.6.17, desktop): prévia fiel ao PDF —
@@ -1542,24 +1543,16 @@ export function BookDesignView({
           {t('writing.design.title')} — {book.title}
         </h2>
         <div className="ml-auto flex items-center gap-2">
-          <div className="flex gap-1 rounded-lg bg-raised p-1" role="tablist" aria-label={t('writing.design.title')}>
-            <button
-              role="tab"
-              aria-selected={tab === 'miolo'}
-              className={`rounded-md px-3 py-1.5 text-sm ${tab === 'miolo' ? 'bg-accent font-medium text-accent-ink' : 'text-muted hover:text-ink'}`}
-              onClick={() => setTab('miolo')}
-            >
-              {t('writing.design.tabMiolo')}
-            </button>
-            <button
-              role="tab"
-              aria-selected={tab === 'capa'}
-              className={`rounded-md px-3 py-1.5 text-sm ${tab === 'capa' ? 'bg-accent font-medium text-accent-ink' : 'text-muted hover:text-ink'}`}
-              onClick={() => setTab('capa')}
-            >
-              {t('writing.design.tabCover')}
-            </button>
-          </div>
+          <Tabs
+            variant="segmented"
+            ariaLabel={t('writing.design.title')}
+            value={tab}
+            onChange={setTab}
+            items={[
+              { id: 'miolo', label: t('writing.design.tabMiolo') },
+              { id: 'capa', label: t('writing.design.tabCover') },
+            ]}
+          />
           <span className="text-sm text-muted">{t('writing.design.pages', { count: pageCount })}</span>
           <button className={buttonClass} aria-label={t('writing.design.zoomOut')} title={t('writing.design.zoomOut')} onClick={() => setScale((s) => clamp(s / 1.2, 0.9, 5))}>
             −
@@ -1676,28 +1669,20 @@ export function BookDesignView({
             {artField(t('writing.design.backArt'), 'back', backMediaId)}
             <div className="grid grid-cols-2 gap-2">
               <Field label={t('writing.design.coverBg')}>
-                <span className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    className="h-9 w-12 shrink-0 cursor-pointer rounded border border-line bg-raised p-0.5"
-                    value={design.cover.bgColor}
-                    aria-label={t('writing.design.coverBg')}
-                    onChange={(e) => updateDesign((d) => ({ ...d, cover: { ...d.cover, bgColor: e.target.value } }))}
-                  />
-                  <span className="text-xs text-muted">{design.cover.bgColor}</span>
-                </span>
+                <ColorField
+                  value={design.cover.bgColor}
+                  ariaLabel={t('writing.design.coverBg')}
+                  showHex
+                  onChange={(bgColor) => updateDesign((d) => ({ ...d, cover: { ...d.cover, bgColor } }))}
+                />
               </Field>
               <Field label={t('writing.design.coverText')}>
-                <span className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    className="h-9 w-12 shrink-0 cursor-pointer rounded border border-line bg-raised p-0.5"
-                    value={design.cover.textColor}
-                    aria-label={t('writing.design.coverText')}
-                    onChange={(e) => updateDesign((d) => ({ ...d, cover: { ...d.cover, textColor: e.target.value } }))}
-                  />
-                  <span className="text-xs text-muted">{design.cover.textColor}</span>
-                </span>
+                <ColorField
+                  value={design.cover.textColor}
+                  ariaLabel={t('writing.design.coverText')}
+                  showHex
+                  onChange={(textColor) => updateDesign((d) => ({ ...d, cover: { ...d.cover, textColor } }))}
+                />
               </Field>
             </div>
             <Toggle label={t('writing.design.showTitle')} checked={design.cover.showTitle} onChange={(v) => updateDesign((d) => ({ ...d, cover: { ...d.cover, showTitle: v } }))} />

@@ -31,6 +31,8 @@ import { TypeFallback } from '../lib/typeGlyphs'
 import { useLocale, useT } from '../store/locale'
 import { usePlayerMode } from '../store/player'
 import { useWorkspace } from '../store/workspace'
+import { useConfirm } from './ConfirmDialog'
+import { Tabs } from './Fields'
 
 /**
  * Visões dos cards (0.6.49, item 1 aprovado pelo laderic vendo a
@@ -96,23 +98,22 @@ export function CardsSection({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-1 self-start rounded-xl border border-line bg-panel p-1" role="tablist" aria-label={t('cards.view.aria')}>
-        {CARD_VIEW_MODES.map((mode) => (
-          <button
-            key={mode}
-            role="tab"
-            aria-selected={effective === mode}
-            data-card-view-tab={mode}
-            className={`rounded-lg px-4 py-1.5 text-sm font-medium ${
-              effective === mode ? 'bg-accent text-accent-ink' : 'text-muted hover:bg-raised hover:text-ink'
-            }`}
-            onClick={() => pickView(mode)}
-          >
-            <span aria-hidden>{VIEW_ICONS[mode]} </span>
-            {t(`cards.view.${mode}`)}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        variant="boxed"
+        ariaLabel={t('cards.view.aria')}
+        value={effective}
+        onChange={pickView}
+        dataAttr="data-card-view-tab"
+        items={CARD_VIEW_MODES.map((mode) => ({
+          id: mode,
+          label: (
+            <>
+              <span aria-hidden>{VIEW_ICONS[mode]} </span>
+              {t(`cards.view.${mode}`)}
+            </>
+          ),
+        }))}
+      />
       {effective === 'lista' ? (
         children
       ) : (
@@ -314,16 +315,17 @@ function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'list
     setBoardForm(null)
   }
 
+  const [askConfirm, confirmDialog] = useConfirm()
   const removeBoard = async () => {
     if (!selectedBoard || readOnly) return
-    if (!window.confirm(t('cards.view.board.removeConfirm', { name: stripSecretText(selectedBoard.name) }))) return
+    if (!(await askConfirm({ title: t('common.delete'), message: t('cards.view.board.removeConfirm', { name: stripSecretText(selectedBoard.name) }), confirmLabel: t('common.delete') }))) return
     const data = await runBoardAction(() => window.atlas.cardBoards.remove(selectedBoard.id))
     if (data) pickBoard(null)
   }
 
   const removeColumn = async (columnId: string, name: string) => {
     if (readOnly) return
-    if (!window.confirm(t('cards.view.board.columnRemoveConfirm', { name }))) return
+    if (!(await askConfirm({ title: t('common.delete'), message: t('cards.view.board.columnRemoveConfirm', { name }), confirmLabel: t('common.delete') }))) return
     await runBoardAction(() => window.atlas.cardBoards.removeColumn(columnId))
   }
 
@@ -391,6 +393,7 @@ function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'list
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3" data-card-view={view}>
+      {confirmDialog}
       {/* Filtros: busca nome/apelido, tipo, tag e status — os mesmos nas três visões. */}
       <div className="flex flex-wrap items-center gap-2">
         <input

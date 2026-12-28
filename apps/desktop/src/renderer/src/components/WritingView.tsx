@@ -8,6 +8,7 @@ import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { useAutoLinkIndex } from '../store/autoLink'
 import { ConfirmDialog } from './ConfirmDialog'
+import { Tabs } from './Fields'
 import { MentionTextarea, backdropFromPlainText } from './MentionHover'
 import { RepeatedWordsPanel } from './RepeatedWordsPanel'
 
@@ -472,24 +473,16 @@ function WorldPanel({ worldId, onInsert }: { worldId: string; onInsert: (text: s
   return (
     <aside className="flex w-64 shrink-0 flex-col gap-3 overflow-auto rounded-xl border border-line bg-panel p-4" aria-label={t('writing.panel.aria')}>
       <h3 className="font-serif text-lg">{t('writing.panel.title')}</h3>
-      <div className="flex gap-1 rounded-lg bg-raised p-1" role="tablist" aria-label={t('writing.panel.tabsAria')}>
-        <button
-          role="tab"
-          aria-selected={tab === 'cards'}
-          className={`flex-1 rounded-md px-2 py-1.5 text-sm ${tab === 'cards' ? 'bg-accent font-medium text-accent-ink' : 'text-muted hover:text-ink'}`}
-          onClick={() => setTab('cards')}
-        >
-          {t('nav.cards')}
-        </button>
-        <button
-          role="tab"
-          aria-selected={tab === 'eventos'}
-          className={`flex-1 rounded-md px-2 py-1.5 text-sm ${tab === 'eventos' ? 'bg-accent font-medium text-accent-ink' : 'text-muted hover:text-ink'}`}
-          onClick={() => setTab('eventos')}
-        >
-          {t('nav.eventos')}
-        </button>
-      </div>
+      <Tabs
+        variant="segmented"
+        ariaLabel={t('writing.panel.tabsAria')}
+        value={tab}
+        onChange={setTab}
+        items={[
+          { id: 'cards', label: t('nav.cards') },
+          { id: 'eventos', label: t('nav.eventos') },
+        ]}
+      />
       <input
         className="rounded bg-raised px-3 py-2 text-sm outline-none"
         value={query}

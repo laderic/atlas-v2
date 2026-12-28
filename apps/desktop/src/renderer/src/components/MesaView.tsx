@@ -8,6 +8,7 @@ import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { CharacterSheetsView } from './CharacterSheetsView'
 import { ConfirmDialog } from './ConfirmDialog'
+import { Tabs } from './Fields'
 import { DiceView } from './DiceSystem'
 import { LoadingState } from './LoadingState'
 import { QuestsView } from './QuestsView'
@@ -50,22 +51,14 @@ export function MesaView({
         <h2 className="font-serif text-2xl">{t('mesa.title')}</h2>
         <p className="mt-1 max-w-3xl text-sm text-muted">{playerMode ? t('mesa.playerHint') : t('mesa.intro')}</p>
       </div>
-      <div className="flex flex-wrap gap-1 border-b border-line pb-2" role="tablist" aria-label={t('mesa.title')}>
-        {tabs.map((id) => (
-          <button
-            key={id}
-            role="tab"
-            aria-selected={effectiveTab === id}
-            data-mesa-tab={id}
-            className={`rounded-full px-4 py-1.5 text-sm ${
-              effectiveTab === id ? 'bg-accent font-medium text-accent-ink' : 'text-muted hover:bg-raised hover:text-ink'
-            }`}
-            onClick={() => onTabChange(id)}
-          >
-            {t(`mesa.tab.${id}`)}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        className="border-b border-line pb-2"
+        ariaLabel={t('mesa.title')}
+        value={effectiveTab}
+        onChange={onTabChange}
+        dataAttr="data-mesa-tab"
+        items={tabs.map((id) => ({ id, label: t(`mesa.tab.${id}`) }))}
+      />
       {effectiveTab === 'combate' && !playerMode ? (
         <CombatPanel worldId={worldId} />
       ) : effectiveTab === 'mestre' && !playerMode ? (

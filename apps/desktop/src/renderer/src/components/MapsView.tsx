@@ -62,6 +62,8 @@ import { useWorkspace } from '../store/workspace'
 import { usePlayerMode } from '../store/player'
 import { ImportByLink } from './ImportByLink'
 import { LoadingState } from './LoadingState'
+import { useConfirm } from './ConfirmDialog'
+import { ColorField, Tabs } from './Fields'
 
 /** Uma ação desfeita pelo Ctrl+Z do mapa (0.3.4/0.6.20): terreno, caminho
  * criado/apagado e carimbos colocados, movidos/ajustados ou apagados —
@@ -146,6 +148,7 @@ function MapPathShape({
  * exportação para PNG.
  */
 export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string; onOpenCard: (id: string) => void; focusMapId?: string | null }) {
+  const [askConfirm, confirmDialog] = useConfirm()
   const t = useT()
   const readOnly = usePlayerMode()
   const locale = useLocale((s) => s.locale)
@@ -688,7 +691,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   }
 
   const removeMap = async (map: WorldMap) => {
-    if (!window.confirm(t('maps.removeConfirm', { name: map.name }))) return
+    if (!(await askConfirm({ title: t('common.delete'), message: t('maps.removeConfirm', { name: map.name }), confirmLabel: t('common.delete') }))) return
     try {
       await safeCall(t('maps.removeError'), () => window.atlas.maps.remove(map.id))
       setMaps((prev) => prev.filter((m) => m.id !== map.id))
@@ -1512,7 +1515,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
 
   const removePin = async (pin: MapPin) => {
     const card = cardById.get(pin.cardId)
-    if (!window.confirm(t('maps.pin.removeConfirm', { title: card?.title ?? 'card' }))) return
+    if (!(await askConfirm({ title: t('common.delete'), message: t('maps.pin.removeConfirm', { title: card?.title ?? 'card' }), confirmLabel: t('common.delete') }))) return
     try {
       await safeCall(t('maps.pin.removeError'), () => window.atlas.maps.removePin(pin.id))
       setPins((prev) => prev.filter((p) => p.id !== pin.id))
@@ -1700,7 +1703,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   }
 
   const removeStamp = async (stamp: MapStamp) => {
-    if (!window.confirm(t('maps.stamp.removeConfirm'))) return
+    if (!(await askConfirm({ title: t('common.delete'), message: t('maps.stamp.removeConfirm'), confirmLabel: t('common.delete') }))) return
     try {
       await safeCall(t('maps.stamp.removeError'), () => window.atlas.maps.removeStamp(stamp.id))
       setStamps((prev) => prev.filter((s) => s.id !== stamp.id))
@@ -1891,6 +1894,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
 
   return (
     <div className="flex min-h-0 flex-1 gap-4">
+      {confirmDialog}
       {/* Coluna esquerda: lista de mapas + criar */}
       <aside className="flex w-64 shrink-0 flex-col gap-3 overflow-y-auto rounded-xl border border-line bg-panel p-4">
         <h2 className="font-serif text-2xl">{t('maps.title')}</h2>
@@ -2694,7 +2698,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                     value={regionName}
                     onChange={(e) => setRegionName(e.target.value)}
                   />
-                  <input type="color" value={regionColor} onChange={(e) => setRegionColor(e.target.value)} aria-label={t('maps.regions.title')} className="h-8 w-10 cursor-pointer rounded bg-raised" />
+                  <ColorField value={regionColor} onChange={setRegionColor} ariaLabel={t('maps.regions.title')} />
                   <select
                     className="rounded bg-raised px-2 py-1.5 outline-none"
                     value={regionCardId}
@@ -2801,13 +2805,11 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                     if (name) void saveRegionPatch(regionEdit.id, { name })
                   }}
                 />
-                <input
-                  type="color"
+                <ColorField
                   value={regionEdit.color}
-                  onChange={(e) => setRegionEdit({ ...regionEdit, color: e.target.value })}
+                  onChange={(color) => setRegionEdit({ ...regionEdit, color })}
                   onBlur={() => void saveRegionPatch(regionEdit.id, { color: regionEdit.color })}
-                  aria-label={t('maps.regions.title')}
-                  className="h-8 w-10 cursor-pointer rounded bg-raised"
+                  ariaLabel={t('maps.regions.title')}
                 />
                 <select
                   className="rounded bg-raised px-2 py-1.5 outline-none"

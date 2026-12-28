@@ -10,6 +10,7 @@ import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { useAutoLinkIndex } from '../store/autoLink'
 import { ConfirmDialog } from './ConfirmDialog'
+import { Tabs } from './Fields'
 import { MentionLink } from './MentionHover'
 
 /**
@@ -858,19 +859,15 @@ function WikiBlockForm({
   return (
     <div className="mt-1 flex flex-col gap-2">
       {!block && (
-        <div className="flex gap-1" role="tablist" aria-label={t('wiki.block.addTitle')}>
-          {(['text', 'image', 'link'] as WikiBlockKind[]).map((k) => (
-            <button
-              key={k}
-              role="tab"
-              aria-selected={kind === k}
-              className={`rounded-full px-3 py-1 text-xs font-medium ${kind === k ? 'bg-accent text-accent-ink' : 'bg-raised text-muted hover:text-ink'}`}
-              onClick={() => setKind(k)}
-            >
-              {t(`wiki.block.kind.${k}`)}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          ariaLabel={t('wiki.block.addTitle')}
+          value={kind}
+          onChange={setKind}
+          items={(['text', 'image', 'link'] as WikiBlockKind[]).map((k) => ({
+            id: k,
+            label: t(`wiki.block.kind.${k}`),
+          }))}
+        />
       )}
       <label className="flex flex-col gap-1 text-xs text-muted">
         {t('wiki.block.label')}

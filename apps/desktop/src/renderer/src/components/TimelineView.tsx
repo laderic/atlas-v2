@@ -23,6 +23,8 @@ import { useLocale, useT } from '../store/locale'
 import { usePlayerMode } from '../store/player'
 import { useWorkspace } from '../store/workspace'
 import { ConfirmDialog } from './ConfirmDialog'
+import { ColorField, Tabs } from './Fields'
+import { DateFieldInput } from './DateFieldInput'
 import { MediaPickerModal } from './MediaPickerModal'
 import { TypeFallback } from '../lib/typeGlyphs'
 
@@ -299,32 +301,16 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
         )}
       </div>
 
-      <div className="flex items-center gap-1" role="tablist" aria-label={t('timeline.tabs.aria')}>
-        <button
-          role="tab"
-          aria-selected={tab === 'events'}
-          className={`rounded-full px-4 py-1.5 text-sm ${tab === 'events' ? 'bg-accent font-medium text-accent-ink' : 'border border-line'}`}
-          onClick={() => setTab('events')}
-        >
-          {t('timeline.tabs.events')}
-        </button>
-        <button
-          role="tab"
-          aria-selected={tab === 'birthdays'}
-          className={`rounded-full px-4 py-1.5 text-sm ${tab === 'birthdays' ? 'bg-accent font-medium text-accent-ink' : 'border border-line'}`}
-          onClick={() => setTab('birthdays')}
-        >
-          {t('timeline.tabs.birthdays')} ({birthdays.length})
-        </button>
-        <button
-          role="tab"
-          aria-selected={tab === 'calendar'}
-          className={`rounded-full px-4 py-1.5 text-sm ${tab === 'calendar' ? 'bg-accent font-medium text-accent-ink' : 'border border-line'}`}
-          onClick={() => setTab('calendar')}
-        >
-          {t('timeline.tabs.calendar')}
-        </button>
-      </div>
+      <Tabs
+        ariaLabel={t('timeline.tabs.aria')}
+        value={tab}
+        onChange={setTab}
+        items={[
+          { id: 'events', label: t('timeline.tabs.events') },
+          { id: 'birthdays', label: `${t('timeline.tabs.birthdays')} (${birthdays.length})` },
+          { id: 'calendar', label: t('timeline.tabs.calendar') },
+        ]}
+      />
 
       {showCalendar && calendarDraft && (
         <section className="flex flex-col gap-4 rounded-xl border border-line bg-panel p-4" aria-label={t('timeline.calendar.configure')}>
@@ -543,58 +529,14 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
             </p>
             {calendarDraft.currentDate ? (
               <div className="mt-2 flex flex-wrap items-end gap-2">
-                <label className="flex flex-col gap-1 text-sm">
-                  <span className="text-muted">{t('timeline.date.day')}</span>
-                  <input
-                    className="w-20 rounded bg-raised px-3 py-2 outline-none"
-                    type="number"
-                    min={1}
-                    max={calendarDraft.months[calendarDraft.currentDate.month]?.days ?? 30}
-                    value={calendarDraft.currentDate.day}
-                    onChange={(e) => {
-                      const days = calendarDraft.months[calendarDraft.currentDate!.month]?.days ?? 30
-                      const day = Math.max(1, Math.min(days, Number(e.target.value) || 1))
-                      setCalendarDraft({ ...calendarDraft, currentDate: { ...calendarDraft.currentDate!, day } })
-                    }}
-                    aria-label={t('timeline.date.day')}
-                  />
-                </label>
-                <label className="flex flex-col gap-1 text-sm">
-                  <span className="text-muted">{t('timeline.date.month')}</span>
-                  <select
-                    className="rounded bg-raised px-3 py-2 outline-none"
-                    value={calendarDraft.currentDate.month}
-                    onChange={(e) => {
-                      const m = Number(e.target.value)
-                      const days = calendarDraft.months[m]?.days ?? 30
-                      setCalendarDraft({
-                        ...calendarDraft,
-                        currentDate: { ...calendarDraft.currentDate!, month: m, day: Math.min(calendarDraft.currentDate!.day, days) },
-                      })
-                    }}
-                    aria-label={t('timeline.date.month')}
-                  >
-                    {calendarDraft.months.map((m, i) => (
-                      <option key={i} value={i}>
-                        {m.name} ({t('timeline.date.daysInMonth', { count: m.days })})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="flex flex-col gap-1 text-sm">
-                  <span className="text-muted">{t('timeline.date.year')}</span>
-                  <input
-                    className="w-24 rounded bg-raised px-3 py-2 outline-none"
-                    type="number"
-                    min={1}
-                    value={calendarDraft.currentDate.year}
-                    onChange={(e) => {
-                      const year = Math.max(1, Number(e.target.value) || 1)
-                      setCalendarDraft({ ...calendarDraft, currentDate: { ...calendarDraft.currentDate!, year } })
-                    }}
-                    aria-label={t('timeline.date.year')}
-                  />
-                </label>
+                <DateFieldInput
+                  calendar={calendarDraft}
+                  value={calendarDraft.currentDate}
+                  yearRequired
+                  onChange={(v) => {
+                    if (v && v.year !== null) setCalendarDraft({ ...calendarDraft, currentDate: { day: v.day, month: v.month, year: v.year } })
+                  }}
+                />
                 <button
                   className="rounded border border-line px-3 py-2 text-sm text-danger"
                   onClick={() => setCalendarDraft({ ...calendarDraft, currentDate: null })}
@@ -633,48 +575,18 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
             />
           </label>
           <span className="pb-2 text-sm font-medium text-muted">{t('timeline.events.startLabel')}</span>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted">{t('timeline.date.day')}</span>
-            <input
-              className="w-20 rounded bg-raised px-3 py-2 outline-none"
-              type="number"
-              min={1}
-              max={monthDays}
-              value={day}
-              onChange={(e) => setDay(Math.max(1, Math.min(monthDays, Number(e.target.value) || 1)))}
-              aria-label={t('timeline.events.dayAria')}
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted">{t('timeline.date.month')}</span>
-            <select
-              className="rounded bg-raised px-3 py-2 outline-none"
-              value={month}
-              onChange={(e) => {
-                const m = Number(e.target.value)
-                setMonth(m)
-                setDay((d) => Math.min(d, calendar.months[m]?.days ?? 30))
-              }}
-              aria-label={t('timeline.events.monthAria')}
-            >
-              {calendar.months.map((m, i) => (
-                <option key={i} value={i}>
-                  {m.name} ({t('timeline.date.daysInMonth', { count: m.days })})
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-muted">{t('timeline.date.year')}</span>
-            <input
-              className="w-24 rounded bg-raised px-3 py-2 outline-none"
-              type="number"
-              min={1}
-              value={year}
-              onChange={(e) => setYear(Math.max(1, Number(e.target.value) || 1))}
-              aria-label={t('timeline.events.yearAria')}
-            />
-          </label>
+          <DateFieldInput
+            calendar={calendar}
+            value={{ day, month, year }}
+            yearRequired
+            ariaLabels={{ day: t('timeline.events.dayAria'), month: t('timeline.events.monthAria'), year: t('timeline.events.yearAria') }}
+            onChange={(v) => {
+              if (!v || v.year === null) return
+              setDay(v.day)
+              setMonth(v.month)
+              setYear(v.year)
+            }}
+          />
         </div>
         <label className="flex items-center gap-2 text-sm">
           <input
@@ -694,50 +606,18 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
         {hasEnd && (
           <div className="flex flex-wrap items-end gap-2">
             <span className="pb-2 text-sm font-medium text-muted">{t('timeline.events.endLabel')}</span>
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="text-muted">{t('timeline.date.day')}</span>
-              <input
-                className="w-20 rounded bg-raised px-3 py-2 outline-none"
-                type="number"
-                min={1}
-                max={calendar.months[endMonth]?.days ?? 30}
-                value={endDay}
-                onChange={(e) =>
-                  setEndDay(Math.max(1, Math.min(calendar.months[endMonth]?.days ?? 30, Number(e.target.value) || 1)))
-                }
-                aria-label={t('timeline.events.endDayAria')}
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="text-muted">{t('timeline.date.month')}</span>
-              <select
-                className="rounded bg-raised px-3 py-2 outline-none"
-                value={endMonth}
-                onChange={(e) => {
-                  const m = Number(e.target.value)
-                  setEndMonth(m)
-                  setEndDay((d) => Math.min(d, calendar.months[m]?.days ?? 30))
-                }}
-                aria-label={t('timeline.events.endMonthAria')}
-              >
-                {calendar.months.map((m, i) => (
-                  <option key={i} value={i}>
-                    {m.name} ({t('timeline.date.daysInMonth', { count: m.days })})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="text-muted">{t('timeline.date.year')}</span>
-              <input
-                className="w-24 rounded bg-raised px-3 py-2 outline-none"
-                type="number"
-                min={1}
-                value={endYear}
-                onChange={(e) => setEndYear(Math.max(1, Number(e.target.value) || 1))}
-                aria-label={t('timeline.events.endYearAria')}
-              />
-            </label>
+            <DateFieldInput
+              calendar={calendar}
+              value={{ day: endDay, month: endMonth, year: endYear }}
+              yearRequired
+              ariaLabels={{ day: t('timeline.events.endDayAria'), month: t('timeline.events.endMonthAria'), year: t('timeline.events.endYearAria') }}
+              onChange={(v) => {
+                if (!v || v.year === null) return
+                setEndDay(v.day)
+                setEndMonth(v.month)
+                setEndYear(v.year)
+              }}
+            />
           </div>
         )}
         <div className="flex flex-wrap items-end gap-3">
@@ -808,33 +688,15 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
           </div>
           <div className="flex flex-col gap-1 text-sm">
             <span className="text-muted">{t('timeline.events.colorLabel')}</span>
-            <div className="flex items-center gap-1.5 pb-1">
-              <button
-                type="button"
-                className={`flex h-7 w-7 items-center justify-center rounded-full border text-xs ${color === '' ? 'border-accent ring-2 ring-accent' : 'border-line'}`}
-                onClick={() => setColor('')}
-                aria-label={t('timeline.events.colorNone')}
-                title={t('timeline.events.colorNone')}
-              >
-                ∅
-              </button>
-              {EVENT_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  className={`h-7 w-7 rounded-full border ${color === c ? 'border-accent ring-2 ring-accent' : 'border-line'}`}
-                  style={{ background: c }}
-                  onClick={() => setColor(c)}
-                  aria-label={t('timeline.events.colorAria', { color: c })}
-                  title={c}
-                />
-              ))}
-              <input
-                type="color"
-                className="h-7 w-9 cursor-pointer rounded border border-line bg-raised"
-                value={color === '' ? '#b5542d' : color}
-                onChange={(e) => setColor(e.target.value)}
-                aria-label={t('timeline.events.colorLabel')}
+            <div className="pb-1">
+              <ColorField
+                value={color}
+                onChange={setColor}
+                ariaLabel={t('timeline.events.colorLabel')}
+                swatches={EVENT_COLORS}
+                swatchAriaLabel={(c) => t('timeline.events.colorAria', { color: c })}
+                allowNone
+                noneLabel={t('timeline.events.colorNone')}
               />
             </div>
           </div>

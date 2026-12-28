@@ -39,7 +39,7 @@ interface NavItem {
 
 function icon(paths: string, extra?: React.ReactNode) {
   return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       {extra}
       {paths.split('|').map((d, i) => (
         <path key={i} d={d} />
@@ -71,7 +71,7 @@ const WORLD_ITEMS: NavItem[] = [
     id: 'timeline',
     labelKey: 'nav.timeline',
     available: true,
-    icon: icon('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z|M12 7v5l3 2'),
+    icon: icon('M3 12h18|M6 12h0|M12 12h0|M18 12h0|M6 12V7|M12 12v5|M18 12V8'),
   },
   {
     id: 'quadros',
@@ -83,7 +83,7 @@ const WORLD_ITEMS: NavItem[] = [
     id: 'escrita',
     labelKey: 'nav.escrita',
     available: true,
-    icon: icon('M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2Z|M4 19a2 2 0 0 0 2 2h13|M9 7h6'),
+    icon: icon('M20 4c-6 0-12 6-13 13l-1 3 3-1C16 18 20 12 20 4Z|M7 17C10 12 14 8 18 6'),
   },
   {
     // Mesa de RPG (0.6.46): combate/iniciativa, tela do mestre, dados
@@ -153,13 +153,13 @@ const TOOL_ITEMS: NavItem[] = [
     id: 'biblioteca',
     labelKey: 'nav.biblioteca',
     available: true,
-    icon: icon('M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2Z|M4 19a2 2 0 0 0 2 2h13|M9 7h6|M14 10l2 2-2 2'),
+    icon: icon('M3 5h18v14H3V5Z|M3 16l5-5 4 4 3-3 6 6|M8.5 9h0'),
   },
   {
     id: 'wiki',
     labelKey: 'nav.wiki',
     available: true,
-    icon: icon('M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2Z|M4 19a2 2 0 0 0 2 2h13'),
+    icon: icon('M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5|M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7L12.5 18.5'),
   },
   {
     id: 'configuracoes',
@@ -189,7 +189,7 @@ function NavButton({ item, section, onSelect }: { item: NavItem; section: NavSec
     <button
       key={item.id}
       data-nav={item.id}
-      className={`flex h-11 w-11 items-center justify-center rounded-lg ${
+      className={`flex h-12 w-16 shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 ${
         active ? 'bg-raised text-accent' : item.available ? 'text-muted hover:bg-raised hover:text-ink' : 'cursor-not-allowed text-muted opacity-40'
       }`}
       title={item.available ? label : t('nav.comingSoon', { label })}
@@ -199,6 +199,7 @@ function NavButton({ item, section, onSelect }: { item: NavItem; section: NavSec
       onClick={() => item.available && onSelect(item.id as NavSection)}
     >
       {item.icon}
+      <span className="max-w-full truncate text-[10px] leading-none">{t(`nav.short.${item.id}`)}</span>
     </button>
   )
 }
@@ -206,7 +207,7 @@ function NavButton({ item, section, onSelect }: { item: NavItem; section: NavSec
 export function IconNav({ section, onSelect }: { section: NavSection; onSelect: (s: NavSection) => void }) {
   const t = useT()
   return (
-    <nav className="flex w-14 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-line bg-panel py-3" aria-label={t('nav.sections')}>
+    <nav className="flex w-[76px] shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-r border-line bg-panel py-2" aria-label={t('nav.sections')}>
       {WORLD_ITEMS.map((item) => (
         <NavButton key={item.id} item={item} section={section} onSelect={onSelect} />
       ))}

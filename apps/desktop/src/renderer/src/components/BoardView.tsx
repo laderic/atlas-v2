@@ -8,6 +8,7 @@ import { usePlayerMode } from '../store/player'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { LoadingState } from './LoadingState'
+import { useConfirm } from './ConfirmDialog'
 import { MediaLibrary } from './MediaLibrary'
 
 /**
@@ -74,6 +75,7 @@ type UndoAction =
   | { kind: 'nodeEdgeLabel'; edgeId: string; from: string | null }
 
 export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard: (id: string) => void }) {
+  const [askConfirm, confirmDialog] = useConfirm()
   const t = useT()
   const playerMode = usePlayerMode()
   const showToast = useUi((s) => s.showToast)
@@ -455,7 +457,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
   }
 
   const removeBoard = async (b: Board) => {
-    if (!window.confirm(t('board.removeConfirm', { name: b.name }))) return
+    if (!(await askConfirm({ title: t('common.delete'), message: t('board.removeConfirm', { name: b.name }), confirmLabel: t('common.delete') }))) return
     try {
       await safeCall(t('board.removeError'), () => window.atlas.boards.remove(b.id))
       setBoards((prev) => {
@@ -614,7 +616,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
   }
 
   const removeEdge = async (edge: BoardEdge) => {
-    if (!window.confirm(t('board.edge.removeConfirm'))) return
+    if (!(await askConfirm({ title: t('common.delete'), message: t('board.edge.removeConfirm'), confirmLabel: t('common.delete') }))) return
     try {
       await safeCall(t('board.edge.removeError'), () => window.atlas.boards.removeEdge(edge.id))
       setEdges((prev) => prev.filter((e) => e.id !== edge.id))
@@ -627,7 +629,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
 
   /** Apaga uma ligação do quadro (nós de em branco/texto/imagem, 0.6.10). */
   const removeNodeEdge = async (edge: BoardNodeEdge) => {
-    if (!window.confirm(t('board.edge.removeConfirm'))) return
+    if (!(await askConfirm({ title: t('common.delete'), message: t('board.edge.removeConfirm'), confirmLabel: t('common.delete') }))) return
     try {
       await safeCall(t('board.edge.removeError'), () => window.atlas.boards.removeNodeEdge(edge.id))
       setNodeEdges((prev) => prev.filter((e) => e.id !== edge.id))
@@ -1324,6 +1326,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
 
   return (
     <div className="flex min-h-0 flex-1 gap-4">
+      {confirmDialog}
       {/* Barra lateral: quadros + cards do mundo */}
       <aside className="flex w-64 shrink-0 flex-col gap-3 overflow-y-auto rounded-xl border border-line bg-panel p-4">
         <h2 className="font-serif text-2xl">{t('board.title')}</h2>

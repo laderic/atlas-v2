@@ -4,6 +4,7 @@ import { isPdfMedia, isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { useT } from '../store/locale'
 import { MediaLibrary } from './MediaLibrary'
+import { ColorField, Tabs } from './Fields'
 
 type Tab = 'library' | 'crop' | 'draw'
 type Tool = 'brush' | 'eraser' | 'line' | 'rect' | 'circle' | 'fill'
@@ -344,16 +345,6 @@ export function SymbolEditorModal({
     if (id) onPick(id)
   }
 
-  const tabButton = (value: Tab, label: string) => (
-    <button
-      className={`rounded-full px-4 py-1.5 text-sm ${tab === value ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
-      onClick={() => setTab(value)}
-      data-symbol-tab={value}
-    >
-      {label}
-    </button>
-  )
-
   const toolButton = (value: Tool, label: string) => (
     <button
       className={`rounded px-3 py-1.5 text-sm ${tool === value ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
@@ -391,11 +382,18 @@ export function SymbolEditorModal({
           </div>
         </div>
 
-        <div className="flex shrink-0 flex-wrap gap-2">
-          {tabButton('library', t('language.symbol.tabLibrary'))}
-          {tabButton('crop', t('language.symbol.tabCrop'))}
-          {tabButton('draw', t('language.symbol.tabDraw'))}
-        </div>
+        <Tabs
+          className="shrink-0"
+          ariaLabel={title}
+          value={tab}
+          onChange={setTab}
+          dataAttr="data-symbol-tab"
+          items={[
+            { id: 'library', label: t('language.symbol.tabLibrary') },
+            { id: 'crop', label: t('language.symbol.tabCrop') },
+            { id: 'draw', label: t('language.symbol.tabDraw') },
+          ]}
+        />
 
         {tab === 'library' && (
           <>
@@ -490,21 +488,12 @@ export function SymbolEditorModal({
               {toolButton('circle', t('language.symbol.toolCircle'))}
               {toolButton('fill', t('language.symbol.toolFill'))}
               <span className="mx-1 h-6 w-px bg-line" />
-              {PALETTE.map((c) => (
-                <button
-                  key={c}
-                  aria-label={`${t('language.symbol.color')} ${c}`}
-                  className={`h-7 w-7 rounded-full border ${color === c ? 'ring-2 ring-accent' : 'border-line'}`}
-                  style={{ background: c }}
-                  onClick={() => setColor(c)}
-                />
-              ))}
-              <input
-                type="color"
-                aria-label={t('language.symbol.color')}
-                className="h-8 w-10 cursor-pointer rounded bg-raised"
+              <ColorField
                 value={color}
-                onChange={(e) => setColor(e.target.value)}
+                onChange={setColor}
+                ariaLabel={t('language.symbol.color')}
+                swatches={PALETTE}
+                swatchAriaLabel={(c) => `${t('language.symbol.color')} ${c}`}
               />
               <label className="flex items-center gap-2 text-sm text-muted">
                 {t('language.symbol.size')}
