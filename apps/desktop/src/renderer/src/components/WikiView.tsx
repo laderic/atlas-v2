@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Card, CardSummary, MediaItem, WikiBlock, WikiBlockKind } from '@atlas/core'
-import { asDoc, cardBaseImagePath, docText, extractTags, isFantasyDateValue, matchesCardQuery, normalizeTag, segmentAutoLinks, type TiptapNode } from '@atlas/core/browser'
+import { asDoc, cardBaseImagePath, docText, extractTags, isFantasyDateValue, matchesCardQuery, HEADING_SCALE, headingLevelOfLine, normalizeTag, stripSpanMarkers, type TiptapNode } from '@atlas/core/browser'
 import { isVideoMedia, mediaUrl } from '../lib/media'
 import { TypeGlyphIcon, typeIconKind } from '../lib/typeGlyphs'
 import { safeCall } from '../lib/safeApi'
@@ -11,7 +11,7 @@ import { useWorkspace } from '../store/workspace'
 import { useAutoLinkIndex } from '../store/autoLink'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Tabs } from './Fields'
-import { MentionLink } from './MentionHover'
+import { FormattedTextNode, MentionLink } from './MentionHover'
 import { MediaPickerModal, isStillImage } from './MediaPickerModal'
 import { CardPicker } from './CardPicker'
 import { FontSizeControl } from './FontSizeControl'
@@ -363,7 +363,7 @@ function WikiArticle({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [card.id, card.coverMediaId])
 
-  const renderNode = (node: TiptapNode, key: number) => {
+  const renderNode = (node: TiptapNode, key: number, stripHeadingPrefix = false) => {
     if (node.type === 'mention') {
       const id = String(node.attrs?.id ?? '')
       const label = String(node.attrs?.label ?? '')
@@ -395,45 +395,18 @@ function WikiArticle({
       )
     }
     if (node.type === 'text') {
-      // Ligação automática (0.6.48): nome/apelido no texto liga
-      // sozinho, com sublinhado pontilhado e cartãozinho; dentro de
-      // trecho secreto não liga, e o próprio artigo não liga nele.
-      const renderAutoLinked = (part: string, partKey: number) =>
-        autoLink ? (
-          <span key={partKey}>
-            {segmentAutoLinks(part, autoLink, { excludeCardId: card.id }).map((seg, j) =>
-              seg.kind === 'autolink' ? (
-                <MentionLink
-                  key={j}
-                  target={{ kind: 'card', cardId: seg.cardId }}
-                  label={seg.text}
-                  currentCardId={card.id}
-                  onOpenCard={onOpenArticle}
-                  onOpenTag={onFilterTag}
-                  autoLink
-                />
-              ) : (
-                <span key={j}>{seg.text}</span>
-              ),
-            )}
-          </span>
-        ) : (
-          <span key={partKey}>{part}</span>
-        )
-      const parts = (node.text ?? '').split('||')
-      if (parts.length === 1) return renderAutoLinked(node.text ?? '', key)
+      // Tamanho de trecho (1.0.30), segredo destacado e ligação
+      // automática na leitura — os marcadores somem.
       return (
-        <span key={key}>
-          {parts.map((part, i) =>
-            i % 2 === 1 ? (
-              <mark key={i} className="rounded bg-raised px-1 text-ink" title={t('cardeditor.secretExcerpt.hint')}>
-                🔒 {part}
-              </mark>
-            ) : (
-              renderAutoLinked(part, i)
-            ),
-          )}
-        </span>
+        <FormattedTextNode
+          key={key}
+          text={node.text ?? ''}
+          currentCardId={card.id}
+          onOpenCard={onOpenArticle}
+          onOpenTag={onFilterTag}
+          secretTitle={t('cardeditor.secretExcerpt.hint')}
+          stripHeadingPrefix={stripHeadingPrefix}
+        />
       )
     }
     return null
@@ -441,7 +414,7 @@ function WikiArticle({
 
   /** Trecho secreto destacado na leitura do mestre, como no texto. */
   const renderSecretAware = (value: string) => {
-    const parts = value.split('||')
+    const parts = stripSpanMarkers(value).split('||')
     if (parts.length === 1) return value
     return parts.map((part, i) =>
       i % 2 === 1 ? (
@@ -516,11 +489,26 @@ function WikiArticle({
             {paragraphs.length === 0 || paragraphs.every((p) => (p.content ?? []).length === 0) ? (
               <span className="text-muted">{text === '' ? t('wiki.article.noText') : text}</span>
             ) : (
-              paragraphs.map((p, i) => (
-                <p key={i} className="mb-4 min-h-6">
-                  {(p.content ?? []).map((n, j) => renderNode(n, j))}
-                </p>
-              ))
+              paragraphs.map((p, i) => {
+                // Título de verdade (1.0.31): a linha inteira com cara
+                // de título, prefixo fora.
+                const firstText = (p.content ?? []).find((n) => n.type === 'text')?.text ?? ''
+                const heading = headingLevelOfLine(firstText)
+                return (
+                  <p
+                    key={i}
+                    className="mb-4 min-h-6"
+                    data-heading={heading ?? undefined}
+                    style={
+                      heading
+                        ? { fontSize: `${HEADING_SCALE[heading]}em`, fontWeight: 600, lineHeight: 1.3 }
+                        : undefined
+                    }
+                  >
+                    {(p.content ?? []).map((n, j) => renderNode(n, j, heading !== null && j === 0))}
+                  </p>
+                )
+              })
             )}
           </div>
           {tags.length > 0 && (

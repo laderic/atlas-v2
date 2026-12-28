@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Book, Card, Chapter, ChapterRevision, TimelineEvent, WorldCalendar } from '@atlas/core'
-import { countWords, findTrigger, formatFantasyDate, matchesCardQuery, matchingAlias, normalizeTag, replaceRange, type TextTrigger } from '@atlas/core/browser'
+import { countWords, findTrigger, formatFantasyDate, matchesCardQuery, matchingAlias, normalizeTag, parseInlineMentions, replaceRange, type TextTrigger } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
 import { useChapterAutosave } from '../lib/autosave'
 import { useLocale, useT } from '../store/locale'
@@ -9,13 +9,15 @@ import { useWorkspace } from '../store/workspace'
 import { useAutoLinkIndex } from '../store/autoLink'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Tabs } from './Fields'
-import { MentionTextarea, backdropFromPlainText } from './MentionHover'
+import { RichTextEditor, type RichEditorHandle } from './RichTextEditor'
+import { FormatToolbar } from './FormatToolbar'
 import { RepeatedWordsPanel } from './RepeatedWordsPanel'
 import { CardPickerRow } from './CardPicker'
 import { FindReplaceBar } from './FindReplaceBar'
 import { FontSizeControl } from './FontSizeControl'
 import { useScreenFontSize } from '../store/fontSize'
 import { useLastOpened } from '../store/lastOpened'
+import { usePlayerMode } from '../store/player'
 
 // Diagramação e capa (0.6.17): carregada sob demanda — traz o pdf-lib
 // (medidor de fontes) e não pesa a abertura do editor.
@@ -60,12 +62,14 @@ function ChapterEditor({
   const [showRevisions, setShowRevisions] = useState(false)
   const [revisionToDelete, setRevisionToDelete] = useState<ChapterRevision | null>(null)
   const { stage, flush, status } = useChapterAutosave(chapter.id)
-  const textRef = useRef<HTMLTextAreaElement | null>(null)
+  const textRef = useRef<RichEditorHandle | null>(null)
+  const [textSelection, setTextSelection] = useState({ start: 0, end: 0 })
   // Sugestão ao digitar @ ou # dentro do texto (0.4.1, mesmo padrão do CardEditor).
   const [trigger, setTrigger] = useState<TextTrigger | null>(null)
   // Procurar e substituir neste capítulo (1.0.24): botão ou Ctrl+F.
   const [findOpen, setFindOpen] = useState(false)
   const chapterFontSize = useScreenFontSize('chapter')
+  const readOnly = usePlayerMode()
   const [triggerIndex, setTriggerIndex] = useState(0)
   // Modo foco (0.6.18): dica discreta ao entrar, que some sozinha; e a
   // posição do cursor/rolagem guardada para entrar e sair sem perder o
@@ -87,11 +91,10 @@ function ChapterEditor({
     const el = textRef.current
     const saved = cursorRef.current
     if (!el || !saved) return
-    el.scrollTop = saved.scrollTop
-    if (saved.hadFocus && document.activeElement !== el) {
-      el.focus({ preventScroll: true })
-      el.setSelectionRange(saved.start, saved.end)
-      el.scrollTop = saved.scrollTop
+    el.setScrollTop(saved.scrollTop)
+    if (saved.hadFocus) {
+      el.setSelection(saved.start, saved.end)
+      el.setScrollTop(saved.scrollTop)
     }
   }, [focus])
 
@@ -122,11 +125,7 @@ function ChapterEditor({
 
   const restoreCursor = useCallback((pos: number) => {
     requestAnimationFrame(() => {
-      const el = textRef.current
-      if (el) {
-        el.focus()
-        el.setSelectionRange(pos, pos)
-      }
+      textRef.current?.setSelection(pos, pos)
     })
   }, [])
 
@@ -134,8 +133,7 @@ function ChapterEditor({
   const insertAtCursor = useCallback(
     (insert: string) => {
       const el = textRef.current
-      const start = el?.selectionStart ?? text.length
-      const end = el?.selectionEnd ?? text.length
+      const { start, end } = el ? el.getSelection() : { start: text.length, end: text.length }
       const before = text.slice(0, start)
       const after = text.slice(end)
       const next = `${before}${insert}${after}`
@@ -213,25 +211,27 @@ function ChapterEditor({
     restoreCursor(trigger.start + clean.length + 1 + (addedSpace ? 1 : 0))
   }
 
-  const onTextKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+  const onTextKeyDown = (e: React.KeyboardEvent): boolean => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
       e.preventDefault()
       setFindOpen(true)
-      return
+      return true
     }
-    if (!trigger) return
+    if (!trigger) return false
     if (e.key === 'Escape') {
       e.preventDefault()
       setTrigger(null)
-      return
+      return true
     }
-    if (triggerCount === 0) return
+    if (triggerCount === 0) return false
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       setTriggerIndex((i) => (i + 1) % triggerCount)
+      return true
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
       setTriggerIndex((i) => (i - 1 + triggerCount) % triggerCount)
+      return true
     } else if (e.key === 'Enter' || e.key === 'Tab') {
       e.preventDefault()
       if (trigger.kind === 'mention') {
@@ -242,7 +242,9 @@ function ChapterEditor({
         if (triggerIndex < triggerTags.length) insertTriggerTag(triggerTags[triggerIndex])
         else if (triggerTagCreate) insertTriggerTag(trigger.query)
       }
+      return true
     }
+    return false
   }
 
   return (
@@ -301,6 +303,7 @@ function ChapterEditor({
             >
               {t('find.open')}
             </button>
+            {!readOnly && <FormatToolbar editorRef={textRef} text={text} selection={textSelection} />}
             <FontSizeControl screen="chapter" />
           </>
         )}
@@ -318,41 +321,39 @@ function ChapterEditor({
       <label className="relative flex min-h-0 flex-1 flex-col">
         {/* Texto único (0.6.31): menção azul e tag laranja no próprio
             texto, cartãozinho no hover — sem leitura repetida embaixo. */}
-        <MentionTextarea
+        <RichTextEditor
           ref={textRef}
           spellCheck
           lang={locale}
-          segments={backdropFromPlainText(text, cards, { autoLink })}
+          segments={parseInlineMentions(text, cards, { autoLink })}
           onOpenCard={onOpenCard}
           onOpenTag={onOpenTag}
           boxClassName={focus ? 'flex min-h-0 flex-1' : 'flex min-h-64 flex-1 rounded-lg bg-panel'}
           className={
             focus
-              ? 'min-h-0 flex-1 resize-none px-2 py-4 font-serif leading-loose focus-visible:outline-none'
-              : 'min-h-64 flex-1 resize-none px-4 py-3 font-serif leading-relaxed'
+              ? 'min-h-0 flex-1 px-2 py-4 font-serif leading-loose focus-visible:outline-none'
+              : 'min-h-64 flex-1 px-4 py-3 font-serif leading-relaxed'
           }
           style={{ fontSize: chapterFontSize }}
           value={text}
-          onChange={(e) => {
-            onTextChange(e.target.value)
-            const cursor = e.target.selectionStart ?? e.target.value.length
-            cursorRef.current = { start: cursor, end: e.target.selectionEnd ?? cursor, scrollTop: e.target.scrollTop, hadFocus: true }
-            const found = findTrigger(e.target.value, cursor)
+          onTextChange={(next, cursor) => {
+            onTextChange(next)
+            cursorRef.current = { start: cursor, end: cursor, scrollTop: textRef.current?.getScrollTop() ?? 0, hadFocus: true }
+            const found = findTrigger(next, cursor)
             setTrigger(found)
             setTriggerIndex(0)
           }}
           onKeyDown={onTextKeyDown}
-          onSelect={(e) => {
-            const el = e.currentTarget
-            cursorRef.current = { start: el.selectionStart ?? 0, end: el.selectionEnd ?? 0, scrollTop: el.scrollTop, hadFocus: document.activeElement === el }
+          onSelect={(start, end) => {
+            setTextSelection({ start, end })
+            cursorRef.current = { start, end, scrollTop: textRef.current?.getScrollTop() ?? 0, hadFocus: true }
           }}
-          onScroll={(e) => {
-            const el = e.currentTarget
-            if (cursorRef.current) cursorRef.current.scrollTop = el.scrollTop
+          onScroll={() => {
+            if (cursorRef.current) cursorRef.current.scrollTop = textRef.current?.getScrollTop() ?? 0
           }}
-          onFocus={(e) => {
-            const el = e.currentTarget
-            cursorRef.current = { start: el.selectionStart ?? 0, end: el.selectionEnd ?? 0, scrollTop: el.scrollTop, hadFocus: true }
+          onFocus={() => {
+            const { start, end } = textRef.current?.getSelection() ?? { start: 0, end: 0 }
+            cursorRef.current = { start, end, scrollTop: textRef.current?.getScrollTop() ?? 0, hadFocus: true }
           }}
           onBlur={() => {
             if (cursorRef.current) cursorRef.current.hadFocus = false
@@ -360,6 +361,7 @@ function ChapterEditor({
             // Deixa o clique na sugestão acontecer antes de fechar.
             window.setTimeout(() => setTrigger(null), 150)
           }}
+          readOnly={readOnly}
           placeholder={t('writing.editor.placeholder')}
           aria-label={t('writing.editor.textAria')}
         />

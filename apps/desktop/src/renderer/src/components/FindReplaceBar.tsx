@@ -8,6 +8,7 @@ import {
 } from '@atlas/core/browser'
 import { useT } from '../store/locale'
 import { useUi } from '../store/ui'
+import type { RichEditorHandle } from './RichTextEditor'
 
 /**
  * Barra de procurar e substituir (1.0.24, ideia da análise do
@@ -16,17 +17,16 @@ import { useUi } from '../store/ui'
  * maiúsculas e a **trava de trecho selecionado** — ligada, só mexe
  * dentro do trecho que estava selecionado ao ligar.
  *
- * A troca entra como edição nativa do textarea
- * (`execCommand('insertText')`), igual à marcação de trecho secreto:
- * dispara o onChange normal (autosave igual) e **um Ctrl+Z desfaz**
- * a troca inteira, inclusive o "substituir todos".
+ * A troca entra pela API do editor rico (1.0.30): dispara a mudança
+ * normal (autosave igual) e **um Ctrl+Z desfaz** a troca inteira,
+ * inclusive o "substituir todos".
  */
 export function FindReplaceBar({
   textareaRef,
   text,
   onClose,
 }: {
-  textareaRef: React.RefObject<HTMLTextAreaElement | null>
+  textareaRef: React.RefObject<RichEditorHandle | null>
   text: string
   onClose: () => void
 }) {
@@ -55,26 +55,21 @@ export function FindReplaceBar({
     const el = textareaRef.current
     if (!match || !el) return
     setCurrent(index)
-    el.focus({ preventScroll: true })
-    el.setSelectionRange(match.start, match.end)
-    // Rola até a ocorrência: posição aproximada pela linha dela.
-    const before = sourceText.slice(0, match.start)
-    const line = before.split('\n').length - 1
-    const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 24
-    el.scrollTop = Math.max(0, line * lineHeight - el.clientHeight / 3)
-    el.dispatchEvent(new Event('scroll'))
+    el.focus()
+    el.setSelection(match.start, match.end)
+    el.scrollToSelection()
   }
 
   const goNext = () => {
     const el = textareaRef.current
-    const cursor = el ? (el.selectionEnd ?? 0) : 0
+    const cursor = el ? el.getSelection().end : 0
     const index = nextMatchIndex(matches, cursor)
     if (index >= 0) selectMatch(index)
   }
 
   const goPrev = () => {
     const el = textareaRef.current
-    const cursor = el ? (el.selectionStart ?? 0) : 0
+    const cursor = el ? el.getSelection().start : 0
     const index = prevMatchIndex(matches, cursor)
     if (index >= 0) selectMatch(index)
   }
@@ -82,15 +77,14 @@ export function FindReplaceBar({
   const insertNative = (range: FindRange, value: string): boolean => {
     const el = textareaRef.current
     if (!el) return false
-    el.focus({ preventScroll: true })
-    el.setSelectionRange(range.start, range.end)
-    return document.execCommand('insertText', false, value)
+    el.replaceRange(range.start, range.end, value)
+    return true
   }
 
   const replaceOne = () => {
     if (matches.length === 0) return
     const el = textareaRef.current
-    const cursor = el ? (el.selectionStart ?? 0) : 0
+    const cursor = el ? el.getSelection().start : 0
     const index = current >= 0 && matches[current] ? current : nextMatchIndex(matches, cursor)
     const match = matches[index]
     if (!match) return
@@ -120,15 +114,14 @@ export function FindReplaceBar({
       return
     }
     const el = textareaRef.current
-    const start = el?.selectionStart ?? 0
-    const end = el?.selectionEnd ?? 0
+    const { start, end } = el ? el.getSelection() : { start: 0, end: 0 }
     // Sem trecho selecionado não há o que travar: continua desligada.
     if (end > start) setLockRange({ start, end })
   }
 
   const close = () => {
     onClose()
-    textareaRef.current?.focus({ preventScroll: true })
+    textareaRef.current?.focus()
   }
 
   return (

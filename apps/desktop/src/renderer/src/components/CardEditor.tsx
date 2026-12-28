@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Card, CardSummary, CardContent, CardVersion, CharacterSheet, MediaItem, WorldCalendar } from '@atlas/core'
-import { addMention, asDoc, cleanAliases, docInlineSegments, formatAliases, matchesCardQuery, matchingAlias, segmentAutoLinks, cardBaseImagePath, docText, extractTags, findTrigger, inventoryCandidates, inventoryOf, normalizeTag, removeMention, replaceRange, setBodyText, setTags, SHEET_TEMPLATES, templateAppliesToCardType, templateCardTypeNames, type TextTrigger, type TiptapNode } from '@atlas/core/browser'
+import { addMention, asDoc, cleanAliases, docInlineSegments, formatAliases, HEADING_SCALE, headingLevelOfLine, matchesCardQuery, matchingAlias, cardBaseImagePath, docText, extractTags, findTrigger, inventoryCandidates, inventoryOf, normalizeTag, removeMention, replaceRange, setBodyText, setTags, SHEET_TEMPLATES, templateAppliesToCardType, templateCardTypeNames, type TextTrigger, type TiptapNode } from '@atlas/core/browser'
 import { useCardAutosave } from '../lib/autosave'
 import { isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
@@ -14,7 +14,9 @@ import { DateFieldInput } from './DateFieldInput'
 import { ImportByLink } from './ImportByLink'
 import { MediaPickerModal } from './MediaPickerModal'
 import { RepeatedWordsPanel } from './RepeatedWordsPanel'
-import { MentionLink, MentionTextarea } from './MentionHover'
+import { FormattedTextNode, MentionLink } from './MentionHover'
+import { RichTextEditor, type RichEditorHandle } from './RichTextEditor'
+import { FormatToolbar } from './FormatToolbar'
 import { PrintSheet } from './PrintSheet'
 import { CardPicker, CardPickerField } from './CardPicker'
 import { FindReplaceBar } from './FindReplaceBar'
@@ -43,7 +45,8 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
     error: t('cardeditor.save.error'),
   }
   const { stage, flush, status } = useCardAutosave(card.id)
-  const textRef = useRef<HTMLTextAreaElement | null>(null)
+  const textRef = useRef<RichEditorHandle | null>(null)
+  const [textSelection, setTextSelection] = useState({ start: 0, end: 0 })
 
   const [title, setTitle] = useState(card.title)
   // Apelidos (0.6.48): texto do campo como foi digitado; o que salva
@@ -287,11 +290,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
 
   const restoreCursor = (pos: number) => {
     requestAnimationFrame(() => {
-      const el = textRef.current
-      if (el) {
-        el.focus()
-        el.setSelectionRange(pos, pos)
-      }
+      textRef.current?.setSelection(pos, pos)
     })
   }
 
@@ -348,57 +347,45 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
   }
 
   /**
-   * Marca a seleção como trecho secreto `||…||` (0.6.28).
-   *
-   * A marcação entra como edição NATIVA do textarea
-   * (`execCommand('insertText')`), não trocando o valor pelo React:
-   * escrever no `value` por código apaga a pilha de desfazer do
-   * Chromium, e o Ctrl+Z não voltava ao texto de antes da marcação
-   * (defeito achado pelo laderic na 0.6.32). Como edição nativa, ela
-   * dispara o `onChange` normal (autosave igual), um Ctrl+Z desfaz a
-   * marcação inteira de uma vez e o Ctrl+Y refaz. Se o comando não
-   * funcionar, cai no caminho antigo de trocar o documento.
+   * Marca a seleção como trecho secreto `||…||` (0.6.28). Entra pela
+   * API do editor rico (1.0.30): um Ctrl+Z desfaz a marcação inteira
+   * e o Ctrl+Y refaz, como antes.
    */
   const markSecretExcerpt = () => {
     const el = textRef.current
     const body = docText(doc)
-    const start = el?.selectionStart ?? body.length
-    const end = el?.selectionEnd ?? body.length
+    const { start, end } = el ? el.getSelection() : { start: body.length, end: body.length }
     const selected = body.slice(start, end)
     const wrapped = selected ? `||${selected}||` : '||  ||'
     if (el) {
-      el.focus()
-      el.setSelectionRange(start, end)
-      if (document.execCommand('insertText', false, wrapped)) {
-        // Com seleção, o cursor já cai depois do `||` final; sem
-        // seleção, volta para o meio dos marcadores, pronto p/ digitar.
-        if (!selected) restoreCursor(start + 3)
-        return
-      }
+      el.replaceRange(start, end, wrapped, selected ? undefined : { start: start + 3, end: start + 3 })
+      return
     }
     stageContent(setBodyText(doc, replaceRange(body, start, end, wrapped)))
     restoreCursor(selected ? end + 4 : start + 3)
   }
 
-  const onTextKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+  const onTextKeyDown = (e: React.KeyboardEvent): boolean => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
       e.preventDefault()
       setFindOpen(true)
-      return
+      return true
     }
-    if (!trigger) return
+    if (!trigger) return false
     if (e.key === 'Escape') {
       e.preventDefault()
       setTrigger(null)
-      return
+      return true
     }
-    if (triggerCount === 0) return
+    if (triggerCount === 0) return false
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       setTriggerIndex((i) => (i + 1) % triggerCount)
+      return true
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
       setTriggerIndex((i) => (i - 1 + triggerCount) % triggerCount)
+      return true
     } else if (e.key === 'Enter' || e.key === 'Tab') {
       e.preventDefault()
       if (trigger.kind === 'mention') {
@@ -409,7 +396,9 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
         if (triggerIndex < triggerTags.length) insertTriggerTag(triggerTags[triggerIndex])
         else if (triggerTagCreate) insertTriggerTag(trigger.query)
       }
+      return true
     }
+    return false
   }
 
   /* ---- texto único: @ azul e # laranja no próprio texto (0.6.31) ---- */
@@ -419,7 +408,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
   // menção azul e a tag laranja no lugar, e passar o mouse abre o
   // cartãozinho. A leitura separada só continua no modo jogador
   // (só leitura, sem textarea).
-  const renderPreviewNode = (node: TiptapNode, key: number) => {
+  const renderPreviewNode = (node: TiptapNode, key: number, stripHeadingPrefix = false) => {
     if (node.type === 'mention') {
       const id = String(node.attrs?.id ?? '')
       const label = String(node.attrs?.label ?? '')
@@ -449,46 +438,18 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
       )
     }
     if (node.type === 'text') {
-      // Trecho secreto `||…||` (0.6.28): destacado na leitura do mestre;
-      // no modo jogador ele nem chega aqui (o main já removeu). Fora do
-      // segredo, nome/apelido liga sozinho (0.6.48) — a lista de cards
-      // já vem filtrada, então segredo não liga no modo jogador.
-      const renderAutoLinked = (part: string, partKey: number) =>
-        autoLink ? (
-          <span key={partKey}>
-            {segmentAutoLinks(part, autoLink, { excludeCardId: card.id }).map((seg, j) =>
-              seg.kind === 'autolink' ? (
-                <MentionLink
-                  key={j}
-                  target={{ kind: 'card', cardId: seg.cardId }}
-                  label={seg.text}
-                  currentCardId={card.id}
-                  onOpenCard={onOpenCard}
-                  onOpenTag={onOpenTag}
-                  autoLink
-                />
-              ) : (
-                <span key={j}>{seg.text}</span>
-              ),
-            )}
-          </span>
-        ) : (
-          <span key={partKey}>{part}</span>
-        )
-      const parts = (node.text ?? '').split('||')
-      if (parts.length === 1) return renderAutoLinked(node.text ?? '', key)
+      // Tamanho de trecho (1.0.30), segredo destacado e ligação
+      // automática na leitura — os marcadores somem.
       return (
-        <span key={key}>
-          {parts.map((part, i) =>
-            i % 2 === 1 ? (
-              <mark key={i} className="rounded bg-raised px-1 text-ink" title={t('cardeditor.secretExcerpt.hint')}>
-                🔒 {part}
-              </mark>
-            ) : (
-              renderAutoLinked(part, i)
-            ),
-          )}
-        </span>
+        <FormattedTextNode
+          key={key}
+          text={node.text ?? ''}
+          currentCardId={card.id}
+          onOpenCard={onOpenCard}
+          onOpenTag={onOpenTag}
+          secretTitle={t('cardeditor.secretExcerpt.hint')}
+          stripHeadingPrefix={stripHeadingPrefix}
+        />
       )
     }
     return null
@@ -831,9 +792,10 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
           >
             {t('find.open')}
           </button>
+          <FormatToolbar editorRef={textRef} text={docText(doc)} selection={textSelection} />
           <FontSizeControl screen="card" />
         </span>
-        <MentionTextarea
+        <RichTextEditor
           ref={textRef}
           spellCheck
           lang={locale}
@@ -842,17 +804,17 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
           onOpenCard={onOpenCard}
           onOpenTag={onOpenTag}
           boxClassName="rounded-lg bg-panel"
-          className="min-h-40 px-4 py-3 font-serif leading-relaxed"
+          className="h-64 min-h-40 resize-y px-4 py-3 font-serif leading-relaxed"
           style={{ fontSize: cardFontSize }}
           value={docText(doc)}
-          onChange={(e) => {
-            onBodyChange(e.target.value)
-            const cursor = e.target.selectionStart ?? e.target.value.length
-            const found = findTrigger(e.target.value, cursor)
+          onTextChange={(text, cursor) => {
+            onBodyChange(text)
+            const found = findTrigger(text, cursor)
             setTrigger(found)
             setTriggerIndex(0)
           }}
           onKeyDown={onTextKeyDown}
+          onSelect={(start, end) => setTextSelection({ start, end })}
           onBlur={() => {
             // Deixa o clique na sugestão acontecer antes de fechar.
             window.setTimeout(() => setTrigger(null), 150)
@@ -942,11 +904,24 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
           {previewParagraphs.length === 0 || previewParagraphs.every((p) => (p.content ?? []).length === 0) ? (
             <span className="text-muted">{t('cardeditor.nothingWritten')}</span>
           ) : (
-            previewParagraphs.map((p, i) => (
-              <p key={i} className="min-h-6">
-                {(p.content ?? []).map((n, j) => renderPreviewNode(n, j))}
-              </p>
-            ))
+            previewParagraphs.map((p, i) => {
+              const firstText = (p.content ?? []).find((n) => n.type === 'text')?.text ?? ''
+              const heading = headingLevelOfLine(firstText)
+              return (
+                <p
+                  key={i}
+                  className="min-h-6"
+                  data-heading={heading ?? undefined}
+                  style={
+                    heading
+                      ? { fontSize: `${HEADING_SCALE[heading]}em`, fontWeight: 600, lineHeight: 1.3 }
+                      : undefined
+                  }
+                >
+                  {(p.content ?? []).map((n, j) => renderPreviewNode(n, j, heading !== null && j === 0))}
+                </p>
+              )
+            })
           )}
         </div>
         <p className="mt-1 text-xs text-muted">{t('cardeditor.readingHint')}</p>

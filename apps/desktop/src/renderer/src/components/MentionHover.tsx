@@ -1,13 +1,16 @@
-import { forwardRef, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Card } from '@atlas/core'
 import {
+  SPAN_SCALE,
   cardBaseImagePath,
   docText,
   parseInlineMentions,
-  type InlineAutoLinkOptions,
-  type InlineSegment,
+  headingPrefixLength,
+  parseSpanRuns,
+  segmentAutoLinks,
   setBodyText,
+  type SpanSize,
 } from '@atlas/core/browser'
 import { useCardAutosave } from '../lib/autosave'
 import { isVideoMedia, mediaUrl, thumbUrl } from '../lib/media'
@@ -26,12 +29,11 @@ import { useAutoLinkIndex } from '../store/autoLink'
  *
  * - `MentionLink`: menção clicável nas superfícies de leitura (Wiki,
  *   documento de texto, card em modo jogador). Clique abre como antes.
- * - `MentionTextarea`: o editor de texto único — um textarea
- *   transparente sobre um fundo que pinta o MESMO texto com as cores
- *   no mesmo lugar (mesma fonte, respiro e quebra de linha). Editar
- *   continua igual (@/# com sugestão), a cor e o hover já estão no
- *   texto que se está escrevendo e clicar na menção abre o card/tag
- *   como hyperlink (0.6.32).
+ * - O editor de texto único mora em `RichTextEditor.tsx` (1.0.30):
+ *   contenteditable com o mesmo texto pintado — menção azul, tag
+ *   laranja, tamanho de trecho e título com o cursor no lugar
+ *   certo. Editar continua igual (@/# com sugestão) e clicar na
+ *   menção abre o card/tag como hyperlink (0.6.32).
  * - Modo jogador: card secreto não está na lista de cards da tela,
  *   então a menção não vira link nem cartão; o resumo sai limpo de
  *   trecho secreto em qualquer modo e o Editar aqui some.
@@ -283,7 +285,7 @@ export function MentionPopup({
 }
 
 /** Estado do cartãozinho: abre com uma pausa curta, fecha com folga. */
-function useHoverPopup() {
+export function useHoverPopup() {
   const [open, setOpen] = useState<{ target: MentionTarget; rect: DOMRect } | null>(null)
   const timer = useRef<number | undefined>(undefined)
   // Alvo já agendado ou aberto: mover o mouse DENTRO da menção gera
@@ -395,7 +397,80 @@ export function MentionLink({
   )
 }
 
-/** Texto puro com menções/tags em linha (capítulo, documento de texto). */
+/**
+ * Um nó de texto do documento na leitura (Wiki, card no modo
+ * jogador): tamanho de trecho (1.0.30) sem os marcadores, trecho
+ * secreto destacado com 🔒 e ligação automática — dentro de segredo
+ * não liga, e o próprio card não liga nele mesmo.
+ */
+export function FormattedTextNode({
+  text,
+  currentCardId,
+  onOpenCard,
+  onOpenTag,
+  secretTitle,
+  stripHeadingPrefix = false,
+}: {
+  text: string
+  currentCardId?: string | null
+  onOpenCard: (id: string) => void
+  onOpenTag: (tag: string) => void
+  secretTitle?: string
+  /** Tira o `# ` do começo (o parágrafo já está com cara de título). */
+  stripHeadingPrefix?: boolean
+}) {
+  const cards = useWorkspace((s) => s.cards)
+  const autoLink = useAutoLinkIndex(cards)
+  const renderAutoLinked = (part: string, size: SpanSize | null, key: number) => {
+    const style = size ? { fontSize: `${SPAN_SCALE[size]}em` } : undefined
+    if (!autoLink) {
+      return (
+        <span key={key} style={style} data-span-size={size ?? undefined}>
+          {part}
+        </span>
+      )
+    }
+    return (
+      <span key={key} style={style} data-span-size={size ?? undefined}>
+        {segmentAutoLinks(part, autoLink, { excludeCardId: currentCardId }).map((seg, j) =>
+          seg.kind === 'autolink' ? (
+            <MentionLink
+              key={j}
+              target={{ kind: 'card', cardId: seg.cardId }}
+              label={seg.text}
+              currentCardId={currentCardId}
+              onOpenCard={onOpenCard}
+              onOpenTag={onOpenTag}
+              autoLink
+            />
+          ) : (
+            <span key={j}>{seg.text}</span>
+          ),
+        )}
+      </span>
+    )
+  }
+  // Segredo primeiro (||…||), tamanho de trecho dentro de cada parte:
+  // os marcadores de tamanho somem, o conteúdo fica no tamanho dele.
+  const parts = (stripHeadingPrefix ? text.slice(headingPrefixLength(text)) : text).split('||')
+  return (
+    <>
+      {parts.map((part, i) => {
+        const runs = parseSpanRuns(part).filter((run) => !run.marker)
+        const content = runs.map((run, j) => renderAutoLinked(run.text, run.size, j))
+        return i % 2 === 1 ? (
+          <mark key={i} className="rounded bg-raised px-1 text-ink" title={secretTitle}>
+            🔒 {content}
+          </mark>
+        ) : (
+          <span key={i}>{content}</span>
+        )
+      })}
+    </>
+  )
+}
+
+/** Texto puro com menções/tags em linha (documento de texto). */
 export function InlineMentionText({
   text,
   currentCardId,
@@ -410,263 +485,74 @@ export function InlineMentionText({
   const cards = useWorkspace((s) => s.cards)
   const autoLink = useAutoLinkIndex(cards)
   const segments = parseInlineMentions(text, cards, { autoLink, excludeCardId: currentCardId })
+  // Tamanho de trecho (1.0.30): cruza com os pedaços de menção e
+  // esconde os marcadores — na leitura só o tamanho fica.
+  const spanRuns = parseSpanRuns(text)
+  const pieces: { text: string; size: SpanSize | null; seg: (typeof segments)[number] }[] = []
+  let segIndex = 0
+  let segOffset = 0
+  let spanIndex = 0
+  let spanOffset = 0
+  let pos = 0
+  while (pos < text.length) {
+    const seg = segments[segIndex]
+    const span = spanRuns[spanIndex]
+    if (!seg || !span) break
+    const take = Math.min(seg.text.length - segOffset, span.text.length - spanOffset)
+    if (take <= 0) break
+    if (!span.marker) pieces.push({ text: text.slice(pos, pos + take), size: span.size, seg })
+    pos += take
+    segOffset += take
+    spanOffset += take
+    if (segOffset >= seg.text.length) {
+      segIndex++
+      segOffset = 0
+    }
+    if (spanOffset >= span.text.length) {
+      spanIndex++
+      spanOffset = 0
+    }
+  }
   return (
     <>
-      {segments.map((seg, i) =>
-        seg.kind === 'text' ? (
-          <span key={i}>{seg.text}</span>
-        ) : seg.kind === 'autolink' ? (
-          <MentionLink
-            key={i}
-            target={{ kind: 'card', cardId: seg.cardId }}
-            label={seg.text}
-            currentCardId={currentCardId}
-            onOpenCard={onOpenCard}
-            onOpenTag={onOpenTag}
-            autoLink
-          />
-        ) : seg.kind === 'mention' ? (
-          <MentionLink
-            key={i}
-            target={{ kind: 'card', cardId: seg.cardId }}
-            label={seg.label}
-            currentCardId={currentCardId}
-            onOpenCard={onOpenCard}
-            onOpenTag={onOpenTag}
-          />
-        ) : (
-          <MentionLink
-            key={i}
-            target={{ kind: 'tag', tag: seg.tag }}
-            label={seg.text}
-            currentCardId={currentCardId}
-            onOpenCard={onOpenCard}
-            onOpenTag={onOpenTag}
-          />
-        ),
-      )}
+      {pieces.map((piece, i) => {
+        const seg = piece.seg
+        const style = piece.size ? { fontSize: `${SPAN_SCALE[piece.size]}em` } : undefined
+        const inner =
+          seg.kind === 'text' ? (
+            piece.text
+          ) : seg.kind === 'autolink' ? (
+            <MentionLink
+              target={{ kind: 'card', cardId: seg.cardId }}
+              label={piece.text}
+              currentCardId={currentCardId}
+              onOpenCard={onOpenCard}
+              onOpenTag={onOpenTag}
+              autoLink
+            />
+          ) : seg.kind === 'mention' ? (
+            <MentionLink
+              target={{ kind: 'card', cardId: seg.cardId }}
+              label={piece.text.replace(/^@/, '')}
+              currentCardId={currentCardId}
+              onOpenCard={onOpenCard}
+              onOpenTag={onOpenTag}
+            />
+          ) : (
+            <MentionLink
+              target={{ kind: 'tag', tag: seg.tag }}
+              label={piece.text}
+              currentCardId={currentCardId}
+              onOpenCard={onOpenCard}
+              onOpenTag={onOpenTag}
+            />
+          )
+        return (
+          <span key={i} style={style} data-span-size={piece.size ?? undefined}>
+            {inner}
+          </span>
+        )
+      })}
     </>
   )
 }
-
-/**
- * O fundo pintado do editor de texto único: o mesmo texto, com menção
- * azul e tag laranja. `segments` vem de quem chama (nós do documento
- * do card, preservando o id; ou texto puro do capítulo). Trecho
- * secreto `||…||` ganha destaque sem mudar a largura (sem respiro
- * extra), para não desalinhar do textarea.
- */
-export type BackdropSegment = InlineSegment
-
-export function backdropFromPlainText(
-  text: string,
-  cards: readonly { id: string; title: string; aliases?: readonly string[] }[],
-  opts?: InlineAutoLinkOptions,
-): BackdropSegment[] {
-  return parseInlineMentions(text, cards, opts)
-}
-
-function BackdropText({ text }: { text: string }) {
-  const parts = text.split('||')
-  if (parts.length === 1) return <>{text}</>
-  return (
-    <>
-      {parts.map((part, i) =>
-        i % 2 === 1 ? (
-          <mark key={i} className="rounded-sm bg-raised text-ink">
-            {part}
-          </mark>
-        ) : (
-          <span key={i}>{part}</span>
-        ),
-      )}
-    </>
-  )
-}
-
-interface MentionTextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
-  segments: BackdropSegment[]
-  /** Classes da caixa (fundo, cantos, altura) — o texto usa as do textarea. */
-  boxClassName?: string
-  currentCardId?: string | null
-  onOpenCard: (id: string) => void
-  onOpenTag: (tag: string) => void
-}
-
-/**
- * Editor de texto único (0.6.31): textarea transparente sobre o fundo
- * pintado. Passar o mouse sobre uma menção/tag no texto abre o
- * cartãozinho (o acerto é pela posição do trecho pintado) e clicar
- * nela funciona como hyperlink: vai para o card/tag (0.6.32, pedido
- * do laderic). Clicar fora da menção continua colocando o cursor para
- * editar, e arrastar para selecionar texto não navega.
- */
-export const MentionTextarea = forwardRef<HTMLTextAreaElement, MentionTextareaProps>(
-  function MentionTextarea(
-    { segments, boxClassName = '', currentCardId, onOpenCard, onOpenTag, className = '', onScroll, onChange, onMouseDown, onMouseUp, ...rest },
-    ref,
-  ) {
-    const backdropRef = useRef<HTMLDivElement | null>(null)
-    const { open, scheduleOpen, scheduleClose, closeNow, enterPopup, leavePopup } = useHoverPopup()
-    const hoverKey = useRef<string | null>(null)
-    const [overMention, setOverMention] = useState(false)
-    const raf = useRef<number | undefined>(undefined)
-    // Última posição do mouse: o rAF processa a MAIS RECENTE, nunca
-    // descarta o evento final do movimento (descartar fazia o hover
-    // não disparar quando o mouse parava sobre a menção — 0.6.32).
-    const latestPos = useRef<{ x: number; y: number } | null>(null)
-    const pressRef = useRef<{ x: number; y: number; time: number; key: string; target: MentionTarget } | null>(null)
-
-    const hitAt = (
-      clientX: number,
-      clientY: number,
-    ): { target: MentionTarget; rect: DOMRect; key: string } | null => {
-      const spans = backdropRef.current?.querySelectorAll<HTMLElement>('[data-backdrop-mention]')
-      let found: { target: MentionTarget; rect: DOMRect; key: string } | null = null
-      spans?.forEach((span) => {
-        if (found) return
-        for (const rect of span.getClientRects()) {
-          if (clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) {
-            const cardId = span.dataset.cardId
-            const tag = span.dataset.tag
-            found = {
-              target: cardId ? { kind: 'card', cardId } : { kind: 'tag', tag: tag ?? '' },
-              rect,
-              key: cardId ?? `#${tag}`,
-            }
-            break
-          }
-        }
-      })
-      return found
-    }
-
-    const onMouseMove = (e: React.MouseEvent) => {
-      latestPos.current = { x: e.clientX, y: e.clientY }
-      if (raf.current) return
-      raf.current = window.requestAnimationFrame(() => {
-        raf.current = undefined
-        const pos = latestPos.current
-        if (!pos) return
-        const found = hitAt(pos.x, pos.y)
-        setOverMention(!!found)
-        if (found) {
-          if (hoverKey.current !== found.key) {
-            hoverKey.current = found.key
-            scheduleOpen(found.target, found.rect)
-          }
-          // Mesmo alvo: não cancela nem reagenda — o cartão abre na
-          // pausa curta mesmo com o mouse se mexendo dentro da menção.
-        } else if (hoverKey.current !== null) {
-          hoverKey.current = null
-          scheduleClose()
-        }
-      })
-    }
-
-    return (
-      <div className={`relative ${boxClassName}`} onMouseMove={onMouseMove} onMouseLeave={() => { hoverKey.current = null; setOverMention(false); scheduleClose() }}>
-        <div
-          ref={backdropRef}
-          aria-hidden
-          style={rest.style}
-          className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-ink ${className}`}
-        >
-          {segments.map((seg, i) =>
-            seg.kind === 'text' ? (
-              <span key={i}>
-                <BackdropText text={seg.text} />
-              </span>
-            ) : seg.kind === 'mention' ? (
-              <span
-                key={i}
-                data-backdrop-mention
-                data-card-id={seg.cardId}
-                className="text-mention underline decoration-1 underline-offset-4"
-              >
-                {seg.text}
-              </span>
-            ) : seg.kind === 'autolink' ? (
-              <span
-                key={i}
-                data-backdrop-mention
-                data-autolink
-                data-card-id={seg.cardId}
-                className="underline decoration-dotted decoration-muted underline-offset-4"
-              >
-                {seg.text}
-              </span>
-            ) : (
-              <span
-                key={i}
-                data-backdrop-mention
-                data-tag={seg.tag}
-                className="text-tag underline decoration-dotted underline-offset-4"
-              >
-                {seg.text}
-              </span>
-            ),
-          )}
-          {/* Linha final vazia: o fundo acompanha a altura do texto. */}
-          {'\n'}
-        </div>
-        <textarea
-          ref={ref}
-          {...rest}
-          style={{ ...(rest.style ?? {}), cursor: overMention ? 'pointer' : undefined }}
-          className={`mention-editor-textarea relative block h-full w-full bg-transparent outline-none ${className}`}
-          onMouseDown={(e) => {
-            pressRef.current = null
-            if (e.button === 0) {
-              const hit = hitAt(e.clientX, e.clientY)
-              if (hit) pressRef.current = { x: e.clientX, y: e.clientY, time: Date.now(), key: hit.key, target: hit.target }
-            }
-            onMouseDown?.(e)
-          }}
-          onMouseUp={(e) => {
-            const press = pressRef.current
-            pressRef.current = null
-            onMouseUp?.(e)
-            // Clique (sem arrastar) na menção = hyperlink. Arrastar
-            // para selecionar, clique longo ou soltar fora não navega.
-            if (!press || e.button !== 0) return
-            if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6) return
-            if (Date.now() - press.time > 600) return
-            const hit = hitAt(e.clientX, e.clientY)
-            if (!hit || hit.key !== press.key) return
-            hoverKey.current = null
-            setOverMention(false)
-            closeNow()
-            if (press.target.kind === 'card') onOpenCard(press.target.cardId)
-            else onOpenTag(press.target.tag)
-          }}
-          onScroll={(e) => {
-            const el = e.currentTarget
-            if (backdropRef.current) {
-              backdropRef.current.scrollTop = el.scrollTop
-              backdropRef.current.scrollLeft = el.scrollLeft
-            }
-            closeNow()
-            onScroll?.(e)
-          }}
-          onChange={(e) => {
-            closeNow()
-            onChange?.(e)
-          }}
-        />
-        {open && (
-          <MentionPopup
-            target={open.target}
-            anchorRect={open.rect}
-            currentCardId={currentCardId}
-            onOpenCard={onOpenCard}
-            onOpenTag={onOpenTag}
-            onMouseEnter={enterPopup}
-            onMouseLeave={leavePopup}
-            onClose={closeNow}
-          />
-        )}
-      </div>
-    )
-  },
-)
