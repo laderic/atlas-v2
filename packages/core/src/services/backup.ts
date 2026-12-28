@@ -14,10 +14,11 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { checkIntegrity, getMeta, setMeta } from '../db/connection'
 import { ensureBaseSchema, ensure061Tables, ensure0610, ensure0611, ensure0617, ensure0621, ensure0624, ensure0627, ensure0628, ensure0629, ensure0634, ensure0639, ensure0642, ensure0643, ensure0646, ensure0647, ensure0648, ensure0650, ensure0652, ensure068, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
 import { copyMediaDir } from './media'
+import { rebuildSearchIndex } from './store'
 import {
   BACKUP_FORMAT,
   BACKUP_TABLES,
@@ -33,7 +34,7 @@ import {
 } from './worldTransfer'
 
 // A lógica sem disco (manifesto, validação, mescla de um mundo) mora em
-// `worldTransfer.ts` desde a 0.7.0 — o mobile usa a mesma. Reexportado
+// `worldTransfer.ts`. Reexportado
 // daqui porque testes e telas já importavam destes nomes por este módulo.
 export {
   BACKUP_FORMAT,
@@ -46,6 +47,38 @@ export {
 } from './worldTransfer'
 
 export const MAX_AUTO_BACKUPS = 7
+
+/**
+ * Caminho de entrada do zip é seguro? (0.6.66, item 21) Save é
+ * arquivo que pode vir de outra pessoa: entrada com `../`, caminho
+ * absoluto ou barra invertida não pode escrever fora da pasta de
+ * mídia ao importar/restaurar.
+ */
+export function isSafeZipEntryName(name: string): boolean {
+  if (!name || name.startsWith('/') || name.includes('\\')) return false
+  if (/^[a-zA-Z]:/.test(name)) return false
+  return !name.split('/').some((part) => part === '..' || part === '')
+}
+
+/** Junta `rel` dentro de `base`, ou null se escapar dela. */
+function safeJoin(base: string, rel: string): string | null {
+  const dest = resolve(base, rel)
+  return dest === resolve(base) || dest.startsWith(resolve(base) + sep) ? dest : null
+}
+
+/**
+ * Exportar não pula imagem faltando em silêncio (0.6.66, item 21):
+ * se o arquivo sumiu da pasta de mídia, o save sairia incompleto sem
+ * ninguém saber. Melhor avisar na hora, antes de gravar o zip.
+ */
+function assertMediaFilesExist(mediaDir: string, filePaths: string[]): void {
+  const missing = [...new Set(filePaths)].filter((fp) => !existsSync(join(mediaDir, fp)))
+  if (missing.length > 0) {
+    throw new Error(
+      `media-arquivo-faltando: ${missing.length} arquivo(s) de mídia não estão na pasta de dados (${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}) — o save sairia incompleto`,
+    )
+  }
+}
 
 export interface BackupInfo {
   path: string
@@ -205,16 +238,17 @@ export function exportBackupZip(
     ...(opts?.playerWorldId ? { playerCopy: true } : {}),
     tables,
   }
+  const mediaRows = (tables.media ?? []) as { file_path: string }[]
+  assertMediaFilesExist(mediaDir, mediaRows.map((r) => r.file_path))
   const zip = new AdmZip()
   zip.addFile('tables.json', Buffer.from(JSON.stringify(manifest), 'utf-8'))
-  const mediaRows = (tables.media ?? []) as { file_path: string }[]
   const seen = new Set<string>()
   for (const row of mediaRows) {
     if (seen.has(row.file_path)) continue
     seen.add(row.file_path)
     const abs = join(mediaDir, row.file_path)
     // Preserva o caminho por conteúdo (media/<hh>/<hash><ext>).
-    if (existsSync(abs)) zip.addLocalFile(abs, join('media', dirname(row.file_path)))
+    zip.addLocalFile(abs, join('media', dirname(row.file_path)))
   }
   zip.writeZip(destZip)
   return destZip
@@ -227,7 +261,7 @@ export function exportBackupZip(
  * pastas, cards, tags, links e só a mídia dele. O arquivo tem o mesmo
  * formato do backup completo, com `scope: 'world'` — importar ele em outro
  * Atlas (ou no mesmo) NÃO apaga os mundos que já existem lá. O manifesto
- * é montado em `worldTransfer.ts` (o mobile monta o mesmo, em memória).
+ * é montado em `worldTransfer.ts`.
  */
 export function exportWorldZip(
   db: Database.Database,
@@ -239,12 +273,13 @@ export function exportWorldZip(
   const { manifest, mediaFilePaths } = opts?.playerCopy
     ? buildPlayerWorldManifest(db, worldId)
     : buildWorldManifest(db, worldId)
+  assertMediaFilesExist(mediaDir, mediaFilePaths)
   mkdirSync(dirname(destZip), { recursive: true })
   const zip = new AdmZip()
   zip.addFile('tables.json', Buffer.from(JSON.stringify(manifest), 'utf-8'))
   for (const filePath of mediaFilePaths) {
     const abs = join(mediaDir, filePath)
-    if (existsSync(abs)) zip.addLocalFile(abs, join('media', dirname(filePath)))
+    zip.addLocalFile(abs, join('media', dirname(filePath)))
   }
   zip.writeZip(destZip)
   return destZip
@@ -264,8 +299,14 @@ export function verifyBackupZip(zipPath: string): BackupVerification {
   let manifest: BackupManifest
   try {
     const zip = new AdmZip(zipPath)
+    // Caminho de entrada conferido (0.6.66, item 21): nada de `../`
+    // escrevendo fora da pasta de mídia na importação.
+    for (const e of zip.getEntries()) {
+      const name = e.isDirectory ? e.entryName.replace(/\/$/, '') : e.entryName
+      if (!isSafeZipEntryName(name)) problems.push('backup-caminho-invalido')
+    }
     const entry = zip.getEntry('tables.json')
-    if (!entry) return { ok: false, problems: ['backup-manifest-ausente'] }
+    if (!entry) return { ok: false, problems: [...problems, 'backup-manifest-ausente'] }
     manifest = JSON.parse(entry.getData().toString('utf-8')) as BackupManifest
   } catch {
     return { ok: false, problems: ['backup-zip-invalido'] }
@@ -330,7 +371,8 @@ export async function restoreBackupZip(
     for (const entry of zip.getEntries()) {
       if (entry.entryName.startsWith('media/') && !entry.isDirectory) {
         const rel = entry.entryName.slice('media/'.length)
-        const dest = join(tmpMedia, rel)
+        const dest = safeJoin(tmpMedia, rel)
+        if (!dest) throw new Error('backup-caminho-invalido: caminho fora da pasta de mídia no save')
         mkdirSync(dirname(dest), { recursive: true })
         writeFileSync(dest, entry.getData())
       }
@@ -371,6 +413,10 @@ export async function restoreBackupZip(
     // Backup antigo não tem width/height nos nós do quadro: preenche o
     // tamanho padrão de cada tipo (0.6.11), sem tocar no resto.
     ensure0611(db)
+    // Busca refeita do zero (0.6.66, item 21): o índice FTS não vem
+    // no save — sem isto, a busca achava card que não existe mais e
+    // não achava o card restaurado.
+    rebuildSearchIndex(db)
     // Só agora a mídia vai para o lugar, preservando a árvore por conteúdo.
     cpSync(tmpMedia, mediaDir, { recursive: true, force: true })
     if (!checkIntegrity(db)) {
@@ -426,7 +472,7 @@ export async function importSaveZip(
 
   // Save de um mundo: mescla, sem apagar nada. Checkpoint de segurança
   // antes, mídia física primeiro (só os arquivos que faltam) e a mescla
-  // no banco pela lógica compartilhada com o mobile (worldTransfer.ts).
+  // no banco pela lógica de worldTransfer.ts.
   const checkpoint = await autoBackup(db, dataDir)
   // Mundo que já existe é pulado inteiro — nem a mídia é gravada, como
   // sempre foi (o resumo volta com mediaImported zerado).
@@ -452,7 +498,8 @@ export async function importSaveZip(
   for (const entry of zip.getEntries()) {
     if (!entry.entryName.startsWith('media/') || entry.isDirectory) continue
     const rel = entry.entryName.slice('media/'.length)
-    const dest = join(mediaDir, rel)
+    const dest = safeJoin(mediaDir, rel)
+    if (!dest) throw new Error('backup-caminho-invalido: caminho fora da pasta de mídia no save')
     if (existsSync(dest)) continue
     mkdirSync(dirname(dest), { recursive: true })
     writeFileSync(dest, entry.getData())

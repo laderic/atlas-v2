@@ -20,10 +20,9 @@ import { listBoards } from './boards'
 import { listBooks, listChapters } from './books'
 import { countWords, daysPerYear, fantasyDayNumber, isValidFantasyDate } from './calendar'
 import { listCharacterSheets } from './characterSheets'
-import { docText } from './content'
+import { countCardTags, docText } from './content'
 import { listDocuments } from './documents'
 import { buildWorldGraph } from './graph'
-import { listWorldTags } from './links'
 import { listMaps } from './maps'
 import { listWorldMedia } from './mediaLibrary'
 import { listQuests, listSessions } from './quests'
@@ -105,7 +104,7 @@ export function getWorldStatistics(
   const byType = [...byTypeMap.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
 
   // Ligações reais (grafo) e menções no texto.
-  const graph = buildWorldGraph(db, worldId, opts)
+  const graph = buildWorldGraph(db, worldId, opts, { cards, types })
   const mentionRows = db
     .prepare(
       `SELECT l.source_card_id AS source, l.target_card_id AS target
@@ -162,7 +161,7 @@ export function getWorldStatistics(
   }
 
   const media = listWorldMedia(db, worldId, opts)
-  const tags = listWorldTags(db, worldId, opts)
+  const tags = countCardTags(cards)
   const events = listTimelineEvents(db, worldId, opts)
   const birthdays = listBirthdays(db, worldId, opts)
   const calendar = getCalendar(db, worldId)

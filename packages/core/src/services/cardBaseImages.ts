@@ -4,8 +4,8 @@ import { translate } from '../locales'
  * Imagens base por tipo de card (0.6.25, pedido do laderic a partir de
  * um app semelhante): card sem foto não fica vazio — mostra a imagem
  * base do tipo dele (estátua dourada em pergaminho, uma para cada tipo
- * fixo). A imagem é recurso do app (public/card-base/<chave>.webp no
- * desktop e no mobile), nunca arquivo do mundo: não entra no save nem
+ * fixo). A imagem é recurso do app (public/card-base/<chave>.webp),
+ * nunca arquivo do mundo: não entra no save nem
  * no backup, e some assim que o card ganha foto própria.
  *
  * O tipo é reconhecido pelo ícone (chave estável dos tipos padrão,

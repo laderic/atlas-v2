@@ -19,9 +19,8 @@ import { stripSecretText, type PlayerViewOptions } from './secrets'
  * mídia não lista. A tabela `documents` guarda o que é do documento
  * (mundo, nome exibido, tipo, datas). Como o arquivo já vive na pasta
  * de mídia, backup automático, save de mundo .zip e a troca de pasta
- * de dados levam os documentos junto sem caminho novo — e no celular
- * o save continua compatível (a tabela viaja no manifesto; a tela de
- * Documentos, por enquanto, é só do PC).
+ * de dados levam os documentos junto sem caminho novo (a tabela
+ * viaja no manifesto do save).
  *
  * Consultar dentro do app: PDF renderiza página a página (pdf.js,
  * como nas fichas), imagem abre com zoom, texto (.txt/.md) e Word

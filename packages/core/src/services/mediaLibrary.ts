@@ -4,13 +4,11 @@ import { newId } from './store'
 import { playerMediaIds, stripSecretText, type PlayerViewOptions } from './secrets'
 
 /**
- * Biblioteca de mídia sem Node (0.7.5, mobile funciona sozinho): as
- * mesmas linhas da tabela `media` e o mesmo caminho por conteúdo do
- * desktop (`media/<2 primeiros do hash>/<hash><ext>`), mas sem tocar
- * no disco — quem grava/apaga o arquivo é a plataforma (no celular, a
- * pasta privada do app; no PC, `services/media.ts` continua cuidando
- * do disco). Assim a imagem que nasce no celular entra no .zip do
- * mundo e o PC lê sem tradução, e vice-versa.
+ * Biblioteca de mídia sem Node: as linhas da tabela `media` e o
+ * caminho por conteúdo (`media/<2 primeiros do hash>/<hash><ext>`),
+ * sem tocar no disco — quem grava/apaga o arquivo é
+ * `services/media.ts`. O formato é o mesmo de sempre: mundo
+ * exportado pelo antigo app de celular continua importando.
  */
 
 export const MEDIA_IMAGE_EXTS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif'] as const
@@ -107,64 +105,40 @@ export function renameWorldMedia(db: SqliteDatabase, id: string, name: string): 
 export type MediaUsage = 'world-cover' | 'card-cover' | 'map-background' | 'board-image' | 'sheet-file' | 'book-cover' | 'book-back' | 'chapter-image' | 'document' | 'wiki-block' | 'timeline-event' | 'language-symbol'
 
 /**
- * Onde a imagem está em uso. A biblioteca do celular usa isto para
- * não deixar apagar por acidente a capa de um card/mundo, o fundo de
- * um mapa ou a foto de um quadro (o desktop só protegia capas).
+ * Onde a imagem está em uso — para não deixar apagar por acidente a
+ * capa de um card/mundo, o fundo de um mapa ou a foto de um quadro.
  */
 export function mediaUsage(db: SqliteDatabase, id: string): MediaUsage[] {
   const usage: MediaUsage[] = []
-  const has = (sql: string): boolean => Boolean(db.prepare(sql).get(id))
   const tableExists = (name: string): boolean =>
     (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ?`).get(name) as { n: number }).n > 0
-  if (has(`SELECT id FROM worlds WHERE cover_media_id = ?`)) usage.push('world-cover')
-  if (has(`SELECT id FROM cards WHERE cover_media_id = ?`)) usage.push('card-cover')
-  if (tableExists('maps') && has(`SELECT id FROM maps WHERE background_media_id = ?`)) {
-    usage.push('map-background')
+  // Banco antigo hostil (0.6.65): tabela pode existir sem a coluna —
+  // conferir antes de perguntar, senão o SQLite estoura.
+  const uses = (table: string, column: string): boolean => {
+    if (!tableExists(table)) return false
+    const cols = (db.pragma(`table_info(${table})`) as { name: string }[]).map((c) => c.name)
+    if (!cols.includes(column)) return false
+    return Boolean(db.prepare(`SELECT 1 FROM ${table} WHERE ${column} = ? LIMIT 1`).get(id))
   }
-  if (tableExists('board_nodes') && has(`SELECT id FROM board_nodes WHERE media_id = ?`)) {
-    usage.push('board-image')
-  }
-  if (tableExists('character_sheets') && has(`SELECT id FROM character_sheets WHERE file_media_id = ?`)) {
-    usage.push('sheet-file')
-  }
+  if (uses('worlds', 'cover_media_id')) usage.push('world-cover')
+  if (uses('cards', 'cover_media_id')) usage.push('card-cover')
+  if (uses('maps', 'background_media_id')) usage.push('map-background')
+  if (uses('board_nodes', 'media_id')) usage.push('board-image')
+  if (uses('character_sheets', 'file_media_id')) usage.push('sheet-file')
   // Livro diagramado (0.6.17): arte da capa/contracapa e imagem no capítulo.
-  const bookCols = tableExists('books')
-    ? (db.pragma('table_info(books)') as { name: string }[]).map((c) => c.name)
-    : []
-  if (bookCols.includes('cover_media_id') && has(`SELECT id FROM books WHERE cover_media_id = ?`)) {
-    usage.push('book-cover')
-  }
-  if (bookCols.includes('back_media_id') && has(`SELECT id FROM books WHERE back_media_id = ?`)) {
-    usage.push('book-back')
-  }
-  if (tableExists('chapter_images') && has(`SELECT id FROM chapter_images WHERE media_id = ?`)) {
-    usage.push('chapter-image')
-  }
+  if (uses('books', 'cover_media_id')) usage.push('book-cover')
+  if (uses('books', 'back_media_id')) usage.push('book-back')
+  if (uses('chapter_images', 'media_id')) usage.push('chapter-image')
   // Documento do mundo (0.6.21): apagar a mídia apagaria o documento.
-  if (tableExists('documents') && has(`SELECT id FROM documents WHERE media_id = ?`)) {
-    usage.push('document')
-  }
+  if (uses('documents', 'media_id')) usage.push('document')
   // Bloco de imagem da caixa da Wiki (0.6.29).
-  if (tableExists('wiki_blocks') && has(`SELECT id FROM wiki_blocks WHERE media_id = ?`)) {
-    usage.push('wiki-block')
-  }
+  if (uses('wiki_blocks', 'media_id')) usage.push('wiki-block')
   // Capa de evento da linha do tempo (0.6.34).
-  const eventCols = tableExists('timeline_events')
-    ? (db.pragma('table_info(timeline_events)') as { name: string }[]).map((c) => c.name)
-    : []
-  if (eventCols.includes('cover_media_id') && has(`SELECT id FROM timeline_events WHERE cover_media_id = ?`)) {
-    usage.push('timeline-event')
-  }
+  if (uses('timeline_events', 'cover_media_id')) usage.push('timeline-event')
   // Símbolo de letra ou de palavra da língua inventada (0.6.39/0.6.42).
-  const letterSymbol =
-    tableExists('language_letters') && has(`SELECT id FROM language_letters WHERE media_id = ?`)
-  const wordCols = tableExists('language_words')
-    ? (db.pragma('table_info(language_words)') as { name: string }[]).map((c) => c.name)
-    : []
-  const wordSymbol =
-    wordCols.includes('symbol_media_id') &&
-    has(`SELECT id FROM language_words WHERE symbol_media_id = ?`)
-  if (letterSymbol || wordSymbol) usage.push('language-symbol')
+  if (uses('language_letters', 'media_id') || uses('language_words', 'symbol_media_id')) {
+    usage.push('language-symbol')
+  }
   return usage
 }
 

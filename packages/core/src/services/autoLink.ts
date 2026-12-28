@@ -162,6 +162,18 @@ function isLinkablePhrase(folded: string): boolean {
   return true
 }
 
+/**
+ * Assinatura barata do que o índice usa (0.6.62, item 14): só id,
+ * título e apelidos, na ordem. Digitar no texto de um card troca a
+ * lista de cards a cada tecla, mas não muda título nem apelido — a
+ * assinatura fica igual e o renderer não reconstrói o índice do
+ * mundo inteiro a cada tecla. Mudou nome/apelido, entrou ou saiu
+ * card: a assinatura muda e o índice reconstrói uma vez.
+ */
+export function autoLinkSignature(cards: readonly AutoLinkCardRef[]): string {
+  return JSON.stringify(cards.map((c) => [c.id, c.title, c.aliases ?? []]))
+}
+
 export function buildAutoLinkIndex(cards: readonly AutoLinkCardRef[]): AutoLinkIndex {
   // Frase dobrada → donos. Dois cards com a mesma frase: ambígua,
   // não liga para nenhum (regra documentada no topo do arquivo).

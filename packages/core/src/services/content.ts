@@ -116,6 +116,26 @@ export function extractTags(content: CardContent | TiptapNode | null | undefined
   return tags
 }
 
+/**
+ * Tags do mundo com contagem, a partir de cards já lidos (0.6.63,
+ * item 15): quem já tem a lista na mão (abrir o mundo, Estatísticas)
+ * não relê todos os cards do banco só para contar tag. Ordenado por
+ * uso, depois nome — o mesmo jeito de sempre.
+ */
+export function countCardTags(
+  cards: readonly { content: CardContent | TiptapNode | null | undefined }[],
+): { tag: string; count: number }[] {
+  const counts = new Map<string, number>()
+  for (const card of cards) {
+    for (const tag of extractTags(card.content)) {
+      counts.set(tag, (counts.get(tag) ?? 0) + 1)
+    }
+  }
+  return [...counts.entries()]
+    .map(([tag, count]) => ({ tag, count }))
+    .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
+}
+
 export function normalizeTag(raw: string): string {
   return raw.trim().replace(/^#+/, '').trim().toLowerCase()
 }

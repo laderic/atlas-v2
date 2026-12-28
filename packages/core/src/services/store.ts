@@ -433,6 +433,9 @@ export function getWorldStats(db: SqliteDatabase, worldId: string, opts?: Player
        WHERE c.world_id = ?${opts?.playerMode ? ' AND c.secret = 0' : ''} GROUP BY c.type_id ORDER BY n DESC`,
     )
     .all(worldId) as { type_id: string | null; name: string | null; color: string | null; n: number }[]
+  // Uma leitura só para recentes/fixados/destaques (0.6.63, item 15):
+  // antes eram três leituras de todos os cards, com texto inteiro.
+  const cards = listCards(db, worldId, undefined, opts)
   return {
     worldId,
     totalCards,
@@ -444,10 +447,10 @@ export function getWorldStats(db: SqliteDatabase, worldId: string, opts?: Player
       color: r.color,
       count: r.n,
     })),
-    recent: listCards(db, worldId, undefined, opts).slice(0, 5),
+    recent: cards.slice(0, 5),
     // Fixados primeiro por atualização; destaques são os cards com capa.
-    pinned: listCards(db, worldId, undefined, opts).filter((c) => c.pinned).slice(0, 8),
-    featured: listCards(db, worldId, undefined, opts).filter((c) => c.coverMediaId !== null).slice(0, 6),
+    pinned: cards.filter((c) => c.pinned).slice(0, 8),
+    featured: cards.filter((c) => c.coverMediaId !== null).slice(0, 6),
   }
 }
 

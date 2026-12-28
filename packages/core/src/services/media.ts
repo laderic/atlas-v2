@@ -4,6 +4,7 @@ import { extname, join } from 'node:path'
 import type { SqliteDatabase } from '../db/database'
 import { newId } from './store'
 import { playerMediaIds, stripSecretText, type PlayerViewOptions } from './secrets'
+import { mediaUsage } from './mediaLibrary'
 import type { FetchImpl } from './radio'
 import type { MediaItem } from '../types'
 
@@ -100,38 +101,15 @@ export function listMedia(db: SqliteDatabase, worldId: string, opts?: PlayerView
 // já importa de `services/media`.
 export { missingMediaIds } from './mediaList'
 
-/** `true` quando a mídia é capa de um mundo ou de um card — ou o PDF de uma ficha. */
+/**
+ * `true` quando a mídia está em uso em algum lugar do mundo
+ * (0.6.65, item 20): a regra é uma só — a mesma `mediaUsage` da
+ * biblioteca. Antes o PC tinha uma lista menor e deixava apagar
+ * fundo de mapa, imagem do quadro, capa de evento e símbolo da
+ * língua, quebrando essas telas.
+ */
 export function isMediaInUse(db: SqliteDatabase, id: string): boolean {
-  const world = db.prepare(`SELECT id FROM worlds WHERE cover_media_id = ?`).get(id)
-  if (world) return true
-  const card = db.prepare(`SELECT id FROM cards WHERE cover_media_id = ?`).get(id)
-  if (card) return true
-  // PDF de ficha importada (0.4.1): a tabela pode não existir em bancos
-  // abertos por fora do `openDatabase`.
-  const tableExists = (name: string) =>
-    (db.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ?`).get(name) as { n: number }).n > 0
-  if (tableExists('character_sheets')) {
-    const sheet = db.prepare(`SELECT id FROM character_sheets WHERE file_media_id = ?`).get(id)
-    if (sheet) return true
-  }
-  // Livro diagramado (0.6.17): capa/contracapa e imagem no capítulo.
-  if (tableExists('books')) {
-    const cols = (db.pragma('table_info(books)') as { name: string }[]).map((c) => c.name)
-    if (cols.includes('cover_media_id') && db.prepare(`SELECT id FROM books WHERE cover_media_id = ?`).get(id)) return true
-    if (cols.includes('back_media_id') && db.prepare(`SELECT id FROM books WHERE back_media_id = ?`).get(id)) return true
-  }
-  if (tableExists('chapter_images')) {
-    if (db.prepare(`SELECT id FROM chapter_images WHERE media_id = ?`).get(id)) return true
-  }
-  // Documento do mundo (0.6.21): o arquivo mora nesta linha de mídia.
-  if (tableExists('documents')) {
-    if (db.prepare(`SELECT id FROM documents WHERE media_id = ?`).get(id)) return true
-  }
-  // Bloco de imagem da caixa da Wiki (0.6.29).
-  if (tableExists('wiki_blocks')) {
-    if (db.prepare(`SELECT id FROM wiki_blocks WHERE media_id = ?`).get(id)) return true
-  }
-  return false
+  return mediaUsage(db, id).length > 0
 }
 
 /**
@@ -139,7 +117,7 @@ export function isMediaInUse(db: SqliteDatabase, id: string): boolean {
  * deixa apagar a capa de um mundo ou de um card por acidente.
  */
 export function deleteMedia(db: SqliteDatabase, mediaDir: string, id: string): void {
-  if (isMediaInUse(db, id)) throw new Error('media-in-use: a mídia é capa de um mundo ou de um card')
+  if (isMediaInUse(db, id)) throw new Error('media-in-use: a imagem está em uso (capa, mapa, quadro, evento ou símbolo)')
   removeMedia(db, mediaDir, id)
 }
 

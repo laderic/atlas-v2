@@ -3,7 +3,7 @@ import { TERRAIN_CODES } from './terrainMeta'
 
 /**
  * Costa automática do mapa desenhado (0.6.19) — matemática pura, sem
- * Node nem banco, importável pelo renderer e pelo mobile.
+ * Node nem banco, importável pelo renderer.
  *
  * A ideia (pedido do laderic vendo o One Tools Pro): pintar terra faz a
  * ilha se montar sozinha, com a costa nascendo na borda entre terra e

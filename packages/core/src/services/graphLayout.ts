@@ -3,8 +3,8 @@
  * honesto em mundo grande e o layout que se organiza sozinho
  * (forças: nós se repelem, ligações puxam como elástico, centro
  * segura o conjunto). Sem biblioteca nova: é matemática simples,
- * testável no núcleo e reutilizável na tela (desktop hoje, celular
- * amanhã). A montagem dos nós/ligações a partir do banco fica em
+ * testável no núcleo e reutilizável na tela. A montagem dos
+ * nós/ligações a partir do banco fica em
  * `graph.ts`; aqui só entra o grafo já montado.
  */
 import type { GraphEdge, GraphNode, WorldGraph } from '../types'

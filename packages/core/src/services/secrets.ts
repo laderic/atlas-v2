@@ -282,6 +282,21 @@ export function playerMediaIds(db: SqliteDatabase, worldId: string): Set<string>
       )
     }
   }
+  // Capa de evento da linha do tempo (0.6.65, item 20): a de evento
+  // público aparece no modo jogador — igual à cópia exportada, que
+  // já levava a capa. Evento ligado a card secreto continua sem capa.
+  if (tableExists('timeline_events')) {
+    const eventCols = (db.pragma('table_info(timeline_events)') as { name: string }[]).map((c) => c.name)
+    if (eventCols.includes('cover_media_id')) {
+      add(
+        `SELECT cover_media_id FROM timeline_events
+         WHERE world_id = ? AND cover_media_id IS NOT NULL
+           AND (card_id IS NULL OR card_id NOT IN (SELECT id FROM cards WHERE world_id = ?${cardCols.includes('secret') ? ' AND secret = 1' : ' AND 0'}))`,
+        worldId,
+        worldId,
+      )
+    }
+  }
   // Símbolo de letra do alfabeto próprio (0.6.39): só o de Idioma público.
   if (tableExists('language_letters')) {
     add(

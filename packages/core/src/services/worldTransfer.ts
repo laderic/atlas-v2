@@ -1,5 +1,5 @@
 /**
- * Transferência de mundos entre Atlas (0.7.0, fundação do mobile).
+ * Transferência de mundos entre Atlas (save .zip de um mundo).
  *
  * O formato de save `.zip` (manifesto `tables.json` + mídia como entradas
  * do ZIP) nasceu no desktop (`services/backup.ts`, que lê e grava arquivos
@@ -9,11 +9,11 @@
  * - validar um manifesto (`verifyManifest`);
  * - mesclar o manifesto de um mundo no banco (`importWorldManifest`).
  *
- * O desktop continua cuidando do ZIP e dos arquivos em `backup.ts`
- * (reexportando daqui o que os testes e a tela já importavam de lá); o
- * mobile faz o mesmo com o ZIP em memória e os arquivos do celular. A
- * regra de mescla — o que entra, o que é pulado, ordem das FKs, capas
- * religadas, reindexação — é uma só, nos dois lados.
+ * Quem cuida do ZIP e dos arquivos é `backup.ts` (reexportando daqui
+ * o que os testes e a tela já importavam de lá). A regra de mescla —
+ * o que entra, o que é pulado, ordem das FKs, capas religadas,
+ * reindexação — mora aqui. O formato não mudou na 0.6.59: mundo
+ * exportado pelo antigo app de celular continua importando.
  */
 import type { SqliteDatabase } from '../db/database'
 import { ensure0610, ensure0611, ensure0617, ensure061Tables, ensure0621, ensure0624, ensure0627, ensure0628, ensure0629, ensure0634, ensure0639, ensure0642, ensure0643, ensure0646, ensure0647, ensure0648, ensure0650, ensure0652, ensure068, ensureBaseSchema, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
@@ -200,7 +200,7 @@ export function readWorldTables(db: SqliteDatabase, worldId: string): Record<str
 /**
  * Monta o manifesto do save de UM mundo (scope 'world') e a lista de
  * arquivos de mídia que precisam ir junto no ZIP (`media/<file_path>`).
- * Quem chama grava o ZIP onde quiser: arquivo no PC, memória no celular.
+ * Quem chama grava o ZIP onde quiser (arquivo no PC).
  */
 export function buildWorldManifest(
   db: SqliteDatabase,
@@ -300,10 +300,9 @@ function importSaveRows(
  * nada do que já existe; se o mundo já existe (mesmo id), ele e os
  * dependentes dele são pulados.
  *
- * Os arquivos de mídia físicos são responsabilidade de quem chama (o
- * desktop extrai do ZIP para a pasta de dados; o mobile grava na pasta
- * do app) — e devem ser gravados ANTES desta chamada, como o desktop
- * sempre fez: se a transação falhar, sobram arquivos órfãos endereçados
+ * Os arquivos de mídia físicos são responsabilidade de quem chama
+ * (extrair do ZIP para a pasta de dados) — e devem ser gravados ANTES
+ * desta chamada: se a transação falhar, sobram arquivos órfãos endereçados
  * por conteúdo, que não quebram nada. `mediaImported` no resumo conta o
  * que quem chamou gravou; aqui ele volta zerado para ser preenchido lá.
  */
@@ -1006,8 +1005,8 @@ export function filterTablesForPlayer(
 
 /**
  * Manifesto da cópia do jogador de UM mundo (0.6.28): o mesmo save de
- * mundo, sem nenhum segredo. Importar a cópia em outro Atlas (ou no
- * celular) mostra só o que o jogador pode ver — porque o resto não
+ * mundo, sem nenhum segredo. Importar a cópia em outro Atlas mostra
+ * só o que o jogador pode ver — porque o resto não
  * está no arquivo.
  */
 export function buildPlayerWorldManifest(
