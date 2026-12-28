@@ -52,10 +52,10 @@ function seed() {
 
 describe('1.0.19 — Fase 4 item 22: registro único das tabelas', () => {
   it('as listas geradas são exatamente as de antes, na mesma ordem', () => {
-    expect([...BACKUP_TABLES]).toEqual(['meta', 'worlds', 'media', 'folders', 'card_types', 'cards', 'card_links', 'tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'chapter_images', 'card_versions', 'card_sheets', 'character_sheets', 'documents', 'dice_rolls', 'roll_tables', 'wiki_blocks', 'daily_goals', 'radio_tracks', 'contradiction_dismissals', 'map_regions', 'map_fog', 'language_words', 'language_letters', 'combatants', 'combat_state', 'gm_notes', 'quick_monsters', 'map_scales', 'card_boards', 'card_board_columns', 'card_board_cards'])
-    expect([...OPTIONAL_MANIFEST_TABLES].sort()).toEqual(['board_edges', 'board_node_edges', 'board_nodes', 'boards', 'books', 'card_board_cards', 'card_board_columns', 'card_boards', 'card_sheets', 'card_versions', 'chapter_images', 'chapter_revisions', 'chapters', 'character_sheets', 'combat_state', 'combatants', 'contradiction_dismissals', 'daily_goals', 'dice_rolls', 'documents', 'gm_notes', 'language_letters', 'language_words', 'map_fog', 'map_paths', 'map_pins', 'map_regions', 'map_scales', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'maps', 'quest_cards', 'quests', 'quick_monsters', 'radio_tracks', 'roll_tables', 'sessions', 'tags', 'timeline_events', 'timeline_events_v1', 'wiki_blocks', 'world_calendars'].sort())
+    expect([...BACKUP_TABLES]).toEqual(['meta', 'worlds', 'media', 'folders', 'card_types', 'cards', 'card_links', 'tags', 'maps', 'map_pins', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'map_paths', 'boards', 'board_nodes', 'board_edges', 'board_node_edges', 'world_calendars', 'timeline_events', 'timeline_events_v1', 'quests', 'quest_cards', 'sessions', 'books', 'chapters', 'chapter_revisions', 'chapter_images', 'card_versions', 'card_sheets', 'character_sheets', 'documents', 'dice_rolls', 'roll_tables', 'wiki_blocks', 'daily_goals', 'radio_tracks', 'contradiction_dismissals', 'map_regions', 'map_fog', 'language_words', 'language_letters', 'combatants', 'combat_state', 'gm_notes', 'quick_monsters', 'map_scales', 'card_boards', 'card_board_columns', 'card_board_cards', 'trash_items'])
+    expect([...OPTIONAL_MANIFEST_TABLES].sort()).toEqual(['board_edges', 'board_node_edges', 'board_nodes', 'boards', 'books', 'card_board_cards', 'card_board_columns', 'card_boards', 'card_sheets', 'card_versions', 'chapter_images', 'chapter_revisions', 'chapters', 'character_sheets', 'combat_state', 'combatants', 'contradiction_dismissals', 'daily_goals', 'dice_rolls', 'documents', 'gm_notes', 'language_letters', 'language_words', 'map_fog', 'map_paths', 'map_pins', 'map_regions', 'map_scales', 'map_stamps', 'map_terrain', 'map_terrain_grid', 'maps', 'quest_cards', 'quests', 'quick_monsters', 'radio_tracks', 'roll_tables', 'sessions', 'tags', 'timeline_events', 'timeline_events_v1', 'trash_items', 'wiki_blocks', 'world_calendars'].sort())
     expect([...PLAYER_MASTER_ONLY_TABLES].sort()).toEqual(
-      ['combat_state', 'combatants', 'contradiction_dismissals', 'gm_notes', 'quick_monsters'].sort(),
+      ['combat_state', 'combatants', 'contradiction_dismissals', 'gm_notes', 'quick_monsters', 'trash_items'].sort(),
     )
     expect(WORLD_IMPORT_TABLES.slice(0, 6)).toEqual(['worlds', 'card_types', 'folders', 'media', 'tags', 'cards'])
     expect(WORLD_IMPORT_TABLES[WORLD_IMPORT_TABLES.length - 1]).toBe('card_links')
@@ -146,9 +146,9 @@ describe('1.0.19 — Fase 4 item 22: registro único das tabelas', () => {
   })
 
   it('versão 1.0.19 nos campos do app', () => {
-    expect(JSON.parse(read('package.json')).version).toBe('1.0.23')
+    expect(JSON.parse(read('package.json')).version).toBe('1.0.29')
     const lock = JSON.parse(read('package-lock.json'))
-    expect(lock.version).toBe('1.0.23')
-    expect(lock.packages[''].version).toBe('1.0.23')
+    expect(lock.version).toBe('1.0.29')
+    expect(lock.packages[''].version).toBe('1.0.29')
   })
 })

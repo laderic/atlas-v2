@@ -50,10 +50,10 @@ describe('1.0.22 — classificação exaustiva dos canais', () => {
     for (const cls of Object.values(PLAYER_CHANNEL_CLASS)) counts[cls] += 1
     expect(counts).toEqual({
       'leitura-filtrada': 65,
-      'recusado-no-jogador': 148,
+      'recusado-no-jogador': 152,
       'permitido-no-jogador': 30,
     })
-    expect(Object.keys(CHANNELS)).toHaveLength(243)
+    expect(Object.keys(CHANNELS)).toHaveLength(247)
   })
 
   it('fail-closed: canal fictício sem classificação é recusado no modo jogador', () => {
@@ -177,12 +177,12 @@ describe('1.0.22 — segredo fora de tela, busca e cópia; dado ainda rola', () 
 
 describe('1.0.22 — versão', () => {
   it('package, lock, README e CHANGELOG na 1.0.22', () => {
-    expect(JSON.parse(read('package.json')).version).toBe('1.0.23')
+    expect(JSON.parse(read('package.json')).version).toBe('1.0.29')
     const lock = JSON.parse(read('package-lock.json'))
-    expect(lock.version).toBe('1.0.23')
-    expect(lock.packages[''].version).toBe('1.0.23')
-    expect(read('README.md')).toContain('Versão atual: **1.0.23**')
-    expect(read('README.md')).toContain('Current version: **1.0.23**')
+    expect(lock.version).toBe('1.0.29')
+    expect(lock.packages[''].version).toBe('1.0.29')
+    expect(read('README.md')).toContain('Versão atual: **1.0.29**')
+    expect(read('README.md')).toContain('Current version: **1.0.29**')
     expect(read('CHANGELOG.md')).toContain('## 1.0.22')
   })
 })
