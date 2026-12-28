@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { Card, CardType, CardTypeInput, Folder, FolderInput, MediaItem, TagMeta, World } from '@atlas/core'
-import { countCardTags, missingMediaIds } from '@atlas/core/browser'
+import { countCardTags, mergeTagCounts, missingMediaIds } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
 import { tNow } from './locale'
 import { useUi } from './ui'
@@ -37,6 +37,8 @@ interface WorkspaceState {
   tagMeta: TagMeta[]
   loadTagMeta: (worldId: string) => Promise<void>
   setTagDescription: (tag: string, description: string) => Promise<void>
+  /** Cria uma tag nova sozinha, sem card ainda (1.0.7, botão "+ Tag"). */
+  createTag: (name: string, description: string) => Promise<TagMeta>
   createCard: (input: { title: string; typeId?: string | null; folderId?: string | null }) => Promise<Card>
   /** Exclui e oferece desfazer no toast (undo por id estável). */
   removeCard: (id: string) => Promise<void>
@@ -140,7 +142,8 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
       // 15): antes abrir o mundo lia todos os cards duas vezes — uma
       // para a lista, outra só para contar tag. No modo jogador a
       // lista já vem filtrada, então a contagem também fica limpa.
-      set({ cardTypes, folders, cards, tags: countCardTags(cards), worldDataLoaded: true })
+      // As tags sozinhas (1.0.7) entram logo depois, no loadTagMeta.
+      set({ cardTypes, folders, cards, tags: countCardTags(cards), tagMeta: [], worldDataLoaded: true })
       void get().loadMedia(worldId)
       void get().loadMediaFolders(worldId)
       void get().loadTagMeta(worldId)
@@ -197,7 +200,11 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
   loadTagMeta: async (worldId) => {
     try {
       const tagMeta = await safeCall(tNow('cards.error.tagMetaLoad'), () => window.atlas.cards.tagsMeta(worldId))
-      set({ tagMeta })
+      if (get().activeWorldId !== worldId) return
+      // Tag sozinha (criada pelo "+ Tag" ou com descrição) existe na
+      // lista mesmo sem card usando (1.0.7): entra com 0. No modo
+      // jogador o main já filtra as descrições, então nada vaza.
+      set({ tagMeta, tags: mergeTagCounts(get().tags, tagMeta.map((m) => m.tag)) })
     } catch {
       set({ tagMeta: [] })
     }
@@ -208,7 +215,22 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
     const meta = await safeCall(tNow('cards.error.tagDescriptionSave'), () =>
       window.atlas.cards.setTagDescription(worldId, tag, description),
     )
-    set({ tagMeta: [...get().tagMeta.filter((m) => m.tag !== meta.tag), meta] })
+    set({
+      tagMeta: [...get().tagMeta.filter((m) => m.tag !== meta.tag), meta],
+      tags: mergeTagCounts(get().tags, [meta.tag]),
+    })
+  },
+  createTag: async (name, description) => {
+    const worldId = get().activeWorldId
+    if (!worldId) throw new Error('nenhum mundo ativo')
+    const meta = await safeCall(tNow('tags.createError'), () =>
+      window.atlas.cards.createTag(worldId, name, description),
+    )
+    set({
+      tagMeta: [...get().tagMeta.filter((m) => m.tag !== meta.tag), meta],
+      tags: mergeTagCounts(get().tags, [meta.tag]),
+    })
+    return meta
   },
   createCard: async (input) => {
     const worldId = get().activeWorldId
