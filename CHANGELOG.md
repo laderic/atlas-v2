@@ -12,6 +12,16 @@ Configurações → Novidades mostra só as novidades — subseções `### Novo`
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 1.0.1 — Criar card em todas as visões (2026-12-27)
+
+### Corrigido
+
+- **Botão "+ Card" em todas as visões dos Cards**: ele só existia dentro da Lista — na Tabela, nas Colunas e na Galeria não dava para criar card. Agora o botão fica no topo da seção Cards, ao lado das abas Lista | Tabela | Colunas | Galeria, no mesmo lugar nas quatro visões: clicar abre a grade de tipos, escolher cria o card e abre o editor, como sempre. Na Lista o botão não se repete; em Mundos, com um card aberto, a lista continua com o botão dela. No modo jogador continua sem criar. Tags e Documentos foram conferidos e já estavam certos: a ação principal aparece nas duas visões dos dois.
+
+### Testes
+
+- Núcleo **873/873** (6 novos em `v101.test.ts`: botão no topo da seção fora do corpo das visões, grade de tipos + criar + abrir editor, modo jogador sem botão, Lista sem repetir dentro da seção e com botão fora dela, Tags/Documentos com ação nas duas visões, tutorial pt/en, versão), typecheck e `build:core` verdes. Sonda no app empacotado **23/23**: clicando em criar card nas quatro visões (botão único, grade de tipos, card criado e editor aberto em cada uma) e modo jogador sem botão nas quatro.
+
 ## 1.0.0 — Atlas 1.0: foco só no PC (2026-12-27)
 
 ### Alterado
