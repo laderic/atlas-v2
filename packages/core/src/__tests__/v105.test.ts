@@ -44,13 +44,13 @@ describe('1.0.5 — Arquivos numa seção só', () => {
     expect(translate('pt-BR', 'tutorial.step.20.title')).toBe('Arquivos')
   })
 
-  it('versão raiz 1.0.14', () => {
+  it('versão raiz 1.0.15', () => {
     const pkg = JSON.parse(readSource('package.json')) as { version: string }
     const lock = JSON.parse(readSource('package-lock.json')) as { version: string; packages: Record<string, { version: string }> }
-    expect(pkg.version).toBe('1.0.14')
-    expect(lock.version).toBe('1.0.14')
-    expect(lock.packages[''].version).toBe('1.0.14')
+    expect(pkg.version).toBe('1.0.15')
+    expect(lock.version).toBe('1.0.15')
+    expect(lock.packages[''].version).toBe('1.0.15')
     expect(readSource('CHANGELOG.md')).toContain('## 1.0.5')
-    expect(readSource('README.md')).toContain('Versão atual: **1.0.14**')
+    expect(readSource('README.md')).toContain('Versão atual: **1.0.15**')
   })
 })

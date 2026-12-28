@@ -4,12 +4,12 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { translate } from '@atlas/core/locales'
 
-/** 1.0.14 — Fase 3, item 9: escolher card sempre com busca, foto e tipo. */
+/** 1.0.15 — Fase 3, item 9: escolher card sempre com busca, foto e tipo. */
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 const readSource = (...parts: string[]) => readFileSync(join(ROOT, ...parts), 'utf8').replace(/\r\n/g, '\n')
 const COMPONENTS = 'apps/desktop/src/renderer/src/components'
 
-describe('1.0.14 — seletor de card unificado', () => {
+describe('1.0.15 — seletor de card unificado', () => {
   it('componente único com busca nome/apelido, foto e tipo', () => {
     const picker = readSource(COMPONENTS, 'CardPicker.tsx')
     expect(picker).toContain('data-card-picker-search')
@@ -50,13 +50,13 @@ describe('1.0.14 — seletor de card unificado', () => {
     expect(translate('en', 'tutorial.step.3.text')).toContain('same picker, with search, photo and type')
   })
 
-  it('versão raiz 1.0.14', () => {
+  it('versão raiz 1.0.15', () => {
     const pkg = JSON.parse(readSource('package.json')) as { version: string }
     const lock = JSON.parse(readSource('package-lock.json')) as { version: string; packages: Record<string, { version: string }> }
-    expect(pkg.version).toBe('1.0.14')
-    expect(lock.version).toBe('1.0.14')
-    expect(lock.packages[''].version).toBe('1.0.14')
-    expect(readSource('CHANGELOG.md')).toContain('## 1.0.14')
-    expect(readSource('README.md')).toContain('Versão atual: **1.0.14**')
+    expect(pkg.version).toBe('1.0.15')
+    expect(lock.version).toBe('1.0.15')
+    expect(lock.packages[''].version).toBe('1.0.15')
+    expect(readSource('CHANGELOG.md')).toContain('## 1.0.15')
+    expect(readSource('README.md')).toContain('Versão atual: **1.0.15**')
   })
 })

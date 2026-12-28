@@ -4,12 +4,12 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { translate } from '@atlas/core/locales'
 
-/** 1.0.14 — Fase 3, item 25: gesto escondido ganha botão visível. */
+/** 1.0.15 — Fase 3, item 25: gesto escondido ganha botão visível. */
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 const readSource = (...parts: string[]) => readFileSync(join(ROOT, ...parts), 'utf8').replace(/\r\n/g, '\n')
 const COMPONENTS = 'apps/desktop/src/renderer/src/components'
 
-describe('1.0.14 — botões para os gestos escondidos', () => {
+describe('1.0.15 — botões para os gestos escondidos', () => {
   it('textos nos dois idiomas', () => {
     expect(translate('pt-BR', 'common.moveTo')).toBe('Mover para…')
     expect(translate('en', 'common.moveTo')).toBe('Move to…')
@@ -37,13 +37,13 @@ describe('1.0.14 — botões para os gestos escondidos', () => {
     expect(board).toContain('resizeNodeBy')
   })
 
-  it('versão raiz 1.0.14', () => {
+  it('versão raiz 1.0.15', () => {
     const pkg = JSON.parse(readSource('package.json')) as { version: string }
     const lock = JSON.parse(readSource('package-lock.json')) as { version: string; packages: Record<string, { version: string }> }
-    expect(pkg.version).toBe('1.0.14')
-    expect(lock.version).toBe('1.0.14')
-    expect(lock.packages[''].version).toBe('1.0.14')
-    expect(readSource('CHANGELOG.md')).toContain('## 1.0.14')
-    expect(readSource('README.md')).toContain('Versão atual: **1.0.14**')
+    expect(pkg.version).toBe('1.0.15')
+    expect(lock.version).toBe('1.0.15')
+    expect(lock.packages[''].version).toBe('1.0.15')
+    expect(readSource('CHANGELOG.md')).toContain('## 1.0.15')
+    expect(readSource('README.md')).toContain('Versão atual: **1.0.15**')
   })
 })

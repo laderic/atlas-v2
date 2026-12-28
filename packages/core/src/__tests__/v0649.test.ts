@@ -355,8 +355,8 @@ describe('0.6.49 — modo jogador, visão lembrada, textos e tutorial', () => {
   it('versão 0.6.49 na raiz e no lock', () => {
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
     const lock = JSON.parse(readFileSync(join(ROOT, 'package-lock.json'), 'utf8'))
-    expect(pkg.version).toBe('1.0.14')
-    expect(lock.version).toBe('1.0.14')
-    expect(lock.packages[''].version).toBe('1.0.14')
+    expect(pkg.version).toBe('1.0.15')
+    expect(lock.version).toBe('1.0.15')
+    expect(lock.packages[''].version).toBe('1.0.15')
   })
 })
