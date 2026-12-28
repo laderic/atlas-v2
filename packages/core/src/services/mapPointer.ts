@@ -14,6 +14,7 @@ export type MapPointerDownAction =
   | 'mark' // botão esquerdo + marcação, em mapa desenhado
   | 'paint' // botão esquerdo + pincel de terreno ou borracha, em mapa desenhado
   | 'stamp' // botão esquerdo + pincel de carimbo, em mapa desenhado
+  | 'scatter' // botão esquerdo + pincel de floresta/montanha, em mapa desenhado
   | 'left-pan' // botão esquerdo sem ferramenta: pan do fundo
   | 'ignore' // outro botão, ou sem mapa ativo
 
@@ -34,6 +35,8 @@ export interface MapPointerDownState {
   terrainEraser: boolean
   /** Um carimbo está selecionado na paleta. */
   selectedStamp: boolean
+  /** Pincel de espalhar floresta/montanha na mão (1.0.23). */
+  scatterBrush?: boolean
 }
 
 export function resolveMapPointerDownAction(state: MapPointerDownState): MapPointerDownAction {
@@ -48,6 +51,7 @@ export function resolveMapPointerDownAction(state: MapPointerDownState): MapPoin
     if (state.terrainTool === 'mark') return 'mark'
     if (state.terrainKind || state.terrainEraser) return 'paint'
     if (state.selectedStamp) return 'stamp'
+    if (state.scatterBrush) return 'scatter'
   }
   return 'left-pan'
 }
