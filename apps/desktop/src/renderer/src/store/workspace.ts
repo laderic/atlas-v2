@@ -1,6 +1,6 @@
 import { create } from 'zustand'
-import type { Card, CardType, CardTypeInput, Folder, FolderInput, MediaItem, TagMeta, World } from '@atlas/core'
-import { countCardTags, mergeTagCounts, missingMediaIds } from '@atlas/core/browser'
+import type { Card, CardSummary, CardType, CardTypeInput, Folder, FolderInput, MediaItem, TagMeta, World } from '@atlas/core'
+import { cardToSummary, countCardTags, mergeTagCounts, missingMediaIds } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
 import { tNow } from './locale'
 import { useUi } from './ui'
@@ -21,7 +21,8 @@ interface WorkspaceState {
   /** Dados do mundo ativo. */
   cardTypes: CardType[]
   folders: Folder[]
-  cards: Card[]
+  /** Resumos leves (1.0.18, item 19): sem o texto inteiro. */
+  cards: CardSummary[]
   tags: { tag: string; count: number }[]
   worldDataLoaded: boolean
   worldDataError: string | null
@@ -44,7 +45,7 @@ interface WorkspaceState {
   removeCard: (id: string) => Promise<void>
   restoreCard: () => Promise<void>
   /** Atualização otimista da cópia local (o autosave do editor grava no banco). */
-  patchCardLocal: (id: string, patch: Partial<Card>) => void
+  patchCardLocal: (id: string, patch: Partial<Card> & Partial<CardSummary>) => void
 
   /** Biblioteca de mídia do mundo ativo (0.2.2). */
   media: MediaItem[]
@@ -67,7 +68,7 @@ interface WorkspaceState {
   /** Busca e filtros dos Cards — um estado só para as cinco visões (1.0.10). */
   searchQuery: string
   setSearchQuery: (q: string) => void
-  searchResults: Card[] | null
+  searchResults: CardSummary[] | null
   runSearch: (query: string) => Promise<void>
   typeFilter: string | null
   folderFilter: string | null
@@ -238,7 +239,7 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
     const worldId = get().activeWorldId
     if (!worldId) throw new Error('nenhum mundo ativo')
     const card = await safeCall(tNow('cards.error.cardCreate'), () => window.atlas.cards.create({ worldId, ...input }))
-    set({ cards: [card, ...get().cards] })
+    set({ cards: [cardToSummary(card), ...get().cards] })
     return card
   },
   removeCard: async (id) => {
@@ -256,12 +257,19 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
   restoreCard: async () => {
     const card = await safeCall(tNow('cards.error.cardRestore'), () => window.atlas.cards.restore())
     if (card) {
-      set({ cards: [card, ...get().cards] })
+      set({ cards: [cardToSummary(card), ...get().cards] })
       get().selectCard(card.id)
     }
   },
   patchCardLocal: (id, patch) => {
-    set({ cards: get().cards.map((c) => (c.id === id ? { ...c, ...patch } : c)) })
+    // A lista guarda resumo: patch com texto inteiro (editor salvando,
+    // versão restaurada) vira trecho+tags aqui e o texto não fica
+    // morando na lista (1.0.18, item 19).
+    const { content, ...rest } = patch
+    const summaryPatch: Partial<CardSummary> = content
+      ? { ...rest, ...cardToSummary({ ...(get().cards.find((c) => c.id === id) as CardSummary), ...rest, content } as Card) }
+      : rest
+    set({ cards: get().cards.map((c) => (c.id === id ? { ...c, ...summaryPatch } : c)) })
   },
 
   media: [],
