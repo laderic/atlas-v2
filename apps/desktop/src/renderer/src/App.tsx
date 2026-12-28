@@ -9,6 +9,8 @@ import { useDice } from './store/dice'
 import { useAutoLink } from './store/autoLink'
 import { useWorkspace } from './store/workspace'
 import { usePlayer } from './store/player'
+import { useLastOpened } from './store/lastOpened'
+import type { LastOpened } from '@atlas/core/browser'
 import { BoardView } from './components/BoardView'
 import { CardEditor } from './components/CardEditor'
 import { CardList } from './components/CardList'
@@ -117,6 +119,8 @@ export default function App() {
   const [openSheetId, setOpenSheetId] = useState<string | null>(null)
   // Mapa a abrir na seção Mapas, vindo do "Abrir mapa" da home (0.6.0).
   const [focusMapId, setFocusMapId] = useState<string | null>(null)
+  // Capítulo a abrir na Escrita, vindo do "Continuar de onde parou" (1.0.27).
+  const [focusChapterId, setFocusChapterId] = useState<string | null>(null)
   const saveStatus = useUi((s) => s.saveStatus)
   // Modo foco da escrita (0.6.18): esconde o entorno todo — barra de
   // ícones, Rádio, banner, tutorial — menos o mini Pomodoro, que fica
@@ -151,6 +155,13 @@ export default function App() {
   useEffect(() => {
     void loadAutoLink()
   }, [loadAutoLink])
+
+  // "Continuar de onde parou" (1.0.27): carrega o registro e anota
+  // cada card aberto; capítulo e mapa anotam nas próprias telas.
+  const loadLastOpened = useLastOpened((s) => s.load)
+  useEffect(() => {
+    void loadLastOpened()
+  }, [loadLastOpened])
 
   const openMap = (mapId: string) => {
     if (mapId) setFocusMapId(mapId)
@@ -251,6 +262,21 @@ export default function App() {
     }
   }, [playerWorldId, activeWorldId, setPlayerWorld])
   const selectedCard = useWorkspace((s) => s.cards.find((c) => c.id === s.selectedCardId)) ?? null
+  const recordLastOpened = useLastOpened((s) => s.record)
+  useEffect(() => {
+    if (selectedCard && activeWorldId) recordLastOpened('card', activeWorldId, selectedCard.id, selectedCard.title)
+  }, [selectedCard, activeWorldId, recordLastOpened])
+  const openContinue = (entry: LastOpened) => {
+    if (entry.kind === 'card') {
+      selectCard(entry.id)
+      setSection('cards')
+    } else if (entry.kind === 'chapter') {
+      setFocusChapterId(entry.id)
+      setSection('escrita')
+    } else {
+      openMap(entry.id)
+    }
+  }
   // A lista guarda resumo leve (1.0.18, item 19); o texto completo
   // só vem quando o card abre, pelo `cards.get` (filtrado na origem
   // no modo jogador). Enquanto busca, o painel mostra carregando —
@@ -550,6 +576,7 @@ export default function App() {
             ) : section === 'escrita' ? (
               <WritingView
                 worldId={activeWorld.id}
+                focusChapterId={focusChapterId}
                 onOpenCard={(id) => {
                   selectCard(id)
                   setSection('cards')
@@ -642,6 +669,7 @@ export default function App() {
                   openTags()
                 }}
                 onOpenMap={openMap}
+                onContinue={openContinue}
               />
             ) : (
               section === 'cards' ? (
