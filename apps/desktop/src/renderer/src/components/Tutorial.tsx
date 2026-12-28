@@ -99,14 +99,20 @@ export function Tutorial({ onOpenSection }: { onOpenSection: (section: OpenSecti
     [onOpenSection, STEPS],
   )
 
-  // Ao abrir, começa do primeiro passo.
+  // Ao abrir, começa do primeiro passo — SÓ na abertura. Antes este
+  // efeito dependia de `onOpenSection`, que o App recria a cada
+  // renderização: trocar de seção no passo de Mundos recriava a
+  // função, o efeito rodava de novo e o tutorial voltava ao início
+  // em loop, sem conseguir passar (bug visto pelo laderic na 1.0.6).
+  const wasOpenRef = useRef(false)
   useEffect(() => {
-    if (open) {
+    if (open && !wasOpenRef.current) {
       indexRef.current = 0
       setIndex(0)
       const first = STEPS[0]
       if (first.section) onOpenSection(first.section)
     }
+    wasOpenRef.current = open
   }, [open, onOpenSection])
 
   // Mede o elemento destacado (depois da seção trocar) e na redimensão.

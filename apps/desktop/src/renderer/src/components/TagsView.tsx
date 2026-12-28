@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { normalizeTag } from '@atlas/core/browser'
 import { useLocale, useT } from '../store/locale'
+import { usePlayerMode } from '../store/player'
 import { useWorkspace } from '../store/workspace'
 
 type TagsViewMode = 'list' | 'grid'
@@ -26,6 +28,12 @@ function loadMode(): TagsViewMode {
  *   **Lista** (linhas fininhas em duas colunas, tudo na mesma linha).
  *   O botão alterna e o app lembra a escolha. Sem o blocozão vazio
  *   de antes (cada tag ocupava a largura toda).
+ * - Botão **"+ Tag"** no topo (1.0.7, pedido do laderic), no mesmo
+ *   estilo do "+ Card" e valendo nas duas formas: cria a tag nova
+ *   sozinha (nome + descrição opcional), ela já aparece na grade/
+ *   lista com 0 cards e fica pronta para usar num card. Nome
+ *   repetido avisa na caixinha em vez de duplicar. No modo jogador
+ *   o botão não aparece (e o main recusa a escrita).
  */
 export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) => void; selectedTag?: string | null }) {
   const t = useT()
@@ -33,10 +41,66 @@ export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) 
   const tags = useWorkspace((s) => s.tags)
   const tagMeta = useWorkspace((s) => s.tagMeta)
   const setTagDescription = useWorkspace((s) => s.setTagDescription)
+  const createTag = useWorkspace((s) => s.createTag)
+  const readOnly = usePlayerMode()
   const [editing, setEditing] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState<string | null>(null)
   const [mode, setMode] = useState<TagsViewMode>(loadMode)
   const [selected, setSelected] = useState<string | null>(selectedTag ?? null)
+  const [creating, setCreating] = useState(false)
+  const [newName, setNewName] = useState('')
+  const [newDescription, setNewDescription] = useState('')
+  const [createError, setCreateError] = useState<string | null>(null)
+  const [createSaving, setCreateSaving] = useState(false)
+  const nameInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (creating) nameInputRef.current?.focus()
+  }, [creating])
+
+  useEffect(() => {
+    if (!creating) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        setCreating(false)
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [creating])
+
+  const openCreate = () => {
+    setNewName('')
+    setNewDescription('')
+    setCreateError(null)
+    setCreating(true)
+  }
+
+  const submitCreate = async () => {
+    const clean = normalizeTag(newName)
+    if (!clean) {
+      setCreateError(t('tags.nameRequired'))
+      return
+    }
+    // Repetido avisa aqui mesmo, sem fechar a caixinha nem duplicar.
+    if (tags.some((item) => item.tag === clean) || tagMeta.some((m) => m.tag === clean)) {
+      setCreateError(t('tags.duplicate', { tag: clean }))
+      return
+    }
+    setCreateSaving(true)
+    try {
+      const meta = await createTag(clean, newDescription)
+      setCreating(false)
+      setSelected(meta.tag)
+    } catch {
+      // O toast já contou; aqui fica o aviso na caixinha (ex.: a tag
+      // nasceu num card enquanto a caixinha estava aberta).
+      setCreateError(t('tags.duplicate', { tag: clean }))
+    } finally {
+      setCreateSaving(false)
+    }
+  }
 
   useEffect(() => {
     if (selectedTag) setSelected(selectedTag)
@@ -131,6 +195,15 @@ export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) 
             {t('tags.intro')}
           </p>
         </div>
+        {!readOnly && (
+          <button
+            className="shrink-0 rounded bg-accent px-4 py-2 font-medium text-accent-ink"
+            data-create-tag
+            onClick={openCreate}
+          >
+            {t('tags.create')}
+          </button>
+        )}
         <div className="flex rounded-lg border border-line p-0.5" role="group" aria-label={t('tags.viewModeAria')}>
           <button
             className={`rounded-md px-3 py-1.5 text-sm ${mode === 'list' ? 'bg-accent font-medium text-accent-ink' : 'text-muted hover:text-ink'}`}
@@ -262,6 +335,75 @@ export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) 
             )
           })}
         </ul>
+      )}
+
+      {creating && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('tags.createTitle')}
+          data-create-tag-dialog
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setCreating(false)
+          }}
+        >
+          <div className="w-full max-w-md rounded-lg bg-panel p-5 shadow-xl">
+            <h2 className="font-serif text-xl">{t('tags.createTitle')}</h2>
+            <p className="mt-1 text-sm text-muted">{t('tags.createHint')}</p>
+            <label className="mt-4 block text-sm font-medium" htmlFor="atlas-new-tag-name">
+              {t('tags.nameLabel')}
+            </label>
+            <div className="mt-1 flex items-center gap-1 rounded bg-raised px-3 py-2">
+              <span className="font-medium text-tag">#</span>
+              <input
+                id="atlas-new-tag-name"
+                ref={nameInputRef}
+                className="w-full bg-transparent outline-none"
+                value={newName}
+                onChange={(e) => {
+                  setNewName(e.target.value)
+                  setCreateError(null)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void submitCreate()
+                }}
+                placeholder={t('tags.namePlaceholder')}
+                aria-label={t('tags.nameLabel')}
+              />
+            </div>
+            <label className="mt-3 block text-sm font-medium" htmlFor="atlas-new-tag-description">
+              {t('tags.descriptionLabel')}
+            </label>
+            <textarea
+              id="atlas-new-tag-description"
+              spellCheck
+              lang={locale}
+              className="mt-1 min-h-16 w-full rounded bg-raised px-3 py-2 text-sm outline-none"
+              value={newDescription}
+              onChange={(e) => setNewDescription(e.target.value)}
+              placeholder={t('tags.descriptionPlaceholder')}
+              aria-label={t('tags.descriptionLabel')}
+            />
+            {createError && (
+              <p className="mt-3 text-sm text-danger" role="alert">
+                {createError}
+              </p>
+            )}
+            <div className="mt-5 flex justify-end gap-2">
+              <button className="rounded border border-line px-4 py-2" onClick={() => setCreating(false)}>
+                {t('common.cancel')}
+              </button>
+              <button
+                className="rounded bg-accent px-4 py-2 font-medium text-accent-ink disabled:opacity-50"
+                disabled={createSaving}
+                onClick={() => void submitCreate()}
+              >
+                {t('tags.createConfirm')}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )
