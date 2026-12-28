@@ -35,6 +35,10 @@ export const CHANNELS = {
   cardsUpdate: 'atlas:cards:update',
   cardsRemove: 'atlas:cards:remove',
   cardsRestore: 'atlas:cards:restore',
+  /** Renomear propagando menções/textos (1.0.32): prévia, aplicar, desfazer. */
+  cardsRenamePreview: 'atlas:cards:rename-preview',
+  cardsRename: 'atlas:cards:rename',
+  cardsRenameUndo: 'atlas:cards:rename-undo',
   /** Lixeira do mundo (1.0.25): só do mestre, recusada no jogador. */
   trashList: 'atlas:trash:list',
   trashRestore: 'atlas:trash:restore',
@@ -368,6 +372,8 @@ export const PLAYER_CHANNEL_CLASS: Record<keyof typeof CHANNELS, PlayerChannelCl
   cardTypesRemove: 'recusado-no-jogador', foldersCreate: 'recusado-no-jogador', foldersUpdate: 'recusado-no-jogador',
   foldersRemove: 'recusado-no-jogador', foldersMove: 'recusado-no-jogador', cardsCreate: 'recusado-no-jogador',
   cardsUpdate: 'recusado-no-jogador', cardsRemove: 'recusado-no-jogador', cardsRestore: 'recusado-no-jogador',
+  cardsRenamePreview: 'recusado-no-jogador', cardsRename: 'recusado-no-jogador',
+  cardsRenameUndo: 'recusado-no-jogador',
   trashList: 'recusado-no-jogador', trashRestore: 'recusado-no-jogador',
   trashRemove: 'recusado-no-jogador', trashEmpty: 'recusado-no-jogador',
   searchRebuild: 'recusado-no-jogador', tagsMetaSet: 'recusado-no-jogador', tagsCreate: 'recusado-no-jogador',
@@ -534,6 +540,12 @@ export interface AtlasApi {
     restoreVersion: (versionId: string) => Promise<IpcResult<Card>>
     /** Apaga UMA versão (0.6.1) — o card não muda. */
     removeVersion: (versionId: string) => Promise<IpcResult<void>>
+    /** Prévia do renomear (1.0.32): quantos lugares mudam, sem mudar nada. */
+    renamePreview: (id: string, newTitle: string) => Promise<IpcResult<import('./services/renameCard').RenamePreview>>
+    /** Renomeia propagando menções e nome nos textos; devolve o retrato p/ desfazer. */
+    rename: (id: string, newTitle: string) => Promise<IpcResult<import('./services/renameCard').RenameResult>>
+    /** Desfaz um renomear pelo retrato devolvido. */
+    renameUndo: (undo: import('./services/renameCard').RenameUndo) => Promise<IpcResult<Card>>
   }
   /** Lixeira do mundo (1.0.25): card, pasta e mapa apagados, restauráveis. */
   trash: {
