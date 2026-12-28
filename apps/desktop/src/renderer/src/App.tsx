@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { translateError } from '@atlas/core/locales'
 import { gameTableTabForSection } from '@atlas/core/browser'
 import type { GameTableTab } from '@atlas/core'
@@ -59,7 +59,9 @@ export default function App() {
   const [focusTab, setFocusTab] = useState<FocusTab>('pomodoro')
   const [portraitTab, setPortraitTab] = useState<PortraitTab>('geral')
   const [filesTab, setFilesTab] = useState<FilesTab>('midia')
-  const openSection = (target: OpenSection | string) => {
+  // useCallback: identidade estável — quem depende dela (o tutorial)
+  // não pode reiniciar a cada renderização do App (loop da 1.0.6).
+  const openSection = useCallback((target: OpenSection | string) => {
     const tab = gameTableTabForSection(target)
     if (tab) {
       setMesaTab(tab)
@@ -102,7 +104,7 @@ export default function App() {
       return
     }
     setSection(target as NavSection)
-  }
+  }, [])
   // Tag selecionada na tela de Tags (0.2.4): clicar numa tag em qualquer
   // lugar leva para a tela de Tags com ela selecionada.
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
