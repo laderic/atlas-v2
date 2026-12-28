@@ -60,6 +60,12 @@ const api: AtlasApi = {
     restoreVersion: (versionId) => ipcRenderer.invoke(CHANNELS.cardVersionsRestore, versionId),
     removeVersion: (versionId) => ipcRenderer.invoke(CHANNELS.cardVersionsRemove, versionId),
   },
+  trash: {
+    list: (worldId) => ipcRenderer.invoke(CHANNELS.trashList, worldId),
+    restore: (trashId) => ipcRenderer.invoke(CHANNELS.trashRestore, trashId),
+    remove: (trashId) => ipcRenderer.invoke(CHANNELS.trashRemove, trashId),
+    empty: (worldId) => ipcRenderer.invoke(CHANNELS.trashEmpty, worldId),
+  },
   /** Modo jogador com segredos (0.6.28). */
   playerMode: {
     set: (worldId) => ipcRenderer.invoke(CHANNELS.playerModeSet, worldId),
