@@ -11,7 +11,7 @@ fichas, tudo ligado e guardado num só lugar.
 - **Gratuito:** o Atlas é grátis, e continua grátis — ver
   [Licença](#licença).
 
-Versão atual: **1.0.31** — interface em português e inglês.
+Versão atual: **1.0.36** — interface em português e inglês.
 
 _English? See [Atlas in English](#atlas-in-english) below._
 
@@ -66,6 +66,32 @@ Windows). Você pode trocar a pasta de dados em Configurações — ver
   capítulo, os botões **Título — Parágrafo, H1, H2, H3** deixam a linha
   com cara de título enquanto escreve, na Wiki, na leitura do modo
   jogador e no livro (PDF/EPUB). Ctrl+Z desfaz.
+- **Renomear atualizando as menções (1.0.32):** editar o título de um
+  card mostra em quantos lugares o nome muda — menções **@** e o nome
+  escrito em cards, capítulos e Wiki — e só troca com a sua
+  confirmação. O nome antigo fica como apelido (busca e @ continuam
+  achando) e o aviso traz **Desfazer**.
+- **Construtores guiados (1.0.33):** ao lado do **+ Card**, guias por
+  perguntas para **ecossistema, cultura, panteão e facções** — um de
+  cada vez, podendo pular e voltar. No fim nascem **cards ligados**
+  (planta e animal do ecossistema, líder e rival da facção…) nos tipos
+  fixos que já existem.
+- **Texto na escrita inventada (1.0.34):** no card e no capítulo, o
+  botão **Ver na escrita** desenha o texto com os símbolos da língua
+  do mundo — palavra do dicionário com símbolo próprio vira um glifo
+  só, letra sem símbolo aparece apagadinha — e **exporta a imagem em
+  PNG** (handout, inscrição, capa).
+- **Decorar o card (1.0.35):** no card aberto, **🎨 Decorar** põe
+  **moldura, cor de fundo e adesivo** (os carimbos originais do Atlas),
+  escolhidos **pela grade de miniaturas**, com prévia ao vivo. Na lista
+  aparece só um toque, sem poluir; card secreto decorado continua fora
+  do modo jogador.
+- **Modelos de personagem mais profundos (1.0.36):** ao criar um card
+  de **Personagem**, ao lado do **Simples** de sempre, os modelos
+  **Profundo, Vilão, Mentor e Coadjuvante vivo** fazem o card nascer
+  com seções guiadas (motivação, medo, segredo, arco, passado,
+  hábitos, comportamento) — e esses viraram **campos do tipo
+  Personagem** também nos mundos antigos, no idioma do mundo.
 
 ### Cards
 
@@ -78,7 +104,7 @@ ficar bagunçado), cada um com seus campos:
 
 | Tipo | Campos |
 | --- | --- |
-| Personagem | Título, Idade, Nascimento, Ocupação |
+| Personagem | Título, Idade, Nascimento, Ocupação, Motivação, Medo, Segredo, Arco, Passado, Hábitos, Comportamento |
 | Lugar | Região, População |
 | Facção | Líder, Sede |
 | Item | Raridade, Valor, Quantidade (Único/Muitos) |
@@ -739,7 +765,7 @@ books and character sheets, all linked and stored in one place.
 - **Your data stays on your computer:** nothing is sent to any server.
 - **Free:** Atlas is free, and it stays free — see [License](#license).
 
-Current version: **1.0.31** — the interface is available in Portuguese and
+Current version: **1.0.36** — the interface is available in Portuguese and
 English.
 
 ### Download and install
@@ -787,6 +813,32 @@ Drive, with no account and no server.
   the **Heading — Paragraph, H1, H2, H3** buttons give the line a
   heading look while writing, in the Wiki, in player-mode reading and
   in the book (PDF/EPUB). Ctrl+Z undoes.
+- **Rename updating mentions (1.0.32):** editing a card title shows how
+  many places the name changes in — **@mentions** and the name written
+  in cards, chapters and Wiki — and only changes after you confirm.
+  The old name stays as an alias (search and @ keep finding it) and the
+  notice offers **Undo**.
+- **Guided builders (1.0.33):** next to **+ Card**, question guides for
+  **ecosystem, culture, pantheon and factions** — one at a time, with
+  skip and back. At the end, **linked cards** are born (the ecosystem's
+  plant and animal, the faction's leader and rival…) in the fixed types
+  that already exist.
+- **Text in the invented script (1.0.34):** on a card and a chapter,
+  the **View in the script** button draws the text with the symbols of
+  the world language — a dictionary word with its own symbol becomes a
+  single glyph, a letter without a symbol shows faded — and **exports
+  the image as PNG** (handout, inscription, cover).
+- **Decorate the card (1.0.35):** on the open card, **🎨 Decorate**
+  adds a **frame, background color and sticker** (Atlas's original
+  stamps), picked **from the thumbnail grid**, with a live preview. In
+  lists only a touch shows, without clutter; a decorated secret card
+  stays out of player mode.
+- **Deeper character models (1.0.36):** when creating a **Character**
+  card, next to the usual **Simple**, the **Deep, Villain, Mentor and
+  Living side character** models make the card be born with guided
+  sections (motivation, fear, secret, arc, past, habits, behavior) —
+  and those became **Character type fields** in old worlds too, in the
+  world's language.
 - **Cards:** the building blocks of a world — characters, places, magic,
   creatures and more. **14 fixed card types**, each with its own fields,
   plus folders, @mentions and #tags with backlinks (blue mention and

@@ -12,6 +12,56 @@ Configurações → Sobre e novidades mostra só as novidades — subseções `#
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 1.0.36 — Modelos de personagem mais profundos (2026-12-28)
+
+### Adicionado
+
+- **Modelos de personagem mais profundos** (ideia da análise de concorrentes do X, escolhida pelo laderic): ao criar um card de **Personagem** pelo **+ Card**, ao lado do **Simples** de sempre, os modelos **Profundo** (motivação, medo, segredo, arco, passado, hábitos, relações), **Vilão** (plano, justificativa, fraqueza), **Mentor** (o que ensina, o que esconde) e **Coadjuvante vivo** (desejo próprio, problema, marca) fazem o card **nascer com seções guiadas** no texto, em pt/en — apague o que não servir. E **motivação, medo, segredo do personagem, arco, passado, hábitos e comportamento viraram campos do tipo Personagem**, chegando também aos **mundos antigos** pelo caminho de sempre, **no idioma do mundo** (tipo nomeado em inglês ganha rótulo em inglês — antes campo novo entrava em português). Cards antigos mantêm tudo; a Wiki mostra os campos novos na caixa de informações. Tutorial atualizado no passo dos cards.
+
+### Testes
+
+- Núcleo com testes novos em `v136.test.ts` (modelos pt/en, mundo novo com campos profundos, mundo antigo em pt e em en ganhando os campos no idioma certo, passo de modelo na criação, textos pt/en, tutorial e versão), typecheck e `build:core` verdes.
+
+## 1.0.35 — Decorar o card (2026-12-28)
+
+### Adicionado
+
+- **Decorar o card** (ideia da análise de concorrentes do X, escolhida pelo laderic): no card aberto, o botão **🎨 Decorar** abre **moldura** (pergaminho, ouro, noite, musgo, vinho, simples), **cor de fundo** (7 tons) e **adesivo** (12 carimbos originais do Atlas — coroa, dragão, rosa dos ventos, caveira…), tudo escolhido **pela grade de miniaturas** (regra dele), com **prévia ao vivo**. No card aberto a decoração aparece inteira; **na lista e na home aparece só um toque** (moldura fina, fundo leve, adesivo pequeno), sem poluir. A decoração mora em `properties.decor` só com ids de catálogo validados ao salvar — save antigo sem decor abre igual, e **card secreto decorado continua fora do modo jogador** (a decoração não carrega texto nenhum). Cores com transparência, boas no tema escuro, claro e pergaminho. Tutorial atualizado no passo dos cards.
+
+### Testes
+
+- Núcleo com testes novos em `v135.test.ts` (catálogo limpo, decor sobrevive ao salvar com tipo, tudo "nenhum" não ocupa o save, grade de miniaturas nas três escolhas, lista e editor com decoração, textos pt/en, tutorial e versão), typecheck e `build:core` verdes.
+
+## 1.0.34 — Texto na escrita inventada (2026-12-28)
+
+### Adicionado
+
+- **Ver na escrita** (ideia da análise de concorrentes do X, escolhida pelo laderic): botão no **card**, no **capítulo** e no tradutor da língua inventada que desenha o texto com os **símbolos da língua do mundo** (alfabeto e símbolo de palavra que já existem), em pergaminho, para ver como ficaria escrito lá. Palavra do dicionário com símbolo próprio vira **um glifo só**; o resto vai letra a letra (acento cai na letra-base); **letra sem símbolo aparece como ela mesma, apagadinha**, com aviso de quantas faltam — nunca inventada. O texto pode ser ajustado no próprio modal e a língua escolhida pelo seletor de cards de sempre. **Exportar imagem (PNG)** gera o pergaminho desenhado para handout/inscrição. No modo jogador, língua secreta já vem filtrada da origem e o texto é o que a tela já mostrava. Tutorial atualizado no passo da língua inventada.
+
+### Testes
+
+- Núcleo com testes novos em `v134.test.ts` (glifo de palavra, letra a letra, acento na base, faltante marcada, espaço/pontuação preservados, botão nas três telas, exportar PNG, textos pt/en, tutorial e versão), typecheck e `build:core` verdes.
+
+## 1.0.33 — Construtores guiados (2026-12-28)
+
+### Adicionado
+
+- **Construtores guiados de mundo** (ideia da análise de concorrentes do X, escolhida pelo laderic): ao lado do **+ Card**, guias por perguntas para **ecossistema, cultura, panteão e facções** — **um guia de cada vez, pular pergunta pode, voltar pode**, com revisão antes de criar. No fim nascem **cards ligados por menções reais** (a planta e o animal do ecossistema, a tradição/ofício/língua da cultura, a divindade e o mito do panteão, o líder/sede/rival da facção), todos nos **tipos fixos que já existem**, com as respostas em seções no card principal e propriedades que já existem preenchidas (líder, sede, divindade, rituais, símbolo, habitat). Resposta pulada não vira card nem seção. No modo jogador o botão não aparece. Tutorial atualizado no passo dos cards.
+
+### Testes
+
+- Núcleo com testes novos em `v133.test.ts` (quatro guias pt/en com as mesmas perguntas, plano com relacionados e propriedades, pular não cria, título curto da resposta, botão/modal com voltar/pular/revisar, textos pt/en, tutorial e versão), typecheck e `build:core` verdes.
+
+## 1.0.32 — Renomear atualizando as menções (2026-12-28)
+
+### Adicionado
+
+- **Renomear card atualizando as menções** (ideia da análise de concorrentes do X, escolhida pelo laderic): editar o título do card — no editor ou no "Editar aqui" — e sair do campo mostra a **prévia com quantos lugares mudam** (menções **@** e o nome escrito como texto em **cards, capítulos e Wiki**) e só troca depois da **confirmação**; cancelar volta o título. O **nome antigo fica como apelido**, para a busca e o @ continuarem achando — a menos que outro card já tenha esse nome/apelido: aí o nome escrito como texto comum é ambíguo e **fica como está** (só as menções ligadas por id mudam), com aviso na prévia. O aviso depois de renomear traz **Desfazer**, que volta título, apelidos e cada texto ao que era. Frase inteira, caixa ignorada e acento respeitado. No modo jogador os canais são recusados. Tutorial atualizado no passo de menções.
+
+### Testes
+
+- Núcleo com testes novos em `v132.test.ts` (frase inteira/caixa/acento/@, prévia sem mudar nada, propagação card+capítulo+Wiki, apelido guardado, desfazer completo, ambiguidade só menção, canais recusados no jogador, diálogo nos dois editores, textos pt/en, tutorial e versão), typecheck e `build:core` verdes.
+
 ## 1.0.31 — Títulos de verdade H1, H2, H3 (2026-12-28)
 
 ### Adicionado
