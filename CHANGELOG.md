@@ -12,6 +12,20 @@ Configurações → Sobre e novidades mostra só as novidades — subseções `#
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 1.0.15 — Fechar da família e capítulo sem + Ligar card (2026-12-28)
+
+### Corrigido
+
+- **O botão Fechar do seletor de Pai, Mãe e Cônjuge não fechava** (uso real do laderic): o modal do seletor de card morava dentro do `<label>` do campo, e qualquer clique nele — Fechar, fundo escuro, até escolher o card — era repassado ao botão do campo e reabria o seletor na hora; só o Esc fechava. O modal agora abre fora do label (portal), e fechar pelo botão, clicando fora ou com Esc funciona em todo lugar que usa o seletor (família, evento, ficha, língua, mapa, missão).
+
+### Alterado
+
+- **O capítulo do livro não tem mais o botão + Ligar card** (pedido do laderic): a tela de escrita já tem o painel da direita com os cards para ligar, então o botão era repetição. No card ele continua, e criar card novo pela sugestão do `@` continua nos dois lugares.
+
+### Testes
+
+- Núcleo **945/945** (4 novos em `v115.test.ts`), typecheck e `build:core` verdes. Sonda no app empacotado com cliques reais: o bug foi reproduzido na 1.0.14 (Fechar e clique fora não fechavam) e, na 1.0.15, Pai fecha pelo botão, Mãe pelo Esc, Cônjuge pelo clique fora, escolher o Pai fecha e mostra o nome; capítulo sem + Ligar card, painel da direita presente e criar pelo `@` funcionando.
+
 ## 1.0.14 — Gesto escondido ganha botão visível (2026-12-28)
 
 ### Alterado
