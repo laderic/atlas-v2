@@ -253,9 +253,9 @@ describe('0.6.52 — modo jogador, save e banco antigo', () => {
       version: string
       packages: Record<string, { version: string }>
     }
-    expect(pkg.version).toBe('1.0.6')
-    expect(lock.version).toBe('1.0.6')
-    expect(lock.packages[''].version).toBe('1.0.6')
+    expect(pkg.version).toBe('1.0.7')
+    expect(lock.version).toBe('1.0.7')
+    expect(lock.packages[''].version).toBe('1.0.7')
   })
 
   it('textos pt/en dos quadros livres e tutorial atualizado', () => {

@@ -48,13 +48,13 @@ describe('1.0.4 — Retrato do mundo', () => {
     expect(translate('pt-BR', 'tutorial.step.13.title')).toBe('Retrato do mundo')
   })
 
-  it('versão raiz 1.0.6', () => {
+  it('versão raiz 1.0.7', () => {
     const pkg = JSON.parse(readSource('package.json')) as { version: string }
     const lock = JSON.parse(readSource('package-lock.json')) as { version: string; packages: Record<string, { version: string }> }
-    expect(pkg.version).toBe('1.0.6')
-    expect(lock.version).toBe('1.0.6')
-    expect(lock.packages[''].version).toBe('1.0.6')
+    expect(pkg.version).toBe('1.0.7')
+    expect(lock.version).toBe('1.0.7')
+    expect(lock.packages[''].version).toBe('1.0.7')
     expect(readSource('CHANGELOG.md')).toContain('## 1.0.4')
-    expect(readSource('README.md')).toContain('Versão atual: **1.0.6**')
+    expect(readSource('README.md')).toContain('Versão atual: **1.0.7**')
   })
 })

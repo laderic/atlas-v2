@@ -5,12 +5,12 @@ import { describe, expect, it } from 'vitest'
 import { translate } from '@atlas/core/locales'
 import { CARD_VIEW_MODES, parseCardViewMode } from '../services/cardViews'
 
-/** 1.0.6 — Fase 2, item 5: Tags dentro de Cards. Wiki separada. */
+/** 1.0.7 — Fase 2, item 5: Tags dentro de Cards. Wiki separada. */
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 const readSource = (...parts: string[]) => readFileSync(join(ROOT, ...parts), 'utf8').replace(/\r\n/g, '\n')
 const COMPONENTS = 'apps/desktop/src/renderer/src/components'
 
-describe('1.0.6 — Tags como visão dos Cards', () => {
+describe('1.0.7 — Tags como visão dos Cards', () => {
   it('barra sem Tags, Wiki continua separada (14 → 13)', () => {
     const nav = readSource(COMPONENTS, 'IconNav.tsx')
     expect(nav).not.toContain("id: 'tags'")
@@ -47,13 +47,13 @@ describe('1.0.6 — Tags como visão dos Cards', () => {
     expect(translate('pt-BR', 'tutorial.step.24.text')).toContain('visão Tags dos Cards')
   })
 
-  it('versão raiz 1.0.6', () => {
+  it('versão raiz 1.0.7', () => {
     const pkg = JSON.parse(readSource('package.json')) as { version: string }
     const lock = JSON.parse(readSource('package-lock.json')) as { version: string; packages: Record<string, { version: string }> }
-    expect(pkg.version).toBe('1.0.6')
-    expect(lock.version).toBe('1.0.6')
-    expect(lock.packages[''].version).toBe('1.0.6')
-    expect(readSource('CHANGELOG.md')).toContain('## 1.0.6')
-    expect(readSource('README.md')).toContain('Versão atual: **1.0.6**')
+    expect(pkg.version).toBe('1.0.7')
+    expect(lock.version).toBe('1.0.7')
+    expect(lock.packages[''].version).toBe('1.0.7')
+    expect(readSource('CHANGELOG.md')).toContain('## 1.0.7')
+    expect(readSource('README.md')).toContain('Versão atual: **1.0.7**')
   })
 })

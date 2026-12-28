@@ -69,14 +69,14 @@ describe('0.6.61 — caixinhas do app num jeito só', () => {
     expect(component('DateFieldInput.tsx')).toContain('yearRequired')
   })
 
-  it('versão raiz 1.0.6', () => {
+  it('versão raiz 1.0.7', () => {
     const pkg = JSON.parse(readSource('package.json')) as { version: string }
     const lock = JSON.parse(readSource('package-lock.json')) as {
       version: string
       packages: Record<string, { version: string }>
     }
-    expect(pkg.version).toBe('1.0.6')
-    expect(lock.version).toBe('1.0.6')
-    expect(lock.packages[''].version).toBe('1.0.6')
+    expect(pkg.version).toBe('1.0.7')
+    expect(lock.version).toBe('1.0.7')
+    expect(lock.packages[''].version).toBe('1.0.7')
   })
 })
