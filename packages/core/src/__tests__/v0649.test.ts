@@ -143,6 +143,14 @@ describe('0.6.49 — colunas da tabela e valores', () => {
       'prop:conjuge',
       'prop:ocupacao',
       'prop:aparencia',
+      // Campos profundos do Personagem (1.0.36).
+      'prop:motivacao',
+      'prop:medo',
+      'prop:segredo',
+      'prop:arco',
+      'prop:passado',
+      'prop:habitos',
+      'prop:comportamento',
     ])
     expect(cardTableColumns(null).map(cardTableColumnKey)).toEqual(['type', 'status', 'tags', 'updated'])
     expect(cardTableColumns(undefined).map(cardTableColumnKey)).toEqual(['type', 'status', 'tags', 'updated'])
@@ -357,8 +365,8 @@ describe('0.6.49 — modo jogador, visão lembrada, textos e tutorial', () => {
   it('versão 0.6.49 na raiz e no lock', () => {
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
     const lock = JSON.parse(readFileSync(join(ROOT, 'package-lock.json'), 'utf8'))
-    expect(pkg.version).toBe('1.0.31')
-    expect(lock.version).toBe('1.0.31')
-    expect(lock.packages[''].version).toBe('1.0.31')
+    expect(pkg.version).toBe('1.0.36')
+    expect(lock.version).toBe('1.0.36')
+    expect(lock.packages[''].version).toBe('1.0.36')
   })
 })

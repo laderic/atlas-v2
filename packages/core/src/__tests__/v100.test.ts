@@ -25,9 +25,9 @@ describe('1.0.0 — Atlas 1.0, foco só no PC', () => {
       version: string
       packages: Record<string, { version: string }>
     }
-    expect(pkg.version).toBe('1.0.31')
-    expect(lock.version).toBe('1.0.31')
-    expect(lock.packages[''].version).toBe('1.0.31')
+    expect(pkg.version).toBe('1.0.36')
+    expect(lock.version).toBe('1.0.36')
+    expect(lock.packages[''].version).toBe('1.0.36')
   })
 
   it('quem está na 0.6.58 enxerga a 1.0.0 como mais nova', () => {
@@ -48,8 +48,8 @@ describe('1.0.0 — Atlas 1.0, foco só no PC', () => {
     const changelog = readSource('CHANGELOG.md')
     expect(changelog).toContain('## 1.0.0')
     const readme = readSource('README.md')
-    expect(readme).toContain('Versão atual: **1.0.31**')
-    expect(readme).toContain('Current version: **1.0.31**')
+    expect(readme).toContain('Versão atual: **1.0.36**')
+    expect(readme).toContain('Current version: **1.0.36**')
     expect(readme).not.toMatch(/versão mobile|app de celular vem|no celular, com/i)
   })
 })

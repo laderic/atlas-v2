@@ -97,8 +97,8 @@ describe('0.6.63 — uma leitura só dos cards', () => {
       version: string
       packages: Record<string, { version: string }>
     }
-    expect(pkg.version).toBe('1.0.31')
-    expect(lock.version).toBe('1.0.31')
-    expect(lock.packages[''].version).toBe('1.0.31')
+    expect(pkg.version).toBe('1.0.36')
+    expect(lock.version).toBe('1.0.36')
+    expect(lock.packages[''].version).toBe('1.0.36')
   })
 })

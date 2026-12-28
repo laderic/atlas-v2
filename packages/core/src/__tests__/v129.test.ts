@@ -141,12 +141,12 @@ describe('1.0.29 — tela, textos, tutorial e versão', () => {
   })
 
   it('package, lock, README e CHANGELOG na 1.0.29', () => {
-    expect(JSON.parse(read('package.json')).version).toBe('1.0.31')
+    expect(JSON.parse(read('package.json')).version).toBe('1.0.36')
     const lock = JSON.parse(read('package-lock.json'))
-    expect(lock.version).toBe('1.0.31')
-    expect(lock.packages[''].version).toBe('1.0.31')
-    expect(read('README.md')).toContain('Versão atual: **1.0.31**')
-    expect(read('README.md')).toContain('Current version: **1.0.31**')
+    expect(lock.version).toBe('1.0.36')
+    expect(lock.packages[''].version).toBe('1.0.36')
+    expect(read('README.md')).toContain('Versão atual: **1.0.36**')
+    expect(read('README.md')).toContain('Current version: **1.0.36**')
     expect(read('CHANGELOG.md')).toContain('## 1.0.29')
   })
 })
