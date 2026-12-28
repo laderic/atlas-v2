@@ -12,6 +12,46 @@ Configurações → Sobre e novidades mostra só as novidades — subseções `#
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 1.0.19 — Registro único das tabelas (2026-12-28)
+
+### Alterado
+
+- **Fase 4 da otimização, item 22**: as listas de tabelas que cada caminho escrevia à mão — backup completo, save de um mundo, tabelas opcionais de save antigo, ordem de importação, tabelas só do mestre na cópia do jogador e os ensures antes de importar/restaurar — agora são **geradas de um registro único** (`db/tableRegistry.ts`), onde cada tabela declara como entra no save do mundo, se save antigo pode não tê-la, o que acontece com ela na cópia do jogador e a posição na importação. Tabela nova no futuro entra num lugar só, em vez de precisar lembrar de todas as listas. **Nada muda para quem usa**: mesmo save, mesma cópia do jogador, mesmo backup.
+
+### Testes
+
+- Núcleo **971/971** (7 novos em `v119.test.ts` provando a equivalência: listas geradas idênticas às antigas na mesma ordem, save do mundo importado de volta reproduzindo todas as tabelas linha a linha, cópia do jogador sem segredo/Mesa/histórico, banco antigo sem as tabelas novas lendo vazio e importando com as tabelas recriadas, manifesto antigo sem opcional válido e sem obrigatória recusado), typecheck e `build:core` verdes. Sonda no app empacotado exportando/importando mundo e cópia do jogador.
+
+## 1.0.18 — Lista leve de cards, texto só ao abrir (2026-12-28)
+
+### Alterado
+
+- **Fase 4 da otimização, item 19**: abrir o mundo não carrega mais o texto inteiro de todos os cards para a tela. Lista, galeria, tabela, colunas, home, busca, menções, backlinks e grafo recebem o **resumo leve** do card (título, tipo, pasta, capa, propriedades, apelidos, status, trecho inicial e tags); o texto completo só vem quando o card abre no editor, quando a página da Wiki mostra ou no "Editar aqui" do cartãozinho da menção. A busca da Wiki continua achando palavra do texto inteiro, pelo índice de busca. Modo jogador igual: card secreto fora, trecho secreto fora do resumo e da busca, tag de segredo não vaza.
+
+### Testes
+
+- Núcleo **964/964** (7 novos em `v118.test.ts`), typecheck e `build:core` verdes. Medido com 3.000 cards de texto grande: a lista que vai para a tela caiu de 23,24 MB para 1,41 MB (−94%) e o tempo de montar a lista caiu de ~300 ms para ~150 ms. Sonda no app empacotado abrindo card da lista, editando, Wiki e modo jogador.
+
+## 1.0.17 — Miniaturas e listas que só desenham o visível (2026-12-28)
+
+### Alterado
+
+- **Fase 4 da otimização, item 18**: grade e lista não carregam mais a imagem cheia para mostrar pequena — a biblioteca de mídia, a galeria e a tabela de cards, os documentos e as fotinhas de card (lista, seletor, menção, família, linha do tempo, quadro, símbolos) pedem a **miniatura**, gerada uma vez e guardada em cache fora da pasta de mídia (não entra em backup nem save; GIF, vídeo, PDF e imagem já pequena voltam como estão). E as listas grandes **só desenham o que está na tela**: Lista de cards (com a árvore de pastas), grade de mídia, documentos em lista e grade, galeria e tabela de cards — a tabela e a galeria perderam o botão de mostrar mais, porque rolar já mostra tudo. Tags e colunas do quadro pulam o desenho do que está fora da tela sem sair do lugar.
+
+### Testes
+
+- Núcleo **957/957** (6 novos em `v117.test.ts`), typecheck e `build:core` verdes. Medido no app empacotado com 3.000 cards: a Lista desenhava os 3.000 cartões de uma vez (30.187 nós na página) e passou a desenhar só os visíveis (379 nós). Sonda com cliques reais rolando a lista até o fim, abrindo card, trocando para galeria/tabela e conferindo a miniatura gerada em cache.
+
+## 1.0.16 — Abrir sem esperar o backup (2026-12-28)
+
+### Alterado
+
+- **Fase 4 da otimização, item 17**: a janela abre primeiro e o backup automático roda depois, sem segurar a abertura do app. A mídia do backup só copia o que falta — arquivo igual ao do backup anterior é reaproveitado sem copiar os bytes de novo (apagar o backup antigo ou a mídia do app não apaga o arquivo no backup novo). A pasta de backups ganhou teto de tamanho (2 GB, além do máximo de 7): os mais antigos saem até caber, e o mais recente fica sempre, restaurável como antes. Backup que falha no meio não fica na pasta fingindo ser válido, e backups simultâneos (abertura, fechamento, manual) rodam um de cada vez.
+
+### Testes
+
+- Núcleo **951/951** (6 novos em `v116.test.ts`), typecheck e `build:core` verdes. Medido com 1.500 arquivos de mídia (96 MB): o segundo backup, sem mudança nenhuma, caiu de 590 ms copiando tudo para 200 ms reaproveitando tudo, com zero bytes copiados. Sonda no app empacotado abrindo com mundo grande e conferindo o backup criado depois da janela.
+
 ## 1.0.15 — Fechar da família e capítulo sem + Ligar card (2026-12-28)
 
 ### Corrigido
