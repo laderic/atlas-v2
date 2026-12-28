@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { MapFog, MapPath, MapPin, MapRegion, MapScale, MapScaleUnit, MapStamp, PathStyle, TerrainGrid, TerrainKind, TerrainPoint, WorldMap } from '@atlas/core'
+import type { MapFog, MapPath, MapPin, MapRegion, MapScale, MapStamp, PathStyle, TerrainGrid, TerrainKind, TerrainPoint, WorldMap } from '@atlas/core'
 import {
-  PATH_STYLES,
-  TERRAIN_KINDS,
   brushRadiusCells,
   cardBaseImagePath,
   cloneGrid,
@@ -16,133 +14,43 @@ import {
   isNearFirstPoint,
   paintDisc,
   paintLine,
-  pathStyleMeta,
   resolveAreaTerrainCode,
   resolveMapPointerDownAction,
   serializeGrid,
   stampBrushPlacement,
-  stampCategoryLabel,
   stampsInSelectionRect,
-  toggleStampSelection,
   terrainLabel,
   terrainCodeForKind,
   paintFog,
   fogHiddenCount,
-  calibrateMapWidth,
-  convertMapScaleUnit,
   formatDistance,
-  formatTravelTime,
-  mapScaleUnitLabel,
   measureDistance,
   niceScaleBar,
-  normalizeMapScale,
-  travelTimes,
   addDraftPoint,
-  undoDraftPoint,
-  redoDraftPoint,
-  startRegionEdit,
-  applyRegionEdit,
-  undoRegionEdit,
-  redoRegionEdit,
-  moveRegionPoint,
-  insertRegionPoint,
-  removeRegionPoint,
-  translateRegionPoints,
-  type RegionEditHistory,
 } from '@atlas/core/browser'
 import { MAP_STAMP_CATEGORIES, stampUrl } from '../lib/mapStamps'
-import { drawMapPath, pathSvgD } from '../lib/mapPathsCanvas'
 import { mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { drawTerrainGrid } from '../lib/terrainGridCanvas'
 import { useLocale, useT } from '../store/locale'
-import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { usePlayerMode } from '../store/player'
 import { ImportByLink } from './ImportByLink'
 import { LoadingState } from './LoadingState'
 import { useConfirm } from './ConfirmDialog'
-import { ColorField, Tabs } from './Fields'
+import { ColorField } from './Fields'
 import { MediaPickerModal, isStillImage } from './MediaPickerModal'
 import { CardPicker, CardPickerField } from './CardPicker'
+import { MapPathShape } from './maps/MapPathShape'
+import { MapScalePanel } from './maps/MapScalePanel'
+import { PathsPanel, StampPalettePanel, TerrainPanel } from './maps/MapsToolPanels'
+import { exportMapPng } from './maps/mapExport'
+import type { MapDragPos, MapUndoAction, MarkShape, PinClickState, PinMenuState, RegionEditDrag, RegionEditState, ScaleDraft } from './maps/mapsTypes'
+import { useMapPinsStamps } from './maps/useMapPinsStamps'
+import { useMapRegionEdit } from './maps/useMapRegionEdit'
+import { useMapScale } from './maps/useMapScale'
 
 /** Uma ação desfeita pelo Ctrl+Z do mapa (0.3.4/0.6.20): terreno, caminho
- * criado/apagado e carimbos colocados, movidos/ajustados ou apagados —
- * tudo na MESMA pilha, na ordem em que aconteceu. */
-type MapUndoAction =
-  | { kind: 'terrain'; grid: TerrainGrid }
-  | { kind: 'path-add'; path: MapPath }
-  | { kind: 'path-remove'; path: MapPath }
-  | { kind: 'stamp-add'; stamps: MapStamp[] }
-  | { kind: 'stamp-remove'; stamps: MapStamp[] }
-  | { kind: 'stamp-update'; stamp: MapStamp }
-
-/** Forma da marcação de terreno (0.3.4). */
-type MarkShape = 'polygon' | 'rect' | 'circle'
-
-/**
- * Traço de um caminho no SVG do mapa (0.3.4): o mesmo estilo do PNG —
- * trilha pontilhada de tinta, estrada com o meio claro, rio azul suave.
- */
-function MapPathShape({
-  path,
-  mapWidth,
-  mapHeight,
-  selected,
-  ghost,
-  onSelect,
-}: {
-  path: MapPath
-  mapWidth: number
-  mapHeight: number
-  selected?: boolean
-  ghost?: boolean
-  onSelect?: () => void
-}) {
-  const d = pathSvgD(path, mapWidth, mapHeight)
-  const meta = pathStyleMeta(path.style)
-  const w = path.width
-  const selectProps = onSelect
-    ? {
-        pointerEvents: 'stroke' as const,
-        onPointerDown: (e: React.PointerEvent) => {
-          // Só o botão esquerdo seleciona o caminho: o botão do meio
-          // deixa o evento subir até o mapa, para mover o mapa (0.3.5).
-          if (e.button !== 0) return
-          e.stopPropagation()
-          onSelect()
-        },
-      }
-    : { pointerEvents: 'none' as const }
-  return (
-    <g opacity={ghost ? 0.6 : 1}>
-      {selected && (
-        <path d={d} fill="none" stroke="#b3541e" strokeWidth={w + 5} strokeLinecap="round" strokeLinejoin="round" opacity={0.45} />
-      )}
-      {meta.id === 'estrada' ? (
-        <>
-          <path d={d} fill="none" stroke={meta.color} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" {...selectProps} />
-          {meta.innerColor && meta.innerRatio && (
-            <path d={d} fill="none" stroke={meta.innerColor} strokeWidth={w * meta.innerRatio} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
-          )}
-        </>
-      ) : (
-        <path
-          d={d}
-          fill="none"
-          stroke={meta.color}
-          strokeWidth={w}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeDasharray={meta.dash ? `${w * meta.dash[0]} ${w * meta.dash[1]}` : undefined}
-          opacity={meta.alpha ?? 1}
-          {...selectProps}
-        />
-      )}
-    </g>
-  )
-}
-
 /**
  * Mapas (Fase 2, 0.3.0): mapas de imagem (foto de fundo + pins de cards)
  * e mapas desenhados (pergaminho + carimbos + pins), com pan/zoom e
@@ -222,8 +130,8 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   const selectDragRef = useRef<{ a: TerrainPoint } | null>(null)
   // Menu do pin (0.3.3): 1 clique mostra "Abrir card" / "Apagar pin";
   // 2 cliques abrem o card direto, sem passar pelo menu.
-  const [pinMenu, setPinMenu] = useState<{ pinId: string; x: number; y: number } | null>(null)
-  const pinClickRef = useRef<{ pinId: string; time: number; timer: ReturnType<typeof setTimeout> | null } | null>(null)
+  const [pinMenu, setPinMenu] = useState<PinMenuState | null>(null)
+  const pinClickRef = useRef<PinClickState | null>(null)
   // Seções recolhíveis da barra lateral (0.3.3): nenhuma seção pode ficar
   // cortada sem rolagem — a coluna rola e cada seção recolhe.
   const [stampsOpen, setStampsOpen] = useState(true)
@@ -265,7 +173,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   // que o usuário define para a largura inteira do mapa, a ferramenta
   // de medir (rota com vários trechos) e a calibração por trecho.
   const [mapScale, setMapScale] = useState<MapScale | null>(null)
-  const [scaleDraft, setScaleDraft] = useState({ width: '', unitName: '', walk: '', horse: '', boat: '' })
+  const [scaleDraft, setScaleDraft] = useState<ScaleDraft>({ width: '', unitName: '', walk: '', horse: '', boat: '' })
   const [measureMode, setMeasureMode] = useState<'ruler' | 'calibrate' | null>(null)
   const [measurePoints, setMeasurePoints] = useState<{ x: number; y: number }[]>([])
   const [calibrateKnown, setCalibrateKnown] = useState('')
@@ -297,31 +205,17 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   // para diminuir/aumentar, clique na borda coloca ponto novo, arrastar
   // a zona realoca. Cada ajuste fechado salva no banco e entra num
   // histórico próprio (Ctrl+Z ajuste por ajuste); Esc volta ao original.
-  const [regionEdit, setRegionEdit] = useState<{
-    id: string
-    name: string
-    color: string
-    cardId: string
-    original: MapRegion
-    history: RegionEditHistory
-    selectedPoint: number | null
-  } | null>(null)
+  const [regionEdit, setRegionEdit] = useState<RegionEditState | null>(null)
   const [regionEditDragPoints, setRegionEditDragPoints] = useState<{ x: number; y: number }[] | null>(null)
   // Ponto sob o mouse na edição (0.6.45): destaca só um pouquinho.
   const [regionEditHoverPoint, setRegionEditHoverPoint] = useState<number | null>(null)
-  const regionEditDragRef = useRef<{
-    kind: 'vertex' | 'move'
-    index: number
-    start: { x: number; y: number }
-    startPoints: { x: number; y: number }[]
-    moved: boolean
-  } | null>(null)
+  const regionEditDragRef = useRef<RegionEditDrag | null>(null)
   const [fog, setFog] = useState<MapFog | null>(null)
   const [fogTool, setFogTool] = useState<'paint' | 'erase' | null>(null)
   const [fogBrush, setFogBrush] = useState(0.09)
   const fogDraftRef = useRef<MapFog | null>(null)
   const fogCanvasRef = useRef<HTMLCanvasElement>(null)
-  const [dragPos, setDragPos] = useState<{ id: string; kind: 'pin' | 'stamp'; x: number; y: number } | null>(null)
+  const [dragPos, setDragPos] = useState<MapDragPos | null>(null)
 
   const activeMap = maps.find((m) => m.id === activeMapId) ?? null
   const mediaById = useMemo(() => new Map(media.map((m) => [m.id, m])), [media])
@@ -499,125 +393,39 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     ctx.filter = 'none'
   }, [fog, activeMap, readOnly])
 
-  // --- Escala customizável, régua e tempo de viagem (0.6.47) ---
-  // Os campos são texto (dá para digitar "12,5"); a escala que vale
-  // para medir sai do rascunho na hora — mudou o tamanho, a régua e
-  // os tempos recalculam sem esperar salvar. Salva ao sair do campo.
-  const parseScaleNumber = (text: string, fallback: number): number => {
-    const n = Number(text.replace(',', '.'))
-    return Number.isFinite(n) && n > 0 ? n : fallback
-  }
-  const syncScaleDraft = useCallback((scale: MapScale) => {
-    setScaleDraft({
-      width: String(scale.widthValue),
-      unitName: scale.unitName,
-      walk: String(scale.walkPerDay),
-      horse: String(scale.horsePerDay),
-      boat: String(scale.boatCartPerDay),
+  // --- Escala, régua e tempo de viagem (maps/useMapScale.ts) ---
+  const { effectiveScale, commitScaleDraft, changeScaleUnit, toggleRuler, toggleCalibrate, applyCalibration } =
+    useMapScale({
+      t,
+      readOnly,
+      activeMap,
+      mapScale,
+      setMapScale,
+      scaleDraft,
+      setScaleDraft,
+      measureMode,
+      setMeasureMode,
+      measurePoints,
+      setMeasurePoints,
+      calibrateKnown,
+      setCalibrateKnown,
+      setRegionDraft,
+      setRegionUndone,
+      setFogTool,
+      setTerrainKind,
+      setTerrainEraser,
+      setPathStyle,
+      setSelectedStampAsset,
+      setAddPinMode,
+      setPendingPin,
+      pathStyle,
+      selectedStampAsset,
+      terrainKind,
+      terrainEraser,
+      addPinMode,
+      regionDraft,
+      fogTool,
     })
-  }, [])
-  useEffect(() => {
-    if (mapScale) syncScaleDraft(mapScale)
-    // Só ao trocar de mapa (ou carregar): salvar não pode reescrever
-    // o campo enquanto o usuário digita o próximo.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapScale?.mapId])
-  const effectiveScale: MapScale | null = mapScale
-    ? normalizeMapScale(mapScale.mapId, {
-        ...mapScale,
-        widthValue: parseScaleNumber(scaleDraft.width, mapScale.widthValue),
-        unitName: scaleDraft.unitName,
-        walkPerDay: parseScaleNumber(scaleDraft.walk, mapScale.walkPerDay),
-        horsePerDay: parseScaleNumber(scaleDraft.horse, mapScale.horsePerDay),
-        boatCartPerDay: parseScaleNumber(scaleDraft.boat, mapScale.boatCartPerDay),
-      })
-    : null
-  const persistScale = async (next: MapScale) => {
-    try {
-      const saved = await safeCall(t('maps.scale.saveError'), () => window.atlas.maps.saveScale(next))
-      setMapScale(saved)
-    } catch {
-      // Toast já mostrado; volta ao que estava salvo.
-      if (mapScale) syncScaleDraft(mapScale)
-    }
-  }
-  const commitScaleDraft = () => {
-    if (readOnly || !mapScale || !effectiveScale) return
-    const changed =
-      effectiveScale.widthValue !== mapScale.widthValue ||
-      effectiveScale.unitName !== mapScale.unitName ||
-      effectiveScale.walkPerDay !== mapScale.walkPerDay ||
-      effectiveScale.horsePerDay !== mapScale.horsePerDay ||
-      effectiveScale.boatCartPerDay !== mapScale.boatCartPerDay
-    if (changed) void persistScale(effectiveScale)
-    else syncScaleDraft(mapScale)
-  }
-  const changeScaleUnit = (unit: MapScaleUnit) => {
-    if (readOnly || !effectiveScale) return
-    // Entre unidades conhecidas converte (o mapa continua do mesmo
-    // tamanho de verdade); unidade própria mantém os números.
-    const converted = convertMapScaleUnit(effectiveScale, unit)
-    setMapScale(converted)
-    syncScaleDraft(converted)
-    void persistScale(converted)
-  }
-  const clearOtherToolsForMeasure = () => {
-    setRegionDraft(null)
-    setRegionUndone([])
-    setFogTool(null)
-    setTerrainKind(null)
-    setTerrainEraser(false)
-    setPathStyle(null)
-    setSelectedStampAsset(null)
-    setAddPinMode(false)
-    setPendingPin(null)
-  }
-  const toggleRuler = () => {
-    if (measureMode === 'ruler') {
-      setMeasureMode(null)
-      setMeasurePoints([])
-      return
-    }
-    clearOtherToolsForMeasure()
-    setMeasureMode('ruler')
-  }
-  const toggleCalibrate = () => {
-    if (measureMode === 'calibrate') {
-      setMeasureMode(null)
-      setMeasurePoints([])
-      return
-    }
-    clearOtherToolsForMeasure()
-    setMeasurePoints([])
-    setCalibrateKnown('')
-    setMeasureMode('calibrate')
-  }
-  const applyCalibration = () => {
-    if (readOnly || !activeMap || !effectiveScale || measurePoints.length !== 2) return
-    const known = Number(calibrateKnown.replace(',', '.'))
-    if (!Number.isFinite(known) || known <= 0) return
-    try {
-      const widthValue =
-        Math.round(calibrateMapWidth(measurePoints[0], measurePoints[1], known, activeMap.height / activeMap.width) * 100) / 100
-      const next = { ...effectiveScale, widthValue }
-      setMapScale(next)
-      syncScaleDraft(next)
-      void persistScale(next)
-      // Fica na régua com os mesmos pontos: a distância mostra o
-      // trecho conhecido, conferindo a calibração na hora.
-      setMeasureMode('ruler')
-    } catch {
-      // Pontos iguais: o botão nem devia estar valendo; ignora.
-    }
-  }
-  // Outra ferramenta na mão desliga a régua/calibrar (e vice-versa,
-  // pelo clearOtherToolsForMeasure) — um clique, uma ferramenta.
-  useEffect(() => {
-    if (measureMode && (pathStyle || selectedStampAsset || terrainKind || terrainEraser || addPinMode || regionDraft !== null || fogTool)) {
-      setMeasureMode(null)
-      setMeasurePoints([])
-    }
-  }, [measureMode, pathStyle, selectedStampAsset, terrainKind, terrainEraser, addPinMode, regionDraft, fogTool])
 
   /** Entra no mapa aninhado que o pin abre (0.6.39), guardando a trilha. */
   const openNestedMap = (pin: MapPin) => {
@@ -1188,206 +996,59 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     }
   }, [mapUndo, activeMap, terrainGrid])
 
-  // Desenho por pontos (0.6.41): enquanto a região ou a marcação está
-  // aberta, Ctrl+Z volta o último ponto (um por vez) e Ctrl+Y /
-  // Ctrl+Shift+Z refaz — sem sair do desenho e sem desfazer o mapa.
-  const undoRegionPoint = () => {
-    if (regionDraft === null) return
-    const next = undoDraftPoint({ points: regionDraft, undone: regionUndone })
-    setRegionDraft(next.points)
-    setRegionUndone(next.undone)
-  }
-  // Zona a partir do pin (0.6.42, pedido do laderic): clicar no pin
-  // de um card e criar a zona dele — o desenho de região já entra
-  // ligado àquele card, com nome e cor do tipo pré-preenchidos.
-  const startRegionForCard = (cardId: string) => {
-    const card = cardById.get(cardId)
-    if (!card) return
-    const typeColor = cardTypes.find((ty) => ty.id === card.typeId)?.color
-    setRegionDraft([])
-    setRegionUndone([])
-    setRegionName(card.title)
-    setRegionCardId(card.id)
-    if (typeColor && /^#[0-9a-fA-F]{6}$/.test(typeColor)) setRegionColor(typeColor)
-    setShowRegions(true)
-    setFogTool(null)
-    setTerrainKind(null)
-    setTerrainEraser(false)
-    setPathStyle(null)
-    setSelectedStampAsset(null)
-    setAddPinMode(false)
-    setPinMenu(null)
-  }
-  const redoRegionPoint = () => {
-    if (regionDraft === null) return
-    const next = redoDraftPoint({ points: regionDraft, undone: regionUndone })
-    setRegionDraft(next.points)
-    setRegionUndone(next.undone)
-  }
-
-  // --- Editar zona pronta (0.6.44) ---
-  const beginRegionEdit = (region: MapRegion) => {
-    if (readOnly) return
-    setRegionDraft(null)
-    setRegionUndone([])
-    setFogTool(null)
-    setTerrainKind(null)
-    setTerrainEraser(false)
-    setPathStyle(null)
-    setSelectedStampAsset(null)
-    setAddPinMode(false)
-    setPinMenu(null)
-    setShowRegions(true)
-    setSelectedRegionId(region.id)
-    setRegionEdit({
-      id: region.id,
-      name: region.name,
-      color: region.color,
-      cardId: region.cardId ?? '',
-      original: region,
-      history: startRegionEdit(region.points),
-      selectedPoint: null,
-    })
-    setRegionEditDragPoints(null)
-    setRegionEditHoverPoint(null)
-    regionEditDragRef.current = null
-  }
-
-  const saveRegionPatch = async (id: string, patch: { name?: string; color?: string; points?: { x: number; y: number }[]; cardId?: string | null }) => {
-    try {
-      const updated = await safeCall(t('maps.pin.addError'), () => window.atlas.maps.updateRegion(id, patch))
-      setRegions((prev) => prev.map((r) => (r.id === updated.id ? updated : r)))
-      return updated
-    } catch {
-      return null
-    }
-  }
-
-  /** Ajuste fechado na edição: entra no histórico e salva ao soltar. */
-  const applyRegionEditPoints = (points: { x: number; y: number }[], selectedPoint?: number | null) => {
-    if (!regionEdit) return
-    const history = applyRegionEdit(regionEdit.history, points)
-    setRegionEdit({
-      ...regionEdit,
-      history,
-      selectedPoint: selectedPoint !== undefined ? selectedPoint : regionEdit.selectedPoint,
-    })
-    if (history !== regionEdit.history) void saveRegionPatch(regionEdit.id, { points: history.present })
-  }
-
-  const undoRegionEditStep = () => {
-    if (!regionEdit || regionEdit.history.past.length === 0) return
-    const history = undoRegionEdit(regionEdit.history)
-    setRegionEdit({ ...regionEdit, history, selectedPoint: null })
-    void saveRegionPatch(regionEdit.id, { points: history.present })
-  }
-
-  const redoRegionEditStep = () => {
-    if (!regionEdit || regionEdit.history.future.length === 0) return
-    const history = redoRegionEdit(regionEdit.history)
-    setRegionEdit({ ...regionEdit, history, selectedPoint: null })
-    void saveRegionPatch(regionEdit.id, { points: history.present })
-  }
-
-  const deleteRegionEditPoint = () => {
-    if (!regionEdit || regionEdit.selectedPoint === null) return
-    const points = removeRegionPoint(regionEdit.history.present, regionEdit.selectedPoint)
-    if (points === regionEdit.history.present) return
-    applyRegionEditPoints(points, null)
-  }
-
-  /** Esc/cancelar: volta a zona ao que era quando a edição abriu. */
-  const cancelRegionEdit = () => {
-    if (!regionEdit) return
-    const original = regionEdit.original
-    setRegionEdit(null)
-    setRegionEditDragPoints(null)
-    setRegionEditHoverPoint(null)
-    regionEditDragRef.current = null
-    void saveRegionPatch(original.id, {
-      name: original.name,
-      color: original.color,
-      points: original.points,
-      cardId: original.cardId,
-    })
-  }
-
-  const finishRegionEdit = () => {
-    if (!regionEdit) return
-    const name = regionEdit.name.trim() || regionEdit.original.name
-    void saveRegionPatch(regionEdit.id, {
-      name,
-      color: regionEdit.color,
-      points: regionEdit.history.present,
-      cardId: regionEdit.cardId || null,
-    })
-    setRegionEdit(null)
-    setRegionEditDragPoints(null)
-    setRegionEditHoverPoint(null)
-    regionEditDragRef.current = null
-  }
-
-  /** Começa arrastar um vértice (diminuir/aumentar) ou a zona inteira (realocar). */
-  const onRegionEditPointerDown = (e: React.PointerEvent, kind: 'vertex' | 'move', index = -1) => {
-    if (e.button !== 0 || !regionEdit || readOnly) return
-    const point = pointFromEvent(e)
-    if (!point) return
-    e.stopPropagation()
-    e.preventDefault()
-    regionEditDragRef.current = {
-      kind,
-      index,
-      start: point,
-      startPoints: regionEdit.history.present,
-      moved: false,
-    }
-    if (kind === 'vertex') setRegionEdit({ ...regionEdit, selectedPoint: index })
-    ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
-  }
-
-  const onRegionEditPointerMove = (e: React.PointerEvent) => {
-    const drag = regionEditDragRef.current
-    if (!drag || !activeMap) return
-    const point = pointFromEvent(e)
-    if (!point) return
-    const distPx = Math.hypot((point.x - drag.start.x) * activeMap.width, (point.y - drag.start.y) * activeMap.height)
-    if (distPx > 3) drag.moved = true
-    if (!drag.moved) return
-    setRegionEditDragPoints(
-      drag.kind === 'vertex'
-        ? moveRegionPoint(drag.startPoints, drag.index, point)
-        : translateRegionPoints(drag.startPoints, point.x - drag.start.x, point.y - drag.start.y),
-    )
-  }
-
-  const onRegionEditPointerUp = () => {
-    const drag = regionEditDragRef.current
-    regionEditDragRef.current = null
-    const points = regionEditDragPoints
-    setRegionEditDragPoints(null)
-    if (!drag || !drag.moved || !points) return
-    applyRegionEditPoints(points, drag.kind === 'vertex' ? drag.index : undefined)
-  }
-
-  /** Clique numa borda: coloca um ponto novo ali, já selecionado. */
-  const onRegionEdgePointerDown = (e: React.PointerEvent, edgeIndex: number) => {
-    if (e.button !== 0 || !regionEdit || readOnly) return
-    const point = pointFromEvent(e)
-    if (!point) return
-    e.stopPropagation()
-    e.preventDefault()
-    applyRegionEditPoints(insertRegionPoint(regionEdit.history.present, edgeIndex, point), edgeIndex + 1)
-  }
-  const undoMarkPoint = () => {
-    const next = undoDraftPoint({ points: markPoints, undone: markUndone })
-    setMarkPoints(next.points)
-    setMarkUndone(next.undone)
-  }
-  const redoMarkPoint = () => {
-    const next = redoDraftPoint({ points: markPoints, undone: markUndone })
-    setMarkPoints(next.points)
-    setMarkUndone(next.undone)
-  }
+  // --- Região por pontos e edição de zona (maps/useMapRegionEdit.ts) ---
+  const {
+    undoRegionPoint,
+    startRegionForCard,
+    redoRegionPoint,
+    beginRegionEdit,
+    saveRegionPatch,
+    undoRegionEditStep,
+    redoRegionEditStep,
+    deleteRegionEditPoint,
+    cancelRegionEdit,
+    finishRegionEdit,
+    onRegionEditPointerDown,
+    onRegionEditPointerMove,
+    onRegionEditPointerUp,
+    onRegionEdgePointerDown,
+    undoMarkPoint,
+    redoMarkPoint,
+  } = useMapRegionEdit({
+    t,
+    readOnly,
+    activeMap,
+    cardById,
+    cardTypes,
+    pointFromEvent,
+    regionDraft,
+    setRegionDraft,
+    regionUndone,
+    setRegionUndone,
+    setRegionName,
+    setRegionColor,
+    setRegionCardId,
+    setShowRegions,
+    setFogTool,
+    setTerrainKind,
+    setTerrainEraser,
+    setPathStyle,
+    setSelectedStampAsset,
+    setAddPinMode,
+    setPinMenu,
+    setSelectedRegionId,
+    regionEdit,
+    setRegionEdit,
+    regionEditDragPoints,
+    setRegionEditDragPoints,
+    setRegionEditHoverPoint,
+    regionEditDragRef,
+    setRegions,
+    markPoints,
+    markUndone,
+    setMarkPoints,
+    setMarkUndone,
+  })
 
   // Ctrl+Z (ou Cmd+Z) desfaz a última ação no mapa — terreno, balde,
   // marcação ou caminho — mesmo padrão do quadro, ignorando campos de
@@ -1489,386 +1150,56 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     setZoom(1)
   }
 
-  // --- Pins ---
-  const addPin = async (cardId: string) => {
-    if (!activeMap || !pendingPin) return
-    try {
-      const pin = await safeCall(t('maps.pin.addError'), () =>
-        window.atlas.maps.addPin({ mapId: activeMap.id, cardId, x: pendingPin.x, y: pendingPin.y }),
-      )
-      setPins((prev) => [...prev, pin])
-      setPendingPin(null)
-      setAddPinMode(false)
-    } catch {
-      // O safeCall já mostrou o toast de erro.
-    }
-  }
+  // --- Pins e carimbos (maps/useMapPinsStamps.ts) ---
+  const {
+    addPin,
+    removePin,
+    deletePin,
+    onPinPointerDown,
+    onPinPointerMove,
+    onPinPointerUp,
+    onStampPointerDown,
+    onStampPointerMove,
+    onStampPointerUp,
+    selectedStamp,
+    selectedStamps,
+    stampDraft,
+    setStampDraft,
+    commitStampDraft,
+    removeStamp,
+    deleteSelectedStamps,
+  } = useMapPinsStamps({
+    t,
+    askConfirm,
+    activeMap,
+    pendingPin,
+    setPendingPin,
+    setAddPinMode,
+    setPins,
+    cardById,
+    setSelectedPinId,
+    setPinMenu,
+    mapToolActive,
+    regionDraft,
+    regionEdit,
+    fogTool,
+    mapRef,
+    pinClickRef,
+    openNestedMap,
+    onOpenCard,
+    dragPos,
+    setDragPos,
+    stampMultiSelect,
+    selectedStampIds,
+    setSelectedStampIds,
+    stamps,
+    setStamps,
+    setMapUndo,
+  })
 
-  const removePin = async (pin: MapPin) => {
-    const card = cardById.get(pin.cardId)
-    if (!(await askConfirm({ title: t('common.delete'), message: t('maps.pin.removeConfirm', { title: card?.title ?? 'card' }), confirmLabel: t('common.delete') }))) return
-    try {
-      await safeCall(t('maps.pin.removeError'), () => window.atlas.maps.removePin(pin.id))
-      setPins((prev) => prev.filter((p) => p.id !== pin.id))
-      setSelectedPinId(null)
-    } catch {
-      // O safeCall já mostrou o toast de erro.
-    }
-  }
-
-  /**
-   * Apaga o pin sem confirmar de novo (0.3.3): o menu do pin já é a
-   * confirmação — o usuário escolheu "Apagar pin" ali. Usado pelo menu;
-   * o clique direito continua com a confirmação do `removePin`.
-   */
-  const deletePin = async (pin: MapPin) => {
-    try {
-      await safeCall(t('maps.pin.removeError'), () => window.atlas.maps.removePin(pin.id))
-      setPins((prev) => prev.filter((p) => p.id !== pin.id))
-      setSelectedPinId(null)
-      setPinMenu(null)
-    } catch {
-      // O safeCall já mostrou o toast de erro.
-    }
-  }
-
-  const pinDrag = useRef<{ id: string; startX: number; startY: number; origX: number; origY: number; moved: boolean } | null>(null)
-
-  const onPinPointerDown = (e: React.PointerEvent, pin: MapPin) => {
-    if (e.button !== 0) return
-    // Com uma ferramenta de desenho na mão (0.3.6), o clique vai para o
-    // mapa — não abre o menu do pin nem arrasta o pin: a ferramenta age.
-    if (mapToolActive || regionDraft !== null || regionEdit !== null || fogTool) return
-    e.stopPropagation()
-    setPinMenu(null)
-    pinDrag.current = { id: pin.id, startX: e.clientX, startY: e.clientY, origX: pin.x, origY: pin.y, moved: false }
-    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-  }
-
-  const onPinPointerMove = (e: React.PointerEvent, pin: MapPin) => {
-    const drag = pinDrag.current
-    if (!drag || drag.id !== pin.id) return
-    const el = mapRef.current
-    if (!el) return
-    const rect = el.getBoundingClientRect()
-    const dx = (e.clientX - drag.startX) / rect.width
-    const dy = (e.clientY - drag.startY) / rect.height
-    if (Math.abs(e.clientX - drag.startX) + Math.abs(e.clientY - drag.startY) > 4) drag.moved = true
-    if (drag.moved) {
-      setDragPos({
-        id: pin.id,
-        kind: 'pin',
-        x: Math.min(1, Math.max(0, drag.origX + dx)),
-        y: Math.min(1, Math.max(0, drag.origY + dy)),
-      })
-    }
-  }
-
-  const onPinPointerUp = async (e: React.PointerEvent, pin: MapPin) => {
-    const drag = pinDrag.current
-    pinDrag.current = null
-    if (!drag || drag.id !== pin.id) return
-    if (!drag.moved) {
-      // 1 clique mostra o menu (Abrir card / Apagar pin); 2 cliques abrem
-      // o card direto. O menu só abre depois de 250 ms: se o segundo
-      // clique chegar antes, é duplo clique e o menu nem aparece.
-      // Arrastar (moved) nunca abre o menu — só move o pin.
-      const now = Date.now()
-      const last = pinClickRef.current
-      if (last && last.pinId === pin.id && now - last.time < 500) {
-        if (last.timer) clearTimeout(last.timer)
-        pinClickRef.current = null
-        setPinMenu(null)
-        setSelectedPinId(pin.id)
-        setSelectedStampIds([])
-        // Pin com mapa aninhado (0.6.39): 2 cliques entram no mapa.
-        if (pin.targetMapId) openNestedMap(pin)
-        else onOpenCard(pin.cardId)
-        return
-      }
-      pinClickRef.current = {
-        pinId: pin.id,
-        time: now,
-        timer: setTimeout(() => {
-          setSelectedPinId(pin.id)
-          setSelectedStampIds([])
-          setPinMenu({ pinId: pin.id, x: e.clientX, y: e.clientY })
-          pinClickRef.current = null
-        }, 250),
-      }
-      return
-    }
-    const pos = dragPos
-    setDragPos(null)
-    if (!pos) return
-    try {
-      const updated = await safeCall(t('maps.pin.moveError'), () => window.atlas.maps.movePin(pin.id, pos.x, pos.y))
-      setPins((prev) => prev.map((p) => (p.id === updated.id ? updated : p)))
-    } catch {
-      // O safeCall já mostrou o toast de erro.
-    }
-  }
-
-  // --- Carimbos ---
-  const stampDrag = useRef<{ id: string; startX: number; startY: number; origX: number; origY: number; moved: boolean; shift: boolean } | null>(null)
-
-  const onStampPointerDown = (e: React.PointerEvent, stamp: MapStamp) => {
-    if (e.button !== 0) return
-    // Com uma ferramenta de desenho na mão (0.3.6), o clique vai para o
-    // mapa — não arrasta o carimbo: a ferramenta age, mesmo clicando em
-    // cima dele.
-    if (mapToolActive || regionDraft !== null || regionEdit !== null || fogTool) return
-    e.stopPropagation()
-    stampDrag.current = { id: stamp.id, startX: e.clientX, startY: e.clientY, origX: stamp.x, origY: stamp.y, moved: false, shift: e.shiftKey || stampMultiSelect }
-    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-  }
-
-  const onStampPointerMove = (e: React.PointerEvent, stamp: MapStamp) => {
-    const drag = stampDrag.current
-    if (!drag || drag.id !== stamp.id) return
-    const el = mapRef.current
-    if (!el) return
-    const rect = el.getBoundingClientRect()
-    const dx = (e.clientX - drag.startX) / rect.width
-    const dy = (e.clientY - drag.startY) / rect.height
-    if (Math.abs(e.clientX - drag.startX) + Math.abs(e.clientY - drag.startY) > 4) drag.moved = true
-    if (drag.moved) {
-      setDragPos({
-        id: stamp.id,
-        kind: 'stamp',
-        x: Math.min(1, Math.max(0, drag.origX + dx)),
-        y: Math.min(1, Math.max(0, drag.origY + dy)),
-      })
-    }
-  }
-
-  const onStampPointerUp = async (e: React.PointerEvent, stamp: MapStamp) => {
-    const drag = stampDrag.current
-    stampDrag.current = null
-    if (!drag || drag.id !== stamp.id) return
-    if (!drag.moved) {
-      // Clique seleciona só ele; Shift+clique soma/tira da seleção (0.6.20).
-      setSelectedStampIds((prev) => (drag.shift ? toggleStampSelection(prev, stamp.id) : [stamp.id]))
-      setSelectedPinId(null)
-      return
-    }
-    const pos = dragPos
-    setDragPos(null)
-    if (!pos) return
-    try {
-      const updated = await safeCall(t('maps.stamp.moveError'), () =>
-        window.atlas.maps.updateStamp(stamp.id, { x: pos.x, y: pos.y }),
-      )
-      setStamps((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))
-      // Mover entra no Ctrl+Z (0.6.20): desfazer volta à posição de antes.
-      setMapUndo((prev) => [...prev.slice(-19), { kind: 'stamp-update', stamp }])
-    } catch {
-      // O safeCall já mostrou o toast de erro.
-    }
-  }
-
-    // O painel de tamanho/rotação é de um carimbo só; vários selecionados
-  // ganham o painel de apagar juntos (0.6.20).
-  const selectedStamp = selectedStampIds.length === 1 ? (stamps.find((s) => s.id === selectedStampIds[0]) ?? null) : null
-  const selectedStamps = stamps.filter((s) => selectedStampIds.includes(s.id))
-  // Rascunho local de escala/rotação: grava no banco ao soltar o slider.
-  const [stampDraft, setStampDraft] = useState<{ scale: number; rotation: number } | null>(null)
-  useEffect(() => {
-    setStampDraft(selectedStamp ? { scale: selectedStamp.scale, rotation: selectedStamp.rotation } : null)
-  }, [selectedStamp?.id]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const commitStampDraft = async () => {
-    if (!selectedStamp || !stampDraft) return
-    if (stampDraft.scale === selectedStamp.scale && stampDraft.rotation === selectedStamp.rotation) return
-    try {
-      const before = selectedStamp
-      const updated = await safeCall(t('maps.stamp.adjustError'), () =>
-        window.atlas.maps.updateStamp(selectedStamp.id, { scale: stampDraft.scale, rotation: stampDraft.rotation }),
-      )
-      setStamps((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))
-      // Ajustar tamanho/rotação entra no Ctrl+Z (0.6.20).
-      setMapUndo((prev) => [...prev.slice(-19), { kind: 'stamp-update', stamp: before }])
-    } catch {
-      // O safeCall já mostrou o toast de erro.
-    }
-  }
-
-  const removeStamp = async (stamp: MapStamp) => {
-    if (!(await askConfirm({ title: t('common.delete'), message: t('maps.stamp.removeConfirm'), confirmLabel: t('common.delete') }))) return
-    try {
-      await safeCall(t('maps.stamp.removeError'), () => window.atlas.maps.removeStamp(stamp.id))
-      setStamps((prev) => prev.filter((s) => s.id !== stamp.id))
-      setSelectedStampIds((prev) => prev.filter((id) => id !== stamp.id))
-      // Apagar entra no Ctrl+Z (0.6.20): desfazer traz o carimbo de volta.
-      setMapUndo((prev) => [...prev.slice(-19), { kind: 'stamp-remove', stamps: [stamp] }])
-    } catch {
-      // O safeCall já mostrou o toast de erro.
-    }
-  }
-
-  /**
-   * Apaga todos os carimbos selecionados de uma vez (0.6.20) — Delete,
-   * Backspace ou o botão do painel. Sem confirmação: um Ctrl+Z traz
-   * todos de volta, então apagar sem querer tem conserto.
-   */
-  const deleteSelectedStamps = async () => {
-    const targets = selectedStamps
-    if (targets.length === 0) return
-    try {
-      for (const stamp of targets) {
-        await safeCall(t('maps.stamp.removeError'), () => window.atlas.maps.removeStamp(stamp.id))
-      }
-      const gone = new Set(targets.map((s) => s.id))
-      setStamps((prev) => prev.filter((s) => !gone.has(s.id)))
-      setSelectedStampIds([])
-      setMapUndo((prev) => [...prev.slice(-19), { kind: 'stamp-remove', stamps: targets }])
-    } catch {
-      // O safeCall já mostrou o toast de erro.
-    }
-  }
-
-  // --- Exportar PNG ---
-  const exportPng = async () => {
-    if (!activeMap) return
-    const canvas = document.createElement('canvas')
-    canvas.width = activeMap.width
-    canvas.height = activeMap.height
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-
-    const loadImage = async (url: string): Promise<HTMLImageElement> => {
-      const res = await fetch(url)
-      const blob = await res.blob()
-      const objectUrl = URL.createObjectURL(blob)
-      try {
-        const img = new Image()
-        await new Promise<void>((resolve, reject) => {
-          img.onload = () => resolve()
-          img.onerror = () => reject(new Error('image-load-failed'))
-          img.src = objectUrl
-        })
-        return img
-      } finally {
-        URL.revokeObjectURL(objectUrl)
-      }
-    }
-
-    let backgroundFailed = false
-    if (activeMap.kind === 'drawn') {
-      const gradient = ctx.createRadialGradient(
-        activeMap.width / 2, activeMap.height / 2, 100,
-        activeMap.width / 2, activeMap.height / 2, Math.max(activeMap.width, activeMap.height) / 1.4,
-      )
-      gradient.addColorStop(0, '#f0e4c4')
-      gradient.addColorStop(1, '#e2d0a5')
-      ctx.fillStyle = gradient
-      ctx.fillRect(0, 0, activeMap.width, activeMap.height)
-    } else if (backgroundMedia) {
-      try {
-        const img = await loadImage(mediaUrl(backgroundMedia.filePath))
-        ctx.drawImage(img, 0, 0, activeMap.width, activeMap.height)
-      } catch {
-        backgroundFailed = true
-        ctx.fillStyle = '#e9dcbd'
-        ctx.fillRect(0, 0, activeMap.width, activeMap.height)
-      }
-    } else {
-      ctx.fillStyle = '#e9dcbd'
-      ctx.fillRect(0, 0, activeMap.width, activeMap.height)
-    }
-
-    // Terrenos (0.3.3): a grade, com bordas nas divisões — o mesmo desenho
-    // da tela, para o PNG sair igual ao que se vê no mapa.
-    if (activeMap.kind === 'drawn' && terrainGrid) {
-      drawTerrainGrid(ctx, terrainGrid, activeMap.width, activeMap.height)
-    }
-
-    // Caminhos (0.3.4): o mesmo desenho da tela.
-    for (const path of paths) {
-      drawMapPath(ctx, path, activeMap.width, activeMap.height)
-    }
-
-    for (const stamp of stamps) {
-      try {
-        const img = await loadImage(stampUrl(stamp.asset))
-        const size = 120 * stamp.scale
-        ctx.save()
-        ctx.translate(stamp.x * activeMap.width, stamp.y * activeMap.height)
-        ctx.rotate((stamp.rotation * Math.PI) / 180)
-        ctx.scale(stamp.flip ? -1 : 1, 1)
-        ctx.drawImage(img, -size / 2, -size / 2, size, size)
-        ctx.restore()
-      } catch {
-        // Carimbo que falhou não bloqueia a exportação.
-      }
-    }
-
-    for (const pin of pins) {
-      const card = cardById.get(pin.cardId)
-      const cx = pin.x * activeMap.width
-      const cy = pin.y * activeMap.height
-      // Capa do card dentro do círculo (0.3.3); sem capa, a letra inicial.
-      const cover = card?.coverMediaId ? mediaById.get(card.coverMediaId) : undefined
-      let coverImg: HTMLImageElement | null = null
-      const coverSrc =
-        cover && cover.type !== 'video'
-          ? mediaUrl(cover.filePath)
-          : card
-            ? cardBaseImagePath(cardTypes.find((ty) => ty.id === card.typeId))
-            : null
-      if (coverSrc) {
-        try {
-          coverImg = await loadImage(coverSrc)
-        } catch {
-          coverImg = null
-        }
-      }
-      ctx.save()
-      ctx.beginPath()
-      ctx.arc(cx, cy, 16, 0, Math.PI * 2)
-      if (coverImg) {
-        ctx.clip()
-        const s = Math.min(coverImg.width, coverImg.height)
-        ctx.drawImage(coverImg, (coverImg.width - s) / 2, (coverImg.height - s) / 2, s, s, cx - 16, cy - 16, 32, 32)
-      } else {
-        ctx.fillStyle = '#b3541e'
-        ctx.fill()
-        ctx.fillStyle = '#fff'
-        ctx.font = 'bold 16px serif'
-        ctx.textAlign = 'center'
-        ctx.textBaseline = 'middle'
-        ctx.fillText(card?.title.trim().charAt(0).toUpperCase() ?? '?', cx, cy + 1)
-      }
-      ctx.restore()
-      ctx.beginPath()
-      ctx.arc(cx, cy, 16, 0, Math.PI * 2)
-      ctx.lineWidth = 2
-      ctx.strokeStyle = '#fff'
-      ctx.stroke()
-      if (card) {
-        ctx.font = '14px sans-serif'
-        ctx.textAlign = 'left'
-        ctx.fillStyle = '#3a2f1d'
-        ctx.fillText(card.title, cx + 22, cy + 5)
-      }
-    }
-
-    canvas.toBlob((blob) => {
-      if (!blob) {
-        useUi.getState().showToast(t('maps.export.pngError'))
-        return
-      }
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `${activeMap.name.replace(/[\\/:*?"<>|]/g, '_') || t('maps.export.defaultName')}.png`
-      a.click()
-      URL.revokeObjectURL(url)
-      useUi.getState().showToast(
-        backgroundFailed ? t('maps.export.pngNoBackground') : t('maps.export.pngOk'),
-      )
-    }, 'image/png')
-  }
+  // --- Exportar PNG (maps/mapExport.ts) ---
+  const exportPng = () =>
+    exportMapPng({ t, activeMap, backgroundMedia, terrainGrid, paths, stamps, pins, cardById, mediaById, cardTypes })
 
   const pinPos = (pin: MapPin) =>
     dragPos?.kind === 'pin' && dragPos.id === pin.id ? { x: dragPos.x, y: dragPos.y } : { x: pin.x, y: pin.y }
@@ -2051,356 +1382,76 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
           )}
         </div>
 
-        {/* Paleta de carimbos (só em mapa desenhado) — seção recolhível
-            (0.3.3): a grade de carimbos tem altura máxima e rola por conta
-            própria, e a seção inteira recolhe, para os terrenos abaixo
-            nunca ficarem inacessíveis. */}
-        {activeMap?.kind === 'drawn' && (
-          <div className="flex flex-col gap-2 border-t border-line pt-3">
-            <button
-              className="flex items-center justify-between text-sm font-medium"
-              onClick={() => setStampsOpen(!stampsOpen)}
-              aria-expanded={stampsOpen}
-              aria-label={stampsOpen ? t('maps.stamps.collapse') : t('maps.stamps.expand')}
-            >
-              <span>{t('maps.stamps.title')}</span>
-              <span aria-hidden>{stampsOpen ? '▾' : '▸'}</span>
-            </button>
-            {stampsOpen && (
-              <>
-                <div className="flex flex-wrap gap-1">
-                  {MAP_STAMP_CATEGORIES.map((cat) => (
-                    <button
-                      key={cat.id}
-                      className={`rounded-full px-2 py-1 text-xs ${stampCategory === cat.id ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
-                      onClick={() => setStampCategory(cat.id)}
-                    >
-                      {stampCategoryLabel(locale, cat.id)}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  className={`self-start rounded-full px-3 py-1.5 text-xs ${stampMultiSelect ? 'bg-accent font-medium text-accent-ink' : 'bg-raised text-muted hover:text-ink'}`}
-                  aria-pressed={stampMultiSelect}
-                  data-stamp-select-many
-                  onClick={() => setStampMultiSelect((v) => !v)}
-                >
-                  {t('maps.stamps.selectMany')}
-                </button>
-                {stampMultiSelect && <p className="text-xs text-muted">{t('maps.stamps.selectManyHint')}</p>}
-                <div className="grid max-h-72 grid-cols-3 content-start gap-1 overflow-y-auto pr-1">
-                  {MAP_STAMP_CATEGORIES.find((c) => c.id === stampCategory)?.files.map((file) => {
-                    const asset = `${stampCategory}/${file}`
-                    return (
-                      <button
-                        key={file}
-                        data-stamp-thumb
-                        className={`rounded-lg border p-1 ${
-                          selectedStampAsset === asset
-                            ? 'border-accent ring-2 ring-accent'
-                            : 'border-[#cbb98f] hover:border-accent'
-                        }`}
-                        style={{ background: 'linear-gradient(160deg, #f3e8cb, #e7d7ae)' }}
-                        title={file}
-                        onClick={() => {
-                          setSelectedStampAsset(selectedStampAsset === asset ? null : asset)
-                          setAddPinMode(false)
-                          setPendingPin(null)
-                          setTerrainKind(null)
-                          setTerrainEraser(false)
-                        }}
-                      >
-                        <img src={stampUrl(asset)} alt={file} className="h-12 w-full object-contain" loading="lazy" />
-                      </button>
-                    )
-                  })}
-                </div>
-                {selectedStampAsset && (
-                  <div className="flex flex-col gap-2 rounded-lg border border-line bg-panel p-2">
-                    <p className="text-xs text-muted">{t('maps.stamps.selectedHint')}</p>
-                    <label className="flex items-center gap-2 text-xs">
-                      {t('maps.stampBrush.size')}
-                      <input
-                        type="range"
-                        min={0.5}
-                        max={2.5}
-                        step={0.1}
-                        value={stampBrushScale}
-                        onChange={(e) => setStampBrushScale(Number(e.target.value))}
-                        aria-label={t('maps.stampBrush.sizeAria')}
-                      />
-                      <span className="w-8 text-xs text-muted">{stampBrushScale.toFixed(1)}×</span>
-                    </label>
-                    <label className="flex items-center gap-2 text-xs">
-                      {t('maps.stampBrush.rotation')}
-                      <input
-                        type="range"
-                        min={-180}
-                        max={180}
-                        step={1}
-                        value={stampBrushRotation}
-                        onChange={(e) => setStampBrushRotation(Number(e.target.value))}
-                        aria-label={t('maps.stampBrush.rotationAria')}
-                      />
-                      <span className="w-10 text-xs text-muted">{stampBrushRotation}°</span>
-                    </label>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        )}
+        <StampPalettePanel
+          t={t}
+          locale={locale}
+          activeMap={activeMap}
+          stampsOpen={stampsOpen}
+          setStampsOpen={setStampsOpen}
+          stampCategory={stampCategory}
+          setStampCategory={setStampCategory}
+          stampMultiSelect={stampMultiSelect}
+          setStampMultiSelect={setStampMultiSelect}
+          selectedStampAsset={selectedStampAsset}
+          setSelectedStampAsset={setSelectedStampAsset}
+          stampBrushScale={stampBrushScale}
+          setStampBrushScale={setStampBrushScale}
+          stampBrushRotation={stampBrushRotation}
+          setStampBrushRotation={setStampBrushRotation}
+          setAddPinMode={setAddPinMode}
+          setPendingPin={setPendingPin}
+          setTerrainKind={setTerrainKind}
+          setTerrainEraser={setTerrainEraser}
+        />
 
-        {/* Pincel de terreno (só em mapa desenhado, 0.3.3) — seção recolhível. */}
-        {activeMap?.kind === 'drawn' && (
-          <div className="flex flex-col gap-2 border-t border-line pt-3">
-            <button
-              className="flex items-center justify-between text-sm font-medium"
-              onClick={() => setTerrainOpen(!terrainOpen)}
-              aria-expanded={terrainOpen}
-              aria-label={terrainOpen ? t('maps.terrain.collapse') : t('maps.terrain.expand')}
-            >
-              <span>{t('maps.terrain.title')}</span>
-              <span aria-hidden>{terrainOpen ? '▾' : '▸'}</span>
-            </button>
-            {terrainOpen && (
-              <>
-                <p className="text-xs text-muted">{t('maps.terrain.hint')}</p>
-                <div className="flex flex-wrap gap-1">
-                  {TERRAIN_KINDS.map((tk) => (
-                    <button
-                      key={tk.kind}
-                      className={`flex items-center gap-1.5 rounded-full px-2 py-1 text-xs ${
-                        terrainKind === tk.kind ? 'bg-accent text-accent-ink' : 'bg-raised'
-                      }`}
-                      aria-pressed={terrainKind === tk.kind}
-                      aria-label={t('maps.terrain.paintAria', { terrain: terrainLabel(locale, tk.kind) })}
-                      onClick={() => {
-                        setTerrainKind(terrainKind === tk.kind ? null : tk.kind)
-                        setTerrainEraser(false)
-                        setSelectedStampAsset(null)
-                        setAddPinMode(false)
-                        setPendingPin(null)
-                      }}
-                    >
-                      <span
-                        className="inline-block h-3 w-3 rounded-full border border-line"
-                        style={{ backgroundColor: tk.color }}
-                        aria-hidden
-                      />
-                      {terrainLabel(locale, tk.kind)}
-                    </button>
-                  ))}
-                  <button
-                    className={`rounded-full px-2 py-1 text-xs ${terrainEraser ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
-                    aria-pressed={terrainEraser}
-                    aria-label={t('maps.terrain.eraserAria')}
-                    onClick={() => {
-                      setTerrainEraser(!terrainEraser)
-                      setTerrainKind(null)
-                      setSelectedStampAsset(null)
-                      setAddPinMode(false)
-                      setPendingPin(null)
-                    }}
-                  >
-                    {t('maps.terrain.eraser')}
-                  </button>
-                </div>
-                <label className="flex items-center gap-2 text-xs text-muted">
-                  {t('maps.terrain.brushSize')}
-                  <input
-                    type="range"
-                    min={10}
-                    max={240}
-                    step={5}
-                    value={brushPx}
-                    onChange={(e) => setBrushPx(Number(e.target.value))}
-                    aria-label={t('maps.terrain.brushSizeAria')}
-                  />
-                  <span className="w-10 text-xs">{brushPx}px</span>
-                </label>
-                {/* Ferramentas de terreno (0.3.4): pincel, balde e marcação. */}
-                <div className="flex flex-wrap gap-1" role="group" aria-label={t('maps.terrain.tool')}>
-                  {(
-                    [
-                      ['brush', t('maps.terrain.tool.brush')],
-                      ['bucket', t('maps.terrain.tool.bucket')],
-                      ['mark', t('maps.terrain.tool.mark')],
-                    ] as const
-                  ).map(([tool, label]) => (
-                    <button
-                      key={tool}
-                      className={`rounded-full px-2 py-1 text-xs ${terrainTool === tool ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
-                      aria-pressed={terrainTool === tool}
-                      aria-label={t('maps.terrain.toolAria', { label })}
-                      onClick={() => {
-                        setTerrainTool(tool)
-                        setMarkPoints([])
-                        setMarkUndone([])
-                        setSelectedStampAsset(null)
-                        setAddPinMode(false)
-                        setPendingPin(null)
-                        setPathStyle(null)
-                        // Marcação e balde sem terreno escolhido ficavam
-                        // mudos (0.3.6): o usuário clicava na ferramenta,
-                        // clicava no mapa e nada acontecia. Sem terreno e
-                        // sem borracha, a ferramenta já nasce com Terra.
-                        if ((tool === 'bucket' || tool === 'mark') && !terrainKind && !terrainEraser) {
-                          setTerrainKind('terra')
-                        }
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-                {terrainTool === 'mark' && (
-                  <div className="flex flex-wrap gap-1" role="group" aria-label={t('maps.mark.shape')}>
-                    {(
-                      [
-                        ['polygon', t('maps.mark.polygon')],
-                        ['rect', t('maps.mark.rect')],
-                        ['circle', t('maps.mark.circle')],
-                      ] as const
-                    ).map(([shape, label]) => (
-                      <button
-                        key={shape}
-                        className={`rounded-full px-2 py-1 text-xs ${markShape === shape ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
-                        aria-pressed={markShape === shape}
-                        aria-label={t('maps.mark.shapeAria', { label })}
-                        onClick={() => {
-                          setMarkShape(shape)
-                          setMarkPoints([])
-                          setMarkUndone([])
-                        }}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {terrainTool === 'bucket' && (
-                  <p className="text-xs text-muted">{t('maps.bucket.hint', { terrain: areaTerrainLabel })}</p>
-                )}
-                {terrainTool === 'mark' && markShape === 'polygon' && (
-                  <p className="text-xs text-muted">{t('maps.mark.polygonHint', { terrain: areaTerrainLabel })}</p>
-                )}
-                {terrainTool === 'mark' && markShape !== 'polygon' && (
-                  <p className="text-xs text-muted">
-                    {t('maps.mark.shapeHint', {
-                      shape: markShape === 'rect' ? t('maps.mark.rect') : t('maps.mark.circle'),
-                      terrain: areaTerrainLabel,
-                    })}
-                  </p>
-                )}
-                {terrainTool === 'mark' && (markPoints.length > 0 || markUndone.length > 0) && (
-                  <div className="flex flex-wrap gap-1">
-                    <button
-                      className="rounded-full bg-raised px-2 py-1 text-xs disabled:opacity-50"
-                      disabled={markPoints.length === 0}
-                      onClick={undoMarkPoint}
-                    >
-                      {t('maps.mark.undoPoint')}
-                    </button>
-                    <button
-                      className="rounded-full bg-raised px-2 py-1 text-xs disabled:opacity-50"
-                      disabled={markUndone.length === 0}
-                      onClick={redoMarkPoint}
-                    >
-                      {t('maps.mark.redoPoint')}
-                    </button>
-                  </div>
-                )}
-                <button
-                  className="self-start rounded bg-raised px-3 py-1.5 text-sm disabled:opacity-50"
-                  disabled={mapUndo.length === 0}
-                  onClick={() => void undoMap()}
-                >
-                  {t('maps.terrain.undo')}
-                </button>
-                {terrainKind && (
-                  <p className="text-xs text-muted">
-                    {t('maps.terrain.painting', { terrain: terrainKind ? terrainLabel(locale, terrainKind) : '' })}
-                  </p>
-                )}
-                {terrainEraser && (
-                  <p className="text-xs text-muted">{t('maps.terrain.eraserActive')}</p>
-                )}
-              </>
-            )}
-          </div>
-        )}
+        <TerrainPanel
+          t={t}
+          locale={locale}
+          activeMap={activeMap}
+          terrainOpen={terrainOpen}
+          setTerrainOpen={setTerrainOpen}
+          terrainKind={terrainKind}
+          setTerrainKind={setTerrainKind}
+          terrainEraser={terrainEraser}
+          setTerrainEraser={setTerrainEraser}
+          brushPx={brushPx}
+          setBrushPx={setBrushPx}
+          terrainTool={terrainTool}
+          setTerrainTool={setTerrainTool}
+          markShape={markShape}
+          setMarkShape={setMarkShape}
+          markPoints={markPoints}
+          markUndone={markUndone}
+          areaTerrainLabel={areaTerrainLabel}
+          undoMarkPoint={undoMarkPoint}
+          redoMarkPoint={redoMarkPoint}
+          mapUndo={mapUndo}
+          undoMap={undoMap}
+          setSelectedStampAsset={setSelectedStampAsset}
+          setAddPinMode={setAddPinMode}
+          setPendingPin={setPendingPin}
+          setMarkPoints={setMarkPoints}
+          setMarkUndone={setMarkUndone}
+          setPathStyle={setPathStyle}
+        />
 
-        {/* Caminhos (0.3.4): traçados à mão livre, em mapas desenhados e de imagem. */}
-        {activeMap && (
-          <div className="flex flex-col gap-2 border-t border-line pt-3">
-            <p className="text-sm font-medium">{t('maps.paths.title')}</p>
-            <p className="text-xs text-muted">{t('maps.paths.hint')}</p>
-            <div className="flex flex-wrap gap-1" role="group" aria-label={t('maps.paths.style')}>
-              {PATH_STYLES.map((s) => (
-                <button
-                  key={s.id}
-                  className={`rounded-full px-2 py-1 text-xs ${pathStyle === s.id ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
-                  aria-pressed={pathStyle === s.id}
-                  aria-label={t('maps.pathStyle.draw', { label: t(`maps.pathStyle.${s.id}`) })}
-                  title={t(`maps.pathStyle.${s.id}.hint`)}
-                  onClick={() => {
-                    setPathStyle(pathStyle === s.id ? null : s.id)
-                    setAddPinMode(false)
-                    setPendingPin(null)
-                    setSelectedStampAsset(null)
-                    setTerrainKind(null)
-                    setTerrainEraser(false)
-                  }}
-                >
-                  {t(`maps.pathStyle.${s.id}`)}
-                </button>
-              ))}
-            </div>
-            {pathStyle && (
-              <label className="flex items-center gap-2 text-xs text-muted">
-                {t('maps.path.width')}
-                <input
-                  type="range"
-                  min={2}
-                  max={20}
-                  step={1}
-                  value={pathWidth}
-                  onChange={(e) => setPathWidth(Number(e.target.value))}
-                  aria-label={t('maps.path.widthAria')}
-                />
-                <span className="w-8 text-xs">{pathWidth}px</span>
-              </label>
-            )}
-            {paths.length > 0 && (
-              <ul className="flex max-h-32 flex-col gap-1 overflow-y-auto" aria-label={t('maps.paths.list')}>
-                {paths.map((p) => (
-                  <li
-                    key={p.id}
-                    className={`flex items-center justify-between gap-2 rounded px-2 py-1 text-xs ${
-                      selectedPathId === p.id ? 'bg-accent text-accent-ink' : 'bg-raised'
-                    }`}
-                  >
-                    <button
-                      className="min-w-0 flex-1 truncate text-left"
-                      onClick={() => setSelectedPathId(selectedPathId === p.id ? null : p.id)}
-                      aria-label={t('maps.path.select', { label: t(`maps.pathStyle.${p.style}`) })}
-                    >
-                      {t(p.points.length === 1 ? 'maps.path.points.one' : 'maps.path.points.other', { label: t(`maps.pathStyle.${p.style}`), count: p.points.length })}
-                    </button>
-                    <button
-                      className="shrink-0 rounded px-1 text-danger hover:underline"
-                      onClick={() => void deletePath(p)}
-                      aria-label={t('maps.path.delete', { label: t(`maps.pathStyle.${p.style}`) })}
-                    >
-                      {t('common.delete')}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
+        <PathsPanel
+          t={t}
+          activeMap={activeMap}
+          pathStyle={pathStyle}
+          setPathStyle={setPathStyle}
+          pathWidth={pathWidth}
+          setPathWidth={setPathWidth}
+          paths={paths}
+          selectedPathId={selectedPathId}
+          setSelectedPathId={setSelectedPathId}
+          deletePath={deletePath}
+          setAddPinMode={setAddPinMode}
+          setPendingPin={setPendingPin}
+          setSelectedStampAsset={setSelectedStampAsset}
+          setTerrainKind={setTerrainKind}
+          setTerrainEraser={setTerrainEraser}
+        />
       </aside>
 
       {/* Área do canvas */}
@@ -2485,161 +1536,25 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
               </nav>
             )}
 
-            {/* Tamanho do mapa, régua e tempo de viagem (0.6.47) */}
-            {effectiveScale && (() => {
-              const aspect = activeMap.height / activeMap.width
-              const distance = measureDistance(measurePoints, effectiveScale, aspect)
-              const times = travelTimes(distance, effectiveScale)
-              const unitLabel = mapScaleUnitLabel(effectiveScale, locale)
-              const numberField = (
-                label: string,
-                value: string,
-                onChange: (v: string) => void,
-                dataAttr: string,
-              ) => (
-                <label className="flex items-center gap-1.5">
-                  {label}
-                  <input
-                    type="number"
-                    min={0}
-                    step="any"
-                    className="w-20 rounded bg-raised px-2 py-1.5 outline-none disabled:opacity-60"
-                    value={value}
-                    disabled={readOnly}
-                    aria-label={label}
-                    {...{ [dataAttr]: true }}
-                    onChange={(e) => onChange(e.target.value)}
-                    onBlur={commitScaleDraft}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-                    }}
-                  />
-                </label>
-              )
-              return (
-                <div data-map-scale-panel className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-3 py-2 text-sm">
-                  <span className="font-medium">{t('maps.scale.title')}</span>
-                  {numberField(t('maps.scale.width'), scaleDraft.width, (v) => setScaleDraft({ ...scaleDraft, width: v }), 'data-scale-width')}
-                  <select
-                    className="rounded bg-raised px-2 py-1.5 outline-none disabled:opacity-60"
-                    value={effectiveScale.unit}
-                    disabled={readOnly}
-                    aria-label={t('maps.scale.unit')}
-                    data-scale-unit
-                    onChange={(e) => changeScaleUnit(e.target.value as MapScaleUnit)}
-                  >
-                    <option value="km">{t('maps.scale.unit.km')}</option>
-                    <option value="leagues">{t('maps.scale.unit.leagues')}</option>
-                    <option value="miles">{t('maps.scale.unit.miles')}</option>
-                    <option value="custom">{t('maps.scale.unit.custom')}</option>
-                  </select>
-                  {effectiveScale.unit === 'custom' && (
-                    <input
-                      className="w-44 rounded bg-raised px-2 py-1.5 outline-none disabled:opacity-60"
-                      value={scaleDraft.unitName}
-                      disabled={readOnly}
-                      placeholder={t('maps.scale.unitNamePlaceholder')}
-                      aria-label={t('maps.scale.unitName')}
-                      data-scale-unit-name
-                      onChange={(e) => setScaleDraft({ ...scaleDraft, unitName: e.target.value })}
-                      onBlur={commitScaleDraft}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-                      }}
-                    />
-                  )}
-                  <span className="mx-1 h-5 w-px bg-line" aria-hidden />
-                  <button
-                    className={`rounded px-3 py-1.5 ${measureMode === 'ruler' ? 'bg-accent text-accent-ink' : 'bg-raised hover:text-accent'}`}
-                    aria-pressed={measureMode === 'ruler'}
-                    data-scale-ruler
-                    onClick={toggleRuler}
-                  >
-                    {t('maps.scale.ruler')}
-                  </button>
-                  {!readOnly && (
-                    <button
-                      className={`rounded px-3 py-1.5 ${measureMode === 'calibrate' ? 'bg-accent text-accent-ink' : 'bg-raised hover:text-accent'}`}
-                      aria-pressed={measureMode === 'calibrate'}
-                      data-scale-calibrate
-                      onClick={toggleCalibrate}
-                    >
-                      {t('maps.scale.calibrate')}
-                    </button>
-                  )}
-                  <button
-                    className="rounded bg-raised px-3 py-1.5 disabled:opacity-50"
-                    disabled={measurePoints.length === 0}
-                    data-scale-clear
-                    onClick={() => setMeasurePoints([])}
-                  >
-                    {t('maps.scale.clear')}
-                  </button>
-                  {measureMode === 'calibrate' && measurePoints.length === 2 && (
-                    <span className="flex items-center gap-1.5">
-                      <label className="flex items-center gap-1.5">
-                        {t('maps.scale.calibrateKnown')}
-                        <input
-                          type="number"
-                          min={0}
-                          step="any"
-                          className="w-20 rounded bg-raised px-2 py-1.5 outline-none"
-                          value={calibrateKnown}
-                          aria-label={t('maps.scale.calibrateKnown')}
-                          data-scale-calibrate-known
-                          onChange={(e) => setCalibrateKnown(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') applyCalibration()
-                          }}
-                        />
-                        {unitLabel}
-                      </label>
-                      <button
-                        className="rounded bg-accent px-3 py-1.5 text-accent-ink disabled:opacity-50"
-                        disabled={!(Number(calibrateKnown.replace(',', '.')) > 0)}
-                        data-scale-calibrate-apply
-                        onClick={applyCalibration}
-                      >
-                        {t('maps.scale.calibrateApply')}
-                      </button>
-                    </span>
-                  )}
-                  <span className="w-full text-xs text-muted">
-                    {measureMode === 'calibrate'
-                      ? t('maps.scale.calibrateHint')
-                      : measureMode === 'ruler'
-                        ? t('maps.scale.rulerHint')
-                        : readOnly
-                          ? t('maps.scale.readOnlyHint')
-                          : t('maps.scale.widthHint')}
-                  </span>
-                  <span className="flex w-full flex-wrap items-center gap-x-4 gap-y-1">
-                    <span className="font-medium">{t('maps.scale.travel')}</span>
-                    {numberField(t('maps.scale.walk'), scaleDraft.walk, (v) => setScaleDraft({ ...scaleDraft, walk: v }), 'data-scale-walk')}
-                    {numberField(t('maps.scale.horse'), scaleDraft.horse, (v) => setScaleDraft({ ...scaleDraft, horse: v }), 'data-scale-horse')}
-                    {numberField(t('maps.scale.boatCart'), scaleDraft.boat, (v) => setScaleDraft({ ...scaleDraft, boat: v }), 'data-scale-boat')}
-                    <span className="text-xs text-muted">{t('maps.scale.speedHint', { unit: unitLabel })}</span>
-                  </span>
-                  {measurePoints.length >= 2 && (
-                    <span className="flex w-full flex-wrap items-center gap-x-4 gap-y-1" data-measure-result>
-                      <span className="font-medium">
-                        {t('maps.scale.distance')}:{' '}
-                        <span data-measure-distance>{formatDistance(distance, effectiveScale, locale)}</span>
-                      </span>
-                      <span>
-                        {t('maps.scale.walk')}: <span data-travel-walk>{formatTravelTime(times.walkDays, locale)}</span>
-                      </span>
-                      <span>
-                        {t('maps.scale.horse')}: <span data-travel-horse>{formatTravelTime(times.horseDays, locale)}</span>
-                      </span>
-                      <span>
-                        {t('maps.scale.boatCart')}: <span data-travel-boat>{formatTravelTime(times.boatCartDays, locale)}</span>
-                      </span>
-                    </span>
-                  )}
-                </div>
-              )
-            })()}
+            <MapScalePanel
+              t={t}
+              locale={locale}
+              readOnly={readOnly}
+              activeMap={activeMap}
+              effectiveScale={effectiveScale}
+              scaleDraft={scaleDraft}
+              setScaleDraft={setScaleDraft}
+              commitScaleDraft={commitScaleDraft}
+              changeScaleUnit={changeScaleUnit}
+              measureMode={measureMode}
+              measurePoints={measurePoints}
+              setMeasurePoints={setMeasurePoints}
+              calibrateKnown={calibrateKnown}
+              setCalibrateKnown={setCalibrateKnown}
+              toggleRuler={toggleRuler}
+              toggleCalibrate={toggleCalibrate}
+              applyCalibration={applyCalibration}
+            />
 
             {/* Regiões e névoa (0.6.39) */}
             <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-panel px-3 py-2 text-sm">
