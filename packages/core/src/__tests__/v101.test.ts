@@ -48,7 +48,7 @@ describe('1.0.1 — botão + Card em todas as visões dos Cards', () => {
     expect(list).toContain('hideCreateButton')
     expect(list).toContain('{!hideCreateButton && <CreateCardButton')
     const app = readSource('apps/desktop/src/renderer/src/App.tsx')
-    expect(app).toContain('<CardsSection>{cardsSplit(true)}</CardsSection>')
+    expect(app).toContain('<CardsSection selectedTag={selectedTag} openTagsSignal={openTagsSignal}>{cardsSplit(true)}</CardsSection>')
     expect(app).toContain('cardsSplit(false)')
     expect(app).toContain('<CardList hideCreateButton={inCardsSection} />')
   })
@@ -68,16 +68,16 @@ describe('1.0.1 — botão + Card em todas as visões dos Cards', () => {
     expect(translate('en', 'tutorial.step.3.text')).toContain('+ Card button sits at the top of the section')
   })
 
-  it('versão raiz 1.0.1', () => {
+  it('versão raiz 1.0.6', () => {
     const pkg = JSON.parse(readSource('package.json')) as { version: string }
     const lock = JSON.parse(readSource('package-lock.json')) as {
       version: string
       packages: Record<string, { version: string }>
     }
-    expect(pkg.version).toBe('1.0.1')
-    expect(lock.version).toBe('1.0.1')
-    expect(lock.packages[''].version).toBe('1.0.1')
+    expect(pkg.version).toBe('1.0.6')
+    expect(lock.version).toBe('1.0.6')
+    expect(lock.packages[''].version).toBe('1.0.6')
     expect(readSource('CHANGELOG.md')).toContain('## 1.0.1')
-    expect(readSource('README.md')).toContain('Versão atual: **1.0.1**')
+    expect(readSource('README.md')).toContain('Versão atual: **1.0.6**')
   })
 })

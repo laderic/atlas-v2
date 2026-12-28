@@ -24,7 +24,7 @@ describe('0.6.51 — Cards só com cards, Galeria sem aba própria', () => {
     const nav = readSource('apps/desktop/src/renderer/src/components/IconNav.tsx')
     expect(nav).not.toContain("id: 'galeria'")
     expect(nav).not.toContain('nav.galeria')
-    expect(nav).toContain("id: 'biblioteca'")
+    expect(nav).toContain("id: 'arquivos'")
     expect(nav).toContain("id: 'cards'")
     expect(nav).toContain("id: 'mundos'")
   })

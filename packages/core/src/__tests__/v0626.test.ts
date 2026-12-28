@@ -44,8 +44,8 @@ describe('0.6.26 — tutorial com as coisas novas, pt/en', () => {
   })
 
   it('Documentos e Dados entraram, com Assimilação e histórico', () => {
-    expect(translate('pt-BR', 'tutorial.step.20.title')).toBe('Documentos')
-    expect(translate('en', 'tutorial.step.20.title')).toBe('Documents')
+    expect(translate('pt-BR', 'tutorial.step.20.title')).toBe('Arquivos')
+    expect(translate('en', 'tutorial.step.20.title')).toBe('Files')
     expect(stepText('pt-BR', 20)).toContain('Ctrl+C')
     expect(stepText('en', 20)).toContain('Ctrl+C')
     expect(stepText('pt-BR', 21)).toContain('bolinha flutuante')
@@ -66,7 +66,7 @@ describe('0.6.26 — tutorial com as coisas novas, pt/en', () => {
       join(ROOT, 'apps/desktop/src/renderer/src/components/Tutorial.tsx'),
       'utf8',
     )
-    expect(src).toContain("step(20, 'documentos', 'documentos')")
+    expect(src).toContain("step(20, 'arquivos:documentos', 'arquivos')")
     expect(src).toContain("step(21, 'mesa:dados', 'mesa')")
     expect(src).toContain("step(22, 'mesa:dados', 'mesa')")
     expect(src).toContain('step(32)')

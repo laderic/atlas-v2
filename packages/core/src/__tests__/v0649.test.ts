@@ -333,7 +333,7 @@ describe('0.6.49 — modo jogador, visão lembrada, textos e tutorial', () => {
     const app = read('apps/desktop/src/renderer/src/App.tsx')
     // 1.0.1: cardsSplit virou função — dentro da seção o botão
     // "+ Card" mora no topo dela, e a Lista não o repete.
-    expect(app).toContain('<CardsSection>{cardsSplit(true)}</CardsSection>')
+    expect(app).toContain('<CardsSection selectedTag={selectedTag} openTagsSignal={openTagsSignal}>{cardsSplit(true)}</CardsSection>')
     const views = read('apps/desktop/src/renderer/src/components/CardViews.tsx')
     expect(views).toContain('data-card-view-tab')
     expect(views).toContain('data-card-table-row')
@@ -355,8 +355,8 @@ describe('0.6.49 — modo jogador, visão lembrada, textos e tutorial', () => {
   it('versão 0.6.49 na raiz e no lock', () => {
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
     const lock = JSON.parse(readFileSync(join(ROOT, 'package-lock.json'), 'utf8'))
-    expect(pkg.version).toBe('1.0.1')
-    expect(lock.version).toBe('1.0.1')
-    expect(lock.packages[''].version).toBe('1.0.1')
+    expect(pkg.version).toBe('1.0.6')
+    expect(lock.version).toBe('1.0.6')
+    expect(lock.packages[''].version).toBe('1.0.6')
   })
 })
