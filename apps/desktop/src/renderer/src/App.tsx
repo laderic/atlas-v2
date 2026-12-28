@@ -454,6 +454,15 @@ export default function App() {
           </label>
         )}
         <span className="min-w-0 flex-1" />
+        {activeWorld && !focusMode && (
+          <button
+            className="shrink-0 rounded-full border border-line px-3 py-1 text-sm hover:bg-raised"
+            data-global-search-button
+            onClick={() => setPaletteOpen(true)}
+          >
+            {t('palette.searchButton')}
+          </button>
+        )}
         {activeWorld && !focusMode && !playerMode && (
           <button
             className="shrink-0 rounded-full border border-line px-3 py-1 text-sm hover:bg-raised"
@@ -630,7 +639,12 @@ export default function App() {
         <Tutorial onOpenSection={openSection} />
       </div>
 
-      <CommandPalette />
+      <CommandPalette
+        onOpenSection={openSection}
+        onOpenCard={(id) => { selectCard(id); setSection('cards') }}
+        onOpenTag={(tag) => { setSelectedTag(tag); openTags() }}
+        onOpenMap={openMap}
+      />
 
       {/* Bolinha flutuante dos dados (0.6.24): só com o sistema ligado
           e um mundo ativo (o histórico é do mundo). No modo foco da
