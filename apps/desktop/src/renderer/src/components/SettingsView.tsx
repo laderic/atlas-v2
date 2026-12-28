@@ -8,7 +8,6 @@ import { useAutoLink } from '../store/autoLink'
 import { useLocale, useT } from '../store/locale'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
-import { ChangelogSection } from './ChangelogSection'
 import { LoadingState } from './LoadingState'
 
 /**
@@ -33,8 +32,8 @@ import { LoadingState } from './LoadingState'
  * nova. O estado vive no processo principal (`main/updater.ts`) e
  * chega aqui por IPC, inclusive o progresso do download.
  *
- * Novidades (0.6.14): o histórico de versões dentro do app, lido do
- * `CHANGELOG.md` embutido na build (`ChangelogSection`).
+ * Novidades e tutorial moram na sub-aba Sobre e novidades (1.0.2),
+ * sem duplicação aqui.
  */
 
 const THEMES: { id: WorldTheme; labelKey: 'settings.theme.dark' | 'settings.theme.light' | 'settings.theme.parchment' }[] = [
@@ -325,8 +324,6 @@ export function SettingsView() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto">
-      <h2 className="font-serif text-2xl">{t('settings.title')}</h2>
-
       <section className="card-surface flex flex-col gap-3 p-5" aria-label={t('settings.language.title')}>
         <h3 className="font-serif text-lg">{t('settings.language.title')}</h3>
         <p className="text-sm text-muted">{t('settings.language.description')}</p>
@@ -371,8 +368,6 @@ export function SettingsView() {
 
       <UpdateSection />
 
-      <ChangelogSection />
-
       {info.notice && (
         <div className="rounded-lg border border-line bg-raised p-4" role="alert">
           <p className="font-medium">{t('settings.dataDir.attention')}</p>
@@ -415,16 +410,6 @@ export function SettingsView() {
           </button>
         </div>
         {rebuildResult && <p className="text-sm text-muted">{rebuildResult}</p>}
-      </section>
-
-      <section className="card-surface flex flex-col gap-3 p-5" aria-label={t('settings.tutorial.title')}>
-        <h3 className="font-serif text-lg">{t('settings.tutorial.title')}</h3>
-        <p className="text-sm text-muted">{t('settings.tutorial.description')}</p>
-        <div>
-          <button className="btn btn-primary btn-sm" onClick={() => useUi.getState().startTutorial()}>
-            {t('settings.tutorial.view')}
-          </button>
-        </div>
       </section>
 
       <section className="card-surface flex flex-col gap-3 p-5" aria-label={t('settings.exports.title')}>

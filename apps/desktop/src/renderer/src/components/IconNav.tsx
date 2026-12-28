@@ -20,14 +20,14 @@ import { useT } from '../store/locale'
  * seção Cards (Lista | Tabela | Quadro | Galeria); gerenciar mídia
  * continua na Biblioteca.
  */
-export type NavSection = 'mundos' | 'cards' | 'mapas' | 'timeline' | 'quadros' | 'escrita' | 'mesa' | 'documentos' | 'pomodoro' | 'metas' | 'radio' | 'biblioteca' | 'tags' | 'wiki' | 'estatisticas' | 'revisao' | 'idiomas' | 'importar' | 'configuracoes' | 'sobre'
+export type NavSection = 'mundos' | 'cards' | 'mapas' | 'timeline' | 'quadros' | 'escrita' | 'mesa' | 'foco' | 'wiki' | 'retrato' | 'idiomas' | 'arquivos' | 'configuracoes'
 
 /**
  * Atalho de navegação interno: uma seção da barra ou uma subaba da
  * Mesa (`'mesa:dados'`, `'mesa:fichas'`, `'mesa:missoes'`…) — metas,
  * tutorial e o "abrir ficha" do card apontam para a subaba certa.
  */
-export type OpenSection = NavSection | `mesa:${GameTableTab}`
+export type OpenSection = NavSection | `mesa:${GameTableTab}` | 'configuracoes:geral' | 'configuracoes:dados' | 'configuracoes:sobre' | 'importar' | 'sobre' | 'foco:pomodoro' | 'foco:metas' | 'foco:radio' | 'pomodoro' | 'metas' | 'radio' | 'retrato:geral' | 'retrato:contradicoes' | 'retrato:familia' | 'estatisticas' | 'revisao' | 'arquivos:midia' | 'arquivos:documentos' | 'biblioteca' | 'documentos' | 'cards:tags' | 'tags'
 
 interface NavItem {
   id: NavSection | string
@@ -95,31 +95,11 @@ const WORLD_ITEMS: NavItem[] = [
     icon: icon('M12 2.5 15.5 6 12 9.5 8.5 6 12 2.5Z|M3 13h18|M5.5 13v7|M18.5 13v7|M3 20h18'),
   },
   {
-    // Documentos do mundo para consultar (0.6.21): PDF, Word, texto e imagens.
-    id: 'documentos',
-    labelKey: 'nav.documentos',
-    available: true,
-    icon: icon('M8 3h8l4 4v14H8V3Z|M15 3v5h5|M4 7v14h12|M11 12h6|M11 16h6'),
-  },
-  {
-    id: 'tags',
-    labelKey: 'nav.tags',
-    available: true,
-    icon: icon('M20 12 12 20H4v-8l8-8h8v8Z|M7.5 7.5h0'),
-  },
-  {
-    // Estatísticas do mundo (0.6.38): o retrato do que já foi feito.
-    id: 'estatisticas',
-    labelKey: 'nav.estatisticas',
+    // Retrato do mundo (1.0.4): Estatísticas + Revisão em subabas.
+    id: 'retrato',
+    labelKey: 'nav.retrato',
     available: true,
     icon: icon('M4 20V10|M10 20V4|M16 20v-7|M22 20H2'),
-  },
-  {
-    // Revisão do mundo (0.6.39): contradições e árvore de família.
-    id: 'revisao',
-    labelKey: 'nav.revisao',
-    available: true,
-    icon: icon('M12 3v3|M12 18v3|M5.6 5.6l2.2 2.2|M16.2 16.2l2.2 2.2|M3 12h3|M18 12h3|M5.6 18.4l2.2-2.2|M16.2 7.8l2.2-2.2|M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z'),
   },
   {
     // Língua inventada (0.6.39): dicionário, alfabeto e tradutor.
@@ -132,26 +112,16 @@ const WORLD_ITEMS: NavItem[] = [
 
 const TOOL_ITEMS: NavItem[] = [
   {
-    id: 'pomodoro',
-    labelKey: 'nav.pomodoro',
-    available: true,
-    icon: icon('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z|M12 7v5l3 2|M9 2h6'),
-  },
-  {
-    id: 'metas',
-    labelKey: 'nav.metas',
+    // Foco (1.0.3): Pomodoro, Metas e Rádio em subabas.
+    id: 'foco',
+    labelKey: 'nav.foco',
     available: true,
     icon: icon('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z|M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10Z|M12 13h0'),
   },
   {
-    id: 'radio',
-    labelKey: 'nav.radio',
-    available: true,
-    icon: icon('M4 10a8 8 0 0 1 16 0v4a2 2 0 0 1-2 2h-2v3h-4v-3H6a2 2 0 0 1-2-2v-4Z|M12 2v2'),
-  },
-  {
-    id: 'biblioteca',
-    labelKey: 'nav.biblioteca',
+    // Arquivos (1.0.5): Mídia + Documentos em subabas.
+    id: 'arquivos',
+    labelKey: 'nav.arquivos',
     available: true,
     icon: icon('M3 5h18v14H3V5Z|M3 16l5-5 4 4 3-3 6 6|M8.5 9h0'),
   },
@@ -166,18 +136,6 @@ const TOOL_ITEMS: NavItem[] = [
     labelKey: 'nav.configuracoes',
     available: true,
     icon: icon('M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z|M12 2v3|M12 19v3|M2 12h3|M19 12h3|M4.9 4.9l2.1 2.1|M17 17l2.1 2.1|M19.1 4.9 17 7|M7 17l-2.1 2.1'),
-  },
-  {
-    id: 'sobre',
-    labelKey: 'nav.sobre',
-    available: true,
-    icon: icon('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z|M12 11v5|M12 8h0'),
-  },
-  {
-    id: 'importar',
-    labelKey: 'nav.importar',
-    available: true,
-    icon: icon('M12 3v12|M6 11l6 6 6-6|M4 21h16'),
   },
 ]
 

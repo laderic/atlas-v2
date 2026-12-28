@@ -33,6 +33,7 @@ import { usePlayerMode } from '../store/player'
 import { useWorkspace } from '../store/workspace'
 import { useConfirm } from './ConfirmDialog'
 import { CreateCardButton } from './CreateCardButton'
+import { TagsView } from './TagsView'
 import { Tabs } from './Fields'
 
 /**
@@ -56,17 +57,22 @@ const VIEW_ICONS: Record<CardViewMode, string> = {
   tabela: '▦',
   quadro: '▥',
   galeria: '▧',
+  tags: '#',
 }
 
-export function CardsSection({ children }: { children: ReactNode }) {
+export function CardsSection({ children, selectedTag, openTagsSignal }: { children: ReactNode; selectedTag?: string | null; openTagsSignal?: number }) {
   const t = useT()
   const selectedCardId = useWorkspace((s) => s.selectedCardId)
+  const setTagFilter = useWorkspace((s) => s.setTagFilter)
   const [view, setView] = useState<CardViewMode>('lista')
   // Abrir um card (daqui ou de outra seção) mostra a Lista com o
   // editor, sem apagar a visão lembrada: a aba continua valendo para
   // a próxima vez que a pessoa escolher uma visão.
   const [forcedList, setForcedList] = useState(() => selectedCardId !== null)
-  const effective: CardViewMode = forcedList ? 'lista' : view
+  // Clicar numa tag fora daqui abre os Cards já na visão Tags
+  // (1.0.6), sem apagar a visão lembrada.
+  const [forcedTags, setForcedTags] = useState(false)
+  const effective: CardViewMode = forcedTags ? 'tags' : forcedList ? 'lista' : view
 
   useEffect(() => {
     let alive = true
@@ -87,13 +93,24 @@ export function CardsSection({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (selectedCardId !== prevSelected.current) {
       prevSelected.current = selectedCardId
-      if (selectedCardId !== null) setForcedList(true)
+      if (selectedCardId !== null) {
+        setForcedList(true)
+        setForcedTags(false)
+      }
     }
   }, [selectedCardId])
+
+  useEffect(() => {
+    if (openTagsSignal) {
+      setForcedTags(true)
+      setForcedList(false)
+    }
+  }, [openTagsSignal])
 
   const pickView = (next: CardViewMode) => {
     setView(next)
     setForcedList(false)
+    setForcedTags(false)
     void window.atlas.appSettings.set(CARD_VIEW_SETTING_KEY, next).catch(() => undefined)
   }
 
@@ -124,6 +141,15 @@ export function CardsSection({ children }: { children: ReactNode }) {
       </div>
       {effective === 'lista' ? (
         children
+      ) : effective === 'tags' ? (
+        <TagsView
+          selectedTag={selectedTag}
+          onOpenTag={(tag) => {
+            // Ver cards filtra e volta para a Lista, sem sair dos Cards.
+            setTagFilter(tag)
+            pickView('lista')
+          }}
+        />
       ) : (
         <CardViewsBody view={effective} onOpenCard={() => setForcedList(true)} />
       )}
@@ -176,7 +202,7 @@ function StatusBadge({ status }: { status: CardStatus }) {
 
 /* ---------------- corpo: filtros + Tabela/Quadro/Galeria ---------------- */
 
-function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'lista'>; onOpenCard: () => void }) {
+function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'lista' | 'tags'>; onOpenCard: () => void }) {
   const t = useT()
   const locale = useLocale((s) => s.locale)
   const readOnly = usePlayerMode()

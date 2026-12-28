@@ -18,13 +18,23 @@ import { Tabs } from './Fields'
 export function ReviewView({
   worldId,
   onOpenCard,
+  tab: controlledTab,
+  onTabChange,
 }: {
   worldId: string
   onOpenCard: (id: string) => void
+  /** No Retrato do mundo (1.0.4), a aba vem de fora e o cabeçalho some. */
+  tab?: 'contradictions' | 'family'
+  onTabChange?: (tab: 'contradictions' | 'family') => void
 }) {
   const t = useT()
   const readOnly = usePlayerMode()
-  const [tab, setTab] = useState<'contradictions' | 'family'>('contradictions')
+  const [ownTab, setOwnTab] = useState<'contradictions' | 'family'>('contradictions')
+  const tab = controlledTab ?? ownTab
+  const setTab = (next: 'contradictions' | 'family') => {
+    setOwnTab(next)
+    onTabChange?.(next)
+  }
   const [items, setItems] = useState<Contradiction[] | null>(null)
   const [tree, setTree] = useState<FamilyTree | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -65,11 +75,14 @@ export function ReviewView({
 
   return (
     <div className="flex flex-col gap-4" data-review>
-      <div>
-        <h2 className="font-serif text-2xl">{t('review.title')}</h2>
-        <p className="mt-1 max-w-3xl text-sm text-muted">{t('review.subtitle')}</p>
-      </div>
-      <Tabs
+      {!controlledTab && (
+        <div>
+          <h2 className="font-serif text-2xl">{t('review.title')}</h2>
+          <p className="mt-1 max-w-3xl text-sm text-muted">{t('review.subtitle')}</p>
+        </div>
+      )}
+      {!controlledTab && (
+        <Tabs
         ariaLabel={t('review.title')}
         value={tab}
         onChange={setTab}
@@ -77,7 +90,8 @@ export function ReviewView({
           { id: 'contradictions', label: `${t('review.tab.contradictions')}${items && items.length > 0 ? ` (${items.length})` : ''}` },
           { id: 'family', label: t('review.tab.family') },
         ]}
-      />
+        />
+      )}
 
       {loadFailed ? (
         <div className="rounded-xl border border-line bg-panel p-6 text-danger">{t('review.loadError')}</div>
