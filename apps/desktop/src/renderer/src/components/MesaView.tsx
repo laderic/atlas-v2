@@ -13,6 +13,7 @@ import { DiceView } from './DiceSystem'
 import { LoadingState } from './LoadingState'
 import { QuestsView } from './QuestsView'
 import { CardPicker } from './CardPicker'
+import { AmbientPanel } from './AmbientPanel'
 
 /**
  * Mesa de RPG (0.6.46, pedido do laderic: ferramentas de mesa numa aba
@@ -599,6 +600,8 @@ function GmScreenPanel({ worldId, onOpenTab }: { worldId: string; onOpenTab: (ta
           {notesSaved && <p className="text-xs text-muted">{t('mesa.gm.notesSaved')}</p>}
         </section>
       </div>
+
+      <AmbientPanel />
 
       <section className="card-surface flex flex-col gap-3 p-5" aria-label={t('mesa.gm.monstersTitle')}>
         <h4 className="font-serif text-lg">{t('mesa.gm.monstersTitle')}</h4>

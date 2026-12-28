@@ -569,6 +569,7 @@ export const MentionTextarea = forwardRef<HTMLTextAreaElement, MentionTextareaPr
         <div
           ref={backdropRef}
           aria-hidden
+          style={rest.style}
           className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-ink ${className}`}
         >
           {segments.map((seg, i) =>

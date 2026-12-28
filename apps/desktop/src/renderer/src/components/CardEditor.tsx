@@ -17,6 +17,9 @@ import { RepeatedWordsPanel } from './RepeatedWordsPanel'
 import { MentionLink, MentionTextarea } from './MentionHover'
 import { PrintSheet } from './PrintSheet'
 import { CardPicker, CardPickerField } from './CardPicker'
+import { FindReplaceBar } from './FindReplaceBar'
+import { FontSizeControl } from './FontSizeControl'
+import { useScreenFontSize } from '../store/fontSize'
 
 /**
  * Editor de card — Fase 1.
@@ -55,6 +58,9 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
   const [newFolderName, setNewFolderName] = useState('')
   // Sugestão ao digitar @ ou # dentro do texto (0.2.1).
   const [trigger, setTrigger] = useState<TextTrigger | null>(null)
+  // Procurar e substituir neste texto (1.0.24): botão ou Ctrl+F.
+  const [findOpen, setFindOpen] = useState(false)
+  const cardFontSize = useScreenFontSize('card')
   const [triggerIndex, setTriggerIndex] = useState(0)
   // Capa do card (0.2.2): imagem, gif ou vídeo da biblioteca de mídia.
   const [coverItem, setCoverItem] = useState<MediaItem | null>(null)
@@ -375,6 +381,11 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
   }
 
   const onTextKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+      e.preventDefault()
+      setFindOpen(true)
+      return
+    }
     if (!trigger) return
     if (e.key === 'Escape') {
       e.preventDefault()
@@ -790,6 +801,9 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
           onClose={() => setShowCoverLibrary(false)}
         />
       )}
+      {!readOnly && findOpen && (
+        <FindReplaceBar textareaRef={textRef} text={docText(doc)} onClose={() => setFindOpen(false)} />
+      )}
       {!readOnly && (
       <label className="relative flex flex-col gap-1 text-sm">
         <span className="flex flex-wrap items-center gap-2">
@@ -806,6 +820,18 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
             {t('cardeditor.secretExcerpt')}
           </button>
           <span className="text-xs text-muted">{t('cardeditor.secretExcerpt.hint')}</span>
+          <button
+            type="button"
+            className="rounded-full border border-line px-3 py-1 text-xs"
+            title={t('find.open.title')}
+            onMouseDown={(e) => {
+              e.preventDefault()
+              setFindOpen((open) => !open)
+            }}
+          >
+            {t('find.open')}
+          </button>
+          <FontSizeControl screen="card" />
         </span>
         <MentionTextarea
           ref={textRef}
@@ -816,7 +842,8 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
           onOpenCard={onOpenCard}
           onOpenTag={onOpenTag}
           boxClassName="rounded-lg bg-panel"
-          className="min-h-40 px-4 py-3 font-serif text-base leading-relaxed"
+          className="min-h-40 px-4 py-3 font-serif leading-relaxed"
+          style={{ fontSize: cardFontSize }}
           value={docText(doc)}
           onChange={(e) => {
             onBodyChange(e.target.value)
@@ -911,7 +938,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
       {readOnly && (
       <div>
         <span className="text-sm text-muted">{t('cardeditor.reading')}</span>
-        <div className="mt-1 whitespace-pre-wrap rounded-lg bg-panel px-4 py-3 font-serif text-base leading-relaxed">
+        <div className="mt-1 whitespace-pre-wrap rounded-lg bg-panel px-4 py-3 font-serif leading-relaxed" style={{ fontSize: cardFontSize }}>
           {previewParagraphs.length === 0 || previewParagraphs.every((p) => (p.content ?? []).length === 0) ? (
             <span className="text-muted">{t('cardeditor.nothingWritten')}</span>
           ) : (

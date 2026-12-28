@@ -6,6 +6,8 @@ import { useLocale, useT } from '../store/locale'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { usePlayerMode } from '../store/player'
+import { useLastOpened } from '../store/lastOpened'
+import { lastOpenedWhen, type LastOpened } from '@atlas/core/browser'
 import { CardObject } from './CardObject'
 import { ConfirmDialog } from './ConfirmDialog'
 import { EmptyState, LoadingState } from './LoadingState'
@@ -36,16 +38,19 @@ export function WorldHome({
   onOpenCard,
   onOpenTag,
   onOpenMap,
+  onContinue,
 }: {
   world: World
   onOpenCard: (id: string) => void
   onOpenTag: (tag: string) => void
   onOpenMap: (mapId: string) => void
+  onContinue: (entry: LastOpened) => void
 }) {
   const t = useT()
   const readOnly = usePlayerMode()
   const locale = useLocale((s) => s.locale)
-  const { updateWorld, removeWorld, createCard, cardTypes, media, patchCardLocal, ensureMediaItems } = useWorkspace()
+  const { updateWorld, removeWorld, createCard, cardTypes, media, patchCardLocal, ensureMediaItems, cards } = useWorkspace()
+  const lastOpened = useLastOpened((s) => s.byWorld[world.id])
   const [home, setHome] = useState<WorldHomeData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [name, setName] = useState(world.name)
@@ -146,6 +151,33 @@ export function WorldHome({
         <LoadingState label={t('home.homeLoading')} lines={4} />
       ) : (
         <>
+          {lastOpened &&
+            (lastOpened.kind !== 'card' || cards.some((c) => c.id === lastOpened.id)) &&
+            (lastOpened.kind !== 'map' || home.maps.some((m) => m.map.id === lastOpened.id)) && (
+              <section className="card-surface flex flex-wrap items-center gap-3 p-4" aria-label={t('continue.title')} data-continue>
+                <span className="text-2xl" aria-hidden>
+                  {lastOpened.kind === 'card' ? '🃏' : lastOpened.kind === 'chapter' ? '📖' : '🗺'}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h3 className="font-serif text-lg">{t('continue.title')}</h3>
+                  <p className="truncate text-sm text-muted">
+                    {t(`continue.kind.${lastOpened.kind}`)} · <span className="font-medium text-ink">{lastOpened.title}</span>
+                    {' · '}
+                    {t(`continue.when.${lastOpenedWhen(lastOpened.at, Date.now())}`, {
+                      time: new Date(lastOpened.at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }),
+                      date: new Date(lastOpened.at).toLocaleDateString(locale),
+                    })}
+                  </p>
+                </div>
+                <button
+                  className="btn btn-primary btn-sm"
+                  aria-label={t('continue.open', { title: lastOpened.title })}
+                  onClick={() => onContinue(lastOpened)}
+                >
+                  {t('continue.title')} →
+                </button>
+              </section>
+            )}
           {/* Linha principal: mapa em destaque no centro, fixados ao lado. */}
           <div className="grid gap-4 lg:grid-cols-3">
             <section className="card-surface flex flex-col overflow-hidden lg:col-span-2" aria-label={t('home.map.aria')}>

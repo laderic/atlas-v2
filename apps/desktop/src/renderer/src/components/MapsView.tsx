@@ -35,6 +35,7 @@ import { drawTerrainGrid } from '../lib/terrainGridCanvas'
 import { useLocale, useT } from '../store/locale'
 import { useWorkspace } from '../store/workspace'
 import { usePlayerMode } from '../store/player'
+import { useLastOpened } from '../store/lastOpened'
 import { ImportByLink } from './ImportByLink'
 import { LoadingState } from './LoadingState'
 import { useConfirm } from './ConfirmDialog'
@@ -209,6 +210,9 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   const [dragPos, setDragPos] = useState<MapDragPos | null>(null)
 
   const activeMap = maps.find((m) => m.id === activeMapId) ?? null
+  // Anota o mapa aberto para a home mostrar onde parou (1.0.27).
+  const recordLastOpened = useLastOpened((s) => s.record)
+  useEffect(() => { if (activeMap) recordLastOpened('map', worldId, activeMap.id, activeMap.name) }, [activeMap, worldId, recordLastOpened])
 
   // Pincéis de espalhar floresta e montanha (1.0.23, maps/useScatterBrush.ts).
   const {

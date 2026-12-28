@@ -14,6 +14,8 @@ import { Tabs } from './Fields'
 import { MentionLink } from './MentionHover'
 import { MediaPickerModal, isStillImage } from './MediaPickerModal'
 import { CardPicker } from './CardPicker'
+import { FontSizeControl } from './FontSizeControl'
+import { useScreenFontSize } from '../store/fontSize'
 
 /**
  * Wiki do mundo (Fase 3, 0.4.0; refeita na 0.4.1 no estilo da wiki do
@@ -186,7 +188,10 @@ export function WikiView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
       {/* Barra lateral: busca no topo + árvore de artigos por categoria. */}
       <aside className="flex w-72 shrink-0 flex-col gap-3 overflow-auto rounded-xl border border-line bg-panel p-4" aria-label={t('wiki.index.aria')}>
         <div>
-          <h2 className="font-serif text-2xl">{t('nav.wiki')}</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-serif text-2xl">{t('nav.wiki')}</h2>
+            <FontSizeControl screen="wiki" />
+          </div>
           <p className="text-sm text-muted">
             {cards.length} {cards.length === 1 ? t('wiki.articles.one') : t('wiki.articles.other')}
             {tagFilter && (
@@ -450,6 +455,7 @@ function WikiArticle({
   }
 
   const paragraphs = asDoc(card.content).content ?? []
+  const wikiFontSize = useScreenFontSize('wiki')
   const cardTitle = (id: string) => cards.find((c) => c.id === id)?.title ?? null
 
   return (
@@ -506,7 +512,7 @@ function WikiArticle({
       <div className="mt-6 grid items-start gap-8 px-8 lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* Coluna principal: texto, tags, menções e backlinks. */}
         <div className="min-w-0">
-          <div className="whitespace-pre-wrap font-serif text-[17px] leading-8">
+          <div className="whitespace-pre-wrap font-serif leading-8" style={{ fontSize: wikiFontSize }} data-wiki-text>
             {paragraphs.length === 0 || paragraphs.every((p) => (p.content ?? []).length === 0) ? (
               <span className="text-muted">{text === '' ? t('wiki.article.noText') : text}</span>
             ) : (

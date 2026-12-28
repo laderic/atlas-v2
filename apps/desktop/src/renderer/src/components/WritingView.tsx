@@ -12,6 +12,10 @@ import { Tabs } from './Fields'
 import { MentionTextarea, backdropFromPlainText } from './MentionHover'
 import { RepeatedWordsPanel } from './RepeatedWordsPanel'
 import { CardPickerRow } from './CardPicker'
+import { FindReplaceBar } from './FindReplaceBar'
+import { FontSizeControl } from './FontSizeControl'
+import { useScreenFontSize } from '../store/fontSize'
+import { useLastOpened } from '../store/lastOpened'
 
 // Diagramação e capa (0.6.17): carregada sob demanda — traz o pdf-lib
 // (medidor de fontes) e não pesa a abertura do editor.
@@ -59,6 +63,9 @@ function ChapterEditor({
   const textRef = useRef<HTMLTextAreaElement | null>(null)
   // Sugestão ao digitar @ ou # dentro do texto (0.4.1, mesmo padrão do CardEditor).
   const [trigger, setTrigger] = useState<TextTrigger | null>(null)
+  // Procurar e substituir neste capítulo (1.0.24): botão ou Ctrl+F.
+  const [findOpen, setFindOpen] = useState(false)
+  const chapterFontSize = useScreenFontSize('chapter')
   const [triggerIndex, setTriggerIndex] = useState(0)
   // Modo foco (0.6.18): dica discreta ao entrar, que some sozinha; e a
   // posição do cursor/rolagem guardada para entrar e sair sem perder o
@@ -207,6 +214,11 @@ function ChapterEditor({
   }
 
   const onTextKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+      e.preventDefault()
+      setFindOpen(true)
+      return
+    }
     if (!trigger) return
     if (e.key === 'Escape') {
       e.preventDefault()
@@ -281,6 +293,15 @@ function ChapterEditor({
             >
               ⛶ {t('writing.focus.enter')}
             </button>
+            <button
+              className="shrink-0 rounded border border-line px-3 py-1.5 text-sm hover:bg-raised"
+              title={t('find.open.title')}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setFindOpen((open) => !open)}
+            >
+              {t('find.open')}
+            </button>
+            <FontSizeControl screen="chapter" />
           </>
         )}
       </div>
@@ -293,6 +314,7 @@ function ChapterEditor({
           <RepeatedWordsPanel text={text} />
         </div>
       )}
+      {findOpen && <FindReplaceBar textareaRef={textRef} text={text} onClose={() => setFindOpen(false)} />}
       <label className="relative flex min-h-0 flex-1 flex-col">
         {/* Texto único (0.6.31): menção azul e tag laranja no próprio
             texto, cartãozinho no hover — sem leitura repetida embaixo. */}
@@ -306,9 +328,10 @@ function ChapterEditor({
           boxClassName={focus ? 'flex min-h-0 flex-1' : 'flex min-h-64 flex-1 rounded-lg bg-panel'}
           className={
             focus
-              ? 'min-h-0 flex-1 resize-none px-2 py-4 font-serif text-lg leading-loose focus-visible:outline-none'
-              : 'min-h-64 flex-1 resize-none px-4 py-3 font-serif text-base leading-relaxed'
+              ? 'min-h-0 flex-1 resize-none px-2 py-4 font-serif leading-loose focus-visible:outline-none'
+              : 'min-h-64 flex-1 resize-none px-4 py-3 font-serif leading-relaxed'
           }
+          style={{ fontSize: chapterFontSize }}
           value={text}
           onChange={(e) => {
             onTextChange(e.target.value)
@@ -552,7 +575,7 @@ function WorldPanel({ worldId, onInsert }: { worldId: string; onInsert: (text: s
   )
 }
 
-export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: string; onOpenCard: (id: string) => void; onOpenTag: (tag: string) => void }) {
+export function WritingView({ worldId, onOpenCard, onOpenTag, focusChapterId }: { worldId: string; onOpenCard: (id: string) => void; onOpenTag: (tag: string) => void; focusChapterId?: string | null }) {
   const t = useT()
   const [books, setBooks] = useState<Book[]>([])
   const [chapters, setChapters] = useState<Chapter[]>([])
@@ -602,6 +625,36 @@ export function WritingView({ worldId, onOpenCard, onOpenTag }: { worldId: strin
 
   const selectedBook = books.find((b) => b.id === selectedBookId) ?? null
   const selectedChapter = chapters.find((c) => c.id === selectedChapterId) ?? null
+
+  // "Continuar de onde parou" (1.0.27): capítulo pedido pela home —
+  // acha o livro dele e abre direto nele.
+  useEffect(() => {
+    if (!focusChapterId || books.length === 0) return
+    if (selectedChapterId === focusChapterId) return
+    let alive = true
+    void (async () => {
+      for (const book of books) {
+        const list = await safeCall(t('writing.chapters.loadError'), () => window.atlas.books.chapters(book.id))
+        if (!alive) return
+        if (list.some((c) => c.id === focusChapterId)) {
+          setSelectedBookId(book.id)
+          setChapters(list)
+          setSelectedChapterId(focusChapterId)
+          return
+        }
+      }
+    })()
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusChapterId, books])
+
+  // Anota o capítulo aberto para a home mostrar onde parou.
+  const recordLastOpened = useLastOpened((s) => s.record)
+  useEffect(() => {
+    if (selectedChapter) recordLastOpened('chapter', worldId, selectedChapter.id, selectedChapter.title)
+  }, [selectedChapter, worldId, recordLastOpened])
 
   // Sair da tela de escrita (ou ficar sem capítulo) desliga o foco: o
   // entorno do app nunca fica escondido fora daqui.

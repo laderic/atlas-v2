@@ -5,6 +5,7 @@ import { AboutView } from './AboutView'
 import { ChangelogSection, CurrentVersionNews } from './ChangelogSection'
 import { Tabs } from './Fields'
 import { Import } from './Import'
+import { TrashPanel } from './TrashPanel'
 import { SettingsView } from './SettingsView'
 import { Pomodoro } from './Pomodoro'
 import { DailyGoalsView } from './DailyGoalsView'
@@ -73,7 +74,10 @@ export function SettingsSection({ tab, onTabChange }: { tab: SettingsTab; onTabC
       {tab === 'geral' ? (
         <SettingsView />
       ) : tab === 'dados' ? (
-        <Import />
+        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto">
+          <Import />
+          <TrashPanel />
+        </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto">
           <AboutView />
