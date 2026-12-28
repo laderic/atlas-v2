@@ -59,6 +59,9 @@ const api: AtlasApi = {
     versions: (cardId) => ipcRenderer.invoke(CHANNELS.cardVersionsList, cardId),
     restoreVersion: (versionId) => ipcRenderer.invoke(CHANNELS.cardVersionsRestore, versionId),
     removeVersion: (versionId) => ipcRenderer.invoke(CHANNELS.cardVersionsRemove, versionId),
+    renamePreview: (id, newTitle) => ipcRenderer.invoke(CHANNELS.cardsRenamePreview, id, newTitle),
+    rename: (id, newTitle) => ipcRenderer.invoke(CHANNELS.cardsRename, id, newTitle),
+    renameUndo: (undo) => ipcRenderer.invoke(CHANNELS.cardsRenameUndo, undo),
   },
   trash: {
     list: (worldId) => ipcRenderer.invoke(CHANNELS.trashList, worldId),
