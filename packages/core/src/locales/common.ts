@@ -24,6 +24,13 @@ export const ptCommon = {
   'common.words.other': 'palavras',
   'common.yes': 'Sim',
   'common.no': 'Não',
+  'common.cardPicker.search': 'Buscar card pelo nome ou apelido…',
+  'common.cardPicker.none': 'Nenhum card encontrado.',
+  'common.cardPicker.choose': 'Escolher card',
+  'common.cardPicker.secret': 'secreto',
+  'common.linkCard': '+ Ligar card',
+  'common.moveTo': 'Mover para…',
+  'common.createAndLinkCard': '+ Criar card “{title}” e ligar',
 } as const
 
 export const enCommon = {
@@ -50,4 +57,11 @@ export const enCommon = {
   'common.words.other': 'words',
   'common.yes': 'Yes',
   'common.no': 'No',
+  'common.cardPicker.search': 'Search cards by name or alias…',
+  'common.cardPicker.none': 'No card found.',
+  'common.cardPicker.choose': 'Choose card',
+  'common.cardPicker.secret': 'secret',
+  'common.linkCard': '+ Link card',
+  'common.moveTo': 'Move to…',
+  'common.createAndLinkCard': '+ Create card “{title}” and link it',
 } as const

@@ -1,7 +1,7 @@
 /** Textos da lista de cards, do editor de card, do cartão de card, do seletor de tipo e da tela de Tags (0.6.7). */
 
 export const ptCards = {
-  'cards.search.placeholder': 'Buscar cards… (Ctrl+K)',
+  'cards.search.placeholder': 'Buscar só nos cards…',
   'cards.search.aria': 'Buscar cards',
   'cards.create': '+ Card',
   'cards.newCardTitle': 'Novo card',
@@ -102,7 +102,7 @@ export const ptCards = {
   'cardeditor.addTagAria': 'Adicionar tag',
   'cardeditor.tagsHint': 'Digite e veja as tags que já existem — se não houver, o Enter cria a tag nova.',
   'cardeditor.mentions': 'Menções',
-  'cardeditor.addMention': '+ Mencionar card',
+  'cardeditor.addMention': '+ Ligar card',
   'cardeditor.mentionSearchPlaceholder': 'Buscar card para mencionar…',
   'cardeditor.mentionSearchAria': 'Buscar card para mencionar',
   'cardeditor.mentionNone': 'Nenhum card encontrado.',
@@ -174,7 +174,9 @@ export const ptCards = {
   'cards.view.quadro': 'Colunas',
   'cards.view.galeria': 'Galeria',
   'cards.view.tags': 'Tags',
-  'cards.view.searchPlaceholder': 'Buscar pelo nome ou apelido…',
+  'cards.view.searchPlaceholder': 'Buscar só nos cards (nome ou apelido)…',
+  'cards.view.clearFilters': 'Limpar filtros',
+  'cards.view.filtersKept': 'Busca e filtros valem em todas as visões.',
   'cards.view.searchAria': 'Buscar cards pelo nome ou apelido',
   'cards.view.count.one': '{count} card',
   'cards.view.count.other': '{count} cards',
@@ -259,7 +261,7 @@ export const ptCards = {
 } as const
 
 export const enCards = {
-  'cards.search.placeholder': 'Search cards… (Ctrl+K)',
+  'cards.search.placeholder': 'Search cards only…',
   'cards.search.aria': 'Search cards',
   'cards.create': '+ Card',
   'cards.newCardTitle': 'New card',
@@ -360,7 +362,7 @@ export const enCards = {
   'cardeditor.addTagAria': 'Add tag',
   'cardeditor.tagsHint': 'Type and see the tags that already exist — if there is none, Enter creates the new tag.',
   'cardeditor.mentions': 'Mentions',
-  'cardeditor.addMention': '+ Mention card',
+  'cardeditor.addMention': '+ Link card',
   'cardeditor.mentionSearchPlaceholder': 'Search for a card to mention…',
   'cardeditor.mentionSearchAria': 'Search for a card to mention',
   'cardeditor.mentionNone': 'No cards found.',
@@ -432,7 +434,9 @@ export const enCards = {
   'cards.view.quadro': 'Columns',
   'cards.view.galeria': 'Gallery',
   'cards.view.tags': 'Tags',
-  'cards.view.searchPlaceholder': 'Search by name or alias…',
+  'cards.view.searchPlaceholder': 'Search cards only (name or alias)…',
+  'cards.view.clearFilters': 'Clear filters',
+  'cards.view.filtersKept': 'Search and filters apply in every view.',
   'cards.view.searchAria': 'Search cards by name or alias',
   'cards.view.count.one': '{count} card',
   'cards.view.count.other': '{count} cards',
