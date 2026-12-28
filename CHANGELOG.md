@@ -12,6 +12,20 @@ Configurações → Sobre e novidades mostra só as novidades — subseções `#
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 1.0.7 — Botão "+ Tag" e tutorial sem loop (2026-12-27)
+
+### Adicionado
+
+- **Botão "+ Tag" na visão Tags dos Cards** (pedido do laderic no uso real: "na parte de tags tem que ter o +tags para fazer novas"): no topo da visão, no mesmo estilo do "+ Card" e valendo na Grade e na Lista. A caixinha do app pede nome e descrição opcional; a tag nova **nasce sozinha, sem card nenhum**, já aparece na grade/lista com 0 cards e fica pronta para usar num card (a sugestão do editor a conhece). Nome repetido — na lista ou usado num card, com ou sem `#` — avisa na caixinha em vez de duplicar. No modo jogador o botão não aparece, o main recusa a criação e tag sozinha não vaza para a tela compartilhada nem para a cópia do jogador. Save e banco antigos intactos (a tag mora na tabela `tags` de sempre, que já viaja no backup/exportação).
+
+### Corrigido
+
+- **Tutorial guiado em loop** (visto pelo laderic testando: avançava até Mundos e voltava ao início, sem conseguir passar): o efeito que reinicia o tutorial ao abrir dependia da função de abrir seção, que o App recriava a cada renderização — trocar de seção no passo de Mundos reiniciava o passeio. Agora só a abertura reinicia o passo e a função tem identidade estável; os 32 passos apontam para as telas novas da Fase 2 (sub-abas e Tags dentro de Cards).
+
+### Testes
+
+- Núcleo **906/906** (7 novos em `v107.test.ts`: tag sozinha com 0 cards e uso depois, repetido avisando, modo jogador sem vazar, banco sem a tabela, botão/caixinha/jogador, tutorial sem loop com alvos existentes, versão), typecheck e `build:core` verdes. Sonda no app empacotado criando tag na Grade e na Lista, usando num card, e clicando o tutorial do primeiro ao último passo sem loop.
+
 ## 1.0.6 — Tags dentro dos Cards (2026-12-27)
 
 ### Alterado
