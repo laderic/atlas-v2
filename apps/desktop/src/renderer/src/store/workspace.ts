@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { Card, CardType, CardTypeInput, Folder, FolderInput, MediaItem, TagMeta, World } from '@atlas/core'
-import { missingMediaIds } from '@atlas/core/browser'
+import { countCardTags, missingMediaIds } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
 import { tNow } from './locale'
 import { useUi } from './ui'
@@ -131,13 +131,16 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
   loadWorldData: async (worldId) => {
     set({ worldDataLoaded: false, worldDataError: null })
     try {
-      const [cardTypes, folders, cards, tags] = await Promise.all([
+      const [cardTypes, folders, cards] = await Promise.all([
         safeCall(tNow('cards.error.cardTypesLoad'), () => window.atlas.cardTypes.list(worldId)),
         safeCall(tNow('cards.error.foldersLoad'), () => window.atlas.folders.list(worldId)),
         safeCall(tNow('cards.error.cardsLoad'), () => window.atlas.cards.list(worldId)),
-        safeCall(tNow('cards.error.tagsLoad'), () => window.atlas.cards.tags(worldId)),
       ])
-      set({ cardTypes, folders, cards, tags, worldDataLoaded: true })
+      // Tags contam dos cards que acabaram de chegar (0.6.63, item
+      // 15): antes abrir o mundo lia todos os cards duas vezes — uma
+      // para a lista, outra só para contar tag. No modo jogador a
+      // lista já vem filtrada, então a contagem também fica limpa.
+      set({ cardTypes, folders, cards, tags: countCardTags(cards), worldDataLoaded: true })
       void get().loadMedia(worldId)
       void get().loadMediaFolders(worldId)
       void get().loadTagMeta(worldId)

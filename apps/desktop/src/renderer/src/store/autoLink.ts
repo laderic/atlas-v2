@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { create } from 'zustand'
-import { buildAutoLinkIndex, type AutoLinkCardRef, type AutoLinkIndex } from '@atlas/core/browser'
+import { autoLinkSignature, buildAutoLinkIndex, type AutoLinkCardRef, type AutoLinkIndex } from '@atlas/core/browser'
 
 /**
  * Ligação automática de nomes/apelidos (0.6.48): ligada por padrão,
@@ -40,13 +40,20 @@ export const useAutoLink = create<AutoLinkState>()((set) => ({
 }))
 
 /**
- * Índice de ligação do mundo, pré-computado e memoizado pela lista de
- * cards: digitar não reconstrói o índice (só segmenta o texto), e
- * desligar nas Configurações devolve `null` — nada liga sozinho.
- * No modo jogador a lista já vem filtrada do main (card secreto
- * fora, apelido limpo), então segredo nunca entra no índice.
+ * Índice de ligação do mundo, pré-computado e memoizado pela
+ * assinatura (id + título + apelidos): digitar troca a lista de
+ * cards a cada tecla, mas a assinatura não muda — o índice do mundo
+ * inteiro só reconstrói quando nome/apelido muda ou card entra/sai
+ * (0.6.62, item 14). Desligar nas Configurações devolve `null` —
+ * nada liga sozinho. No modo jogador a lista já vem filtrada do
+ * main (card secreto fora, apelido limpo), então segredo nunca
+ * entra no índice.
  */
 export function useAutoLinkIndex(cards: readonly AutoLinkCardRef[]): AutoLinkIndex | null {
   const enabled = useAutoLink((s) => s.enabled)
-  return useMemo(() => (enabled ? buildAutoLinkIndex(cards) : null), [enabled, cards])
+  const signature = useMemo(() => autoLinkSignature(cards), [cards])
+  // A assinatura igual garante título/apelidos iguais: reusar o
+  // índice anterior é seguro mesmo com a lista nova na mão.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => (enabled ? buildAutoLinkIndex(cards) : null), [enabled, signature])
 }
