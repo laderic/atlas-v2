@@ -12,6 +12,56 @@ Configurações → Sobre e novidades mostra só as novidades — subseções `#
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 1.0.28 — Sons de ambiente em camadas na Mesa (2026-12-28)
+
+### Adicionado
+
+- **Sons de ambiente em camadas na Tela do mestre** (ideia vinda da análise do Cythera): **🌧 Chuva, 🍃 Vento, 🌲 Floresta, 🍺 Taverna, 🔥 Fogueira e 🏞 Rio** misturados com **volume por camada** — chuva com fogueira, taverna com vento — mais **efeitos pontuais**: ⛈ trovão, 🚪 porta, ⚔ espada, 🔔 sino e 🐉 rugido. Os sons são **gerados no próprio app** (como o som dos dados): nada é baixado de servidor e não há licença de terceiros. O interruptor **liga/desliga rápido** sem perder a mistura, que **fica guardada** e volta como estava; sair da Mesa não para o som. Tutorial atualizado no passo da Mesa.
+
+### Testes
+
+- Núcleo **1041/1041** (125 arquivos; 32 novos nesta leva em `v124`–`v128.test.ts`), com testes novos em `v128.test.ts` (camadas/efeitos combinados, mistura gravada e lida com volume preso em 0–100, lixo virando silêncio, painel na Tela do mestre, motor gerado sem arquivo nem rede, textos pt/en, tutorial e versão), typecheck e `build:core` verdes. Sonda no app empacotado provando cada função nova desta leva (1.0.24–1.0.28).
+
+## 1.0.27 — Continuar de onde parou (2026-12-28)
+
+### Adicionado
+
+- **"Continuar de onde parou" na home do mundo** (ideia vinda da análise do Cythera): um bloco no topo da home mostra o **último card, capítulo ou mapa aberto** naquele mundo, com nome e quando foi (agora há pouco, hoje, ontem ou a data) — um clique volta direto para ele, no capítulo certo do livro certo. O registro é um por mundo e fica guardado ao fechar e abrir; se o item foi apagado, o bloco some sozinho. Tutorial atualizado no passo dos mundos.
+
+### Testes
+
+- Núcleo com testes novos em `v127.test.ts` (registro por mundo sem misturar, lixo/formato antigo virando vazio, baldes do quando, banner na home, anotação ao abrir card/capítulo/mapa, textos pt/en, tutorial e versão), typecheck e `build:core` verdes. Sonda no app empacotado provando cada função nova desta leva (1.0.24–1.0.28).
+
+## 1.0.26 — Tamanho de letra por tela (2026-12-28)
+
+### Adicionado
+
+- **Tamanho de letra por tela** (ideia vinda da análise do Cythera): o botão **Aa** no texto do **card**, do **capítulo** e da **Wiki** aumenta e diminui a letra **só daquela tela** (12–28), e a escolha fica guardada ao fechar e abrir. O **pontinho no Aa** mostra qual tela tem ajuste próprio; clicar no número volta ao tamanho padrão da tela. O fundo pintado do editor (menção azul, tag laranja) acompanha o tamanho, sem desalinhar. Tutorial atualizado no passo dos cards.
+
+### Testes
+
+- Núcleo com testes novos em `v126.test.ts` (padrões de cada tela, limites, chave guardada por tela, pontinho de ajuste próprio, botão Aa nas três telas, fundo pintado acompanhando, textos pt/en, tutorial e versão), typecheck e `build:core` verdes. Sonda no app empacotado provando cada função nova desta leva (1.0.24–1.0.28).
+
+## 1.0.25 — Lixeira de verdade (2026-12-28)
+
+### Adicionado
+
+- **Lixeira do mundo** (ideia vinda da análise do Cythera): **card, pasta e mapa apagados não somem mais** — vão para a lixeira daquele mundo, em **Configurações → Dados e backup**, com **Restaurar** (volta com links, pins, versões, subpastas e cards na pasta, com os mesmos ids), **Apagar de vez** e **Esvaziar a lixeira** com confirmação. O Desfazer do aviso de card apagado continua igual. A lixeira viaja no save do mundo e no backup, mas é **só do mestre**: no modo jogador ela nem aparece e a cópia do jogador não a leva — nem o nome de um segredo apagado vaza. Save e banco antigos abrem igual (a tabela nova nasce vazia). Tutorial atualizado no passo das Configurações.
+
+### Testes
+
+- Núcleo com testes novos em `v125.test.ts` (card apaga/lista/restaura com links, pasta volta com subpasta e cards dentro, mapa volta com pin, esvaziar, canais recusados no modo jogador, cópia do jogador sem lixeira e save normal com, banco antigo sem a tabela, painel/textos/tutorial/versão), typecheck e `build:core` verdes. Sonda no app empacotado provando cada função nova desta leva (1.0.24–1.0.28).
+
+## 1.0.24 — Procurar e substituir (2026-12-28)
+
+### Adicionado
+
+- **Procurar e substituir no texto do card e do capítulo** (ideia vinda da análise do Cythera): botão **🔎 Procurar e substituir** (ou **Ctrl+F** dentro do texto) abre a barra com procurar, **Anterior/Próximo** com contagem de ocorrências, **Substituir** uma, **Substituir todos**, **Diferenciar maiúsculas** e a **trava Só no trecho selecionado** — ligada, procurar e substituir só enxergam dentro do pedaço selecionado, então um "substituir todos" nunca mexe no texto inteiro sem querer. A troca entra como edição nativa do texto: o autosave salva igual e **um Ctrl+Z desfaz** a troca inteira. Tutorial atualizado no passo das menções.
+
+### Testes
+
+- Núcleo com testes novos em `v124.test.ts` (ocorrências com/sem maiúsculas, trava de trecho sem vazar pelas bordas, próximo/anterior dando a volta, substituir todos contando e sem tocar fora da trava, barra nas duas telas com edição nativa, textos pt/en, tutorial e versão), typecheck e `build:core` verdes. Sonda no app empacotado provando cada função nova desta leva (1.0.24–1.0.28).
+
 ## 1.0.23 — Pincéis de floresta e montanha (2026-12-28)
 
 ### Adicionado

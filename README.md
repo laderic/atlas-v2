@@ -11,7 +11,7 @@ fichas, tudo ligado e guardado num só lugar.
 - **Gratuito:** o Atlas é grátis, e continua grátis — ver
   [Licença](#licença).
 
-Versão atual: **1.0.23** — interface em português e inglês.
+Versão atual: **1.0.28** — interface em português e inglês.
 
 _English? See [Atlas in English](#atlas-in-english) below._
 
@@ -49,6 +49,9 @@ Windows). Você pode trocar a pasta de dados em Configurações — ver
 - **Tema por mundo:** Escuro, Claro ou Pergaminho — o tema vale para o app
   inteiro e fica gravado no mundo.
 - Excluir um mundo faz um backup automático antes, para poder voltar atrás.
+- **Continuar de onde parou (1.0.27):** a home mostra o último card,
+  capítulo ou mapa aberto naquele mundo, com nome e quando — um clique
+  volta direto para ele.
 
 ### Cards
 
@@ -389,6 +392,11 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   destaque de quem é a vez, **dano/cura rápidos**, vida/condição/
   iniciativa editáveis, remover e limpar o combate. Tudo salvo no
   mundo, recarregando igual.
+- **Sons de ambiente em camadas (1.0.28):** na Tela do mestre, misture
+  **chuva, vento, floresta, taverna, fogueira e rio** com **volume por
+  camada**, mais **efeitos pontuais** (trovão, porta, espada, sino,
+  rugido) — tudo **gerado no app**, sem baixar nada. A mistura fica
+  guardada e o interruptor desliga sem perdê-la.
 - **Tela do mestre:** consulta rápida com **dados rápidos**,
   **geradores e tabelas** a um clique, **notas rápidas da sessão**
   salvas por mundo e **fichas rápidas de monstro/NPC** (nome, vida,
@@ -618,6 +626,15 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   os mundos de uma vez e **Exportar mundo** gera o .zip de um mundo só,
   para guardar ou passar para outro computador. Restaurar/importar traz
   de volta — o mundo sozinho entra sem apagar o que já existe.
+- **Lixeira do mundo (1.0.25):** card, pasta e mapa apagados vão para a
+  lixeira daquele mundo, aqui em Dados e backup — **restaurar** traz de
+  volta com links, pins e versões; **apagar de vez** e **esvaziar** são
+  sem volta. No modo jogador ela não aparece e a cópia do jogador não a
+  leva.
+- **Procurar e substituir (1.0.24)** no texto do card e do capítulo
+  (botão ou **Ctrl+F**), com **trava de trecho selecionado**; e o botão
+  **Aa** muda o **tamanho da letra só daquela tela** — card, capítulo e
+  Wiki guardam cada um o seu (1.0.26).
 - **Exportar livro em PDF e EPUB**, **wiki em PDF** e **mapa em PNG** (ver
   as seções acima).
 - **Markdown (0.6.36):** exporte os cards de um mundo como arquivos
@@ -708,7 +725,7 @@ books and character sheets, all linked and stored in one place.
 - **Your data stays on your computer:** nothing is sent to any server.
 - **Free:** Atlas is free, and it stays free — see [License](#license).
 
-Current version: **1.0.23** — the interface is available in Portuguese and
+Current version: **1.0.28** — the interface is available in Portuguese and
 English.
 
 ### Download and install
@@ -738,7 +755,9 @@ Drive, with no account and no server.
 
 - **Worlds:** create as many worlds as you like, each with a name,
   description and cover. The world home shows the featured map,
-  highlighted and pinned cards, and recent cards.
+  highlighted and pinned cards, and recent cards — plus **Continue
+  where you left off (1.0.27)**: the last card, chapter or map opened
+  in that world, with its name and when, one click to go back.
 - **Cards:** the building blocks of a world — characters, places, magic,
   creatures and more. **14 fixed card types**, each with its own fields,
   plus folders, @mentions and #tags with backlinks (blue mention and
@@ -1000,6 +1019,14 @@ Drive, with no account and no server.
   mode — and **import .md notes**, a notes .zip or a whole folder, each
   note becoming a card with mentions and tags.
 - **Data and backup:** automatic backups (7 most recent), atomic restore,
+  **world trash (1.0.25)** for deleted cards, folders and maps (restore,
+  delete forever, empty — never in player mode or the player copy),
+  **find and replace (1.0.24)** in card and chapter text with a
+  selected-text lock, **per-screen text size (1.0.26)** for card,
+  chapter and Wiki, and **layered ambient sounds (1.0.28)** on the GM
+  screen — rain, wind, forest, tavern, campfire and river with a volume
+  per layer plus thunder, door, sword, bell and roar effects, all
+  generated in the app with the mix remembered,
   a custom data folder, and a search-index rebuild.
 - **Updates and what's new:** **Settings → Update** checks for a new
   published version, downloads it with progress on screen and restarts to
