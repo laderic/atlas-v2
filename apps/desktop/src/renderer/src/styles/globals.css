@@ -305,9 +305,14 @@ body {
   background: transparent;
 }
 
-/* Editor de texto único (0.6.31): o textarea fica transparente sobre o
-   fundo que pinta menção azul/tag laranja no mesmo lugar — um texto só,
-   editável, com a cor no próprio texto. */
-.mention-editor-textarea { color: transparent; caret-color: var(--text); }
-.mention-editor-textarea::selection { background: color-mix(in srgb, var(--mention) 35%, transparent); color: transparent; }
-.mention-editor-textarea::placeholder { color: var(--muted); }
+/* Editor rico de texto único (1.0.30): contenteditable com o texto
+   pintado no lugar — menção azul, tag laranja, trecho com tamanho e
+   título, com o cursor sempre certo. Placeholder quando vazio. */
+.rich-editor::selection { background: color-mix(in srgb, var(--mention) 35%, transparent); }
+.rich-editor[data-empty="true"]::before {
+  content: attr(data-placeholder);
+  color: var(--muted);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
