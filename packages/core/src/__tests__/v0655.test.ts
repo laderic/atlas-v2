@@ -135,8 +135,8 @@ describe('0.6.55 — campo de tabela de linhas', () => {
   it('versão raiz atual', () => {
     const pkg = JSON.parse(readSource('package.json'))
     const lock = JSON.parse(readSource('package-lock.json'))
-    expect(pkg.version).toBe('1.0.0')
-    expect(lock.version).toBe('1.0.0')
-    expect(lock.packages[''].version).toBe('1.0.0')
+    expect(pkg.version).toBe('1.0.1')
+    expect(lock.version).toBe('1.0.1')
+    expect(lock.packages[''].version).toBe('1.0.1')
   })
 })

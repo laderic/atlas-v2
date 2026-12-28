@@ -62,14 +62,14 @@ describe('0.6.59 — foco só no PC, celular fora do projeto', () => {
     expect(changelog).toContain('## 0.6.59')
   })
 
-  it('versão raiz 1.0.0', () => {
+  it('versão raiz 1.0.1', () => {
     const pkg = JSON.parse(readSource('package.json')) as { version: string }
     const lock = JSON.parse(readSource('package-lock.json')) as {
       version: string
       packages: Record<string, { version: string }>
     }
-    expect(pkg.version).toBe('1.0.0')
-    expect(lock.version).toBe('1.0.0')
-    expect(lock.packages[''].version).toBe('1.0.0')
+    expect(pkg.version).toBe('1.0.1')
+    expect(lock.version).toBe('1.0.1')
+    expect(lock.packages[''].version).toBe('1.0.1')
   })
 })

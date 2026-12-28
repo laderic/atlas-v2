@@ -19,15 +19,15 @@ function readSource(...parts: string[]): string {
 }
 
 describe('1.0.0 — Atlas 1.0, foco só no PC', () => {
-  it('versão raiz 1.0.0', () => {
+  it('versão raiz 1.0.1', () => {
     const pkg = JSON.parse(readSource('package.json')) as { version: string }
     const lock = JSON.parse(readSource('package-lock.json')) as {
       version: string
       packages: Record<string, { version: string }>
     }
-    expect(pkg.version).toBe('1.0.0')
-    expect(lock.version).toBe('1.0.0')
-    expect(lock.packages[''].version).toBe('1.0.0')
+    expect(pkg.version).toBe('1.0.1')
+    expect(lock.version).toBe('1.0.1')
+    expect(lock.packages[''].version).toBe('1.0.1')
   })
 
   it('quem está na 0.6.58 enxerga a 1.0.0 como mais nova', () => {
@@ -48,8 +48,8 @@ describe('1.0.0 — Atlas 1.0, foco só no PC', () => {
     const changelog = readSource('CHANGELOG.md')
     expect(changelog).toContain('## 1.0.0')
     const readme = readSource('README.md')
-    expect(readme).toContain('Versão atual: **1.0.0**')
-    expect(readme).toContain('Current version: **1.0.0**')
+    expect(readme).toContain('Versão atual: **1.0.1**')
+    expect(readme).toContain('Current version: **1.0.1**')
     expect(readme).not.toMatch(/versão mobile|app de celular vem|no celular, com/i)
   })
 })
