@@ -9,30 +9,20 @@ import { useDice } from './store/dice'
 import { useAutoLink } from './store/autoLink'
 import { useWorkspace } from './store/workspace'
 import { usePlayer } from './store/player'
-import { AboutView } from './components/AboutView'
 import { BoardView } from './components/BoardView'
 import { CardEditor } from './components/CardEditor'
 import { CardList } from './components/CardList'
 import { CardsSection } from './components/CardViews'
 import { CommandPalette, useCommandPaletteShortcut } from './components/CommandPalette'
-import { DailyGoalsView } from './components/DailyGoalsView'
 import { DiceBall } from './components/DiceSystem'
-import { DocumentsView } from './components/DocumentsView'
 import { IconNav, type NavSection, type OpenSection } from './components/IconNav'
-import { Import } from './components/Import'
 import { LoadingState } from './components/LoadingState'
-import { MediaLibrary } from './components/MediaLibrary'
 import { MapsView } from './components/MapsView'
 import { MiniPomodoro } from './components/MiniPomodoro'
-import { Pomodoro } from './components/Pomodoro'
 import { MesaView } from './components/MesaView'
 import { RadioBar } from './components/RadioBar'
-import { RadioView } from './components/RadioView'
-import { SettingsView } from './components/SettingsView'
-import { StatisticsView } from './components/StatisticsView'
-import { ReviewView } from './components/ReviewView'
+import { FilesSection, FocusSection, PortraitSection, SettingsSection, type FilesTab, type FocusTab, type PortraitTab, type SettingsTab } from './components/GroupedViews'
 import { LanguageView } from './components/LanguageView'
-import { TagsView } from './components/TagsView'
 import { TimelineView } from './components/TimelineView'
 import { Tutorial } from './components/Tutorial'
 import { WikiView } from './components/WikiView'
@@ -44,7 +34,7 @@ import './styles/globals.css'
 export default function App() {
   const t = useT()
   const locale = useLocale((s) => s.locale)
-  const { worlds, loaded, loadError, load, createWorld, activeWorldId, setActiveWorld, selectedCardId, selectCard, worldDataError, loadWorldData, setTagFilter } = useWorkspace()
+  const { worlds, loaded, loadError, load, createWorld, activeWorldId, setActiveWorld, selectedCardId, selectCard, worldDataError, loadWorldData } = useWorkspace()
   const toast = useUi((s) => s.toast)
   const clearToast = useUi((s) => s.clearToast)
   const setPaletteOpen = useUi((s) => s.setPaletteOpen)
@@ -61,6 +51,14 @@ export default function App() {
   // ('mesa:dados', 'mesa:fichas', 'mesa:missoes' ou as seções antigas
   // 'dados'/'fichas'/'eventos') abre a Mesa já na subaba certa.
   const [mesaTab, setMesaTab] = useState<GameTableTab>('combate')
+  const [openTagsSignal, setOpenTagsSignal] = useState(0)
+  // Sub-aba de Configurações (1.0.2): Geral | Dados e backup | Sobre
+  // e novidades. Atalhos antigos ('importar', 'sobre') abrem a
+  // sub-aba certa, como os da Mesa.
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('geral')
+  const [focusTab, setFocusTab] = useState<FocusTab>('pomodoro')
+  const [portraitTab, setPortraitTab] = useState<PortraitTab>('geral')
+  const [filesTab, setFilesTab] = useState<FilesTab>('midia')
   const openSection = (target: OpenSection | string) => {
     const tab = gameTableTabForSection(target)
     if (tab) {
@@ -68,11 +66,50 @@ export default function App() {
       setSection('mesa')
       return
     }
+    if (target === 'importar' || target === 'configuracoes:dados') {
+      setSettingsTab('dados')
+      setSection('configuracoes')
+      return
+    }
+    if (target === 'sobre' || target === 'configuracoes:sobre') {
+      setSettingsTab('sobre')
+      setSection('configuracoes')
+      return
+    }
+    if (target === 'pomodoro' || target === 'foco:pomodoro' || target === 'metas' || target === 'foco:metas' || target === 'radio' || target === 'foco:radio') {
+      setFocusTab(target.replace('foco:', '') as FocusTab)
+      setSection('foco')
+      return
+    }
+    if (target === 'estatisticas' || target === 'retrato:geral' || target === 'revisao' || target === 'retrato:contradicoes' || target === 'retrato:familia') {
+      setPortraitTab(target === 'estatisticas' || target === 'retrato:geral' ? 'geral' : target === 'retrato:familia' ? 'familia' : 'contradicoes')
+      setSection('retrato')
+      return
+    }
+    if (target === 'biblioteca' || target === 'arquivos:midia' || target === 'documentos' || target === 'arquivos:documentos') {
+      setFilesTab(target === 'documentos' || target === 'arquivos:documentos' ? 'documentos' : 'midia')
+      setSection('arquivos')
+      return
+    }
+    if (target === 'tags' || target === 'cards:tags') {
+      setOpenTagsSignal((n) => n + 1)
+      setSection('cards')
+      return
+    }
+    if (target === 'configuracoes:geral') {
+      setSettingsTab('geral')
+      setSection('configuracoes')
+      return
+    }
     setSection(target as NavSection)
   }
   // Tag selecionada na tela de Tags (0.2.4): clicar numa tag em qualquer
   // lugar leva para a tela de Tags com ela selecionada.
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
+  const openTags = () => {
+    setOpenTagsSignal((n) => n + 1)
+    setSection('cards')
+  }
   // Ficha a abrir na subaba Fichas da Mesa (0.4.2, Mesa na 0.6.46): "Abrir ficha" no card ou a
   // cópia recém-criada por "Escolher ficha".
   const [openSheetId, setOpenSheetId] = useState<string | null>(null)
@@ -261,7 +298,7 @@ export default function App() {
               // Clicar numa tag (na leitura ou nos chips) vai
               // para a tela de Tags com ela selecionada (0.2.4).
               setSelectedTag(tag)
-              setSection('tags')
+              openTags()
             }}
           />
         ) : (
@@ -483,7 +520,7 @@ export default function App() {
                 }}
                 onOpenTag={(tag) => {
                   setSelectedTag(tag)
-                  setSection('tags')
+                  openTags()
                 }}
               />
             ) : section === 'mesa' ? (
@@ -505,24 +542,18 @@ export default function App() {
                   setSection('cards')
                 }}
               />
-            ) : section === 'estatisticas' ? (
-              <StatisticsView
+            ) : section === 'retrato' ? (
+              <PortraitSection
                 worldId={activeWorld.id}
+                tab={portraitTab}
+                onTabChange={setPortraitTab}
                 onOpenCard={(id) => {
                   selectCard(id)
                   setSection('cards')
                 }}
                 onOpenTag={(tag) => {
                   setSelectedTag(tag)
-                  setSection('tags')
-                }}
-              />
-            ) : section === 'revisao' ? (
-              <ReviewView
-                worldId={activeWorld.id}
-                onOpenCard={(id) => {
-                  selectCard(id)
-                  setSection('cards')
+                  openTags()
                 }}
               />
             ) : section === 'idiomas' ? (
@@ -544,40 +575,24 @@ export default function App() {
                   setSection('cards')
                 }}
               />
-            ) : section === 'documentos' ? (
-              <DocumentsView
+            ) : section === 'arquivos' ? (
+              <FilesSection
                 worldId={activeWorld.id}
+                tab={filesTab}
+                onTabChange={setFilesTab}
                 onOpenCard={(id) => {
                   selectCard(id)
                   setSection('cards')
                 }}
                 onOpenTag={(tag) => {
                   setSelectedTag(tag)
-                  setSection('tags')
+                  openTags()
                 }}
               />
-            ) : section === 'biblioteca' ? (
-              <MediaLibrary />
-            ) : section === 'pomodoro' ? (
-              <Pomodoro />
-            ) : section === 'metas' ? (
-              <DailyGoalsView onOpenSection={openSection} />
-            ) : section === 'radio' ? (
-              <RadioView />
-            ) : section === 'tags' ? (
-              <TagsView
-                selectedTag={selectedTag}
-                onOpenTag={(tag) => {
-                  setTagFilter(tag)
-                  setSection('cards')
-                }}
-              />
-            ) : section === 'importar' ? (
-              <Import />
+            ) : section === 'foco' ? (
+              <FocusSection tab={focusTab} onTabChange={setFocusTab} onOpenSection={openSection} />
             ) : section === 'configuracoes' ? (
-              <SettingsView />
-            ) : section === 'sobre' ? (
-              <AboutView />
+              <SettingsSection tab={settingsTab} onTabChange={setSettingsTab} />
             ) : section === 'mundos' && !selectedCard ? (
               /* Home do mundo como tela principal (0.6.0): na seção Mundos,
                  sem card selecionado, a home ocupa a largura toda — banner,
@@ -588,13 +603,13 @@ export default function App() {
                 onOpenCard={(id) => selectCard(id)}
                 onOpenTag={(tag) => {
                   setSelectedTag(tag)
-                  setSection('tags')
+                  openTags()
                 }}
                 onOpenMap={openMap}
               />
             ) : (
               section === 'cards' ? (
-                <CardsSection>{cardsSplit(true)}</CardsSection>
+                <CardsSection selectedTag={selectedTag} openTagsSignal={openTagsSignal}>{cardsSplit(true)}</CardsSection>
               ) : (
                 cardsSplit(false)
               )
