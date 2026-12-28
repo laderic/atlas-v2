@@ -11,7 +11,7 @@ fichas, tudo ligado e guardado num só lugar.
 - **Gratuito:** o Atlas é grátis, e continua grátis — ver
   [Licença](#licença).
 
-Versão atual: **0.6.17** — interface em português e inglês.
+Versão atual: **1.0.0** — interface em português e inglês.
 
 _English? See [Atlas in English](#atlas-in-english) below._
 
@@ -121,23 +121,23 @@ ano opcional), que alimenta os aniversários da linha do tempo.
 - **Fixar:** a estrela fixa o card na home do mundo.
 - **Imprimir ficha:** imprime o card limpo (nome, capa, tipo, propriedades,
   texto, tags, inventário e menções) em PDF, sem a interface do app.
-- **Tabela, Quadro e Galeria dos cards (0.6.49):** na seção de Cards,
-  abas **Lista | Tabela | Quadro | Galeria** (a Lista é a de sempre e
+- **Tabela, Colunas e Galeria dos cards (0.6.49):** na seção de Cards,
+  abas **Lista | Tabela | Colunas | Galeria** (a Lista é a de sempre e
   a escolha fica lembrada). Na **Tabela**, foto circular, nome e as
   **propriedades do tipo escolhido em colunas**, com selo
   **Canon/Rascunho** — **clicar no título da coluna ordena** (número
-  como número, card ligado pelo nome). No **Quadro**, colunas
+  como número, card ligado pelo nome). Nas **Colunas**,
   **Rascunho e Canon** com cartões de foto: **arrastar para a outra
   coluna muda o status e salva na hora**; com um tipo que tem
   propriedade de escolha, dá para **agrupar por ela**; e dá para
-  **criar quadros seus (0.6.52)** — nome e colunas próprios ("Arcos da
+  **criar conjuntos seus (0.6.52)** — nome e colunas próprios ("Arcos da
   história", "Mortos e vivos"), vários por mundo, arrastando os cards
-  entre as colunas, com o mesmo card em quadros diferentes e uma
+  entre as colunas, com o mesmo card em conjuntos diferentes e uma
   entrada **Sem coluna** para quem ainda não foi organizado. Apagar
-  quadro ou coluna nunca apaga card. Na **Galeria**,
+  conjunto ou coluna nunca apaga card. Na **Galeria**,
   grade de fotos com nome e tipo. As três buscam por **nome ou
   apelido** e filtram por **tipo, tag e status**; clicar abre o card.
-  No modo jogador, segredo não aparece e o Quadro não arrasta.
+  No modo jogador, segredo não aparece e as Colunas não arrastam.
   A seção de Cards é só cards (0.6.51): a home do mundo — banner,
   mapa em destaque, Fixados e grafo — fica na seção **Mundos**, e a
   Galeria não tem aba própria na barra lateral; gerenciar imagens
@@ -670,14 +670,14 @@ apps/desktop/           Casca Electron + React 18 + TypeScript + Tailwind
 ```bash
 npm install
 npm run dev        # roda o app em desenvolvimento
-npm test           # Vitest (525 testes na 0.6.17)
+npm test           # Vitest (867 testes na 1.0.0)
 npm run typecheck  # tsc --noEmit
 npm run build      # gera o instalador Windows (precisa ser no Windows)
 ```
 
-O núcleo não importa Electron: é o mesmo código que a versão mobile vai
-usar depois, sem duas bases divergindo. Detalhes do histórico por versão
-estão no [CHANGELOG.md](CHANGELOG.md).
+O núcleo não importa Electron: ele guarda tipos, banco, backup e as
+regras do app, e a casca Electron cuida da janela. Detalhes do
+histórico por versão estão no [CHANGELOG.md](CHANGELOG.md).
 
 > Nota: o `better-sqlite3` é nativo e tem uma ABI por runtime. Nunca rode
 > `npm rebuild better-sqlite3` à mão — o `predev` e o `pretest` já
@@ -685,9 +685,10 @@ estão no [CHANGELOG.md](CHANGELOG.md).
 
 ## O que vem depois
 
-A versão mobile vem depois do desktop — prática e rápida no celular, com o
-mesmo núcleo e a possibilidade de passar mundos entre o celular e o
-computador por arquivo, sem conta e sem servidor.
+O Atlas é um app de computador (Windows e Linux): o foco é deixar a
+versão de PC cada vez melhor. Mundos continuam viajando por arquivo
+`.zip` — inclusive um mundo exportado pelo antigo app de celular,
+que saiu do projeto na 0.6.59, continua importando normalmente.
 
 ---
 
@@ -703,7 +704,7 @@ books and character sheets, all linked and stored in one place.
 - **Your data stays on your computer:** nothing is sent to any server.
 - **Free:** Atlas is free, and it stays free — see [License](#license).
 
-Current version: **0.6.17** — the interface is available in Portuguese and
+Current version: **1.0.0** — the interface is available in Portuguese and
 English.
 
 ### Download and install
@@ -748,24 +749,24 @@ Drive, with no account and no server.
   too-short/common names or an alias shared by two cards, and secrets
   never link in player mode; can be turned off in Settings), full-text search
   (Ctrl+K), Canon/Draft status, version history (up to 5 versions per
-  card), covers, inventory and printable card sheets. **Table, Board
+  card), covers, inventory and printable card sheets. **Table, Columns
   and Gallery views (0.6.49):** in the Cards section, **List | Table |
-  Board | Gallery** tabs (List is the usual one and your choice is
+  Columns | Gallery** tabs (List is the usual one and your choice is
   remembered). The **Table** shows a round photo, the name and the
   **chosen type's properties as columns**, with a **Canon/Draft**
   badge — **clicking a column title sorts** (numbers as numbers,
-  linked cards by name). The **Board** has **Draft and Canon**
+  linked cards by name). The **Columns** view has **Draft and Canon**
   columns with photo cards: **dragging to the other column changes
   the status and saves right away**; with a type that has a choice
   property, you can **group by it**; and you can **create your own
-  boards (0.6.52)** — your own name and columns ("Story arcs", "Dead
+  sets (0.6.52)** — your own name and columns ("Story arcs", "Dead
   and alive"), several per world, dragging cards between columns,
-  with the same card on different boards and a **No column** entry
-  for whatever is not organized yet. Deleting a board or column
+  with the same card in different sets and a **No column** entry
+  for whatever is not organized yet. Deleting a set or column
   never deletes a card. The **Gallery** is a photo grid
   with name and type. All three search by **name or alias** and
   filter by **type, tag and status**; clicking opens the card. In
-  player mode, secrets never show and the Board does not drag.
+  player mode, secrets never show and the Columns do not drag.
   The Cards section is cards only (0.6.51): the world home — banner,
   featured map, Pinned and the graph — lives in the **Worlds**
   section, and the Gallery has no sidebar tab of its own; managing

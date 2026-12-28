@@ -1,14 +1,118 @@
 # Changelog — Atlas (recomeço)
 
-Histórico de mudanças por versão. Cada fase do recomeço é uma versão `0.x`:
-quando uma fase é entregue, o que mudou entra aqui — e no espaço
-"Atlas - Melhorias e Futuro", para ficar certo no GitHub depois.
+Histórico de mudanças por versão. As fases do recomeço foram versões
+`0.x`; com o celular fora do projeto e o foco só no PC, o Atlas virou
+**1.0** na 1.0.0. Quando uma fase é entregue, o que mudou entra aqui —
+e no espaço "Atlas - Melhorias e Futuro", para ficar certo no GitHub
+depois.
 
 Convenção (desde a 0.6.15): este arquivo continua completo aqui no GitHub,
 com Limitações, Testes e Pendências de cada versão. Dentro do app, a seção
 Configurações → Novidades mostra só as novidades — subseções `### Novo`,
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
+
+## 1.0.0 — Atlas 1.0: foco só no PC (2026-12-27)
+
+### Alterado
+
+- **O Atlas virou 1.0.** O app de celular saiu do projeto (0.6.59) — o projeto ficou grande demais para um celular — e o foco agora é só o computador (Windows e Linux). Com a virada, a versão saiu da linha `0.6.x` para **1.0.0**: é o mesmo Atlas completo de sempre, com o nome que ele já merecia. Quem está numa versão antiga recebe a 1.0.0 pela atualização dentro do app, como qualquer versão nova — mundos, cards, mapas, Mesa, fichas, backup e save `.zip` continuam iguais, e mundo exportado pelo antigo app de celular continua importando normalmente.
+- Junto vem a **Fase 1 da otimização** (0.6.60–0.6.66): barra lateral com nomes e ícones claros e banner só na home, caixinhas do app num jeito só, digitar sem reconstruir o índice do mundo todo, abertura e home lendo os cards uma vez só, banco com índices, apagar imagem em uso bloqueado e save sem surpresa ao restaurar/exportar.
+
+### Testes
+
+- Núcleo com testes novos em `v100.test.ts` (versão raiz 1.0.0, 1.0.0 mais nova que 0.6.58 na comparação do atualizador, workflow aceitando tag `v1.*`, entrada no CHANGELOG e versão no README), typecheck e `build:core` verdes. Sonda no app empacotado abrindo o app e conferindo 1.0.0 na tela Sobre.
+
+## 0.6.66 — Save sem surpresa (2026-12-28)
+
+### Corrigido
+
+- **Busca certa depois de restaurar backup completo**: o índice de busca não vem no save e não era refeito — a busca achava card que não existe mais e não achava o card restaurado. Agora restaurar refez a busca do zero.
+- **Exportar avisa se falta imagem**: se um arquivo de mídia sumiu da pasta de dados, o save saía incompleto em silêncio. Agora a exportação para e avisa quantos arquivos faltam, antes de gravar o zip.
+- **Caminho dentro do zip conferido**: save pode vir de outra pessoa — entrada com `../` ou caminho absoluto é recusada na verificação, para nunca escrever fora da pasta de mídia ao importar/restaurar.
+
+### Testes
+
+- Núcleo **863/863** (4 novos em `v0666.test.ts`: restaurar refez a busca achando o restaurado e não o fantasma, exportar avisando imagem faltando sem gravar zip, caminho de zip mau recusado, versão), typecheck e `build:core` verdes. Sonda no app empacotado **4/4**: home, Estatísticas e Tags abrindo.
+
+## 0.6.65 — Apagar mídia sem quebrar tela (2026-12-28)
+
+### Corrigido
+
+- **Apagar imagem em uso agora bloqueia em todos os lugares**: no PC dava para apagar o **fundo de um mapa**, a **imagem do quadro**, a **capa de um evento** e o **símbolo da língua** pela Biblioteca — e essas telas ficavam quebradas. A regra completa já existia; o PC usava uma lista menor. Agora é uma regra só, e banco antigo sem alguma coluna não quebra a conferência.
+- **Capa de evento público aparece no modo jogador**: ela sumia na tela do jogador, embora a cópia exportada levasse a capa. Capa de evento ligado a card secreto continua escondida.
+
+### Testes
+
+- Núcleo **859/859** (5 novos em `v0665.test.ts`: fundo de mapa e capa de evento bloqueando apagar, mídia solta apagando normal, capa pública visível e secreta escondida no jogador, regra única, versão), typecheck e `build:core` verdes. Sonda no app empacotado **4/4**: home, Estatísticas e Tags abrindo.
+
+## 0.6.64 — Banco com índices (2026-12-28)
+
+### Alterado
+
+- **Listas e apagamentos mais rápidos em mundo grande**: o banco tinha só meia dúzia de índices, então listar pins/carimbos do mapa, nós do quadro, eventos e documentos — e apagar mundo, mapa ou quadro — varria a tabela inteira. Agora são **38 índices** nas buscas de sempre (por mundo, mapa, quadro e card), criados sozinhos na abertura. Índice não entra no save nem no backup: ao restaurar ou importar, ele se recria ao abrir. Banco antigo abre igual — cada índice só nasce se a tabela e as colunas existirem.
+
+### Testes
+
+- Núcleo **854/854** (5 novos em `v0664.test.ts`: banco novo com todos os índices na migração v33, idempotente e seguro em banco hostil sem tabelas/colunas, criar/listar/apagar mundo igual, índice nascendo na abertura, versão; testes antigos da versão do banco atualizados para v33), typecheck e `build:core` verdes. Sonda no app empacotado **4/4**: home com os cards, Estatísticas e Tags abrindo.
+
+## 0.6.63 — Abrir o mundo sem ler tudo duas vezes (2026-12-28)
+
+### Alterado
+
+- **Abrir mundo, home e Estatísticas mais leves**: abrir um mundo lia todos os cards duas vezes (uma para a lista, outra só para contar as tags), a home lia três vezes para recentes/fixados/destaques e as Estatísticas relia para tags e grafo. Agora cada caminho lê **uma vez só** e reaproveita. Nada muda no que aparece — inclusive no modo jogador, que continua sem ver segredo nem na contagem.
+
+### Testes
+
+- Núcleo **849/849** (5 novos em `v0663.test.ts`: contagem de tags igual à de sempre e limpa no modo jogador, home com recentes/fixados sem segredo, Estatísticas contando tags, nenhum caminho relendo os cards, versão), typecheck e `build:core` verdes. Sonda no app empacotado **4/4**: home com os cards, Estatísticas e Tags abrindo.
+
+## 0.6.62 — Digitar sem reconstruir o mundo (2026-12-28)
+
+### Alterado
+
+- **Digitar ficou mais leve em mundo grande**: a ligação automática de nomes (sublinhado pontilhado) reconstruía o índice com todos os cards a cada tecla. Agora o índice só reconstrói quando um **nome ou apelido muda**, ou quando card entra/sai — digitar o texto não mexe mais nisso. A ligação continua igual.
+
+### Testes
+
+- Núcleo **844/844** (5 novos em `v0662.test.ts`: assinatura ignora texto/status, muda com título/apelido/card novo ou removido, índice reusado ligando igual, renderer memoizando pela assinatura, versão), typecheck e `build:core` verdes. Sonda no app empacotado **3/3**: digitar "Ana chegou cedo" no card do Bruno ligando o nome, e continuar digitando tecla a tecla mantendo as ligações.
+
+## 0.6.61 — Caixinhas do app num jeito só (2026-12-28)
+
+### Alterado
+
+- **Confirmação sempre na caixinha do Atlas**: apagar mapa, pin, carimbo, quadro, ligação, conjunto e coluna usava a caixinha cinzenta do sistema; agora é a mesma caixinha do resto do app, no tema — **Esc ou clicar fora cancela**, e o foco começa no Cancelar.
+- **Escolher cor num jeito só**: região do mapa, evento da Linha do tempo (com amostras e "sem cor"), capa do livro (com o código da cor ao lado) e desenho de símbolo usam o mesmo seletor, do mesmo tamanho.
+- **Abas num jeito só**: Cards, Mesa, Linha do tempo, Livros, diagramação, Revisão e Wiki usam o mesmo componente de abas (a Revisão ganhou nome para leitor de tela, que não tinha).
+- **Data de fantasia num jeito só**: a Linha do tempo (data atual, começo e fim do evento) usa o mesmo campo dia/mês/ano dos cards, respeitando os meses do calendário do mundo.
+
+### Testes
+
+- Núcleo **839/839** (5 novos em `v0661.test.ts`: nenhuma tela com confirmação do sistema, cor só pelo seletor único, abas só pelo componente único com os atributos de sempre, data só pelo campo único, versão), typecheck e `build:core` verdes. Sonda no app empacotado **12/12**: criar conjunto nas Colunas, apagar abrindo a caixinha do app, Esc e clique fora cancelando sem apagar, confirmar apagando de verdade, abas e cor com amostras na Linha do tempo, abas da Mesa trocando.
+
+## 0.6.60 — Barra lateral arrumada (2026-12-27)
+
+### Alterado
+
+- **Nome embaixo de cada ícone** da barra lateral (Mundos, Cards, Mapas, Tempo, Quadro, Livros, Mesa, Docs…), para não precisar adivinhar pelo desenho. O nome completo continua ao passar o mouse.
+- **Ícones diferentes para os parecidos**: Livros virou uma pena, Mídia virou imagem, Wiki virou elos de ligação e Linha do tempo virou uma linha com pontos — antes eram três livros quase iguais e dois relógios.
+- **Banner do mundo só na home**: ele ocupava um pedaço grande de 13 telas; agora fica só na seção Mundos, e as outras telas ganham esse espaço.
+- **Seletor de mundo fixo na barra do topo**: dá para trocar de mundo de qualquer tela, sem voltar para Mundos. No modo jogador e no modo foco ele some.
+- **Quadro dos Cards virou Colunas** (e os quadros próprios viraram conjuntos), para não confundir com o **Quadro** canvas livre. Nada do que você organizou muda — só o nome.
+
+### Testes
+
+- Núcleo **834/834** (5 novos em `v0660.test.ts`: nomes curtos pt/en na barra, ícones próprios, banner só na home, seletor único no topo fora do modo jogador, Colunas × Quadro; testes antigos de rótulo atualizados), typecheck e `build:core` verdes. Sonda no app empacotado **7/7**: 20 nomes na barra, seletor de mundo no topo, abas Lista/Tabela/Colunas/Galeria, Tags e Configurações sem banner e com o seletor.
+
+## 0.6.59 — Foco só no PC: o celular sai do projeto (2026-12-27)
+
+### Alterado
+
+- **O Atlas agora é só de computador** (Windows e Linux). Decisão do laderic: o projeto ficou grande demais para um celular, então o app de celular saiu do projeto — junto com a entrada portátil do núcleo e os textos dele. Nada muda no uso do PC: mundos, cards, mapas, Mesa, fichas, backup e save `.zip` continuam iguais, e **mundo exportado pelo antigo app de celular continua importando normalmente**.
+- Quem já tem o Atlas instalado no celular continua com ele funcionando como está — só não sai versão nova para celular. Para trazer um mundo de lá, é exportar o `.zip` no celular e importar no PC, como sempre.
+
+### Testes
+
+- Núcleo **829/829** (5 novos em `v0659.test.ts`: app/workflow do celular fora, sem entrada portátil nem textos `mobile.*`, nenhuma dependência do celular no lock, README sem promessa de celular, versão; testes antigos do celular enxutados para os serviços que ficam — transferência de mundo, quadros, mapas, mídia e calendário continuam provados), typecheck do desktop e `build:core` verdes. Sonda no app empacotado **5/5**: criar mundo, abrir Cards e o card no editor, backup/exportar `.zip` verificado sem problemas e reabrir com mundo e cards intactos.
 
 ## 0.6.58 — Quadro: ligar pelos "+" (2026-12-27)
 
