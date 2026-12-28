@@ -1,7 +1,7 @@
 /**
  * Tipos compartilhados do Atlas (núcleo).
- * O mesmo código roda no desktop (Electron) e, futuramente, no mobile
- * (Capacitor). Nada aqui importa Electron, Node ou DOM.
+ * O app é só de PC (Electron, Windows/Linux) desde a 0.6.59 — o
+ * celular saiu do projeto. Nada aqui importa Electron, Node ou DOM.
  */
 import type { Locale } from './locales'
 
