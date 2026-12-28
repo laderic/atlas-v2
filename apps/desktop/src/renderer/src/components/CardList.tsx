@@ -6,14 +6,19 @@ import { useT } from '../store/locale'
 import { useWorkspace } from '../store/workspace'
 import { usePlayerMode } from '../store/player'
 import { CardObject } from './CardObject'
+import { CreateCardButton } from './CreateCardButton'
 import { EmptyState } from './LoadingState'
-import { TypePicker } from './TypePicker'
 
 /**
  * Lista de cards do mundo ativo: busca (FTS5), filtros por tipo, pasta e
  * tag, e criação rápida. Clicar num card abre o editor.
+ *
+ * `hideCreateButton`: dentro da seção Cards o botão "+ Card" mora no
+ * topo da seção, ao lado das abas de visão, igual nas quatro visões
+ * (1.0.1) — a Lista não repete o botão. Fora da seção (Mundos com um
+ * card aberto) a Lista mostra o botão dela, como sempre.
  */
-export function CardList() {
+export function CardList({ hideCreateButton = false }: { hideCreateButton?: boolean }) {
   const {
     cards,
     cardTypes,
@@ -33,7 +38,6 @@ export function CardList() {
     setStatusFilter,
     selectedCardId,
     selectCard,
-    createCard,
     patchCardLocal,
     media,
     ensureMediaItems,
@@ -41,8 +45,6 @@ export function CardList() {
   const t = useT()
   const readOnly = usePlayerMode()
   const timerRef = useRef<number | undefined>(undefined)
-  // Escolha do tipo ao criar um card (0.2.2): grade visual, um cartão por tipo.
-  const [showTypePicker, setShowTypePicker] = useState(false)
   const mediaById = useMemo(() => new Map(media.map((m) => [m.id, m])), [media])
 
   // Capas fora da lista do mundo (0.6.6): a lista mostra a foto da capa —
@@ -252,14 +254,7 @@ export function CardList() {
           placeholder={t('cards.search.placeholder')}
           aria-label={t('cards.search.aria')}
         />
-        {!readOnly && (
-          <button
-            className="shrink-0 rounded bg-accent px-4 py-2 font-medium text-accent-ink"
-            onClick={() => setShowTypePicker(true)}
-          >
-            {t('cards.create')}
-          </button>
-        )}
+        {!hideCreateButton && <CreateCardButton folderId={folderFilter || undefined} />}
         {!readOnly && (
         <button
           className="shrink-0 rounded border border-line px-3 py-2 text-sm"
@@ -367,10 +362,12 @@ export function CardList() {
                 title={t('cards.emptyFirst.title')}
                 hint={t('cards.emptyFirst.hint')}
                 action={
-                  readOnly ? undefined : (
-                    <button className="btn btn-primary btn-sm" onClick={() => setShowTypePicker(true)}>
-                      {t('cards.emptyFirst.action')}
-                    </button>
+                  readOnly || hideCreateButton ? undefined : (
+                    <CreateCardButton
+                      folderId={folderFilter || undefined}
+                      className="btn btn-primary btn-sm"
+                      label={t('cards.emptyFirst.action')}
+                    />
                   )
                 }
               />
@@ -398,17 +395,6 @@ export function CardList() {
             </li>
           )}
         </ul>
-      )}
-      {!readOnly && showTypePicker && (
-        <TypePicker
-          types={cardTypes}
-          onClose={() => setShowTypePicker(false)}
-          onPick={async (typeId) => {
-            setShowTypePicker(false)
-            const card = await createCard({ title: t('cards.newCardTitle'), typeId: typeId ?? undefined, folderId: folderFilter || undefined })
-            selectCard(card.id)
-          }}
-        />
       )}
     </div>
   )

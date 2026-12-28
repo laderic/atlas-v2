@@ -32,6 +32,7 @@ import { useLocale, useT } from '../store/locale'
 import { usePlayerMode } from '../store/player'
 import { useWorkspace } from '../store/workspace'
 import { useConfirm } from './ConfirmDialog'
+import { CreateCardButton } from './CreateCardButton'
 import { Tabs } from './Fields'
 
 /**
@@ -98,22 +99,29 @@ export function CardsSection({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <Tabs
-        variant="boxed"
-        ariaLabel={t('cards.view.aria')}
-        value={effective}
-        onChange={pickView}
-        dataAttr="data-card-view-tab"
-        items={CARD_VIEW_MODES.map((mode) => ({
-          id: mode,
-          label: (
-            <>
-              <span aria-hidden>{VIEW_ICONS[mode]} </span>
-              {t(`cards.view.${mode}`)}
-            </>
-          ),
-        }))}
-      />
+      {/* Criar card é a ação principal da seção: o botão fica no topo,
+          ao lado das abas, igual nas quatro visões (1.0.1 — antes só
+          a Lista tinha, e nas outras não dava para criar). */}
+      <div className="flex flex-wrap items-center gap-2">
+        <Tabs
+          variant="boxed"
+          ariaLabel={t('cards.view.aria')}
+          value={effective}
+          onChange={pickView}
+          dataAttr="data-card-view-tab"
+          items={CARD_VIEW_MODES.map((mode) => ({
+            id: mode,
+            label: (
+              <>
+                <span aria-hidden>{VIEW_ICONS[mode]} </span>
+                {t(`cards.view.${mode}`)}
+              </>
+            ),
+          }))}
+        />
+        <span className="flex-1" />
+        <CreateCardButton />
+      </div>
       {effective === 'lista' ? (
         children
       ) : (
