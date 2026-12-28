@@ -12,6 +12,30 @@ Configurações → Sobre e novidades mostra só as novidades — subseções `#
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 1.0.31 — Títulos de verdade H1, H2, H3 (2026-12-28)
+
+### Adicionado
+
+- **Títulos de verdade no texto** (o laderic quis os dois: tamanho por trecho e títulos): com o cursor na linha do **card** ou do **capítulo** — ou com várias linhas selecionadas — os botões **Título — Parágrafo, H1, H2, H3** deixam a linha com **cara de título enquanto escreve** (maior e em negrito, o resto do texto como estava), e **um Ctrl+Z desfaz**. O título aparece igual na **Wiki**, na leitura do **modo jogador** e no **livro (PDF diagramado, PDF simples e EPUB, como h2/h3/h4)**; no Markdown já era o `#` de sempre. A marca é o `# ` no começo da linha: **save e texto antigos abrem igual**, `#tag` continua sendo tag e o prefixo não conta como palavra. Convive com o tamanho por trecho (1.0.30) e com o Aa de tela inteira. Tutorial atualizado no passo dos cards.
+
+### Testes
+
+- Núcleo **1079/1079** (128 arquivos; 12 novos em `v131.test.ts`: H1/H2/H3 na linha do cursor, troca de nível sem duplicar, Parágrafo tirando, várias linhas, linha vazia, `#tag` não sendo título, contagem sem prefixo, diagramação em negrito maior e EPUB h2/h3/h4 sem o `#`, botões na barra e `data-heading` no editor/leitura, textos pt/en, tutorial e versão), typecheck e `build:core` verdes. Sonda no app empacotado aplicando título com o cursor na linha e conferindo o resto intacto.
+
+## 1.0.30 — Tamanho de letra por trecho (2026-12-28)
+
+### Adicionado
+
+- **Tamanho de letra por trecho selecionado** (pedido do laderic testando o Aa: "so aumenta o texto todo e n amenta so uma parte e deixar a outras como estavam"): selecione um pedaço do texto do **card** ou do **capítulo** e use os botões **Trecho — Pequeno, Normal, Grande, Maior** — só aquele pedaço muda de tamanho, o resto fica como estava, e **um Ctrl+Z desfaz** a aplicação. O trecho aparece maior/menor **enquanto escreve**, na **Wiki**, na leitura do modo jogador e no **livro (PDF diagramado, PDF simples e EPUB)**; no Markdown exportado vira `<small>`/`<span>`. A marca mora no próprio texto (`{+grande+}`, `{-pequeno-}`), como o segredo `||…||`: **save e texto antigos abrem igual**, sem tabela nova, e o marcador não conta como palavra nem aparece em resumo. O **Aa de tela inteira continua** valendo junto. Tutorial atualizado no passo dos cards.
+
+### Alterado
+
+- **O editor de texto virou contenteditable** (antes: textarea transparente sobre fundo pintado): com trecho maior a linha cresce, e no textarea o cursor desalinharia do texto. Menção azul, tag laranja, ligação automática, cartãozinho no hover, clique na menção, sugestão do @/#, procurar e substituir, marcar segredo e corretor continuam iguais; o **desfazer/refazer agora é do próprio editor** (digitar seguido é um passo só; formatar, substituir e marcar segredo são um passo cada).
+
+### Testes
+
+- Núcleo **1067/1067** (127 arquivos; 18 novos em `v130.test.ts`: aplicar/trocar/tirar tamanho sem aninhar, várias linhas, bordas, marcador sem fechamento como texto comum, contagem sem marcador, diagramação e EPUB com o tamanho e sem marcadores, editor rico e barra nas duas telas, leitura sem marcadores, textos pt/en, tutorial e versão), typecheck e `build:core` verdes. Sonda no app empacotado com seleção real aplicando tamanho e conferindo o resto intacto.
+
 ## 1.0.29 — Prateleira "Seus livros" na home (2026-12-28)
 
 ### Adicionado

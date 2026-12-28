@@ -11,7 +11,7 @@ fichas, tudo ligado e guardado num só lugar.
 - **Gratuito:** o Atlas é grátis, e continua grátis — ver
   [Licença](#licença).
 
-Versão atual: **1.0.29** — interface em português e inglês.
+Versão atual: **1.0.31** — interface em português e inglês.
 
 _English? See [Atlas in English](#atlas-in-english) below._
 
@@ -57,6 +57,15 @@ Windows). Você pode trocar a pasta de dados em Configurações — ver
   pelas palavras) — clique numa lombada para abrir o livro, no **+**
   para criar um novo dali, e a faixa **Continuar [livro] · [capítulo]**
   volta ao capítulo onde você parou, com a contagem de palavras do livro.
+- **Tamanho de letra por trecho (1.0.30):** selecione um pedaço do texto
+  do card ou do capítulo e use os botões **Trecho — Pequeno, Normal,
+  Grande, Maior**: só aquele pedaço muda de tamanho, o resto fica como
+  estava (Ctrl+Z desfaz). Aparece maior/menor enquanto escreve, na Wiki
+  e no livro (PDF/EPUB). O **Aa** de tela inteira continua valendo junto.
+- **Títulos de verdade (1.0.31):** com o cursor na linha do card ou do
+  capítulo, os botões **Título — Parágrafo, H1, H2, H3** deixam a linha
+  com cara de título enquanto escreve, na Wiki, na leitura do modo
+  jogador e no livro (PDF/EPUB). Ctrl+Z desfaz.
 
 ### Cards
 
@@ -730,7 +739,7 @@ books and character sheets, all linked and stored in one place.
 - **Your data stays on your computer:** nothing is sent to any server.
 - **Free:** Atlas is free, and it stays free — see [License](#license).
 
-Current version: **1.0.29** — the interface is available in Portuguese and
+Current version: **1.0.31** — the interface is available in Portuguese and
 English.
 
 ### Download and install
@@ -769,6 +778,15 @@ Drive, with no account and no server.
   new one from there, and the **Continue [book] · [chapter]** strip
   takes you back to the chapter where you left off, with the book's
   word count.
+- **Text size per selection (1.0.30):** select part of card or chapter
+  text and use the **Selection — Small, Normal, Large, Bigger** buttons:
+  only that part changes size, the rest stays as it was (Ctrl+Z undoes).
+  It shows bigger/smaller while writing, in the Wiki and in the book
+  (PDF/EPUB). The whole-screen **Aa** still works alongside it.
+- **Real headings (1.0.31):** with the cursor on a card or chapter line,
+  the **Heading — Paragraph, H1, H2, H3** buttons give the line a
+  heading look while writing, in the Wiki, in player-mode reading and
+  in the book (PDF/EPUB). Ctrl+Z undoes.
 - **Cards:** the building blocks of a world — characters, places, magic,
   creatures and more. **14 fixed card types**, each with its own fields,
   plus folders, @mentions and #tags with backlinks (blue mention and
