@@ -24,7 +24,7 @@ export const ptMaps = {
   'maps.stamp.removeError': 'Não foi possível excluir o carimbo',
   'maps.stamp.undoError': 'Não foi possível desfazer a ação do carimbo',
   // Confirmações (window.confirm)
-  'maps.removeConfirm': 'Excluir o mapa "{name}"? Pins, carimbos e terrenos dele também serão excluídos.',
+  'maps.removeConfirm': 'Excluir o mapa "{name}"? Ele vai para a lixeira do mundo (Configurações → Dados e backup), com pins, carimbos e terrenos, e dá para restaurar.',
   'maps.pin.removeConfirm': 'Remover o pin de "{title}" do mapa?',
   'maps.stamp.removeConfirm': 'Excluir este carimbo do mapa?',
   // Avisos da exportação de PNG
@@ -316,7 +316,7 @@ export const enMaps = {
   'maps.stamp.removeError': 'Could not delete the stamp',
   'maps.stamp.undoError': 'Could not undo the stamp action',
   // Confirmations (window.confirm)
-  'maps.removeConfirm': 'Delete the map "{name}"? Its pins, stamps and terrain will also be deleted.',
+  'maps.removeConfirm': 'Delete the map "{name}"? It goes to the world trash (Settings → Data and backup), with pins, stamps and terrain, and can be restored.',
   'maps.pin.removeConfirm': 'Remove the pin for "{title}" from the map?',
   'maps.stamp.removeConfirm': 'Delete this stamp from the map?',
   // PNG export notices

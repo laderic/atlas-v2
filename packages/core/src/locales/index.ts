@@ -21,6 +21,7 @@ import { enCardTypes, ptCardTypes } from './cardTypes'
 import { enCommon, ptCommon } from './common'
 import { enDice, ptDice } from './dice'
 import { enDocuments, ptDocuments } from './documents'
+import { enEditor, ptEditor } from './editorTools'
 import { enErrors, ptErrors } from './errors'
 import { enExports, ptExports } from './exports'
 import { enGameTable, ptGameTable } from './gameTable'
@@ -81,6 +82,7 @@ export const pt = {
   ...ptCommon,
   ...ptDice,
   ...ptDocuments,
+  ...ptEditor,
   ...ptErrors,
   ...ptExports,
   ...ptGameTable,
@@ -123,6 +125,7 @@ export const en: Record<TKey, string> = {
   ...enCommon,
   ...enDice,
   ...enDocuments,
+  ...enEditor,
   ...enErrors,
   ...enExports,
   ...enGameTable,
