@@ -1,28 +1,28 @@
 /** Textos de importar/exportar saves e da v1 (0.6.7). */
 
 export const ptImportExport = {
-  'import.title': 'Importar ou Exportar',
+  'import.title': 'Dados e backup',
   'import.intro':
-    'Guarde os seus mundos como arquivos de save (.zip) e traga eles de volta quando quiser — para backup, para levar para outro computador ou para mandar para alguém.',
-  'import.exportTitle': 'Exportar — guardar os saves dos mundos',
+    'Backup é guardar tudo de uma vez; Exportar mundo é o .zip de um mundo só. Os dois voltam por Restaurar/importar, abaixo.',
+  'import.exportTitle': 'Backup e exportar mundo',
   'import.exportDescription':
-    'O save é um arquivo .zip com os mundos, cards, pastas, tipos, tags e imagens. Você escolhe onde guardar. Para restaurar, use "Importar save" abaixo.',
-  'import.exportAll': 'Exportar todos os mundos (save completo)',
+    'O arquivo é um .zip com mundos, cards, pastas, tipos, tags e imagens. Você escolhe onde guardar; para voltar, use Restaurar/importar abaixo.',
+  'import.exportAll': 'Backup completo (todos os mundos)',
   'import.exporting': 'Exportando…',
   'import.exportWorldAria': 'Mundo para exportar',
   'import.chooseWorld': 'Escolher um mundo…',
-  'import.exportOneWorld': 'Exportar só este mundo',
+  'import.exportOneWorld': 'Exportar mundo (.zip)',
   'import.exportPlayerCopy': 'Exportar cópia do jogador (sem segredos)',
   'import.exportPlayerCopy.description':
     'A cópia do jogador é o save deste mundo SEM os segredos: cards secretos e trechos marcados com || || ficam fora, junto com o histórico e as imagens que só eles usam. É o arquivo para mandar para os jogadores importarem no Atlas deles. O seu mundo original não muda.',
   'import.savedAt': 'Save guardado em: {path}',
-  'import.importSaveTitle': 'Importar save da v2 (.zip)',
+  'import.importSaveTitle': 'Restaurar backup ou importar mundo (.zip)',
   'import.importSaveIntro': 'Traga de volta um save exportado por esta versão.',
   'import.importSaveFullLabel': 'Save completo:',
   'import.importSaveFullText': 'substitui todos os mundos atuais — um backup de segurança é feito antes, para poder voltar atrás.',
   'import.importSaveSingleLabel': 'Save de um mundo só:',
   'import.importSaveSingleText': 'o mundo entra sem apagar nada; se ele já existe, é pulado.',
-  'import.chooseSave': 'Escolher save .zip da v2',
+  'import.chooseSave': 'Escolher arquivo .zip',
   'import.importing': 'Importando…',
   'import.saveSummaryTitle': 'Save importado',
   'import.saveSummary.full': 'Save completo restaurado: {worlds} mundos (os mundos antigos foram substituídos).',
@@ -63,28 +63,28 @@ export const ptImportExport = {
 } as const
 
 export const enImportExport = {
-  'import.title': 'Import or Export',
+  'import.title': 'Data & backup',
   'import.intro':
-    'Store your worlds as save files (.zip) and bring them back whenever you want — for backup, to take them to another computer, or to send them to someone.',
-  'import.exportTitle': 'Export — store the worlds’ saves',
+    'Backup stores everything at once; Export world is the .zip of a single world. Both come back through Restore/import below.',
+  'import.exportTitle': 'Backup and export world',
   'import.exportDescription':
     'The save is a .zip file with the worlds, cards, folders, types, tags and images. You choose where to store it. To restore it, use "Import save" below.',
-  'import.exportAll': 'Export all worlds (full save)',
+  'import.exportAll': 'Full backup (all worlds)',
   'import.exporting': 'Exporting…',
   'import.exportWorldAria': 'World to export',
   'import.chooseWorld': 'Choose a world…',
-  'import.exportOneWorld': 'Export only this world',
+  'import.exportOneWorld': 'Export world (.zip)',
   'import.exportPlayerCopy': 'Export players’ copy (no secrets)',
   'import.exportPlayerCopy.description':
     'The players’ copy is this world’s save WITHOUT the secrets: secret cards and excerpts marked with || || stay out, along with history and images only they use. It is the file to send players to import into their Atlas. Your original world does not change.',
   'import.savedAt': 'Save stored at: {path}',
-  'import.importSaveTitle': 'Import a v2 save (.zip)',
+  'import.importSaveTitle': 'Restore a backup or import a world (.zip)',
   'import.importSaveIntro': 'Bring back a save exported by this version.',
   'import.importSaveFullLabel': 'Full save:',
   'import.importSaveFullText': 'replaces all current worlds — a safety backup is made first, so you can go back.',
   'import.importSaveSingleLabel': 'Single-world save:',
   'import.importSaveSingleText': 'the world comes in without deleting anything; if it already exists, it is skipped.',
-  'import.chooseSave': 'Choose a v2 .zip save',
+  'import.chooseSave': 'Choose a .zip file',
   'import.importing': 'Importing…',
   'import.saveSummaryTitle': 'Save imported',
   'import.saveSummary.full': 'Full save restored: {worlds} worlds (the old worlds were replaced).',

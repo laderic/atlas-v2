@@ -54,7 +54,7 @@ export const ptSettings = {
   'settings.exports.map': 'Mapa em PNG',
   'settings.exports.mapHint': 'na tela Mapas, use “Exportar PNG”.',
   'settings.exports.save': 'Save de um mundo (.zip)',
-  'settings.exports.saveHint': 'na tela Importar/Exportar, use “Exportar save de um mundo”.',
+  'settings.exports.saveHint': 'em Configurações → Dados e backup, use “Exportar mundo (.zip)”.',
   'settings.update.title': 'Atualização',
   'settings.update.description':
     'O Atlas se atualiza pelos Releases do GitHub, aqui mesmo — sem precisar baixar nada na mão. Nada baixa nem instala sem você clicar.',
