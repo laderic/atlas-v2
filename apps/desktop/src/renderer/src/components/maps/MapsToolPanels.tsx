@@ -1,6 +1,16 @@
 import type { Dispatch, SetStateAction } from 'react'
 import type { MapPath, PathStyle, TerrainKind, TerrainPoint, WorldMap } from '@atlas/core'
-import { PATH_STYLES, TERRAIN_KINDS, stampCategoryLabel, terrainLabel } from '@atlas/core/browser'
+import {
+  PATH_STYLES,
+  SCATTER_BRUSH_PX_MAX,
+  SCATTER_BRUSH_PX_MIN,
+  SCATTER_DENSITY_MAX,
+  SCATTER_DENSITY_MIN,
+  TERRAIN_KINDS,
+  stampCategoryLabel,
+  terrainLabel,
+  type ScatterBrushKind,
+} from '@atlas/core/browser'
 import type { Locale } from '@atlas/core/locales'
 import { MAP_STAMP_CATEGORIES, stampUrl } from '../../lib/mapStamps'
 import type { useT } from '../../store/locale'
@@ -13,6 +23,172 @@ type Point = { x: number; y: number }
  * terreno e caminhos), extraídas da tela na 1.0.20 (Fase 5, item 33)
  * sem mudar comportamento nem textos.
  */
+
+/**
+ * Pincéis de espalhar floresta e montanha (1.0.23): arrastar espalha
+ * os carimbos de pergaminho variando desenho, tamanho e posição.
+ * Só em mapa desenhado e fora do modo jogador (só leitura).
+ */
+export function ScatterBrushPanel({
+  t,
+  activeMap,
+  readOnly,
+  scatterBrush,
+  onSelectScatterBrush,
+  scatterBrushPx,
+  setScatterBrushPx,
+  scatterDensity,
+  setScatterDensity,
+}: {
+  t: ReturnType<typeof useT>
+  activeMap: WorldMap | null
+  readOnly: boolean
+  scatterBrush: ScatterBrushKind | null
+  onSelectScatterBrush: (kind: ScatterBrushKind) => void
+  scatterBrushPx: number
+  setScatterBrushPx: Dispatch<SetStateAction<number>>
+  scatterDensity: number
+  setScatterDensity: Dispatch<SetStateAction<number>>
+}) {
+  if (activeMap?.kind !== 'drawn' || readOnly) return null
+  const brushes: { kind: ScatterBrushKind; asset: string; label: string; aria: string }[] = [
+    { kind: 'forest', asset: 'floresta/pinheiro', label: t('maps.scatter.forest'), aria: t('maps.scatter.forestAria') },
+    { kind: 'mountain', asset: 'montanhas/montanha-media', label: t('maps.scatter.mountain'), aria: t('maps.scatter.mountainAria') },
+  ]
+  return (
+    <div className="flex flex-col gap-2 border-t border-line pt-3">
+      <p className="text-sm font-medium">{t('maps.scatter.title')}</p>
+      <p className="text-xs text-muted">{t('maps.scatter.hint')}</p>
+      <div className="flex gap-2" role="group" aria-label={t('maps.scatter.title')}>
+        {brushes.map((brush) => (
+          <button
+            key={brush.kind}
+            data-scatter-brush={brush.kind}
+            className={`flex flex-1 flex-col items-center gap-1 rounded-lg border p-2 text-sm ${
+              scatterBrush === brush.kind
+                ? 'border-accent bg-accent font-medium text-accent-ink ring-2 ring-accent'
+                : 'border-line bg-raised hover:border-accent'
+            }`}
+            aria-pressed={scatterBrush === brush.kind}
+            aria-label={brush.aria}
+            onClick={() => onSelectScatterBrush(brush.kind)}
+          >
+            <span
+              className="flex h-12 w-full items-center justify-center rounded"
+              style={{ background: 'linear-gradient(160deg, #f3e8cb, #e7d7ae)' }}
+              aria-hidden
+            >
+              <img src={stampUrl(brush.asset)} alt="" className="h-11 w-11 object-contain" draggable={false} />
+            </span>
+            {brush.label}
+          </button>
+        ))}
+      </div>
+      {scatterBrush && (
+        <div className="flex flex-col gap-2 rounded-lg border border-line bg-panel p-2">
+          <label className="flex items-center gap-2 text-xs">
+            {t('maps.scatter.size')}
+            <input
+              type="range"
+              min={SCATTER_BRUSH_PX_MIN}
+              max={SCATTER_BRUSH_PX_MAX}
+              step={10}
+              value={scatterBrushPx}
+              onChange={(e) => setScatterBrushPx(Number(e.target.value))}
+              className="min-w-0 flex-1"
+              aria-label={t('maps.scatter.sizeAria')}
+            />
+            <span className="w-10 shrink-0 text-right text-xs text-muted">{scatterBrushPx}px</span>
+          </label>
+          <label className="flex items-center gap-2 text-xs">
+            {t('maps.scatter.density')}
+            <input
+              type="range"
+              min={SCATTER_DENSITY_MIN}
+              max={SCATTER_DENSITY_MAX}
+              step={1}
+              value={scatterDensity}
+              onChange={(e) => setScatterDensity(Number(e.target.value))}
+              className="min-w-0 flex-1"
+              aria-label={t('maps.scatter.densityAria')}
+            />
+            <span className="w-10 shrink-0 text-right text-xs text-muted">{scatterDensity}</span>
+          </label>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Prévias que seguem o mouse no mapa desenhado: anel do pincel de
+ * terreno (0.6.19) e anel do pincel de floresta/montanha (1.0.23),
+ * do tamanho exato da área que vai pintar/espalhar.
+ */
+export function MapBrushPreviews({
+  hoverPoint,
+  terrainKind,
+  terrainEraser,
+  terrainTool,
+  brushPx,
+  scatterBrush,
+  scatterBrushPx,
+  readOnly,
+}: {
+  hoverPoint: Point | null
+  terrainKind: TerrainKind | null
+  terrainEraser: boolean
+  terrainTool: 'brush' | 'bucket' | 'mark'
+  brushPx: number
+  scatterBrush: ScatterBrushKind | null
+  scatterBrushPx: number
+  readOnly: boolean
+}) {
+  if (!hoverPoint) return null
+  return (
+    <>
+      {(terrainKind || terrainEraser) && terrainTool === 'brush' && (
+        <div
+          className="pointer-events-none absolute z-[7] rounded-full border-2 border-[#4a3428]/70 bg-white/20"
+          style={{
+            left: `${hoverPoint.x * 100}%`,
+            top: `${hoverPoint.y * 100}%`,
+            width: brushPx,
+            height: brushPx,
+            transform: 'translate(-50%, -50%)',
+          }}
+          aria-hidden
+        />
+      )}
+      {scatterBrush && !readOnly && (
+        <div
+          className="pointer-events-none absolute z-[7] flex items-center justify-center rounded-full border-2 border-dashed border-[#4a3428]/70 bg-white/15"
+          data-scatter-preview={scatterBrush}
+          style={{
+            left: `${hoverPoint.x * 100}%`,
+            top: `${hoverPoint.y * 100}%`,
+            width: scatterBrushPx,
+            height: scatterBrushPx,
+            transform: 'translate(-50%, -50%)',
+          }}
+          aria-hidden
+        >
+          <img
+            src={stampUrl(scatterBrush === 'forest' ? 'floresta/pinheiro' : 'montanhas/montanha-media')}
+            alt=""
+            draggable={false}
+            className="select-none opacity-50"
+            style={{
+              width: scatterBrushPx * (scatterBrush === 'forest' ? 0.57 : 0.77),
+              height: scatterBrushPx * (scatterBrush === 'forest' ? 0.57 : 0.77),
+              objectFit: 'contain',
+            }}
+          />
+        </div>
+      )}
+    </>
+  )
+}
 
 export function StampPalettePanel({
   t,
