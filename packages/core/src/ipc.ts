@@ -305,6 +305,163 @@ export const CHANNELS = {
   appNotify: 'atlas:app:notify',
 } as const
 
+/**
+ * Modo jogador blindado contra esquecimento (Fase 5, item 35 — 1.0.22).
+ *
+ * TODO canal IPC tem uma classe explícita aqui, e o tipo
+ * `Record<keyof typeof CHANNELS, …>` faz o compilador quebrar se um
+ * canal novo nascer sem classificação — função nova não vaza segredo
+ * por esquecimento. Em tempo de execução a trava é fail-closed: no
+ * modo jogador, canal sem classificação (ou classificado como
+ * recusado) é recusado pelo main antes de chegar ao handler.
+ *
+ * - `leitura-filtrada`: leitura do mundo; o handler filtra o segredo
+ *   na origem antes de responder.
+ * - `recusado-no-jogador`: escrita ou ferramenta só do mestre; o main
+ *   recusa com `modo-jogador-ativo` e nada muda no banco.
+ * - `permitido-no-jogador`: ação do jogador ou do app, sem segredo de
+ *   mundo no payload (rolar, medir, Rádio, configurações…).
+ */
+export type PlayerChannelClass =
+  | 'leitura-filtrada'
+  | 'recusado-no-jogador'
+  | 'permitido-no-jogador'
+
+export const PLAYER_CHANNEL_CLASS: Record<keyof typeof CHANNELS, PlayerChannelClass> = {
+  // Leitura do mundo: o handler filtra o segredo na origem
+  // (po()/poW()/strip/exportação filtrada) antes de responder.
+  // Inclui a geometria do mapa (névoa, carimbos, caminhos, terreno),
+  // cujo payload não carrega texto secreto.
+  worldsList: 'leitura-filtrada', worldsGet: 'leitura-filtrada', worldsStats: 'leitura-filtrada',
+  worldsHome: 'leitura-filtrada', cardTypesList: 'leitura-filtrada', foldersList: 'leitura-filtrada',
+  cardsList: 'leitura-filtrada', cardsGet: 'leitura-filtrada', cardsSearch: 'leitura-filtrada',
+  cardsMentions: 'leitura-filtrada', cardsBacklinks: 'leitura-filtrada', cardsTags: 'leitura-filtrada',
+  tagsMetaList: 'leitura-filtrada', mapsList: 'leitura-filtrada', pinsList: 'leitura-filtrada',
+  regionsList: 'leitura-filtrada', fogGet: 'leitura-filtrada', stampsList: 'leitura-filtrada',
+  terrainGridGet: 'leitura-filtrada', pathsList: 'leitura-filtrada', boardsList: 'leitura-filtrada',
+  boardNodesList: 'leitura-filtrada', boardEdgesList: 'leitura-filtrada', boardNodeEdgesList: 'leitura-filtrada',
+  calendarGet: 'leitura-filtrada', timelineList: 'leitura-filtrada', timelineBirthdays: 'leitura-filtrada',
+  questsList: 'leitura-filtrada', questCardsList: 'leitura-filtrada', sessionsList: 'leitura-filtrada',
+  booksList: 'leitura-filtrada', chaptersList: 'leitura-filtrada', revisionsList: 'leitura-filtrada',
+  chapterImagesList: 'leitura-filtrada', cardVersionsList: 'leitura-filtrada', sheetsGet: 'leitura-filtrada',
+  fichasList: 'leitura-filtrada', fichasGet: 'leitura-filtrada', fichasExportXlsx: 'leitura-filtrada',
+  fichasPdfFields: 'leitura-filtrada', backupExport: 'leitura-filtrada', backupExportDialog: 'leitura-filtrada',
+  backupExportWorldDialog: 'leitura-filtrada', backupExportPlayerWorldDialog: 'leitura-filtrada',
+  markdownExportDialog: 'leitura-filtrada', mediaGet: 'leitura-filtrada', mediaList: 'leitura-filtrada',
+  documentsList: 'leitura-filtrada', documentsText: 'leitura-filtrada', diceHistory: 'leitura-filtrada',
+  tablesList: 'leitura-filtrada', cardBoardsList: 'leitura-filtrada', wikiBlocksList: 'leitura-filtrada',
+  graphWorld: 'leitura-filtrada', statisticsWorld: 'leitura-filtrada', reviewContradictions: 'leitura-filtrada',
+  reviewFamily: 'leitura-filtrada', languageWords: 'leitura-filtrada', languageLetters: 'leitura-filtrada',
+  booksExportPdf: 'leitura-filtrada', booksExportEpub: 'leitura-filtrada', booksExportCoverPdf: 'leitura-filtrada',
+  booksExportCoverPng: 'leitura-filtrada', booksExportBarcodePng: 'leitura-filtrada',
+  wikiExportPdf: 'leitura-filtrada',
+  // Escrita e ferramenta só do mestre (Mesa): recusado no modo
+  // jogador. Inclui os canais síncronos de autosave e reconstruir
+  // o índice de busca (escreve no banco; entrou aqui na 1.0.22).
+  worldsCreate: 'recusado-no-jogador', worldsUpdate: 'recusado-no-jogador', worldsRemove: 'recusado-no-jogador',
+  cardTypesCreate: 'recusado-no-jogador', cardTypesUpdate: 'recusado-no-jogador',
+  cardTypesRemove: 'recusado-no-jogador', foldersCreate: 'recusado-no-jogador', foldersUpdate: 'recusado-no-jogador',
+  foldersRemove: 'recusado-no-jogador', foldersMove: 'recusado-no-jogador', cardsCreate: 'recusado-no-jogador',
+  cardsUpdate: 'recusado-no-jogador', cardsRemove: 'recusado-no-jogador', cardsRestore: 'recusado-no-jogador',
+  searchRebuild: 'recusado-no-jogador', tagsMetaSet: 'recusado-no-jogador', tagsCreate: 'recusado-no-jogador',
+  mapsCreate: 'recusado-no-jogador', mapsUpdate: 'recusado-no-jogador', mapsRemove: 'recusado-no-jogador',
+  pinsAdd: 'recusado-no-jogador', pinsMove: 'recusado-no-jogador', pinsRemove: 'recusado-no-jogador',
+  pinsSetTarget: 'recusado-no-jogador', regionsCreate: 'recusado-no-jogador', regionsUpdate: 'recusado-no-jogador',
+  regionsRemove: 'recusado-no-jogador', fogSave: 'recusado-no-jogador', scaleSave: 'recusado-no-jogador',
+  stampsAdd: 'recusado-no-jogador', stampsUpdate: 'recusado-no-jogador', stampsRemove: 'recusado-no-jogador',
+  stampsRestore: 'recusado-no-jogador', terrainGridSave: 'recusado-no-jogador', pathsAdd: 'recusado-no-jogador',
+  pathsRemove: 'recusado-no-jogador', pathsRestore: 'recusado-no-jogador', boardsEnsure: 'recusado-no-jogador',
+  boardsCreate: 'recusado-no-jogador', boardsUpdate: 'recusado-no-jogador', boardsRemove: 'recusado-no-jogador',
+  boardNodesAdd: 'recusado-no-jogador', boardNodesAddBlank: 'recusado-no-jogador',
+  boardNodesAddImage: 'recusado-no-jogador', boardNodesSetText: 'recusado-no-jogador',
+  boardNodesSetImage: 'recusado-no-jogador', boardNodesRestore: 'recusado-no-jogador',
+  boardNodesMove: 'recusado-no-jogador', boardNodesResize: 'recusado-no-jogador',
+  boardNodesRemove: 'recusado-no-jogador', boardEdgesAdd: 'recusado-no-jogador',
+  boardEdgesRemove: 'recusado-no-jogador', boardEdgesSetLabel: 'recusado-no-jogador',
+  boardNodeEdgesAdd: 'recusado-no-jogador', boardNodeEdgesRemove: 'recusado-no-jogador',
+  boardNodeEdgesSetLabel: 'recusado-no-jogador', calendarSave: 'recusado-no-jogador',
+  timelineCreate: 'recusado-no-jogador', timelineUpdate: 'recusado-no-jogador',
+  timelineRemove: 'recusado-no-jogador', questsCreate: 'recusado-no-jogador', questsUpdate: 'recusado-no-jogador',
+  questsRemove: 'recusado-no-jogador', questCardsAdd: 'recusado-no-jogador', questCardsRemove: 'recusado-no-jogador',
+  sessionsCreate: 'recusado-no-jogador', sessionsUpdate: 'recusado-no-jogador',
+  sessionsRemove: 'recusado-no-jogador', booksCreate: 'recusado-no-jogador', booksUpdate: 'recusado-no-jogador',
+  booksRemove: 'recusado-no-jogador', chaptersCreate: 'recusado-no-jogador', chaptersUpdate: 'recusado-no-jogador',
+  chaptersRemove: 'recusado-no-jogador', revisionsRestore: 'recusado-no-jogador',
+  revisionsRemove: 'recusado-no-jogador', chapterImagesAdd: 'recusado-no-jogador',
+  chapterImagesUpdate: 'recusado-no-jogador', chapterImagesRemove: 'recusado-no-jogador',
+  cardVersionsRestore: 'recusado-no-jogador', cardVersionsRemove: 'recusado-no-jogador',
+  chaptersUpdateSync: 'recusado-no-jogador', sheetsSave: 'recusado-no-jogador', fichasCreate: 'recusado-no-jogador',
+  fichasUpdate: 'recusado-no-jogador', fichasRemove: 'recusado-no-jogador', fichasImportXlsx: 'recusado-no-jogador',
+  fichasImportPdf: 'recusado-no-jogador', fichasFillPdf: 'recusado-no-jogador', fichasCopy: 'recusado-no-jogador',
+  backupNow: 'recusado-no-jogador', backupImport: 'recusado-no-jogador',
+  markdownImportFilesDialog: 'recusado-no-jogador', markdownImportFolderDialog: 'recusado-no-jogador',
+  mediaStore: 'recusado-no-jogador', mediaStoreBytes: 'recusado-no-jogador', mediaImportUrl: 'recusado-no-jogador',
+  mediaRemove: 'recusado-no-jogador', mediaMove: 'recusado-no-jogador', mediaRename: 'recusado-no-jogador',
+  documentsAdd: 'recusado-no-jogador', documentsPick: 'recusado-no-jogador', documentsRename: 'recusado-no-jogador',
+  documentsRemove: 'recusado-no-jogador', documentsOpenExternal: 'recusado-no-jogador',
+  diceClearHistory: 'recusado-no-jogador', tablesCreate: 'recusado-no-jogador', tablesUpdate: 'recusado-no-jogador',
+  tablesRemove: 'recusado-no-jogador', tablesDuplicate: 'recusado-no-jogador', mesaCombatGet: 'recusado-no-jogador',
+  mesaCombatAdd: 'recusado-no-jogador', mesaCombatAddFromCard: 'recusado-no-jogador',
+  mesaCombatUpdate: 'recusado-no-jogador', mesaCombatHp: 'recusado-no-jogador',
+  mesaCombatRemove: 'recusado-no-jogador', mesaCombatClear: 'recusado-no-jogador',
+  mesaCombatNextTurn: 'recusado-no-jogador', mesaCombatRollInitiative: 'recusado-no-jogador',
+  mesaNotesGet: 'recusado-no-jogador', mesaNotesSave: 'recusado-no-jogador', mesaMonstersList: 'recusado-no-jogador',
+  mesaMonstersCreate: 'recusado-no-jogador', mesaMonstersUpdate: 'recusado-no-jogador',
+  mesaMonstersRemove: 'recusado-no-jogador', mesaMonstersSendToCombat: 'recusado-no-jogador',
+  cardBoardsCreate: 'recusado-no-jogador', cardBoardsRename: 'recusado-no-jogador',
+  cardBoardsRemove: 'recusado-no-jogador', cardBoardsColumnCreate: 'recusado-no-jogador',
+  cardBoardsColumnRename: 'recusado-no-jogador', cardBoardsColumnRemove: 'recusado-no-jogador',
+  cardBoardsColumnMove: 'recusado-no-jogador', cardBoardsMoveCard: 'recusado-no-jogador',
+  wikiBlocksCreate: 'recusado-no-jogador', wikiBlocksUpdate: 'recusado-no-jogador',
+  wikiBlocksRemove: 'recusado-no-jogador', wikiBlocksReorder: 'recusado-no-jogador',
+  reviewDismiss: 'recusado-no-jogador', reviewRestore: 'recusado-no-jogador',
+  languageWordCreate: 'recusado-no-jogador', languageWordUpdate: 'recusado-no-jogador',
+  languageWordRemove: 'recusado-no-jogador', languageLetterSet: 'recusado-no-jogador',
+  languageLetterRemove: 'recusado-no-jogador', cardsUpdateSync: 'recusado-no-jogador',
+  dataDirChoose: 'recusado-no-jogador', dataDirReset: 'recusado-no-jogador',
+  // O jogo acontecendo e o app em si: rolar dado/tabela (a rolagem
+  // sai limpa de segredo), medir na régua (escala), ligar/desligar o
+  // modo jogador, Rádio, Pomodoro, configurações e atualização —
+  // nada disso é segredo de mundo.
+  scaleGet: 'permitido-no-jogador', backupVerify: 'permitido-no-jogador', backupReminder: 'permitido-no-jogador',
+  playerModeSet: 'permitido-no-jogador', diceRoll: 'permitido-no-jogador', tablesRoll: 'permitido-no-jogador',
+  dataDirGet: 'permitido-no-jogador', appVersion: 'permitido-no-jogador', appOpenExternal: 'permitido-no-jogador',
+  dailyGoalsToday: 'permitido-no-jogador', radioState: 'permitido-no-jogador',
+  radioPickFiles: 'permitido-no-jogador', radioRemoveTrack: 'permitido-no-jogador',
+  radioCheckTrack: 'permitido-no-jogador', radioAddYoutube: 'permitido-no-jogador',
+  radioRemoveYoutube: 'permitido-no-jogador', radioRenameYoutube: 'permitido-no-jogador',
+  radioFetchYoutubeTitle: 'permitido-no-jogador', radioSetVolume: 'permitido-no-jogador',
+  radioSetLastPlayed: 'permitido-no-jogador', radioSetPlaybackPrefs: 'permitido-no-jogador',
+  radioFetchYoutubeVideoTitles: 'permitido-no-jogador', appSettingsGet: 'permitido-no-jogador',
+  appSettingsSet: 'permitido-no-jogador', updateState: 'permitido-no-jogador', updateCheck: 'permitido-no-jogador',
+  updateDownload: 'permitido-no-jogador', updateInstall: 'permitido-no-jogador',
+  updateChanged: 'permitido-no-jogador', appNotify: 'permitido-no-jogador',
+}
+
+const PLAYER_CLASS_BY_CHANNEL: ReadonlyMap<string, PlayerChannelClass> = new Map(
+  (Object.keys(CHANNELS) as (keyof typeof CHANNELS)[]).map((key) => [
+    CHANNELS[key],
+    PLAYER_CHANNEL_CLASS[key],
+  ]),
+)
+
+/** Classe de um canal pelo nome IPC; `undefined` = não classificado. */
+export function playerChannelClass(channel: string): PlayerChannelClass | undefined {
+  return PLAYER_CLASS_BY_CHANNEL.get(channel)
+}
+
+/**
+ * A trava do modo jogador (fail-closed): com o modo ligado, só passa
+ * canal classificado como leitura filtrada ou permitido. Canal novo
+ * sem classificação é recusado até alguém classificar de propósito.
+ * Com o modo desligado, tudo passa como sempre passou.
+ */
+export function playerChannelAllowed(channel: string, playerModeActive: boolean): boolean {
+  if (!playerModeActive) return true
+  const cls = PLAYER_CLASS_BY_CHANNEL.get(channel)
+  return cls === 'leitura-filtrada' || cls === 'permitido-no-jogador'
+}
+
 export interface AtlasApi {
   /** Versão do app (do package.json, via `app.getVersion()` no main). */
   app: {
