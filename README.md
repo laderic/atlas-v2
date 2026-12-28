@@ -11,7 +11,7 @@ fichas, tudo ligado e guardado num só lugar.
 - **Gratuito:** o Atlas é grátis, e continua grátis — ver
   [Licença](#licença).
 
-Versão atual: **1.0.28** — interface em português e inglês.
+Versão atual: **1.0.29** — interface em português e inglês.
 
 _English? See [Atlas in English](#atlas-in-english) below._
 
@@ -52,6 +52,11 @@ Windows). Você pode trocar a pasta de dados em Configurações — ver
 - **Continuar de onde parou (1.0.27):** a home mostra o último card,
   capítulo ou mapa aberto naquele mundo, com nome e quando — um clique
   volta direto para ele.
+- **Prateleira "Seus livros" (1.0.29):** na home do mundo, as lombadas
+  dos livros lado a lado (título na vertical, cor/arte da capa, grossura
+  pelas palavras) — clique numa lombada para abrir o livro, no **+**
+  para criar um novo dali, e a faixa **Continuar [livro] · [capítulo]**
+  volta ao capítulo onde você parou, com a contagem de palavras do livro.
 
 ### Cards
 
@@ -725,7 +730,7 @@ books and character sheets, all linked and stored in one place.
 - **Your data stays on your computer:** nothing is sent to any server.
 - **Free:** Atlas is free, and it stays free — see [License](#license).
 
-Current version: **1.0.28** — the interface is available in Portuguese and
+Current version: **1.0.29** — the interface is available in Portuguese and
 English.
 
 ### Download and install
@@ -758,6 +763,12 @@ Drive, with no account and no server.
   highlighted and pinned cards, and recent cards — plus **Continue
   where you left off (1.0.27)**: the last card, chapter or map opened
   in that world, with its name and when, one click to go back.
+  Plus the **"Your books" shelf (1.0.29)**: the world's book spines side
+  by side on the home (vertical title, cover color/art, thickness by
+  word count) — click a spine to open the book, the **+** to create a
+  new one from there, and the **Continue [book] · [chapter]** strip
+  takes you back to the chapter where you left off, with the book's
+  word count.
 - **Cards:** the building blocks of a world — characters, places, magic,
   creatures and more. **14 fixed card types**, each with its own fields,
   plus folders, @mentions and #tags with backlinks (blue mention and

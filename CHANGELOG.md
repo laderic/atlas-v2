@@ -12,6 +12,16 @@ Configurações → Sobre e novidades mostra só as novidades — subseções `#
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 1.0.29 — Prateleira "Seus livros" na home (2026-12-28)
+
+### Adicionado
+
+- **Prateleira "Seus livros" na home do mundo** (pedido do laderic com print de referência): as **lombadas dos livros do mundo lado a lado**, com o título na vertical, a **cor e a arte da capa** quando houver (sem cor escolhida, cada livro ganha uma cor de couro estável) e a **grossura pela contagem de palavras**. Clicar numa lombada **abre o livro** na Escrita; o **"+" tracejado** cria um livro novo direto dali e já abre ele. Embaixo, a faixa **"Continuar [livro] · [capítulo]"** com a **contagem de palavras do livro** volta direto ao capítulo onde você parou. Sem livro nenhum, a prateleira mostra só o "+" e um convite curto. No **modo jogador** não há "+" nem criar livro, e a faixa de continuar só aparece se o capítulo estiver visível para o jogador — segredo não vaza nem pelo nome. Tutorial atualizado nos passos dos mundos e de escrever.
+
+### Testes
+
+- Núcleo **1049/1049** (126 arquivos; 8 novos), com testes novos em `v129.test.ts` (palavras do livro somando capítulos, grossura da lombada presa nos limites, faixa de continuar resolvendo só capítulo presente nas listas filtradas — secreto/apagado/card/mapa não aparecem —, cor da lombada da capa ou da paleta estável, prateleira na home com jogador sem criar, textos pt/en, tutorial e versão), typecheck e `build:core` verdes. Sonda no app empacotado criando livro pelo "+", abrindo pela lombada e continuando pelo atalho.
+
 ## 1.0.28 — Sons de ambiente em camadas na Mesa (2026-12-28)
 
 ### Adicionado
