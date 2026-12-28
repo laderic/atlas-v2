@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { cardBaseImagePath, matchesCardQuery, stripSecretText } from '@atlas/core/browser'
 import type { Card } from '@atlas/core'
 import { isVideoMedia, mediaUrl } from '../lib/media'
@@ -231,34 +232,40 @@ export function CardPickerField({
         )}
         <span aria-hidden className="shrink-0 text-muted">▾</span>
       </button>
-      {open && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label={ariaLabel ?? t('common.cardPicker.choose')}
-          onClick={() => setOpen(false)}
-        >
-          <div className="flex max-h-[85vh] w-full max-w-lg flex-col gap-3 rounded-xl border border-line bg-panel p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="font-serif text-xl">{ariaLabel ?? t('common.cardPicker.choose')}</h2>
-              <button type="button" className="rounded border border-line px-3 py-1.5 text-sm" onClick={() => setOpen(false)}>
-                {t('common.close')}
-              </button>
+      {open &&
+        // Portal para fora do <label> que envolve o campo (família no
+        // card, evento, ficha…): com o modal dentro do label, qualquer
+        // clique nele — Fechar, fundo, até escolher — era repassado ao
+        // botão do campo e reabria o seletor na hora (1.0.15).
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label={ariaLabel ?? t('common.cardPicker.choose')}
+            onClick={() => setOpen(false)}
+          >
+            <div className="flex max-h-[85vh] w-full max-w-lg flex-col gap-3 rounded-xl border border-line bg-panel p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="font-serif text-xl">{ariaLabel ?? t('common.cardPicker.choose')}</h2>
+                <button type="button" data-card-picker-close className="rounded border border-line px-3 py-1.5 text-sm" onClick={() => setOpen(false)}>
+                  {t('common.close')}
+                </button>
+              </div>
+              <CardPicker
+                cards={cards}
+                value={value}
+                noneLabel={noneLabel}
+                autoFocus
+                onPick={(card) => {
+                  setOpen(false)
+                  onPick(card)
+                }}
+              />
             </div>
-            <CardPicker
-              cards={cards}
-              value={value}
-              noneLabel={noneLabel}
-              autoFocus
-              onPick={(card) => {
-                setOpen(false)
-                onPick(card)
-              }}
-            />
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
     </>
   )
 }

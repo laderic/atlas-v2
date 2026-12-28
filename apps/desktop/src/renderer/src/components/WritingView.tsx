@@ -11,7 +11,7 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { Tabs } from './Fields'
 import { MentionTextarea, backdropFromPlainText } from './MentionHover'
 import { RepeatedWordsPanel } from './RepeatedWordsPanel'
-import { CardPicker, CardPickerRow } from './CardPicker'
+import { CardPickerRow } from './CardPicker'
 
 // Diagramação e capa (0.6.17): carregada sob demanda — traz o pdf-lib
 // (medidor de fontes) e não pesa a abertura do editor.
@@ -59,7 +59,6 @@ function ChapterEditor({
   const textRef = useRef<HTMLTextAreaElement | null>(null)
   // Sugestão ao digitar @ ou # dentro do texto (0.4.1, mesmo padrão do CardEditor).
   const [trigger, setTrigger] = useState<TextTrigger | null>(null)
-  const [linkPicker, setLinkPicker] = useState(false)
   const [triggerIndex, setTriggerIndex] = useState(0)
   // Modo foco (0.6.18): dica discreta ao entrar, que some sozinha; e a
   // posição do cursor/rolagem guardada para entrar e sair sem perder o
@@ -271,14 +270,8 @@ function ChapterEditor({
             <span className="shrink-0 text-sm text-muted" aria-live="polite">
               {SAVE_LABEL[status] ?? ''}
             </span>
-            <button
-              className="shrink-0 rounded border border-line px-3 py-1.5 text-sm hover:bg-raised"
-              data-link-card-button
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => setLinkPicker((v) => !v)}
-            >
-              {t('common.linkCard')}
-            </button>
+            {/* Sem + Ligar card aqui (1.0.15, pedido do laderic): o
+                painel da direita já tem os cards para ligar. */}
             <button
               className="shrink-0 rounded border border-line px-3 py-1.5 text-sm hover:bg-raised"
               title={t('writing.focus.enterTitle')}
@@ -291,19 +284,6 @@ function ChapterEditor({
           </>
         )}
       </div>
-      {!focus && linkPicker && (
-        <div className="rounded-lg border border-line bg-panel p-2">
-          <CardPicker
-            cards={cards}
-            autoFocus
-            dataAttr="writing-link"
-            onPick={(picked) => {
-              setLinkPicker(false)
-              if (picked) insertAtCursor(`@${picked.title} `)
-            }}
-          />
-        </div>
-      )}
       {!focus && (
         <div className="flex items-start gap-3">
           <p className="flex-1 text-sm text-muted">
