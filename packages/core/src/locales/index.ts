@@ -24,6 +24,7 @@ import { enDocuments, ptDocuments } from './documents'
 import { enEditor, ptEditor } from './editorTools'
 import { enErrors, ptErrors } from './errors'
 import { enExports, ptExports } from './exports'
+import { enFeatures, ptFeatures } from './features'
 import { enGameTable, ptGameTable } from './gameTable'
 import { enGenerators, ptGenerators } from './generators'
 import { enGraph, ptGraph } from './graph'
@@ -85,6 +86,7 @@ export const pt = {
   ...ptEditor,
   ...ptErrors,
   ...ptExports,
+  ...ptFeatures,
   ...ptGameTable,
   ...ptGenerators,
   ...ptGraph,
@@ -128,6 +130,7 @@ export const en: Record<TKey, string> = {
   ...enEditor,
   ...enErrors,
   ...enExports,
+  ...enFeatures,
   ...enGameTable,
   ...enGenerators,
   ...enGraph,
