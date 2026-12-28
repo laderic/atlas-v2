@@ -12,6 +12,76 @@ Configurações → Sobre e novidades mostra só as novidades — subseções `#
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 1.0.14 — Gesto escondido ganha botão visível (2026-12-28)
+
+### Alterado
+
+- **Fase 3 da otimização, item 25**: os gestos que só quem decorava conhecia ganharam botão visível equivalente, sem tirar o gesto de quem já usa. Nas **Colunas** dos Cards, cada cartão tem **Mover para…** — muda de coluna sem arrastar. Nos **Mapas**, o botão **Selecionar vários carimbos** soma e tira carimbos da seleção clicando, sem precisar do Shift (apagar juntos e desfazer já tinham botão). No **Quadro**, o menu do item ganhou **Aumentar tamanho** e **Diminuir tamanho**, sem arrastar a borda. O resto da auditoria já tinha botão: zoom de mapa/quadro/grafo/linha do tempo, abrir card do grafo e do quadro, editar texto e trocar foto do item, apagar zona e carimbo, busca do Atlas e modo foco da escrita.
+
+### Testes
+
+- Núcleo **941/941** (5 novos em `v114.test.ts`), typecheck e `build:core` verdes. Sonda no app empacotado movendo card pelo Mover para….
+
+## 1.0.13 — Ligar card sem decorar o @ (2026-12-28)
+
+### Alterado
+
+- **Fase 3 da otimização, item 24**: ligar um card não depende mais de decorar o `@`. No card, o botão virou **+ Ligar card**; no capítulo do livro, o mesmo **+ Ligar card** fica visível no topo e abre o seletor de sempre (busca, foto e tipo), inserindo a menção no cursor. E quem digita `@` ganha o caminho de volta: se o nome ainda não existe, a sugestão oferece **+ Criar card “nome” e ligar** — cria o card e já deixa a menção pronta, sem sair do texto e sem duplicar card que já existe pelo título ou apelido.
+
+### Testes
+
+- Núcleo **936/936** (5 novos em `v113.test.ts`), typecheck e `build:core` verdes. Sonda no app empacotado criando card pelo @ e ligando pelo botão.
+
+## 1.0.12 — Trilhas curtas e Novidades desta versão (2026-12-28)
+
+### Alterado
+
+- **Fase 3 da otimização, item 13**: em Configurações → Sobre e novidades, o tutorial de 32 passos ganhou **trilhas curtas por assunto** — Começar, Cards e Tags, Mapas e tempo, Livros e Wiki, Mesa de RPG, Arquivos e backup, Foco e Configurações — para rever só o que você quer, sem refazer o passeio inteiro (que continua lá, no botão Ver tutorial inteiro). Logo acima fica **Novidades desta versão**, só o que mudou na versão instalada, com o histórico completo abaixo. Quem já fez o tutorial continua sem ser interrompido: ele só abre sozinho na primeira abertura de quem nunca viu.
+
+### Testes
+
+- Núcleo **931/931** (5 novos em `v112.test.ts`), typecheck e `build:core` verdes. Sonda no app empacotado abrindo Sobre e novidades e uma trilha curta.
+
+## 1.0.11 — Uma busca só para o Atlas inteiro (2026-12-28)
+
+### Alterado
+
+- **Fase 3 da otimização, item 12**: o Ctrl+K virou a **busca única do Atlas**, com botão visível **Buscar no Atlas…** no topo. Ela acha card (pelo texto inteiro), tela, tag, livro, evento, mapa, documento, mundo e ação, com **escopo escolhível** nas caixinhas (Tudo, Cards, Telas, Tags, Livros, Eventos, Mapas, Arquivos, Mundos, Ações) e **resultados agrupados**, cada um com a ação dele — abrir o card, ir para a tela, abrir o mapa. Antes ela só achava card/mundo/ação e mostrava as ações mesmo quando não casavam com o que foi digitado. As buscas dentro de cada tela continuam, mas agora dizem o escopo no próprio campo: “Buscar só nos cards…”, “Buscar só na Wiki…”, “Buscar só nos documentos…”. No modo jogador, tudo vem das leituras já filtradas na origem.
+
+### Testes
+
+- Núcleo **926/926** (5 novos em `v111.test.ts`), typecheck e `build:core` verdes. Sonda no app empacotado abrindo a busca pelo botão, filtrando por escopo e abrindo resultado.
+
+## 1.0.10 — Busca e filtros não se perdem entre visões (2026-12-28)
+
+### Alterado
+
+- **Fase 3 da otimização, item 10**: a busca e os filtros dos Cards viraram **um estado só para as cinco visões** (Lista, Tabela, Colunas, Galeria e Tags). Antes a Lista tinha a busca dela e Tabela/Colunas/Galeria tinham outra, que sumia ao trocar de aba. Agora filtrar por tipo, pasta, tag ou status — ou buscar um nome — vale em todas: trocar de visão mantém tudo, a busca de texto inteiro da Lista acompanha, a visão Tags filtra as tags pela mesma busca, e o botão **Limpar filtros** volta tudo ao normal de qualquer visão. O filtro de pasta, que só existia na Lista, entrou também nas outras visões.
+
+### Testes
+
+- Núcleo **921/921** (5 novos em `v110.test.ts`), typecheck e `build:core` verdes. Sonda no app empacotado filtrando e trocando de visão sem perder.
+
+## 1.0.9 — Escolher card sempre do mesmo jeito (2026-12-28)
+
+### Alterado
+
+- **Fase 3 da otimização, item 9**: escolher card agora é **um seletor só** no app inteiro — busca por nome ou apelido e cada linha com foto (capa ou imagem base do tipo), nome e tipo. Saíram as listas de texto puro sem busca do campo de referência do card (Pai/Mãe/Cônjuge e afins), zona do mapa (criar e editar), evento da linha do tempo, missão, ficha vinculada e troca de card de língua; e as listas próprias do pin do mapa, bloco de link da Wiki, combatente da Mesa, menção/inventário do editor e cópia de ficha. A lateral do quadro (clicar e arrastar) e o painel de escrita reusam a mesma linha com foto e tipo. Valor vazio, salvar ao escolher na zona, dois passos na missão e o cadeado de secreto na Wiki continuam como eram; modo jogador sem porta nova.
+
+### Testes
+
+- Núcleo **916/916** (5 novos em `v109.test.ts`), typecheck e `build:core` verdes. Sonda no app empacotado escolhendo card pelo seletor novo.
+
+## 1.0.8 — Imagem sempre pela mesma grade (2026-12-28)
+
+### Alterado
+
+- **Fase 3 da otimização, item 8**: escolher imagem agora é **sempre o mesmo seletor** — o modal grande com a grade de miniaturas da biblioteca, busca, filtro, pastas, enviar imagem nova e importar por link. Livro (capa, contracapa e imagem de capítulo), bloco de imagem da Wiki, fundo de mapa novo e foto do quadro saíram das grades próprias e entraram no seletor que já servia capa de card, banner do mundo e capa de evento. Onde só imagem parada serve, vídeo/PDF/documento nem aparecem (antes o fundo de mapa podia oferecer PDF e o quadro ignorava o clique em vídeo/PDF em silêncio). O símbolo da língua usa o mesmo filtro dentro do editor dele.
+
+### Testes
+
+- Núcleo **911/911** (5 novos em `v108.test.ts`), typecheck e `build:core` verdes. Sonda no app empacotado abrindo o seletor no livro, na Wiki, no mapa e no quadro.
+
 ## 1.0.7 — Botão "+ Tag" e tutorial sem loop (2026-12-27)
 
 ### Adicionado
