@@ -8,6 +8,7 @@ import { useWorkspace } from '../store/workspace'
 import { usePlayerMode } from '../store/player'
 import { useLastOpened } from '../store/lastOpened'
 import { lastOpenedWhen, type LastOpened } from '@atlas/core/browser'
+import { BooksShelf } from './BooksShelf'
 import { CardObject } from './CardObject'
 import { ConfirmDialog } from './ConfirmDialog'
 import { EmptyState, LoadingState } from './LoadingState'
@@ -39,12 +40,14 @@ export function WorldHome({
   onOpenTag,
   onOpenMap,
   onContinue,
+  onOpenBook,
 }: {
   world: World
   onOpenCard: (id: string) => void
   onOpenTag: (tag: string) => void
   onOpenMap: (mapId: string) => void
   onContinue: (entry: LastOpened) => void
+  onOpenBook: (bookId: string) => void
 }) {
   const t = useT()
   const readOnly = usePlayerMode()
@@ -152,11 +155,12 @@ export function WorldHome({
       ) : (
         <>
           {lastOpened &&
+            lastOpened.kind !== 'chapter' &&
             (lastOpened.kind !== 'card' || cards.some((c) => c.id === lastOpened.id)) &&
             (lastOpened.kind !== 'map' || home.maps.some((m) => m.map.id === lastOpened.id)) && (
               <section className="card-surface flex flex-wrap items-center gap-3 p-4" aria-label={t('continue.title')} data-continue>
                 <span className="text-2xl" aria-hidden>
-                  {lastOpened.kind === 'card' ? '🃏' : lastOpened.kind === 'chapter' ? '📖' : '🗺'}
+                  {lastOpened.kind === 'card' ? '🃏' : '🗺'}
                 </span>
                 <div className="min-w-0 flex-1">
                   <h3 className="font-serif text-lg">{t('continue.title')}</h3>
@@ -178,6 +182,17 @@ export function WorldHome({
                 </button>
               </section>
             )}
+          {/* Prateleira "Seus livros" (1.0.29): lombadas, "+" para criar
+              e a faixa de continuar o capítulo onde parou. */}
+          <BooksShelf
+            worldId={world.id}
+            readOnly={readOnly}
+            lastOpened={lastOpened}
+            onOpenBook={onOpenBook}
+            onContinueChapter={(chapterId) => {
+              if (lastOpened) onContinue({ ...lastOpened, kind: 'chapter', id: chapterId })
+            }}
+          />
           {/* Linha principal: mapa em destaque no centro, fixados ao lado. */}
           <div className="grid gap-4 lg:grid-cols-3">
             <section className="card-surface flex flex-col overflow-hidden lg:col-span-2" aria-label={t('home.map.aria')}>

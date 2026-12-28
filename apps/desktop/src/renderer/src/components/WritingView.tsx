@@ -575,7 +575,7 @@ function WorldPanel({ worldId, onInsert }: { worldId: string; onInsert: (text: s
   )
 }
 
-export function WritingView({ worldId, onOpenCard, onOpenTag, focusChapterId }: { worldId: string; onOpenCard: (id: string) => void; onOpenTag: (tag: string) => void; focusChapterId?: string | null }) {
+export function WritingView({ worldId, onOpenCard, onOpenTag, focusChapterId, focusBook }: { worldId: string; onOpenCard: (id: string) => void; onOpenTag: (tag: string) => void; focusChapterId?: string | null; focusBook?: { id: string; nonce: number } | null }) {
   const t = useT()
   const [books, setBooks] = useState<Book[]>([])
   const [chapters, setChapters] = useState<Chapter[]>([])
@@ -649,6 +649,20 @@ export function WritingView({ worldId, onOpenCard, onOpenTag, focusChapterId }: 
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusChapterId, books])
+
+  // Prateleira da home (1.0.29): livro pedido pela lombada ou pelo
+  // "+" — seleciona ele (os capítulos carregam e o primeiro abre).
+  // Aplica uma vez por clique (nonce); se os livros ainda não
+  // carregaram, espera a lista chegar sem marcar como aplicado.
+  const appliedFocusBookNonce = useRef(0)
+  useEffect(() => {
+    if (!focusBook || appliedFocusBookNonce.current === focusBook.nonce) return
+    if (!books.some((b) => b.id === focusBook.id)) return
+    appliedFocusBookNonce.current = focusBook.nonce
+    setSelectedBookId(focusBook.id)
+    setSelectedChapterId(null)
+    void loadChapters(focusBook.id)
+  }, [focusBook, books, loadChapters])
 
   // Anota o capítulo aberto para a home mostrar onde parou.
   const recordLastOpened = useLastOpened((s) => s.record)
