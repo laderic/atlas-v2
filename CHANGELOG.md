@@ -8,9 +8,61 @@ depois.
 
 Convenção (desde a 0.6.15): este arquivo continua completo aqui no GitHub,
 com Limitações, Testes e Pendências de cada versão. Dentro do app, a seção
-Configurações → Novidades mostra só as novidades — subseções `### Novo`,
+Configurações → Sobre e novidades mostra só as novidades — subseções `### Novo`,
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
+
+## 1.0.6 — Tags dentro dos Cards (2026-12-27)
+
+### Alterado
+
+- **Fase 2 da otimização, item 5**: Tags saiu da barra lateral e virou a quinta visão dos Cards — **Lista | Tabela | Colunas | Galeria | Tags** (14 → 13 ícones na barra; a **Wiki continua separada**, como o laderic decidiu). **Ver cards** filtra a Lista sem sair da seção, clicar numa tag em qualquer lugar abre os Cards já na visão Tags, e a escolha de visão continua lembrada. Atalho antigo e tutorial apontam para o lugar novo.
+
+### Testes
+
+- Núcleo **899/899** (5 novos em `v106.test.ts` (barra sem Tags e Wiki separada, quinta visão lembrada, Ver cards sem sair, atalho/tutorial, versão), typecheck e `build:core` verdes. Sonda no app empacotado abrindo Tags nos Cards e usando Ver cards.
+
+## 1.0.5 — Arquivos: Mídia e Documentos juntos (2026-12-27)
+
+### Alterado
+
+- **Fase 2 da otimização, item 4**: Biblioteca de mídia e Documentos viraram a seção **Arquivos**, com sub-abas **Mídia | Documentos** — um ícone a menos na barra lateral (15 → 14), **sem juntar os dados**: cada sub-aba é a tela de sempre, com as regras dela. Atalhos antigos (inclusive a meta diária de mídia) e o tutorial abrem direto na sub-aba certa.
+
+### Testes
+
+- Núcleo **894/894** (5 novos em `v105.test.ts` (barra com Arquivos, sub-abas, jogador só leitura, atalhos/tutorial, versão), typecheck e `build:core` verdes. Sonda no app empacotado clicando nas duas sub-abas.
+
+## 1.0.4 — Retrato do mundo: Estatísticas e Revisão juntas (2026-12-27)
+
+### Alterado
+
+- **Fase 2 da otimização, item 3**: Estatísticas e Revisão viraram a seção **Retrato do mundo**, com sub-abas **Visão geral | Contradições | Família** — um ícone a menos na barra lateral (16 → 15). Atalhos antigos e o tutorial abrem direto na sub-aba certa; no modo jogador continua tudo filtrado e só leitura.
+
+### Testes
+
+- Núcleo **889/889** (5 novos em `v104.test.ts` (barra com Retrato, sub-abas, Revisão controlada sem cabeçalho duplicado, atalhos/tutorial, versão), typecheck e `build:core` verdes. Sonda no app empacotado clicando nas três sub-abas.
+
+## 1.0.3 — Foco: Pomodoro, Metas e Rádio juntos (2026-12-27)
+
+### Alterado
+
+- **Fase 2 da otimização, item 2**: Pomodoro, Metas diárias e Rádio viraram a seção **Foco**, com sub-abas — dois ícones a menos na barra lateral (18 → 16). O **mini Pomodoro e a barrinha do Rádio continuam fixos no topo**, como sempre; clicar neles abre a sub-aba certa. Atalhos antigos e o tutorial também.
+
+### Testes
+
+- Núcleo **884/884** (5 novos em `v103.test.ts` (barra com Foco, sub-abas, topo intacto, atalhos/tutorial, versão), typecheck e `build:core` verdes. Sonda no app empacotado clicando nas três sub-abas.
+
+## 1.0.2 — Configurações numa seção só (2026-12-27)
+
+### Alterado
+
+- **Fase 2 da otimização, item 1**: Configurações, Sobre e Importar/Exportar viraram uma seção só, com sub-abas **Geral | Dados e backup | Sobre e novidades** — dois ícones a menos na barra lateral (20 → 18). Atalhos antigos e o tutorial abrem direto na sub-aba certa.
+- **Novidades e tutorial sem duplicação**: antes estavam em Configurações e em Sobre; agora moram só em **Sobre e novidades**.
+- **Nome claro**: **Backup completo** guarda todos os mundos de uma vez; **Exportar mundo (.zip)** é um mundo só; **Restaurar backup ou importar mundo** traz de volta.
+
+### Testes
+
+- Núcleo **879/879** (6 novos em `v102.test.ts` (barra sem Sobre/Importar, sub-abas, Novidades/tutorial num lugar só, atalhos antigos, nomes Backup × Exportar mundo pt/en, versão), typecheck e `build:core` verdes. Sonda no app empacotado clicando nas três sub-abas.
 
 ## 1.0.1 — Criar card em todas as visões (2026-12-27)
 

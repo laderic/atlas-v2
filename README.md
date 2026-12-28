@@ -11,7 +11,7 @@ fichas, tudo ligado e guardado num só lugar.
 - **Gratuito:** o Atlas é grátis, e continua grátis — ver
   [Licença](#licença).
 
-Versão atual: **1.0.1** — interface em português e inglês.
+Versão atual: **1.0.6** — interface em português e inglês.
 
 _English? See [Atlas in English](#atlas-in-english) below._
 
@@ -89,7 +89,7 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   capítulo, na Wiki e no documento de texto), e **passar o mouse abre
   um cartãozinho** com foto, tipo, resumo e os botões Editar aqui e
   Abrir card — na tag, quantos cards têm ela. **Clicar na menção**
-  abre o card (e na tag, a tela de Tags), como um hyperlink.
+  abre o card (e na tag, a visão Tags dos Cards), como um hyperlink.
 - **Apelidos e ligação automática (0.6.48):** cada card pode ter
   **apelidos** (vários, separados por vírgula, no editor do card) — a
   busca (inclusive o Ctrl+K) e a sugestão do `@` acham pelo apelido. E
@@ -141,7 +141,7 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   A seção de Cards é só cards (0.6.51): a home do mundo — banner,
   mapa em destaque, Fixados e grafo — fica na seção **Mundos**, e a
   Galeria não tem aba própria na barra lateral; gerenciar imagens
-  continua na **Biblioteca de mídia**.
+  continua em **Arquivos → Mídia**.
 
 ### Mapas
 
@@ -324,7 +324,7 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   legenda das cores e botão para **expandir em tela cheia**; no modo
   jogador, card secreto não aparece.
 
-### Estatísticas do mundo
+### Retrato do mundo — Visão geral
 
 - O **retrato do que você já fez** (0.6.38), no ícone de barras da
   barra lateral: **palavras escritas** (cards + capítulos), cards
@@ -339,7 +339,7 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   dados…). No **modo jogador** as estatísticas saem filtradas: card
   secreto não entra em nenhuma contagem.
 
-### Revisão do mundo e língua inventada
+### Retrato do mundo — Contradições e Família; língua inventada
 
 - **Contradições (0.6.39):** o Atlas cruza cards, textos e eventos e
   aponta **furos prováveis sem IA** — morte antes do nascimento, idade
@@ -432,7 +432,7 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   exporta de volta para `.xlsx`.
 - **Imprimir ficha** com prévia limpa.
 
-### Documentos
+### Arquivos — Documentos
 
 - Ferramenta nova na barra lateral do mundo para **colocar documentos e
   consultar sem sair do Atlas**: **PDF, Word (.docx), texto (.txt/.md)
@@ -497,21 +497,21 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   com uma faixa bem visível e botão para sair. Desligar volta tudo
   exatamente como estava; reabrir o Atlas sempre começa no modo do
   mestre.
-- Em **Importar ou Exportar**, **Exportar cópia do jogador (sem
+- Em **Configurações → Dados e backup**, **Exportar cópia do jogador (sem
   segredos)** gera o save `.zip` do mundo sem cards secretos, sem
   trechos, sem histórico e sem as imagens que só os segredos usam —
   é o arquivo para mandar para os jogadores importarem. O save normal
   e o backup continuam levando tudo.
 
-### Tags
+### Cards — visão Tags
 
-- Tela de Tags compacta, com os modos **Grade** (cartõezinhos em
+- Visão Tags dos Cards, compacta, com os modos **Grade** (cartõezinhos em
   colunas) e **Lista** (linhas fininhas em duas colunas), a escolha
   lembrada: cada tag mostra quantos cards usam ela e tem uma
   descrição editável (o que ela significa no seu mundo). Clicar numa
   tag mostra a descrição; o botão **Ver cards** filtra os cards dela.
 
-### Biblioteca de mídia
+### Arquivos — Mídia
 
 - Todas as imagens, GIFs, vídeos e PDFs do mundo num só lugar, com
   miniaturas, pastas, filtros por tipo e busca.
@@ -521,7 +521,7 @@ ano opcional), que alimenta os aniversários da linha do tempo.
 - Dá para renomear, mover de pasta e excluir (a exclusão é bloqueada se a
   mídia for capa de um mundo ou de um card).
 
-### Metas diárias
+### Foco — Metas diárias
 
 - Todo dia, uma meta aleatória diferente para fazer no app (criar cards,
   escrever palavras, colocar pins, concluir uma quest, entre outras — são
@@ -530,7 +530,7 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   tela mostra a meta de hoje com barra de progresso, o botão "Ir para lá"
   e o histórico dos últimos 7 dias.
 
-### Rádio
+### Foco — Rádio
 
 - Ouça música dentro do Atlas, sem deixar outro app aberto. O player fica
   no topo do app, do lado oposto ao Pomodoro, e a música continua enquanto
@@ -555,7 +555,7 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   poucos, do começo da lista, com um indicador de quantos já carregaram.
   O player do topo continua simples.
 
-### Pomodoro
+### Foco — Pomodoro
 
 - Timer de foco dentro do app: 25 min de foco, 5 de pausa curta e 15 de
   pausa longa (tudo configurável, inclusive a cada quantos ciclos vem a
@@ -576,7 +576,7 @@ ano opcional), que alimenta os aniversários da linha do tempo.
 - Guia passo a passo das áreas principais (32 passos, atualizado na 0.6.46 com a Mesa de RPG): cada passo abre a
   seção que ensina e destaca onde clicar, com spotlight. Dá para voltar,
   pular a qualquer momento (botão "Pular" ou tecla Esc) e rever quando
-  quiser, pelo botão "Ver tutorial" na tela Sobre e em Configurações. Na
+  quiser, pelo botão "Ver tutorial" em Configurações → Sobre e novidades. Na
   primeira abertura, ele aparece sozinho.
 
 ### Temas
@@ -598,22 +598,23 @@ ano opcional), que alimenta os aniversários da linha do tempo.
 
 ### Atualização e Novidades
 
-- **Atualização dentro do app:** em **Configurações → Atualização**, o
+- **Atualização dentro do app:** em **Configurações → Geral → Atualização**, o
   Atlas verifica se há uma versão nova publicada, baixa com o progresso
   na tela e reinicia para atualizar — sem precisar ir ao GitHub baixar o
   instalador na mão. Ao abrir, ele verifica sozinho e avisa discretamente
   se houver versão nova, mas **nada baixa nem instala sem o seu clique**.
   A primeira instalação continua manual, pelo Release.
-- **Novidades:** em **Configurações → Novidades**, o histórico do que cada
+- **Novidades:** em **Configurações → Sobre e novidades**, o histórico do que cada
   versão foi colocando, da mais nova para a mais antiga, com a versão
   instalada destacada — só as novidades, sem os bastidores. (O histórico
   está em português mesmo com o app em inglês.)
 
-### Importar e Exportar
+### Dados e backup
 
-- **Salvar mundos em arquivo (.zip):** exporte todos os mundos ou só um
-  mundo, para guardar ou passar para outro computador. O save de um mundo
-  só mescla na importação — entra sem apagar o que já existe.
+- Em **Configurações → Dados e backup**: **Backup completo** guarda todos
+  os mundos de uma vez e **Exportar mundo** gera o .zip de um mundo só,
+  para guardar ou passar para outro computador. Restaurar/importar traz
+  de volta — o mundo sozinho entra sem apagar o que já existe.
 - **Exportar livro em PDF e EPUB**, **wiki em PDF** e **mapa em PNG** (ver
   as seções acima).
 - **Markdown (0.6.36):** exporte os cards de um mundo como arquivos
@@ -670,7 +671,7 @@ apps/desktop/           Casca Electron + React 18 + TypeScript + Tailwind
 ```bash
 npm install
 npm run dev        # roda o app em desenvolvimento
-npm test           # Vitest (873 testes na 1.0.1)
+npm test           # Vitest (899 testes na 1.0.6)
 npm run typecheck  # tsc --noEmit
 npm run build      # gera o instalador Windows (precisa ser no Windows)
 ```
@@ -704,7 +705,7 @@ books and character sheets, all linked and stored in one place.
 - **Your data stays on your computer:** nothing is sent to any server.
 - **Free:** Atlas is free, and it stays free — see [License](#license).
 
-Current version: **1.0.1** — the interface is available in Portuguese and
+Current version: **1.0.6** — the interface is available in Portuguese and
 English.
 
 ### Download and install
