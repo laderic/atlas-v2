@@ -628,6 +628,18 @@ export interface TagMeta {
 /* ---------------- mapas e quadros (Fase 2, 0.3.0) ---------------- */
 
 /** Um mapa do mundo: imagem importada ou desenho em pergaminho com carimbos. */
+/** Lixeira do mundo (1.0.25): card, pasta ou mapa apagado, restaurável. */
+export type TrashKind = 'card' | 'folder' | 'map'
+
+export interface TrashItem {
+  id: string
+  worldId: string
+  kind: TrashKind
+  /** Nome/título na hora de apagar (só para mostrar na lista). */
+  name: string
+  deletedAt: number
+}
+
 export interface WorldMap {
   id: string
   worldId: string

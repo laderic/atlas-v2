@@ -4,7 +4,7 @@
  * usa `safeApi` (toast + estado de erro) e nunca deixa uma falha silenciosa
  * virar tela vazia (revisão, item 5).
  */
-import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, BookCatalog, BookDesign, Card, CardSummary, ChapterImage, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, CustomBoardsData, DailyGoalToday, CombatState, DiceRoll, DiceSelectionEntry, GmNotes, QuickMonster, RollTable, RollTableResult, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioRepeatMode, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, WikiBlock, WikiBlockInput, WikiBlockPatch, World, WorldGraph, WorldStatistics, Contradiction, FamilyTree, LanguageLetter, LanguageWord, MapFog, MapRegion, MapScale, WorldCalendar, WorldDocument, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist } from './types'
+import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Book, BookCatalog, BookDesign, Card, CardSummary, ChapterImage, CardBirthday, CardFilters, CardPatch, CardSheet, CardType, CardTypeInput, CardVersion, Chapter, ChapterRevision, CharacterSheet, CharacterSheetInput, CustomBoardsData, DailyGoalToday, CombatState, DiceRoll, DiceSelectionEntry, GmNotes, QuickMonster, RollTable, RollTableResult, Folder, FolderInput, IpcResult, MapPath, MapPin, MapStamp, MediaItem, PdfFormField, Quest, QuestStatus, RadioRepeatMode, RadioState, RadioTrack, Session, TagMeta, TerrainGridData, TimelineEvent, TimelineEventInput, WikiBlock, WikiBlockInput, WikiBlockPatch, World, WorldGraph, WorldStatistics, Contradiction, FamilyTree, LanguageLetter, LanguageWord, MapFog, MapRegion, MapScale, WorldCalendar, WorldDocument, WorldHomeData, WorldMap, WorldStats, YouTubePlaylist, TrashItem } from './types'
 import type { BackupReminderState, SaveImportSummary } from './services/backup'
 import type { MarkdownDuplicateMode, MarkdownExportSummary, MarkdownImportSummary } from './services/markdown'
 import type { UpdateState } from './services/updater'
@@ -35,6 +35,11 @@ export const CHANNELS = {
   cardsUpdate: 'atlas:cards:update',
   cardsRemove: 'atlas:cards:remove',
   cardsRestore: 'atlas:cards:restore',
+  /** Lixeira do mundo (1.0.25): só do mestre, recusada no jogador. */
+  trashList: 'atlas:trash:list',
+  trashRestore: 'atlas:trash:restore',
+  trashRemove: 'atlas:trash:remove',
+  trashEmpty: 'atlas:trash:empty',
   cardsSearch: 'atlas:cards:search',
   /** Reconstrói o índice de busca do zero (0.6.1). */
   searchRebuild: 'atlas:search:rebuild',
@@ -363,6 +368,8 @@ export const PLAYER_CHANNEL_CLASS: Record<keyof typeof CHANNELS, PlayerChannelCl
   cardTypesRemove: 'recusado-no-jogador', foldersCreate: 'recusado-no-jogador', foldersUpdate: 'recusado-no-jogador',
   foldersRemove: 'recusado-no-jogador', foldersMove: 'recusado-no-jogador', cardsCreate: 'recusado-no-jogador',
   cardsUpdate: 'recusado-no-jogador', cardsRemove: 'recusado-no-jogador', cardsRestore: 'recusado-no-jogador',
+  trashList: 'recusado-no-jogador', trashRestore: 'recusado-no-jogador',
+  trashRemove: 'recusado-no-jogador', trashEmpty: 'recusado-no-jogador',
   searchRebuild: 'recusado-no-jogador', tagsMetaSet: 'recusado-no-jogador', tagsCreate: 'recusado-no-jogador',
   mapsCreate: 'recusado-no-jogador', mapsUpdate: 'recusado-no-jogador', mapsRemove: 'recusado-no-jogador',
   pinsAdd: 'recusado-no-jogador', pinsMove: 'recusado-no-jogador', pinsRemove: 'recusado-no-jogador',
@@ -527,6 +534,15 @@ export interface AtlasApi {
     restoreVersion: (versionId: string) => Promise<IpcResult<Card>>
     /** Apaga UMA versão (0.6.1) — o card não muda. */
     removeVersion: (versionId: string) => Promise<IpcResult<void>>
+  }
+  /** Lixeira do mundo (1.0.25): card, pasta e mapa apagados, restauráveis. */
+  trash: {
+    list: (worldId: string) => Promise<IpcResult<TrashItem[]>>
+    restore: (trashId: string) => Promise<IpcResult<TrashItem | null>>
+    /** Apaga de vez, sem volta. */
+    remove: (trashId: string) => Promise<IpcResult<void>>
+    /** Esvazia a lixeira do mundo; devolve quantos itens saíram. */
+    empty: (worldId: string) => Promise<IpcResult<number>>
   }
   /** Modo jogador com segredos (0.6.28). */
   playerMode: {
