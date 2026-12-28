@@ -274,7 +274,7 @@ export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) 
             const desc = descriptionOf(tag)
             const active = selected === tag
             return (
-              <li key={tag}>
+              <li key={tag} style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 120px' }}>
                 <div
                   className={`flex h-full cursor-pointer flex-col gap-1.5 rounded-xl border bg-panel p-3.5 hover:border-accent ${
                     active ? 'border-accent ring-1 ring-accent' : 'border-line'
@@ -325,6 +325,7 @@ export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) 
             return (
               <li
                 key={tag}
+                style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 52px' }}
                 className={`flex cursor-pointer items-center gap-3 rounded-xl border bg-panel px-3.5 py-2 hover:border-accent ${active ? 'border-accent ring-1 ring-accent' : 'border-line'}`}
                 onClick={() => setSelected(tag)}
               >

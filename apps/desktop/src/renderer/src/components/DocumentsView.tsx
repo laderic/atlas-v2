@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { WorldDocument } from '@atlas/core'
 import { safeCall } from '../lib/safeApi'
-import { formatMediaSize, mediaUrl } from '../lib/media'
+import { formatMediaSize, mediaUrl, thumbUrl } from '../lib/media'
 import { tNow, useLocale, useT } from '../store/locale'
 import { usePlayerMode } from '../store/player'
 import { useUi } from '../store/ui'
 import { ConfirmDialog } from './ConfirmDialog'
 import { PdfViewer } from './PdfViewer'
 import { InlineMentionText } from './MentionHover'
+import { VirtualGrid, VirtualList } from './VirtualList'
 
 /**
  * Documentos do mundo (0.6.21, pedido do laderic): ferramenta na barra
@@ -316,12 +317,17 @@ export function DocumentsView({ worldId, onOpenCard, onOpenTag }: { worldId: str
         mode === 'grid' ? (
           // Grade de cartõezinhos: miniatura (imagem) ou selo do tipo,
           // nome, tipo/tamanho/data e as mesmas ações da lista.
-          <ul
-            className="grid min-h-0 flex-1 grid-cols-[repeat(auto-fill,minmax(220px,1fr))] content-start gap-3 overflow-auto"
-            aria-label={t('documents.title')}
-          >
-            {visible.map((doc) => (
-              <li key={doc.id} className="flex flex-col gap-2 rounded-xl border border-line bg-panel p-3.5 hover:border-accent">
+          <VirtualGrid
+            items={visible}
+            getKey={(doc) => doc.id}
+            minItemWidth={220}
+            estimateRowHeight={220}
+            gap={12}
+            ariaLabel={t('documents.title')}
+            dataVirtualList="documents-grid"
+            resetKey={query}
+            renderItem={(doc) => (
+              <div className="flex flex-col gap-2 rounded-xl border border-line bg-panel p-3.5 hover:border-accent">
                 <button
                   className="flex h-28 items-center justify-center overflow-hidden rounded-lg bg-raised"
                   title={doc.name}
@@ -329,7 +335,7 @@ export function DocumentsView({ worldId, onOpenCard, onOpenTag }: { worldId: str
                   onClick={() => setOpenId(doc.id)}
                 >
                   {doc.kind === 'image' ? (
-                    <img src={mediaUrl(doc.filePath)} alt="" className="h-full w-full object-cover" draggable={false} />
+                    <img src={thumbUrl(doc.filePath, 512)} alt="" className="h-full w-full object-cover" draggable={false} loading="lazy" />
                   ) : (
                     <span className="font-serif text-lg font-bold text-accent" aria-hidden>
                       {doc.ext.replace('.', '').toUpperCase().slice(0, 4)}
@@ -345,15 +351,23 @@ export function DocumentsView({ worldId, onOpenCard, onOpenTag }: { worldId: str
                 )}
                 <p className="text-xs text-muted">{metaOf(doc)}</p>
                 <div className="mt-auto flex flex-wrap gap-2">{actions(doc)}</div>
-              </li>
-            ))}
-          </ul>
+              </div>
+            )}
+          />
         ) : (
           // Lista enxuta: linhas fininhas com nome, tipo, tamanho,
           // data e ações na mesma linha.
-          <ul className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-auto" aria-label={t('documents.title')}>
-            {visible.map((doc) => (
-              <li key={doc.id} className="flex items-center gap-3 rounded-xl border border-line bg-panel px-3.5 py-2 hover:border-accent">
+          <VirtualList
+            items={visible}
+            getKey={(doc) => doc.id}
+            estimateHeight={() => 58}
+            gap={6}
+            className="min-h-0 flex-1"
+            ariaLabel={t('documents.title')}
+            dataVirtualList="documents-list"
+            resetKey={query}
+            renderItem={(doc) => (
+              <div className="flex items-center gap-3 rounded-xl border border-line bg-panel px-3.5 py-2 hover:border-accent">
                 <span
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-raised font-serif text-[11px] font-bold text-accent"
                   aria-hidden
@@ -371,9 +385,9 @@ export function DocumentsView({ worldId, onOpenCard, onOpenTag }: { worldId: str
                   <p className="text-xs text-muted">{metaOf(doc)}</p>
                 </div>
                 {actions(doc)}
-              </li>
-            ))}
-          </ul>
+              </div>
+            )}
+          />
         )
       )}
 

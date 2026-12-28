@@ -17,7 +17,7 @@ import {
   timelineEventEnd,
   timelineGapLabel,
 } from '@atlas/core/browser'
-import { isPdfMedia, isVideoMedia, mediaUrl } from '../lib/media'
+import { isPdfMedia, isVideoMedia, mediaUrl, thumbUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { useLocale, useT } from '../store/locale'
 import { usePlayerMode } from '../store/player'
@@ -828,7 +828,7 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
                           <video src={mediaUrl(cover.filePath)} className="h-36 w-full object-cover" preload="metadata" muted />
                         ) : (
                           <img
-                            src={cover ? mediaUrl(cover.filePath) : baseImage!}
+                            src={cover ? thumbUrl(cover.filePath, 512) : baseImage!}
                             alt=""
                             className="h-36 w-full object-cover"
                             loading="lazy"
@@ -1386,7 +1386,7 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
                               onClick={() => onOpenCard(b.cardId)}
                             >
                               {cover && !isVideoMedia(cover) ? (
-                                <img src={mediaUrl(cover.filePath)} alt="" className="h-6 w-6 shrink-0 rounded-full object-cover" loading="lazy" />
+                                <img src={thumbUrl(cover.filePath, 128)} alt="" className="h-6 w-6 shrink-0 rounded-full object-cover" loading="lazy" />
                               ) : baseImage ? (
                                 <img src={baseImage} alt="" className="h-6 w-6 shrink-0 rounded-full object-cover" loading="lazy" />
                               ) : (

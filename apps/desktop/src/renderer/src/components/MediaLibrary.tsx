@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { MediaItem } from '@atlas/core'
 import { safeCall } from '../lib/safeApi'
-import { formatMediaSize, isPdfMedia, isVideoMedia, mediaKind, mediaUrl } from '../lib/media'
+import { formatMediaSize, isPdfMedia, isVideoMedia, mediaKind, mediaUrl, thumbUrl } from '../lib/media'
 import { ImportByLink } from './ImportByLink'
 import { useT } from '../store/locale'
 import { useWorkspace } from '../store/workspace'
 import { useUi } from '../store/ui'
+import { VirtualGrid } from './VirtualList'
 
 const ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,image/avif,video/mp4,video/webm,video/quicktime,video/x-m4v'
 
@@ -355,14 +356,21 @@ export function MediaLibrary({
             {shownMedia.length === 0 ? t('media.empty') : t('media.emptyFilter')}
           </p>
         ) : (
-          <ul className="grid min-h-0 flex-1 auto-rows-max grid-cols-5 content-start gap-3 overflow-auto pr-1">
-            {visible.map((item) => {
+          <VirtualGrid
+            items={visible}
+            getKey={(item) => item.id}
+            fixedColumns={5}
+            estimateRowHeight={290}
+            gap={12}
+            className="pr-1"
+            dataVirtualList="media"
+            resetKey={`${folderFilter}|${typeFilter}|${nameQuery}`}
+            renderItem={(item) => {
               const video = isVideoMedia(item)
               const kind = mediaKind(item)
               const folder = mediaFolders.find((f) => f.id === item.folderId)
               return (
-                <li
-                  key={item.id}
+                <div
                   className={`overflow-hidden rounded-xl border bg-panel ${selectedId === item.id || currentId === item.id ? 'border-accent ring-2 ring-accent' : 'border-line'}`}
                 >
                   <button
@@ -393,7 +401,7 @@ export function MediaLibrary({
                       ) : video ? (
                         <video src={mediaUrl(item.filePath)} className="absolute inset-0 h-full w-full object-cover" preload="metadata" muted />
                       ) : (
-                        <img src={mediaUrl(item.filePath)} alt={item.name} className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
+                        <img src={thumbUrl(item.filePath, 512)} alt={item.name} className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
                       )}
                       <span className="absolute left-2 top-2 rounded bg-black/60 px-2 py-0.5 text-xs text-white">
                         {isPdfMedia(item) ? t('media.kind.pdf') : kind === 'video' ? t('media.kind.video') : kind === 'gif' ? t('media.kind.gif') : t('media.kind.image')}
@@ -494,10 +502,10 @@ export function MediaLibrary({
                       </>
                     )}
                   </span>
-                </li>
+                </div>
               )
-            })}
-          </ul>
+            }}
+          />
         )}
       </div>
     </div>

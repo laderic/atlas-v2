@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Card, MediaItem } from '@atlas/core'
-import { BOARD_NODE_SIZE_LIMITS, cardBaseImagePath, extractTags, matchesCardQuery } from '@atlas/core/browser'
-import { isPdfMedia, isVideoMedia, mediaUrl } from '../lib/media'
+import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Card, CardSummary, MediaItem } from '@atlas/core'
+import { BOARD_NODE_SIZE_LIMITS, cardBaseImagePath, matchesCardQuery } from '@atlas/core/browser'
+import { isPdfMedia, isVideoMedia, mediaUrl, thumbUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { useLocale, useT } from '../store/locale'
 import { usePlayerMode } from '../store/player'
@@ -159,7 +159,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
 
   const cardById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards])
   const mediaById = useMemo(() => new Map(media.map((m) => [m.id, m])), [media])
-  const typeOf = (card: Card) => cardTypes.find((t) => t.id === card.typeId)
+  const typeOf = (card: CardSummary) => cardTypes.find((t) => t.id === card.typeId)
 
   /** Largura atual do nó (prévia do redimensionar, se houver). */
   const nodeWidth = (node: BoardNode): number =>
@@ -189,7 +189,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     return cards.filter((card) => {
       if (query && !matchesCardQuery(card, query)) return false
       if (boardTypeFilter && card.typeId !== boardTypeFilter) return false
-      if (boardTagFilter && !extractTags(card.content).includes(boardTagFilter)) return false
+      if (boardTagFilter && !card.tags.includes(boardTagFilter)) return false
       return true
     })
   }, [cards, boardSearch, boardTypeFilter, boardTagFilter])
@@ -1867,7 +1867,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                             <div className="overflow-hidden rounded-xl border border-line bg-panel shadow">
                               <div className="relative h-14 w-full overflow-hidden bg-raised">
                                 {cover ? (
-                                  <img src={mediaUrl(cover.filePath)} alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} loading="lazy" />
+                                  <img src={thumbUrl(cover.filePath, 384)} alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} loading="lazy" />
                                 ) : cardBaseImagePath(typeOf(card)) ? (
                                   <img src={cardBaseImagePath(typeOf(card))!} alt="" data-card-base-image className="absolute inset-0 h-full w-full object-cover" draggable={false} loading="lazy" />
                                 ) : (

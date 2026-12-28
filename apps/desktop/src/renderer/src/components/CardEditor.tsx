@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Card, CardContent, CardVersion, CharacterSheet, MediaItem, WorldCalendar } from '@atlas/core'
+import type { Card, CardSummary, CardContent, CardVersion, CharacterSheet, MediaItem, WorldCalendar } from '@atlas/core'
 import { addMention, asDoc, cleanAliases, docInlineSegments, formatAliases, matchesCardQuery, matchingAlias, segmentAutoLinks, cardBaseImagePath, docText, extractTags, findTrigger, inventoryCandidates, inventoryOf, normalizeTag, removeMention, replaceRange, setBodyText, setTags, SHEET_TEMPLATES, templateAppliesToCardType, templateCardTypeNames, type TextTrigger, type TiptapNode } from '@atlas/core/browser'
 import { useCardAutosave } from '../lib/autosave'
 import { isVideoMedia, mediaUrl } from '../lib/media'
@@ -48,8 +48,8 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
   const [aliasesText, setAliasesText] = useState(() => formatAliases(card.aliases))
   const [doc, setDoc] = useState<CardContent>(card.content)
   const [properties, setProperties] = useState<Record<string, unknown>>(card.properties)
-  const [mentions, setMentions] = useState<Card[]>([])
-  const [backlinks, setBacklinks] = useState<Card[]>([])
+  const [mentions, setMentions] = useState<CardSummary[]>([])
+  const [backlinks, setBacklinks] = useState<CardSummary[]>([])
   const [mentionPicker, setMentionPicker] = useState(false)
   const [newTag, setNewTag] = useState('')
   const [newFolderName, setNewFolderName] = useState('')
@@ -253,7 +253,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
     patchCardLocal(card.id, { properties: next })
   }
 
-  const addMentionTo = async (target: Card) => {
+  const addMentionTo = async (target: Pick<CardSummary, 'id' | 'title'>) => {
     stageContent(addMention(doc, target.id, target.title))
     setMentionPicker(false)
     await loadLinks()
@@ -289,7 +289,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
     })
   }
 
-  const insertTriggerMention = async (target: Card) => {
+  const insertTriggerMention = async (target: Pick<CardSummary, 'id' | 'title'>) => {
     if (!trigger) return
     // A menção entra NO TEXTO como `@Título` (0.2.2): o `setBodyText`
     // reconhece o `@rótulo` de volta e guarda o nó em linha, então o

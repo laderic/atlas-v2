@@ -175,7 +175,7 @@ function ChapterEditor({
   const triggerCardCreate = trigger?.kind === 'mention' && trigger.query.trim() !== '' && !cards.some((c) => c.title.toLowerCase() === trigger.query.trim().toLowerCase() || (c.aliases ?? []).some((a) => a.toLowerCase() === trigger.query.trim().toLowerCase()))
   const triggerCount = trigger?.kind === 'mention' ? triggerCards.length + (triggerCardCreate ? 1 : 0) : triggerTags.length + (triggerTagCreate ? 1 : 0)
 
-  const insertTriggerMention = (target: Card) => {
+  const insertTriggerMention = (target: { title: string }) => {
     if (!trigger) return
     const after = text[trigger.end]
     const replacement = after === ' ' || after === '\n' ? `@${target.title}` : `@${target.title} `

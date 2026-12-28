@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cardBaseImagePath, matchesCardQuery, stripSecretText } from '@atlas/core/browser'
-import type { Card } from '@atlas/core'
-import { isVideoMedia, mediaUrl } from '../lib/media'
+import type { CardSummary } from '@atlas/core'
+import { isVideoMedia, mediaUrl, thumbUrl } from '../lib/media'
 import { TypeFallback } from '../lib/typeGlyphs'
 import { useT } from '../store/locale'
 import { useWorkspace } from '../store/workspace'
@@ -18,7 +18,7 @@ import { useWorkspace } from '../store/workspace'
  * componente não abre porta nova.
  */
 
-function CardPhoto({ card, size = 40 }: { card: Card; size?: number }) {
+function CardPhoto({ card, size = 40 }: { card: CardSummary; size?: number }) {
   const cardTypes = useWorkspace((s) => s.cardTypes)
   const media = useWorkspace((s) => s.media)
   const ensureMediaItems = useWorkspace((s) => s.ensureMediaItems)
@@ -34,7 +34,7 @@ function CardPhoto({ card, size = 40 }: { card: Card; size?: number }) {
     return isVideoMedia(cover) ? (
       <video src={mediaUrl(cover.filePath)} className={ring} style={style} preload="metadata" muted draggable={false} />
     ) : (
-      <img src={mediaUrl(cover.filePath)} alt="" className={ring} style={style} loading="lazy" draggable={false} />
+      <img src={thumbUrl(cover.filePath, 128)} alt="" className={ring} style={style} loading="lazy" draggable={false} />
     )
   }
   if (base) return <img src={base} alt="" data-card-base-image className={ring} style={style} loading="lazy" draggable={false} />
@@ -57,13 +57,13 @@ export function CardPickerRow({
   title,
   dataAttr,
 }: {
-  card: Card
+  card: CardSummary
   selected?: boolean
   disabled?: boolean
   /** Linha de baixo própria; sem ela, tipo + apelidos. */
   subtitle?: string
   showSecretLock?: boolean
-  onPick: (card: Card) => void
+  onPick: (card: CardSummary) => void
   draggable?: boolean
   onDragStart?: (e: React.DragEvent) => void
   title?: string
@@ -115,9 +115,9 @@ export function CardPicker({
   dataAttr,
   header,
 }: {
-  cards: Card[]
+  cards: CardSummary[]
   value?: string | null
-  onPick: (card: Card | null) => void
+  onPick: (card: CardSummary | null) => void
   /** Botão de ficar sem card (valor vazio), quando o lugar aceita. */
   noneLabel?: string
   placeholder?: string
@@ -125,7 +125,7 @@ export function CardPicker({
   limit?: number
   showSecretLock?: boolean
   disabledIds?: Set<string>
-  subtitleOf?: (card: Card) => string
+  subtitleOf?: (card: CardSummary) => string
   autoFocus?: boolean
   dataAttr?: string
   header?: ReactNode
@@ -191,9 +191,9 @@ export function CardPickerField({
   className,
   dataAttr,
 }: {
-  cards: Card[]
+  cards: CardSummary[]
   value: string | null
-  onPick: (card: Card | null) => void
+  onPick: (card: CardSummary | null) => void
   noneLabel?: string
   ariaLabel?: string
   disabled?: boolean

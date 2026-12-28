@@ -243,7 +243,7 @@ export function QuestsView({ worldId, onOpenCard }: { worldId: string; onOpenCar
                   <span className="text-sm text-muted">{t('quests.cards.title')}</span>
                   <div className="mt-1 flex flex-wrap gap-2">
                     {(questCards[selectedQuest.id] ?? []).map((cardId) => {
-                      const card: Card | undefined = cardsById.get(cardId)
+                      const card = cardsById.get(cardId)
                       if (!card) return null
                       return (
                         <span key={cardId} className="flex items-center gap-1 rounded-full bg-raised px-3 py-1 text-sm">

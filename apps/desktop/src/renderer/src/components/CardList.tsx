@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { extractTags, plainText, stripSecretText } from '@atlas/core/browser'
-import type { Card, Folder } from '@atlas/core'
+import type { CardSummary, Folder } from '@atlas/core'
 import { safeCall } from '../lib/safeApi'
 import { useT } from '../store/locale'
 import { useWorkspace } from '../store/workspace'
@@ -8,6 +7,7 @@ import { usePlayerMode } from '../store/player'
 import { CardObject } from './CardObject'
 import { CreateCardButton } from './CreateCardButton'
 import { EmptyState } from './LoadingState'
+import { VirtualList } from './VirtualList'
 
 /**
  * Lista de cards do mundo ativo: busca (FTS5), filtros por tipo, pasta e
@@ -64,17 +64,17 @@ export function CardList({ hideCreateButton = false }: { hideCreateButton?: bool
   }, [searchQuery, runSearch])
 
   const visible = useMemo(() => {
-    let list: Card[] = searchResults ?? cards
+    let list: CardSummary[] = searchResults ?? cards
     if (typeFilter) list = list.filter((c) => c.typeId === typeFilter)
     else if (typeFilter === '') list = list.filter((c) => c.typeId === null)
     if (folderFilter) list = list.filter((c) => c.folderId === folderFilter)
     else if (folderFilter === '') list = list.filter((c) => c.folderId === null)
-    if (tagFilter) list = list.filter((c) => extractTags(c.content).includes(tagFilter))
+    if (tagFilter) list = list.filter((c) => c.tags.includes(tagFilter))
     if (statusFilter) list = list.filter((c) => c.status === statusFilter)
     return list
   }, [searchResults, cards, typeFilter, folderFilter, tagFilter, statusFilter])
 
-  const typeOf = (card: Card) => cardTypes.find((t) => t.id === card.typeId)
+  const typeOf = (card: CardSummary) => cardTypes.find((t) => t.id === card.typeId)
 
   /* ---- árvore de pastas (0.2.1): pastas primeiro, cards dentro ---- */
 
@@ -126,7 +126,7 @@ export function CardList({ hideCreateButton = false }: { hideCreateButton?: bool
   }
 
   const cardsByFolder = useMemo(() => {
-    const map = new Map<string | null, Card[]>()
+    const map = new Map<string | null, CardSummary[]>()
     for (const c of cards) {
       const list = map.get(c.folderId) ?? []
       list.push(c)
@@ -135,16 +135,22 @@ export function CardList({ hideCreateButton = false }: { hideCreateButton?: bool
     return map
   }, [cards])
 
-  const subtreeCount = (node: FolderNode): number => {
-    let n = (cardsByFolder.get(node.id) ?? []).length
-    for (const child of node.children) n += subtreeCount(child)
-    return n
-  }
+  const subtreeCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    const count = (node: FolderNode): number => {
+      let n = (cardsByFolder.get(node.id) ?? []).length
+      for (const child of node.children) n += count(child)
+      counts.set(node.id, n)
+      return n
+    }
+    folderTree.forEach(count)
+    return counts
+  }, [folderTree, cardsByFolder])
 
-  const cardRow = (card: Card) => {
+  const cardRow = (card: CardSummary) => {
     const type = typeOf(card)
-    const excerpt = stripSecretText(plainText(card.content)).replace(/\s+/g, ' ').trim()
-    const cardTags = extractTags(card.content)
+    const excerpt = card.excerpt
+    const cardTags = card.tags
     const cover = card.coverMediaId ? mediaById.get(card.coverMediaId) : undefined
     return (
       <CardObject
@@ -163,22 +169,20 @@ export function CardList({ hideCreateButton = false }: { hideCreateButton?: bool
   }
 
   /** Fixar/desafixar um card na home do mundo (0.6.0). */
-  const togglePin = async (card: Card) => {
+  const togglePin = async (card: CardSummary) => {
     const updated = await safeCall(t('cards.pinError'), () =>
       window.atlas.cards.update(card.id, { pinned: !card.pinned }),
     )
     patchCardLocal(card.id, { pinned: updated.pinned })
   }
 
-  const folderNode = (node: FolderNode, depth: number): ReactNode => {
+  const folderHeader = (node: FolderNode): ReactNode => {
     const isCollapsed = collapsed.has(node.id)
-    const direct = cardsByFolder.get(node.id) ?? []
-    const total = subtreeCount(node)
+    const total = subtreeCounts.get(node.id) ?? 0
     // Posição entre as irmãs (mesmo pai): para as setas de subir/descer.
     const siblings = folderTreeForParent(node.parentId)
     const index = siblings.findIndex((s) => s.id === node.id)
     return (
-      <li key={node.id}>
         <div className="flex items-center gap-1">
           <button
             className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-1.5 text-left hover:bg-raised"
@@ -225,18 +229,44 @@ export function CardList({ hideCreateButton = false }: { hideCreateButton?: bool
           </button>
           </>)}
         </div>
-        {!isCollapsed && (
-          <ul className="flex flex-col gap-2 py-1" style={{ paddingLeft: depth === 0 ? 20 : 16 }}>
-            {direct.map(cardRow)}
-            {node.children.map((child) => folderNode(child, depth + 1))}
-            {total === 0 && <li className="px-2 py-1 text-xs text-muted">{t('cards.folder.empty')}</li>}
-          </ul>
-        )}
-      </li>
     )
   }
 
   const noFolderCards = cardsByFolder.get(null) ?? []
+
+
+  /* ---- linhas achatadas para a lista virtual (1.0.17, item 18) ----
+   * A árvore de pastas vira uma lista de linhas (cabeçalho de pasta,
+   * card, pasta vazia) com a profundidade guardada em cada uma — a
+   * VirtualList desenha só as visíveis, mesmo com milhares de cards. */
+  type ListRow =
+    | { kind: 'folder'; key: string; node: FolderNode; depth: number }
+    | { kind: 'card'; key: string; card: CardSummary; depth: number }
+    | { kind: 'empty-folder'; key: string; depth: number }
+    | { kind: 'none-header'; key: string }
+  const listRows = useMemo<ListRow[]>(() => {
+    if (filtering) return visible.map((card) => ({ kind: 'card', key: card.id, card, depth: 0 }))
+    const rows: ListRow[] = []
+    const walk = (node: FolderNode, depth: number) => {
+      rows.push({ kind: 'folder', key: `folder-${node.id}`, node, depth })
+      if (collapsed.has(node.id)) return
+      for (const card of cardsByFolder.get(node.id) ?? []) {
+        rows.push({ kind: 'card', key: card.id, card, depth: depth + 1 })
+      }
+      for (const child of node.children) walk(child, depth + 1)
+      if ((subtreeCounts.get(node.id) ?? 0) === 0) {
+        rows.push({ kind: 'empty-folder', key: `empty-${node.id}`, depth: depth + 1 })
+      }
+    }
+    folderTree.forEach((node) => walk(node, 0))
+    if (noFolderCards.length > 0) {
+      rows.push({ kind: 'none-header', key: '__none__' })
+      if (!collapsed.has('__none__')) {
+        for (const card of noFolderCards) rows.push({ kind: 'card', key: card.id, card, depth: 1 })
+      }
+    }
+    return rows
+  }, [filtering, visible, folderTree, collapsed, cardsByFolder, subtreeCounts, noFolderCards])
 
   const submitNewFolder = async () => {
     if (!newFolderName.trim()) return
@@ -355,58 +385,65 @@ export function CardList({ hideCreateButton = false }: { hideCreateButton?: bool
         </div>
       )}
 
-      {filtering ? (
-        <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto pr-1">
-          {visible.length === 0 && (
-            <li>
-              <EmptyState title={t('cards.empty.title')} hint={t('cards.empty.hint')} />
-            </li>
-          )}
-          {visible.map((card) => (
-            <li key={card.id}>{cardRow(card)}</li>
-          ))}
-        </ul>
+      {listRows.length === 0 ? (
+        filtering ? (
+          <EmptyState title={t('cards.empty.title')} hint={t('cards.empty.hint')} />
+        ) : (
+          <EmptyState
+            title={t('cards.emptyFirst.title')}
+            hint={t('cards.emptyFirst.hint')}
+            action={
+              readOnly || hideCreateButton ? undefined : (
+                <CreateCardButton
+                  folderId={folderFilter || undefined}
+                  className="btn btn-primary btn-sm"
+                  label={t('cards.emptyFirst.action')}
+                />
+              )
+            }
+          />
+        )
       ) : (
-        <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto pr-1">
-          {folderTree.length === 0 && noFolderCards.length === 0 && (
-            <li>
-              <EmptyState
-                title={t('cards.emptyFirst.title')}
-                hint={t('cards.emptyFirst.hint')}
-                action={
-                  readOnly || hideCreateButton ? undefined : (
-                    <CreateCardButton
-                      folderId={folderFilter || undefined}
-                      className="btn btn-primary btn-sm"
-                      label={t('cards.emptyFirst.action')}
-                    />
-                  )
-                }
-              />
-            </li>
-          )}
-          {folderTree.map((node) => folderNode(node, 0))}
-          {noFolderCards.length > 0 && (
-            <li>
-              <div className="flex items-center gap-1">
-                <button
-                  className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-1.5 text-left hover:bg-raised"
-                  onClick={() => toggleCollapsed('__none__')}
-                  aria-expanded={!collapsed.has('__none__')}
-                >
-                  <span className="w-4 shrink-0 text-center text-muted" aria-hidden>
-                    {collapsed.has('__none__') ? '▸' : '▾'}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate font-medium text-muted">{t('cards.folder.none')}</span>
-                  <span className="shrink-0 text-xs text-muted">{noFolderCards.length}</span>
-                </button>
-              </div>
-              {!collapsed.has('__none__') && (
-                <ul className="flex flex-col gap-2 py-1 pl-5">{noFolderCards.map(cardRow)}</ul>
-              )}
-            </li>
-          )}
-        </ul>
+        <VirtualList
+          items={listRows}
+          getKey={(row) => row.key}
+          estimateHeight={(row) => (row.kind === 'card' ? 88 : 36)}
+          gap={8}
+          className="min-h-0 flex-1 pr-1"
+          dataVirtualList="cards"
+          resetKey={`${filtering}|${searchQuery}|${typeFilter}|${folderFilter}|${tagFilter}|${statusFilter}`}
+          scrollToKey={selectedCardId}
+          renderItem={(row) => {
+            if (row.kind === 'folder') {
+              return <div style={{ paddingLeft: row.depth * 16 }}>{folderHeader(row.node)}</div>
+            }
+            if (row.kind === 'empty-folder') {
+              return (
+                <p className="px-2 py-1 text-xs text-muted" style={{ paddingLeft: 20 + row.depth * 16 }}>
+                  {t('cards.folder.empty')}
+                </p>
+              )
+            }
+            if (row.kind === 'none-header') {
+              return (
+                <div className="flex items-center gap-1">
+                  <button
+                    className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-1.5 text-left hover:bg-raised"
+                    onClick={() => toggleCollapsed('__none__')}
+                    aria-expanded={!collapsed.has('__none__')}
+                  >
+                    <span className="w-4 shrink-0 text-center text-muted" aria-hidden>
+                      {collapsed.has('__none__') ? '▸' : '▾'}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate font-medium text-muted">{t('cards.folder.none')}</span>
+                    <span className="shrink-0 text-xs text-muted">{noFolderCards.length}</span>
+                  </button>
+                </div>
+              )
+            }
+            return <div style={{ paddingLeft: row.depth * 20 }}>{cardRow(row.card)}</div>
+          }}
+        />
       )}
     </div>
   )

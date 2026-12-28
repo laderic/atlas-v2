@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { Card, MediaItem, WikiBlock, WikiBlockKind } from '@atlas/core'
+import type { Card, CardSummary, MediaItem, WikiBlock, WikiBlockKind } from '@atlas/core'
 import { asDoc, cardBaseImagePath, docText, extractTags, isFantasyDateValue, matchesCardQuery, normalizeTag, segmentAutoLinks, type TiptapNode } from '@atlas/core/browser'
 import { isVideoMedia, mediaUrl } from '../lib/media'
 import { TypeGlyphIcon, typeIconKind } from '../lib/typeGlyphs'
@@ -67,26 +67,57 @@ export function WikiView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
 
   const typeName = useMemo(() => {
     const map = new Map(cardTypes.map((t) => [t.id, t.name]))
-    return (card: Card) => (card.typeId ? map.get(card.typeId) ?? t('common.noType') : t('common.noType'))
+    return (card: CardSummary) => (card.typeId ? map.get(card.typeId) ?? t('common.noType') : t('common.noType'))
   }, [cardTypes, t])
 
   const typeIcon = useMemo(() => {
     const map = new Map(cardTypes.map((t) => [t.id, t.icon ?? '']))
-    return (card: Card) => (card.typeId ? map.get(card.typeId) ?? '' : '')
+    return (card: CardSummary) => (card.typeId ? map.get(card.typeId) ?? '' : '')
   }, [cardTypes])
+
+  // Busca no texto inteiro sem carregar o texto de todos (1.0.18,
+  // item 19): o índice de busca do main (FTS, já filtrado no modo
+  // jogador) devolve os ids que casam; título/apelido/trecho casam
+  // na hora, aqui.
+  const [textMatchIds, setTextMatchIds] = useState<Set<string> | null>(null)
+  useEffect(() => {
+    const q = query.trim()
+    if (!q || !worldId) {
+      setTextMatchIds(null)
+      return
+    }
+    let alive = true
+    const timer = setTimeout(() => {
+      window.atlas.cards
+        .search(worldId, q)
+        .then((result) => {
+          if (alive) setTextMatchIds(new Set(result.ok ? result.data.map((c) => c.id) : []))
+        })
+        .catch(() => {
+          if (alive) setTextMatchIds(new Set())
+        })
+    }, 250)
+    return () => {
+      alive = false
+      clearTimeout(timer)
+    }
+  }, [query, worldId])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     return cards.filter((card) => {
-      if (tagFilter && !extractTags(card.content).includes(tagFilter)) return false
+      if (tagFilter && !card.tags.includes(tagFilter)) return false
       if (q === '') return true
-      const text = docText(card.content).toLowerCase()
-      return matchesCardQuery(card, query) || text.includes(q)
+      return (
+        matchesCardQuery(card, query) ||
+        card.excerpt.toLowerCase().includes(q) ||
+        (textMatchIds?.has(card.id) ?? false)
+      )
     })
-  }, [cards, query, tagFilter])
+  }, [cards, query, tagFilter, textMatchIds])
 
   const grouped = useMemo(() => {
-    const map = new Map<string, Card[]>()
+    const map = new Map<string, CardSummary[]>()
     for (const card of filtered) {
       const name = typeName(card)
       const list = map.get(name) ?? []
@@ -96,7 +127,28 @@ export function WikiView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
     return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0], locale))
   }, [filtered, typeName, locale])
 
-  const openCard = openCardId ? cards.find((c) => c.id === openCardId) ?? null : null
+  const openSummary = openCardId ? cards.find((c) => c.id === openCardId) ?? null : null
+  // A página mostra o texto inteiro: busca o card completo ao abrir
+  // (a lista guarda resumo, 1.0.18). Enquanto busca, mostra o título.
+  const [openCard, setOpenCard] = useState<Card | null>(null)
+  useEffect(() => {
+    if (!openCardId) {
+      setOpenCard(null)
+      return
+    }
+    let alive = true
+    window.atlas.cards
+      .get(openCardId)
+      .then((result) => {
+        if (alive) setOpenCard(result.ok ? result.data : null)
+      })
+      .catch(() => {
+        if (alive) setOpenCard(null)
+      })
+    return () => {
+      alive = false
+    }
+  }, [openCardId])
 
   /** Abre uma página vinda de link interno, guardando a atual no histórico. */
   const openArticle = (id: string) => {
@@ -199,12 +251,12 @@ export function WikiView({ onOpenCard }: { onOpenCard: (id: string) => void }) {
 
       {/* Página do card. */}
       <article className="min-w-0 flex-1 overflow-auto rounded-xl border border-line bg-panel" aria-label={t('wiki.article.aria')}>
-        {openCard ? (
+        {openCard && openSummary ? (
           <WikiArticle
             key={openCard.id}
             card={openCard}
-            typeName={typeName(openCard)}
-            typeIcon={typeIcon(openCard)}
+            typeName={typeName(openSummary)}
+            typeIcon={typeIcon(openSummary)}
             canGoBack={history.length > 0}
             onBack={goBack}
             onOpenArticle={openArticle}
@@ -245,8 +297,8 @@ function WikiArticle({
   const t = useT()
   const readOnly = usePlayerMode()
   const [coverItem, setCoverItem] = useState<MediaItem | null>(null)
-  const [mentions, setMentions] = useState<Card[]>([])
-  const [backlinks, setBacklinks] = useState<Card[]>([])
+  const [mentions, setMentions] = useState<CardSummary[]>([])
+  const [backlinks, setBacklinks] = useState<CardSummary[]>([])
   const [blocks, setBlocks] = useState<WikiBlock[]>([])
   const [blockMedia, setBlockMedia] = useState<Map<string, MediaItem>>(new Map())
 

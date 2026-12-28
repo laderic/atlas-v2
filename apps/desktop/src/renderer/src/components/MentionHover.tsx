@@ -4,15 +4,13 @@ import type { Card } from '@atlas/core'
 import {
   cardBaseImagePath,
   docText,
-  extractTags,
-  mentionSummaryText,
   parseInlineMentions,
   type InlineAutoLinkOptions,
   type InlineSegment,
   setBodyText,
 } from '@atlas/core/browser'
 import { useCardAutosave } from '../lib/autosave'
-import { isVideoMedia, mediaUrl } from '../lib/media'
+import { isVideoMedia, mediaUrl, thumbUrl } from '../lib/media'
 import { useT } from '../store/locale'
 import { usePlayerMode } from '../store/player'
 import { useWorkspace } from '../store/workspace'
@@ -115,6 +113,10 @@ export function MentionPopup({
   const ensureMediaItems = useWorkspace((s) => s.ensureMediaItems)
   const tagMeta = useWorkspace((s) => s.tagMeta)
   const [editing, setEditing] = useState(false)
+  // "Editar aqui" edita o texto inteiro: busca o card completo só
+  // nesse clique (a lista guarda resumo, 1.0.18) — nunca edita a
+  // partir do trecho, que apagaria o resto do texto.
+  const [fullCard, setFullCard] = useState<Card | null>(null)
 
   const card = target.kind === 'card' ? cards.find((c) => c.id === target.cardId) : undefined
 
@@ -137,10 +139,10 @@ export function MentionPopup({
   const type = card ? cardTypes.find((ct) => ct.id === card.typeId) : undefined
   const cover = card?.coverMediaId ? media.find((m) => m.id === card.coverMediaId) : undefined
   const baseImage = card ? cardBaseImagePath(type) : null
-  const summary = card ? mentionSummaryText(card.content) : ''
+  const summary = card ? card.excerpt : ''
 
   const tagCards =
-    target.kind === 'tag' ? cards.filter((c) => extractTags(c.content).includes(target.tag)) : []
+    target.kind === 'tag' ? cards.filter((c) => c.tags.includes(target.tag)) : []
   const tagDescription =
     target.kind === 'tag' ? tagMeta.find((m) => m.tag === target.tag)?.description : undefined
 
@@ -170,7 +172,7 @@ export function MentionPopup({
               isVideoMedia(cover) ? (
                 <video src={mediaUrl(cover.filePath)} className="h-16 w-16 shrink-0 rounded-lg object-cover" preload="metadata" muted />
               ) : (
-                <img src={mediaUrl(cover.filePath)} alt="" className="h-16 w-16 shrink-0 rounded-lg object-cover" />
+                <img src={thumbUrl(cover.filePath, 128)} alt="" className="h-16 w-16 shrink-0 rounded-lg object-cover" />
               )
             ) : baseImage ? (
               <img src={baseImage} alt="" data-card-base-image className="h-16 w-16 shrink-0 rounded-lg object-cover" />
@@ -200,8 +202,8 @@ export function MentionPopup({
               )}
             </div>
           </div>
-          {editing ? (
-            <QuickEdit card={card} />
+          {editing && fullCard ? (
+            <QuickEdit card={fullCard} />
           ) : (
             <p className="text-sm leading-relaxed text-muted">{summary || t('mention.noSummary')}</p>
           )}
@@ -209,7 +211,18 @@ export function MentionPopup({
             {!readOnly && currentCardId !== card.id && (
               <button
                 className="flex-1 rounded-lg border border-line px-3 py-1.5 text-sm font-medium hover:bg-raised"
-                onClick={() => setEditing((v) => !v)}
+                onClick={() => {
+                  if (editing) {
+                    setEditing(false)
+                    return
+                  }
+                  void window.atlas.cards.get(card.id).then((result) => {
+                    if (result.ok && result.data) {
+                      setFullCard(result.data)
+                      setEditing(true)
+                    }
+                  })
+                }}
               >
                 ✎ {t('mention.editHere')}
               </button>

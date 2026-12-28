@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   CARD_VIEW_MODES,
-  CARD_VIEW_PAGE_SIZE,
   CARD_VIEW_SETTING_KEY,
   cardBoardGroupFields,
   cardBoardMovePatch,
@@ -10,13 +9,11 @@ import {
   cardShortDetail,
   cardTableColumnKey,
   cardTableColumns,
-  extractTags,
   filterCardsForView,
   groupCardsForBoard,
   groupCardsForCustomBoard,
   nextCardSort,
   parseCardViewMode,
-  plainText,
   sortCardsForView,
   stripSecretText,
   type CardBoardGrouping,
@@ -24,8 +21,8 @@ import {
   type CardTableColumn,
   type CardViewMode,
 } from '@atlas/core/browser'
-import type { Card, CardStatus, CardType, CustomBoardsData, IpcResult } from '@atlas/core'
-import { isVideoMedia, mediaUrl } from '../lib/media'
+import type { CardSummary, CardStatus, CardType, CustomBoardsData, IpcResult } from '@atlas/core'
+import { isVideoMedia, mediaUrl, thumbUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { TypeFallback } from '../lib/typeGlyphs'
 import { useLocale, useT } from '../store/locale'
@@ -35,6 +32,7 @@ import { useConfirm } from './ConfirmDialog'
 import { CreateCardButton } from './CreateCardButton'
 import { TagsView } from './TagsView'
 import { Tabs } from './Fields'
+import { VirtualGrid } from './VirtualList'
 
 /**
  * Visões dos cards (0.6.49, item 1 aprovado pelo laderic vendo a
@@ -160,7 +158,7 @@ export function CardsSection({ children, selectedTag, openTagsSignal }: { childr
 /* ---------------- peças compartilhadas ---------------- */
 
 /** Foto circular do card: capa, imagem base do tipo ou a letra inicial. */
-function CardPhoto({ card, type, size = 44 }: { card: Card; type?: CardType | null; size?: number }) {
+function CardPhoto({ card, type, size = 44 }: { card: CardSummary; type?: CardType | null; size?: number }) {
   const media = useWorkspace((s) => s.media)
   const cover = card.coverMediaId ? media.find((m) => m.id === card.coverMediaId) : undefined
   const style = { width: size, height: size }
@@ -169,7 +167,7 @@ function CardPhoto({ card, type, size = 44 }: { card: Card; type?: CardType | nu
     return isVideoMedia(cover) ? (
       <video src={mediaUrl(cover.filePath)} className={ring} style={style} preload="metadata" muted draggable={false} />
     ) : (
-      <img src={mediaUrl(cover.filePath)} alt="" className={ring} style={style} loading="lazy" draggable={false} />
+      <img src={thumbUrl(cover.filePath, 128)} alt="" className={ring} style={style} loading="lazy" draggable={false} />
     )
   }
   const base = cardBaseImagePath(type)
@@ -219,7 +217,11 @@ function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'list
   const filtersActive = query.trim() !== '' || typeFilter !== null || folderFilter !== null || tagFilter !== null || statusFilter !== null
   const [sort, setSort] = useState<CardSort>({ key: 'title', direction: 'asc' })
   const [groupFieldKey, setGroupFieldKey] = useState<string | null>(null)
-  const [shown, setShown] = useState(CARD_VIEW_PAGE_SIZE)
+  // Janela virtual da Tabela (1.0.17, item 18): só as linhas visíveis
+  // são desenhadas, com espaçadores segurando a altura total.
+  const [tableScroll, setTableScroll] = useState(0)
+  const [tableViewport, setTableViewport] = useState(600)
+  const tableRaf = useRef(0)
   // Quadros livres (0.6.52): os quadros da pessoa, ao lado dos
   // automáticos. `selectedBoardId` null = quadro automático.
   const [customBoards, setCustomBoards] = useState<CustomBoardsData | null>(null)
@@ -280,16 +282,16 @@ function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'list
     return () => window.clearTimeout(timer)
   }, [query, runSearch])
 
-  // Filtro novo volta a paginação para o começo (mundo grande).
+  // Filtro novo volta a Tabela para o topo (mundo grande).
   useEffect(() => {
-    setShown(CARD_VIEW_PAGE_SIZE)
+    setTableScroll(0)
   }, [view, query, typeChoice, folderFilter, tagFilter, statusFilter, sort])
 
   const selectedType = useMemo(
     () => (typeChoice !== 'todos' && typeChoice !== 'sem-tipo' ? cardTypes.find((ct) => ct.id === typeChoice) ?? null : null),
     [cardTypes, typeChoice],
   )
-  const typeOf = (card: Card) => cardTypes.find((ct) => ct.id === card.typeId) ?? null
+  const typeOf = (card: CardSummary) => cardTypes.find((ct) => ct.id === card.typeId) ?? null
   const cardsById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards])
   const ctx = useMemo(() => ({ types: cardTypes, cardsById }), [cardTypes, cardsById])
 
@@ -377,7 +379,7 @@ function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'list
     await runBoardAction(() => window.atlas.cardBoards.removeColumn(columnId))
   }
 
-  const moveCustomCard = async (card: Card, targetKey: string) => {
+  const moveCustomCard = async (card: CardSummary, targetKey: string) => {
     if (!selectedBoard || readOnly || !customBoards) return
     // Otimista: a posição muda na tela e o banco confirma; se falhar,
     // volta ao que era (o toast do safeCall avisa).
@@ -406,7 +408,7 @@ function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'list
     selectCard(id)
   }
 
-  const moveCard = async (card: Card, targetKey: string) => {
+  const moveCard = async (card: CardSummary, targetKey: string) => {
     if (readOnly) return
     const patch = cardBoardMovePatch(card, grouping, targetKey)
     if (!patch) return
@@ -612,7 +614,19 @@ function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'list
         <p className="py-10 text-center text-sm text-muted">{t('cards.view.empty')}</p>
       ) : view === 'tabela' ? (
         <>
-          <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-line bg-panel">
+          <div
+            className="min-h-0 flex-1 overflow-auto rounded-xl border border-line bg-panel"
+            data-virtual-list="cards-table"
+            data-virtual-total={sorted.length}
+            ref={(el) => {
+              if (el && el.clientHeight && el.clientHeight !== tableViewport) setTableViewport(el.clientHeight)
+            }}
+            onScroll={(e) => {
+              const top = e.currentTarget.scrollTop
+              cancelAnimationFrame(tableRaf.current)
+              tableRaf.current = requestAnimationFrame(() => setTableScroll(top))
+            }}
+          >
             <table className="w-full border-collapse text-left text-sm">
               <thead className="sticky top-0 bg-raised">
                 <tr>
@@ -625,7 +639,18 @@ function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'list
                 </tr>
               </thead>
               <tbody>
-                {sorted.slice(0, shown).map((card) => {
+                {(() => {
+                  const ROW = 61
+                  const start = Math.max(0, Math.floor(tableScroll / ROW) - 8)
+                  const end = Math.min(sorted.length, Math.ceil((tableScroll + tableViewport) / ROW) + 8)
+                  return (
+                    <>
+                      {start > 0 && (
+                        <tr aria-hidden>
+                          <td colSpan={columns.length + 1} style={{ height: start * ROW, padding: 0 }} />
+                        </tr>
+                      )}
+                      {sorted.slice(start, end).map((card) => {
                   const type = typeOf(card)
                   const detail = [type?.name, ...card.aliases].filter(Boolean).join(' · ')
                   return (
@@ -660,18 +685,18 @@ function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'list
                       ))}
                     </tr>
                   )
-                })}
+                      })}
+                      {end < sorted.length && (
+                        <tr aria-hidden>
+                          <td colSpan={columns.length + 1} style={{ height: (sorted.length - end) * ROW, padding: 0 }} />
+                        </tr>
+                      )}
+                    </>
+                  )
+                })()}
               </tbody>
             </table>
           </div>
-          {shown < sorted.length && (
-            <div className="flex items-center gap-3 text-sm text-muted">
-              <span>{t('cards.view.showing', { shown: Math.min(shown, sorted.length), total: sorted.length })}</span>
-              <button className="btn btn-ghost btn-sm" onClick={() => setShown((n) => n + CARD_VIEW_PAGE_SIZE)}>
-                {t('cards.view.showMore')}
-              </button>
-            </div>
-          )}
         </>
       ) : view === 'quadro' ? (
         selectedBoard ? (
@@ -790,13 +815,21 @@ function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'list
         )
       ) : (
         <>
-          <ul className="grid min-h-0 flex-1 auto-rows-max grid-cols-[repeat(auto-fill,minmax(180px,1fr))] content-start gap-3 overflow-auto pr-1">
-            {sorted.slice(0, shown).map((card) => {
+          <VirtualGrid
+            items={sorted}
+            getKey={(card) => card.id}
+            minItemWidth={180}
+            estimateRowHeight={270}
+            gap={12}
+            className="pr-1"
+            dataVirtualList="cards-gallery"
+            resetKey={`${query}|${typeChoice}|${folderFilter}|${tagFilter}|${statusFilter}|${sort.key}|${sort.direction}`}
+            renderItem={(card) => {
               const type = typeOf(card)
               const cover = card.coverMediaId ? media.find((m) => m.id === card.coverMediaId) : undefined
-              const excerpt = stripSecretText(plainText(card.content)).replace(/\s+/g, ' ').trim()
+              const excerpt = card.excerpt
               return (
-                <li key={card.id}>
+                <div>
                   <button
                     className="block w-full overflow-hidden rounded-xl border border-line bg-panel text-left hover:border-accent"
                     data-card-gallery-item={card.id}
@@ -808,7 +841,7 @@ function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'list
                         isVideoMedia(cover) ? (
                           <video src={mediaUrl(cover.filePath)} className="absolute inset-0 h-full w-full object-cover" preload="metadata" muted />
                         ) : (
-                          <img src={mediaUrl(cover.filePath)} alt="" className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
+                          <img src={thumbUrl(cover.filePath, 512)} alt="" className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
                         )
                       ) : cardBaseImagePath(type) ? (
                         <img src={cardBaseImagePath(type)!} alt="" data-card-base-image className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
@@ -820,9 +853,9 @@ function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'list
                       <span className="absolute right-2 top-2 rounded-full bg-panel/90 shadow-sm">
                         <StatusBadge status={card.status} />
                       </span>
-                      {extractTags(card.content).length > 0 && (
+                      {card.tags.length > 0 && (
                         <span className="absolute left-2 top-2 flex max-w-[70%] flex-wrap gap-1">
-                          {extractTags(card.content).slice(0, 3).map((tag) => (
+                          {card.tags.slice(0, 3).map((tag) => (
                             <span key={tag} className="rounded-full bg-black/60 px-2 py-0.5 text-xs text-white">
                               #{tag}
                             </span>
@@ -839,18 +872,10 @@ function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'list
                       {excerpt && <span className="mt-0.5 block truncate text-xs text-muted">{excerpt.slice(0, 80)}</span>}
                     </span>
                   </button>
-                </li>
+                </div>
               )
-            })}
-          </ul>
-          {shown < sorted.length && (
-            <div className="flex items-center gap-3 text-sm text-muted">
-              <span>{t('cards.view.showing', { shown: Math.min(shown, sorted.length), total: sorted.length })}</span>
-              <button className="btn btn-ghost btn-sm" onClick={() => setShown((n) => n + CARD_VIEW_PAGE_SIZE)}>
-                {t('cards.view.showMore')}
-              </button>
-            </div>
-          )}
+            }}
+          />
         </>
       )}
     </div>
@@ -879,16 +904,16 @@ function BoardColumns({
   headerActions,
   footer,
 }: {
-  columns: ReturnType<typeof groupCardsForBoard>
+  columns: ReturnType<typeof groupCardsForBoard<CardSummary>>
   readOnly: boolean
-  typeOf: (card: Card) => CardType | null
-  detailOf: (card: Card) => string
+  typeOf: (card: CardSummary) => CardType | null
+  detailOf: (card: CardSummary) => string
   onOpenCard: (id: string) => void
-  onMoveCard: (card: Card, targetKey: string) => void
+  onMoveCard: (card: CardSummary, targetKey: string) => void
   /** Selo Canon/Rascunho no cartão (fora do quadro por status). */
   showStatusBadge: boolean
-  columnLabel: (column: ReturnType<typeof groupCardsForBoard>[number]) => string
-  dotClass: (column: ReturnType<typeof groupCardsForBoard>[number]) => string
+  columnLabel: (column: ReturnType<typeof groupCardsForBoard<CardSummary>>[number]) => string
+  dotClass: (column: ReturnType<typeof groupCardsForBoard<CardSummary>>[number]) => string
   /** Botões no cabeçalho da coluna (quadro livre: mover/renomear/apagar). */
   headerActions?: (column: ReturnType<typeof groupCardsForBoard>[number]) => ReactNode
   /** Bloco depois da última coluna (quadro livre: "+ Nova coluna"). */
@@ -896,7 +921,7 @@ function BoardColumns({
 }) {
   const t = useT()
   const [drag, setDrag] = useState<DragState | null>(null)
-  const pressRef = useRef<{ card: Card; startX: number; startY: number; active: boolean; moved: boolean; cancelled: boolean } | null>(null)
+  const pressRef = useRef<{ card: CardSummary; startX: number; startY: number; active: boolean; moved: boolean; cancelled: boolean } | null>(null)
 
   // Esc cancela o arrasto no meio: soltar depois não muda nada.
   useEffect(() => {
@@ -911,7 +936,7 @@ function BoardColumns({
     return () => window.removeEventListener('keydown', onKey)
   }, [drag])
 
-  const onPointerDown = (card: Card) => (e: React.PointerEvent<HTMLElement>) => {
+  const onPointerDown = (card: CardSummary) => (e: React.PointerEvent<HTMLElement>) => {
     if (e.button !== 0) return
     pressRef.current = { card, startX: e.clientX, startY: e.clientY, active: false, moved: false, cancelled: false }
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -969,7 +994,7 @@ function BoardColumns({
               const type = typeOf(card)
               const detail = detailOf(card)
               return (
-                <li key={card.id}>
+                <li key={card.id} style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 68px' }}>
                   <article
                     data-board-card={card.id}
                     role="button"

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Book, Card, TimelineEvent, WorldDocument, WorldMap } from '@atlas/core'
+import type { Book, CardSummary, TimelineEvent, WorldDocument, WorldMap } from '@atlas/core'
 import { safeCall } from '../lib/safeApi'
 import { useLocale, useT } from '../store/locale'
 import { useUi } from '../store/ui'
@@ -51,7 +51,7 @@ export function CommandPalette({
   const readOnly = usePlayerMode()
   const [query, setQuery] = useState('')
   const [scope, setScope] = useState<SearchScope>('all')
-  const [results, setResults] = useState<Card[]>([])
+  const [results, setResults] = useState<CardSummary[]>([])
   const [books, setBooks] = useState<Book[]>([])
   const [events, setEvents] = useState<TimelineEvent[]>([])
   const [maps, setMaps] = useState<WorldMap[]>([])
@@ -97,7 +97,7 @@ export function CommandPalette({
 
   const items: PaletteItem[] = useMemo(() => {
     const list: PaletteItem[] = []
-    const typeName = (card: Card) => cardTypes.find((ct) => ct.id === card.typeId)?.name ?? ''
+    const typeName = (card: CardSummary) => cardTypes.find((ct) => ct.id === card.typeId)?.name ?? ''
     for (const card of results.slice(0, 8)) {
       list.push({ key: `card-${card.id}`, scope: 'cards', section: t('palette.sectionCards'), label: card.title, hint: typeName(card) || t('palette.open'), run: () => onOpenCard(card.id) })
     }

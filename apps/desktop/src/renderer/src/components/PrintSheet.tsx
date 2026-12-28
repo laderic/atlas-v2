@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { Card, MediaItem } from '@atlas/core'
+import type { Card, CardSummary, MediaItem } from '@atlas/core'
 import { docText, extractTags, isFantasyDateValue } from '@atlas/core/browser'
 import { isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
@@ -37,8 +37,8 @@ export function PrintSheet({ card, onClose }: { card: Card; onClose: () => void 
   const t = useT()
   const { cardTypes, cards } = useWorkspace()
   const [coverItem, setCoverItem] = useState<MediaItem | null>(null)
-  const [mentions, setMentions] = useState<Card[]>([])
-  const [backlinks, setBacklinks] = useState<Card[]>([])
+  const [mentions, setMentions] = useState<CardSummary[]>([])
+  const [backlinks, setBacklinks] = useState<CardSummary[]>([])
 
   const type = cardTypes.find((t) => t.id === card.typeId) ?? null
   const tags = extractTags(card.content)
@@ -47,7 +47,7 @@ export function PrintSheet({ card, onClose }: { card: Card; onClose: () => void 
     : []
   const inventoryItems = inventoryIds
     .map((id) => cards.find((c) => c.id === id))
-    .filter((c): c is Card => !!c)
+    .filter((c): c is CardSummary => !!c)
 
   useEffect(() => {
     let alive = true

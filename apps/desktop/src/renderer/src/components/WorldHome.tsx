@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { Card, MapSummary, World, WorldHomeData, WorldTheme } from '@atlas/core'
-import { extractTags, plainText, stripSecretText } from '@atlas/core/browser'
+import type { CardSummary, MapSummary, World, WorldHomeData, WorldTheme } from '@atlas/core'
 import { mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { useLocale, useT } from '../store/locale'
@@ -110,7 +109,7 @@ export function WorldHome({
     useUi.getState().setSaveStatus('saved')
   }
 
-  const togglePin = async (card: Card) => {
+  const togglePin = async (card: CardSummary) => {
     const updated = await safeCall(t('home.pinError'), () =>
       window.atlas.cards.update(card.id, { pinned: !card.pinned }),
     )
@@ -119,12 +118,12 @@ export function WorldHome({
   }
 
   const mediaById = new Map(media.map((m) => [m.id, m]))
-  const typeOf = (card: Card) => cardTypes.find((t) => t.id === card.typeId)
-  const cardProps = (card: Card) => ({
+  const typeOf = (card: CardSummary) => cardTypes.find((t) => t.id === card.typeId)
+  const cardProps = (card: CardSummary) => ({
     type: typeOf(card),
     cover: card.coverMediaId ? mediaById.get(card.coverMediaId) : undefined,
-    tags: extractTags(card.content),
-    excerpt: stripSecretText(plainText(card.content)).replace(/\s+/g, ' ').trim().slice(0, 120) || undefined,
+    tags: card.tags,
+    excerpt: card.excerpt.slice(0, 120) || undefined,
   })
 
   const stats = home?.stats ?? null

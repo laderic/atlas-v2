@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { generateLanguageNames, translatePhrase } from '@atlas/core/browser'
 import type { LanguageLetter, LanguageWord } from '@atlas/core'
-import { mediaUrl } from '../lib/media'
+import { thumbUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { useT } from '../store/locale'
 import { usePlayerMode } from '../store/player'
@@ -156,7 +156,7 @@ export function LanguageView({ worldId }: { worldId: string }) {
                       data-word-symbol-draft
                     >
                       {draftSymbolId && mediaById.get(draftSymbolId) && (
-                        <img src={mediaUrl(mediaById.get(draftSymbolId)!.filePath)} alt="" className="h-6 w-6 object-contain" />
+                        <img src={thumbUrl(mediaById.get(draftSymbolId)!.filePath, 128)} alt="" className="h-6 w-6 object-contain" />
                       )}
                       {draftSymbolId ? t('language.symbol.change') : t('language.symbol.choose')}
                     </button>
@@ -171,7 +171,7 @@ export function LanguageView({ worldId }: { worldId: string }) {
                     <div key={w.id} className="flex items-center gap-2 border-b border-line/60 py-1.5 text-sm" data-language-word={w.word}>
                       {w.symbolMediaId && mediaById.get(w.symbolMediaId) && (
                         <img
-                          src={mediaUrl(mediaById.get(w.symbolMediaId)!.filePath)}
+                          src={thumbUrl(mediaById.get(w.symbolMediaId)!.filePath, 128)}
                           alt=""
                           className="h-8 w-8 shrink-0 object-contain"
                           data-word-symbol
@@ -237,7 +237,7 @@ export function LanguageView({ worldId }: { worldId: string }) {
                         const symbol = entry?.symbolMediaId ? mediaById.get(entry.symbolMediaId) : undefined
                         return token.translated !== null ? (
                           <span key={i} className="inline-flex items-center gap-1 align-middle">
-                            {symbol && <img src={mediaUrl(symbol.filePath)} alt="" className="inline h-7 w-7 object-contain" data-translation-symbol />}
+                            {symbol && <img src={thumbUrl(symbol.filePath, 128)} alt="" className="inline h-7 w-7 object-contain" data-translation-symbol />}
                             {token.translated}{' '}
                           </span>
                         ) : (
@@ -280,7 +280,7 @@ export function LanguageView({ worldId }: { worldId: string }) {
                         <div key={letter} className="flex flex-col items-center gap-1 rounded-lg bg-raised p-2">
                           <span className="text-xs font-medium text-muted">{letter}</span>
                           {symbolMedia ? (
-                            <img src={mediaUrl(symbolMedia.filePath)} alt="" className="h-9 w-9 object-contain" />
+                            <img src={thumbUrl(symbolMedia.filePath, 128)} alt="" className="h-9 w-9 object-contain" />
                           ) : (
                             <span className="flex h-9 items-center font-serif text-2xl leading-none">{entry?.symbol || '·'}</span>
                           )}
