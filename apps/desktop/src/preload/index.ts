@@ -43,6 +43,7 @@ const api: AtlasApi = {
   },
   cards: {
     list: (worldId, filters) => ipcRenderer.invoke(CHANNELS.cardsList, worldId, filters),
+    get: (id) => ipcRenderer.invoke(CHANNELS.cardsGet, id),
     create: (input) => ipcRenderer.invoke(CHANNELS.cardsCreate, input),
     update: (id, patch) => ipcRenderer.invoke(CHANNELS.cardsUpdate, id, patch),
     remove: (id) => ipcRenderer.invoke(CHANNELS.cardsRemove, id),
