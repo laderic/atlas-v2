@@ -1,5 +1,5 @@
 import type {
-  Card,
+  CardLike,
   CardField,
   CardStatus,
   CardType,
@@ -68,13 +68,13 @@ export interface CardViewFilters {
 }
 
 /** Aplica busca + tipo + tag + status + pasta, preservando a ordem recebida. */
-export function filterCardsForView(cards: readonly Card[], filters: CardViewFilters): Card[] {
+export function filterCardsForView<T extends CardLike>(cards: readonly T[], filters: CardViewFilters): T[] {
   const query = (filters.query ?? '').trim()
   return cards.filter((card) => {
     if (filters.typeId !== undefined && card.typeId !== filters.typeId) return false
     if (filters.status && card.status !== filters.status) return false
     if (filters.folderId !== undefined && card.folderId !== filters.folderId) return false
-    if (filters.tag && !extractTags(card.content).includes(filters.tag)) return false
+    if (filters.tag && !(card.tags ?? extractTags(card.content)).includes(filters.tag)) return false
     if (query && !matchesCardQuery(card, query)) return false
     return true
   })
@@ -115,7 +115,7 @@ export interface CardViewContext {
   /** Tipos do mundo (nome do tipo na coluna comum). */
   types?: readonly CardType[]
   /** Cards do mundo (nome do card ligado numa propriedade `card`). */
-  cardsById?: ReadonlyMap<string, Card>
+  cardsById?: ReadonlyMap<string, CardLike>
 }
 
 /** Data de fantasia `{day, month, year?}` como texto curto e ordenável. */
@@ -148,7 +148,7 @@ function fantasyDateSortValue(value: unknown): number | null {
  * data de fantasia como dd/mm/aaaa. Vazio devolve '' (a tela mostra
  * o traço). Trecho secreto `||…||` nunca aparece.
  */
-export function cardPropertyText(card: Card, field: CardField, ctx: CardViewContext = {}): string {
+export function cardPropertyText(card: CardLike, field: CardField, ctx: CardViewContext = {}): string {
   const value = card.properties?.[field.key]
   if (value === undefined || value === null || value === '') return ''
   switch (field.kind) {
@@ -171,7 +171,7 @@ export function cardPropertyText(card: Card, field: CardField, ctx: CardViewCont
 }
 
 /** Texto de uma coluna comum da Tabela (status vira selo na tela). */
-export function cardColumnText(card: Card, column: CardTableColumn, ctx: CardViewContext = {}): string {
+export function cardColumnText(card: CardLike, column: CardTableColumn, ctx: CardViewContext = {}): string {
   switch (column.kind) {
     case 'property':
       return cardPropertyText(card, column.field, ctx)
@@ -210,7 +210,7 @@ interface SortValue {
   text: string
 }
 
-function sortValueOf(card: Card, key: string, columns: readonly CardTableColumn[], ctx: CardViewContext): SortValue {
+function sortValueOf(card: CardLike, key: string, columns: readonly CardTableColumn[], ctx: CardViewContext): SortValue {
   if (key === 'title') return { empty: false, number: null, text: stripSecretText(card.title) }
   const column = columns.find((c) => cardTableColumnKey(c) === key)
   if (!column) return { empty: true, number: null, text: '' }
@@ -235,13 +235,13 @@ function sortValueOf(card: Card, key: string, columns: readonly CardTableColumn[
  * vazio sempre por último, crescente ou decrescente; empate cai no
  * nome, para a ordem ser estável e previsível.
  */
-export function sortCardsForView(
-  cards: readonly Card[],
+export function sortCardsForView<T extends CardLike>(
+  cards: readonly T[],
   sort: CardSort,
   columns: readonly CardTableColumn[],
   ctx: CardViewContext = {},
   locale = 'pt-BR',
-): Card[] {
+): T[] {
   const sign = sort.direction === 'desc' ? -1 : 1
   return [...cards].sort((a, b) => {
     const va = sortValueOf(a, sort.key, columns, ctx)
@@ -268,12 +268,12 @@ export type CardBoardGrouping =
   | { kind: 'status' }
   | { kind: 'property'; field: CardField }
 
-export interface CardBoardColumn {
+export interface CardBoardColumn<T extends CardLike = CardLike> {
   /** Chave da coluna: 'canon'/'rascunho', a opção, ou '' (sem valor). */
   key: string
   /** Rótulo da coluna (status a tela traduz; opção é o texto dela). */
   label: string
-  cards: Card[]
+  cards: T[]
 }
 
 /** Propriedades de escolha do tipo — as que o Quadro pode agrupar. */
@@ -287,9 +287,9 @@ export function cardBoardGroupFields(type: CardType | null | undefined): CardFie
  * coluna por opção, na ordem das opções, e "sem valor" (chave '')
  * por último — sempre presente, para dar onde soltar e limpar.
  */
-export function groupCardsForBoard(cards: readonly Card[], grouping: CardBoardGrouping): CardBoardColumn[] {
+export function groupCardsForBoard<T extends CardLike>(cards: readonly T[], grouping: CardBoardGrouping): CardBoardColumn<T>[] {
   if (grouping.kind === 'status') {
-    const columns: CardBoardColumn[] = [
+    const columns: CardBoardColumn<T>[] = [
       { key: 'rascunho', label: 'rascunho', cards: [] },
       { key: 'canon', label: 'canon', cards: [] },
     ]
@@ -299,8 +299,8 @@ export function groupCardsForBoard(cards: readonly Card[], grouping: CardBoardGr
     return columns
   }
   const options = grouping.field.options ?? []
-  const columns: CardBoardColumn[] = options.map((option) => ({ key: option, label: option, cards: [] }))
-  const noValue: CardBoardColumn = { key: '', label: '', cards: [] }
+  const columns: CardBoardColumn<T>[] = options.map((option) => ({ key: option, label: option, cards: [] }))
+  const noValue: CardBoardColumn<T> = { key: '', label: '', cards: [] }
   for (const card of cards) {
     const value = card.properties?.[grouping.field.key]
     const column = typeof value === 'string' ? columns.find((c) => c.key === value) : undefined
@@ -316,7 +316,7 @@ export function groupCardsForBoard(cards: readonly Card[], grouping: CardBoardGr
  * a coluna "sem valor" limpa a propriedade.
  */
 export function cardBoardMovePatch(
-  card: Card,
+  card: CardLike,
   grouping: CardBoardGrouping,
   targetKey: string,
 ): { status: CardStatus } | { properties: Record<string, unknown> } | null {
@@ -345,20 +345,20 @@ export function cardBoardMovePatch(
  * tela). Posição apontando para coluna que não existe mais (ou de
  * outro quadro) conta como sem coluna, nunca some com o card.
  */
-export function groupCardsForCustomBoard(
-  cards: readonly Card[],
+export function groupCardsForCustomBoard<T extends CardLike>(
+  cards: readonly T[],
   columns: readonly CustomBoardColumn[],
   placements: readonly CustomBoardPlacement[],
-): CardBoardColumn[] {
+): CardBoardColumn<T>[] {
   const byCard = new Map<string, CustomBoardPlacement>()
   for (const placement of placements) {
     if (!byCard.has(placement.cardId)) byCard.set(placement.cardId, placement)
   }
   const known = new Set(columns.map((c) => c.id))
-  const noColumn: CardBoardColumn = { key: '', label: '', cards: [] }
-  const grouped: CardBoardColumn[] = columns.map((c) => ({ key: c.id, label: c.name, cards: [] }))
+  const noColumn: CardBoardColumn<T> = { key: '', label: '', cards: [] }
+  const grouped: CardBoardColumn<T>[] = columns.map((c) => ({ key: c.id, label: c.name, cards: [] }))
   const byKey = new Map(grouped.map((c) => [c.key, c]))
-  const placed: { card: Card; column: CardBoardColumn; seq: number }[] = []
+  const placed: { card: T; column: CardBoardColumn<T>; seq: number }[] = []
   for (const card of cards) {
     const placement = byCard.get(card.id)
     const column =
@@ -375,7 +375,7 @@ export function groupCardsForCustomBoard(
  * Dado curto do cartão do Quadro/Galeria: a primeira propriedade com
  * valor do tipo do card (ex.: a ocupação do Personagem), ou ''.
  */
-export function cardShortDetail(card: Card, type: CardType | null | undefined, ctx: CardViewContext = {}): string {
+export function cardShortDetail(card: CardLike, type: CardType | null | undefined, ctx: CardViewContext = {}): string {
   const fields = type?.schema ?? []
   // Descritivo primeiro (ocupação, posto, facção…); número/data só
   // quando não há nada descritivo preenchido.

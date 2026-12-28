@@ -123,11 +123,12 @@ export function extractTags(content: CardContent | TiptapNode | null | undefined
  * uso, depois nome — o mesmo jeito de sempre.
  */
 export function countCardTags(
-  cards: readonly { content: CardContent | TiptapNode | null | undefined }[],
+  cards: readonly { content?: CardContent | TiptapNode | null; tags?: readonly string[] }[],
 ): { tag: string; count: number }[] {
   const counts = new Map<string, number>()
   for (const card of cards) {
-    for (const tag of extractTags(card.content)) {
+    // Resumo leve (1.0.18) já traz as tags; card completo extrai.
+    for (const tag of card.tags ?? extractTags(card.content)) {
       counts.set(tag, (counts.get(tag) ?? 0) + 1)
     }
   }

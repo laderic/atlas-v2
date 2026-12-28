@@ -7,7 +7,8 @@ import { isUniqueItem } from './inventory'
 import { parseJson, toJson } from '../parseJson'
 import { parseBirthdayValue } from './calendar'
 import { createCardVersion, getCardVersion, latestCardVersion, maybeCreateCardVersion, snapshotOf, snapshotsEqual } from './cardVersions'
-import type { Card, CardContent, CardField, CardFilters, CardPatch, CardType, CardTypeInput, Folder, FolderInput, World, WorldStats, WorldTheme } from '../types'
+import type { Card, CardContent, CardField, CardFilters, CardPatch, CardSummary, CardType, CardTypeInput, Folder, FolderInput, World, WorldStats, WorldTheme } from '../types'
+import { cardsToSummaries } from './cardSummary'
 
 export function newId(): string {
   return crypto.randomUUID()
@@ -435,7 +436,7 @@ export function getWorldStats(db: SqliteDatabase, worldId: string, opts?: Player
     .all(worldId) as { type_id: string | null; name: string | null; color: string | null; n: number }[]
   // Uma leitura só para recentes/fixados/destaques (0.6.63, item 15):
   // antes eram três leituras de todos os cards, com texto inteiro.
-  const cards = listCards(db, worldId, undefined, opts)
+  const cards = listCardSummaries(db, worldId, undefined, opts)
   return {
     worldId,
     totalCards,
@@ -659,6 +660,20 @@ export function listCards(db: SqliteDatabase, worldId: string, filters?: CardFil
   // Modo jogador (0.6.28): card secreto fora, trecho secreto fora.
   if (opts?.playerMode) cards = playerCards(cards, secretCardIds(db, worldId))
   return cards
+}
+
+/**
+ * Lista leve de cards (1.0.18, Fase 4 item 19): mesmo filtro e mesma
+ * ordem de `listCards`, mas devolve o resumo — sem o texto inteiro.
+ * É esta lista que vai para a tela ao abrir o mundo.
+ */
+export function listCardSummaries(
+  db: SqliteDatabase,
+  worldId: string,
+  filters?: CardFilters,
+  opts?: PlayerViewOptions,
+): CardSummary[] {
+  return cardsToSummaries(listCards(db, worldId, filters, opts))
 }
 
 export function getCard(db: SqliteDatabase, id: string, opts?: PlayerViewOptions): Card | null {

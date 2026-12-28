@@ -16,10 +16,11 @@ import { ensureTagsTable } from '../db/migrations'
 import { asDoc, countCardTags, mergeTagCounts, plainText } from './content'
 import { playerCards, secretCardIds, type PlayerViewOptions } from './secrets'
 import { listCards, rowToCard } from './store'
-import type { Card } from '../types'
+import type { Card, CardSummary } from '../types'
+import { cardsToSummaries } from './cardSummary'
 
 /** Cards que este card menciona. */
-export function listMentions(db: SqliteDatabase, cardId: string, opts?: PlayerViewOptions): Card[] {
+export function listMentions(db: SqliteDatabase, cardId: string, opts?: PlayerViewOptions): CardSummary[] {
   const rows = db
     .prepare(
       `SELECT c.* FROM cards c
@@ -29,17 +30,17 @@ export function listMentions(db: SqliteDatabase, cardId: string, opts?: PlayerVi
     )
     .all(cardId) as Record<string, unknown>[]
   const cards = rows.map(rowToCard)
-  if (!opts?.playerMode) return cards
+  if (!opts?.playerMode) return cardsToSummaries(cards)
   // Se o próprio card é secreto, no modo jogador ele não existe —
   // nem as menções dele aparecem.
   const worldId = cards[0]?.worldId
   const secretIds = secretCardIds(db, worldId)
   if (secretIds.has(cardId)) return []
-  return playerCards(cards, secretIds)
+  return cardsToSummaries(playerCards(cards, secretIds))
 }
 
 /** Cards que mencionam este card (backlinks). */
-export function listBacklinks(db: SqliteDatabase, cardId: string, opts?: PlayerViewOptions): Card[] {
+export function listBacklinks(db: SqliteDatabase, cardId: string, opts?: PlayerViewOptions): CardSummary[] {
   const rows = db
     .prepare(
       `SELECT c.* FROM cards c
@@ -49,10 +50,10 @@ export function listBacklinks(db: SqliteDatabase, cardId: string, opts?: PlayerV
     )
     .all(cardId) as Record<string, unknown>[]
   const cards = rows.map(rowToCard)
-  if (!opts?.playerMode) return cards
+  if (!opts?.playerMode) return cardsToSummaries(cards)
   const secretIds = secretCardIds(db, cards[0]?.worldId)
   if (secretIds.has(cardId)) return []
-  return playerCards(cards, secretIds)
+  return cardsToSummaries(playerCards(cards, secretIds))
 }
 
 /**
@@ -112,7 +113,7 @@ export function searchCards(
   worldId: string,
   query: string,
   opts?: PlayerViewOptions,
-): Card[] {
+): CardSummary[] {
   const tokens = [...new Set(query.match(/[\p{L}\p{N}]+/gu) ?? [])].slice(0, 8)
   if (tokens.length === 0) return []
   const match = tokens.map((t) => `"${t.replace(/"/g, '""')}"*`).join(' ')
@@ -125,8 +126,8 @@ export function searchCards(
     )
     .all(worldId, match) as Record<string, unknown>[]
   const cards = rows.map(rowToCard)
-  if (!opts?.playerMode) return cards
-  return playerCards(cards, secretCardIds(db, worldId)).filter((card) =>
-    matchesVisibleText(card, tokens),
+  if (!opts?.playerMode) return cardsToSummaries(cards)
+  return cardsToSummaries(
+    playerCards(cards, secretCardIds(db, worldId)).filter((card) => matchesVisibleText(card, tokens)),
   )
 }

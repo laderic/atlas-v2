@@ -13,11 +13,12 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
+import { copyFile, link, mkdir, readdir, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { checkIntegrity, getMeta, setMeta } from '../db/connection'
-import { ensureBaseSchema, ensure061Tables, ensure0610, ensure0611, ensure0617, ensure0621, ensure0624, ensure0627, ensure0628, ensure0629, ensure0634, ensure0639, ensure0642, ensure0643, ensure0646, ensure0647, ensure0648, ensure0650, ensure0652, ensure068, ensureCharacterSheetsTable, ensurePhase3Tables } from '../db/migrations'
-import { copyMediaDir } from './media'
+import { ensureBaseSchema, ensure0611 } from '../db/migrations'
+import { runEnsuresBeforeImport } from '../db/tableRegistry'
 import { rebuildSearchIndex } from './store'
 import {
   BACKUP_FORMAT,
@@ -47,6 +48,15 @@ export {
 } from './worldTransfer'
 
 export const MAX_AUTO_BACKUPS = 7
+
+/**
+ * Teto de tamanho da pasta de backups automáticos (1.0.16, Fase 4
+ * item 17): além de guardar no máximo 7, o conjunto não passa de
+ * 2 GB — os mais antigos saem até caber. O backup mais recente
+ * nunca é apagado pelo teto, mesmo se ele sozinho passar disso:
+ * segurança primeiro, teto depois.
+ */
+export const MAX_AUTO_BACKUP_BYTES = 2 * 1024 * 1024 * 1024
 
 /**
  * Caminho de entrada do zip é seguro? (0.6.66, item 21) Save é
@@ -83,6 +93,12 @@ function assertMediaFilesExist(mediaDir: string, filePaths: string[]): void {
 export interface BackupInfo {
   path: string
   createdAt: number
+  /** Arquivos de mídia copiados de verdade neste backup (1.0.16). */
+  copiedFiles?: number
+  /** Arquivos reaproveitados do backup anterior, sem copiar (1.0.16). */
+  reusedFiles?: number
+  /** Bytes copiados de verdade (reaproveitado não conta). */
+  copiedBytes?: number
 }
 
 function stamp(date = new Date()): string {
@@ -98,11 +114,148 @@ function listAutoBackups(backupsDir: string): string[] {
     .sort()
 }
 
-function pruneAutoBackups(backupsDir: string, keep = MAX_AUTO_BACKUPS): void {
-  const all = listAutoBackups(backupsDir)
+/** Tamanho de uma árvore, sem contar duas vezes o mesmo arquivo ligado. */
+function dirBytes(dir: string, seen: Set<string>): number {
+  let total = 0
+  let entries
+  try {
+    entries = readdirSync(dir, { withFileTypes: true })
+  } catch {
+    return 0
+  }
+  for (const entry of entries) {
+    const abs = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      total += dirBytes(abs, seen)
+    } else if (entry.isFile()) {
+      try {
+        const st = statSync(abs)
+        // Arquivo reaproveitado por link entre backups ocupa o disco
+        // uma vez só — o teto mede o disco, não a soma lógica.
+        const key = st.ino ? `${st.dev}:${st.ino}` : abs
+        if (seen.has(key)) continue
+        seen.add(key)
+        total += st.size
+      } catch {
+        // Arquivo sumiu no meio da conta: não trava a poda.
+      }
+    }
+  }
+  return total
+}
+
+function pruneAutoBackups(
+  backupsDir: string,
+  keep = MAX_AUTO_BACKUPS,
+  maxBytes = MAX_AUTO_BACKUP_BYTES,
+): void {
+  let all = listAutoBackups(backupsDir)
   for (const extra of all.slice(0, Math.max(0, all.length - keep))) {
     rmSync(extra, { recursive: true, force: true })
   }
+  // Teto de tamanho (1.0.16): sai o mais antigo até caber, mas o
+  // mais recente fica sempre — mesmo sozinho acima do teto.
+  all = listAutoBackups(backupsDir)
+  while (all.length > 1) {
+    const seen = new Set<string>()
+    const total = all.reduce((sum, dir) => sum + dirBytes(dir, seen), 0)
+    if (total <= maxBytes) break
+    rmSync(all[0], { recursive: true, force: true })
+    all = all.slice(1)
+  }
+}
+
+/* -------- mídia do backup: só copia o que falta (1.0.16) -------- */
+
+interface MediaManifestEntry {
+  size: number
+  mtimeMs: number
+}
+
+/**
+ * Cada backup guarda `media-manifest.json` com tamanho e data de cada
+ * arquivo de mídia na hora do backup. No backup seguinte, arquivo com
+ * mesmo caminho, tamanho e data é o mesmo arquivo — entra por link
+ * (hardlink) a partir do backup anterior, sem copiar os bytes de
+ * novo. Apagar o backup antigo não apaga o arquivo ligado no novo,
+ * e apagar a mídia do app não toca nos backups. Se o link falhar
+ * (disco/sistema que não aceita), copia normalmente.
+ */
+const MEDIA_MANIFEST = 'media-manifest.json'
+
+function readMediaManifest(backupDir: string | null): Record<string, MediaManifestEntry> {
+  if (!backupDir) return {}
+  try {
+    const parsed = JSON.parse(readFileSync(join(backupDir, MEDIA_MANIFEST), 'utf-8')) as unknown
+    if (parsed && typeof parsed === 'object') return parsed as Record<string, MediaManifestEntry>
+  } catch {
+    // Backup antigo, sem manifesto: copia tudo desta vez e o próximo
+    // já reaproveita.
+  }
+  return {}
+}
+
+async function listMediaFiles(srcDir: string): Promise<{ rel: string; size: number; mtimeMs: number }[]> {
+  const out: { rel: string; size: number; mtimeMs: number }[] = []
+  async function walk(dir: string): Promise<void> {
+    let entries
+    try {
+      entries = await readdir(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const entry of entries) {
+      const abs = join(dir, entry.name)
+      if (entry.isDirectory()) await walk(abs)
+      else if (entry.isFile()) {
+        const st = await stat(abs)
+        out.push({ rel: relative(srcDir, abs), size: st.size, mtimeMs: Math.round(st.mtimeMs) })
+      }
+    }
+  }
+  await walk(srcDir)
+  return out
+}
+
+async function copyMediaIncremental(
+  srcDir: string,
+  destDir: string,
+  previousDir: string | null,
+): Promise<{ copiedFiles: number; reusedFiles: number; copiedBytes: number; manifest: Record<string, MediaManifestEntry> }> {
+  const files = await listMediaFiles(srcDir)
+  const previous = readMediaManifest(previousDir)
+  const manifest: Record<string, MediaManifestEntry> = {}
+  let copiedFiles = 0
+  let reusedFiles = 0
+  let copiedBytes = 0
+  // Poucos arquivos por vez: o backup roda com a janela aberta
+  // (1.0.16) e não pode travar o uso do app.
+  const CONCURRENCY = 8
+  let index = 0
+  async function worker(): Promise<void> {
+    while (index < files.length) {
+      const file = files[index++]
+      manifest[file.rel] = { size: file.size, mtimeMs: file.mtimeMs }
+      const dest = join(destDir, file.rel)
+      await mkdir(dirname(dest), { recursive: true })
+      const before = previous[file.rel]
+      const unchanged = before && before.size === file.size && before.mtimeMs === file.mtimeMs
+      if (unchanged && previousDir) {
+        try {
+          await link(join(previousDir, 'media', file.rel), dest)
+          reusedFiles++
+          continue
+        } catch {
+          // Sem link neste disco/sistema: copia, como antes.
+        }
+      }
+      await copyFile(join(srcDir, file.rel), dest)
+      copiedFiles++
+      copiedBytes += file.size
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, files.length) }, worker))
+  return { copiedFiles, reusedFiles, copiedBytes, manifest }
 }
 
 /**
@@ -110,29 +263,68 @@ function pruneAutoBackups(backupsDir: string, keep = MAX_AUTO_BACKUPS): void {
  * Usa `db.backup()` — cópia segura com o banco aberto e com WAL.
  * NUNCA copie o arquivo .db com copyFileSync enquanto o app roda: o -wal
  * pode deixar a cópia inconsistente.
+ *
+ * 1.0.16 (Fase 4, item 17): a mídia só copia o que falta (o resto é
+ * reaproveitado do backup anterior), a poda respeita teto de tamanho
+ * e backups do mesmo lugar rodam um de cada vez — o de abertura, o
+ * de fechamento e o manual não se atropelam mais.
  */
-export async function autoBackup(
+const autoBackupChains = new Map<string, Promise<unknown>>()
+
+export function autoBackup(
   db: Database.Database,
   dataDir: string,
-  opts: { keep?: number } = {},
+  opts: { keep?: number; maxBytes?: number } = {},
+): Promise<BackupInfo> {
+  const previous = autoBackupChains.get(dataDir) ?? Promise.resolve()
+  const run = previous.then(
+    () => autoBackupOnce(db, dataDir, opts),
+    () => autoBackupOnce(db, dataDir, opts),
+  )
+  autoBackupChains.set(
+    dataDir,
+    run.catch(() => undefined),
+  )
+  return run
+}
+
+async function autoBackupOnce(
+  db: Database.Database,
+  dataDir: string,
+  opts: { keep?: number; maxBytes?: number },
 ): Promise<BackupInfo> {
   // Auto-cura: se o banco veio do Atlas antigo (sem `meta`), cria o que
   // falta antes de qualquer coisa — o backup nunca pode quebrar o app.
   ensureBaseSchema(db)
   const backupsDir = join(dataDir, 'backups')
   mkdirSync(backupsDir, { recursive: true })
+  const previousDir = latestAutoBackup(dataDir)
   // Nome único mesmo com dois backups no mesmo milissegundo: nunca
   // sobrescrever um backup existente por colisão de nome.
   let destDir = join(backupsDir, `atlas-${stamp()}`)
   for (let n = 2; existsSync(destDir); n++) destDir = join(backupsDir, `atlas-${stamp()}-${n}`)
   mkdirSync(destDir, { recursive: true })
-  const destDb = join(destDir, 'atlas.db')
-  await db.backup(destDb)
-  copyMediaDir(join(dataDir, 'media'), join(destDir, 'media'))
-  pruneAutoBackups(backupsDir, opts.keep ?? MAX_AUTO_BACKUPS)
-  const createdAt = Date.now()
-  setMeta(db, 'lastBackupAt', String(createdAt))
-  return { path: destDir, createdAt }
+  try {
+    const destDb = join(destDir, 'atlas.db')
+    await db.backup(destDb)
+    const media = await copyMediaIncremental(join(dataDir, 'media'), join(destDir, 'media'), previousDir)
+    writeFileSync(join(destDir, MEDIA_MANIFEST), JSON.stringify(media.manifest), 'utf-8')
+    pruneAutoBackups(backupsDir, opts.keep ?? MAX_AUTO_BACKUPS, opts.maxBytes ?? MAX_AUTO_BACKUP_BYTES)
+    const createdAt = Date.now()
+    setMeta(db, 'lastBackupAt', String(createdAt))
+    return {
+      path: destDir,
+      createdAt,
+      copiedFiles: media.copiedFiles,
+      reusedFiles: media.reusedFiles,
+      copiedBytes: media.copiedBytes,
+    }
+  } catch (err) {
+    // Backup que falhou no meio não fica na pasta fingindo ser válido
+    // (o "mais recente" poderia ser ele, incompleto).
+    rmSync(destDir, { recursive: true, force: true })
+    throw err
+  }
 }
 
 export function latestAutoBackup(dataDir: string): string | null {
@@ -338,27 +530,7 @@ export async function restoreBackupZip(
   // As tabelas do ensure (timeline_events_v1, character_sheets) não nascem
   // das migrações — um banco recém-migrado pode não tê-las. O restore
   // garante que existam antes de apagar/inserir, como a abertura do app.
-  ensurePhase3Tables(db)
-  ensureCharacterSheetsTable(db)
-  ensure061Tables(db)
-  ensure068(db)
-  ensure0610(db)
-  ensure0611(db)
-  ensure0617(db)
-  ensure0621(db)
-  ensure0624(db)
-  ensure0627(db)
-  ensure0629(db)
-  ensure0634(db)
-  ensure0628(db)
-  ensure0639(db)
-  ensure0642(db)
-  ensure0643(db)
-  ensure0646(db)
-  ensure0647(db)
-  ensure0648(db)
-  ensure0650(db)
-  ensure0652(db)
+  runEnsuresBeforeImport(db)
   const checkpoint = await autoBackup(db, dataDir)
   const mediaDir = join(dataDir, 'media')
   const tmpDir = mkdtempSync(join(tmpdir(), 'atlas-restore-'))
