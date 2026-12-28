@@ -1,24 +1,13 @@
 /**
- * Interface de acesso ao SQLite do núcleo (0.7.0, fundação do mobile).
+ * Interface de acesso ao SQLite do núcleo.
  *
  * Os serviços do core são SÍNCRONOS e falam com o banco só por esta
  * superfície mínima — exatamente o que eles já usavam do better-sqlite3:
  * `prepare` (get/all/run), `exec`, `pragma`, `transaction` e `close`.
- *
- * - No desktop, quem implementa é o próprio better-sqlite3 (o objeto real
- *   satisfaz a interface estruturalmente; nada muda de comportamento).
- * - No mobile (Capacitor), quem implementa é um adaptador sobre o SQLite
- *   oficial compilado para WebAssembly (`@sqlite.org/sqlite-wasm`), que
- *   roda dentro do WebView de forma síncrona e tem FTS5 — o mesmo motor
- *   SQLite, o mesmo esquema, as mesmas migrações e os mesmos serviços.
- *
- * Por que não o plugin `@capacitor-community/sqlite`? Ele é assíncrono
- * (toda consulta devolve Promise). Adotá-lo exigiria reescrever todos os
- * serviços do core para async — risco alto para o desktop aprovado, sem
- * ganho de regra de negócio. Com o WASM síncrono, a regra de negócio é
- * literalmente o mesmo código nos dois lados; o que muda é só onde os
- * bytes do banco moram (arquivo no PC; arquivo do app no celular, gravado
- * a partir da serialização do banco em memória).
+ * Quem implementa é o próprio better-sqlite3 (o objeto real satisfaz a
+ * interface estruturalmente; nada muda de comportamento). A interface
+ * nasceu na época do app de celular (removido na 0.6.59) e fica porque
+ * mantém os serviços testáveis sem amarrar cada um ao driver.
  */
 
 /** Valores que podem ser ligados num parâmetro `?`. */

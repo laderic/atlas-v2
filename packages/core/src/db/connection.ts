@@ -12,9 +12,8 @@ export { IntegrityError, checkIntegrity, getMeta, setMeta } from './initialize'
  * Se a integridade falhar, fecha e relança — o chamador deve oferecer
  * restaurar um backup.
  *
- * O mobile não passa por aqui (não há Node nem arquivo SQLite direto):
- * ele abre o mesmo esquema pelo adaptador WASM e chama
- * `initializeDatabase` — ver db/database.ts.
+ * A preparação lógica (`initializeDatabase`) fica separada em
+ * db/initialize.ts — ver db/database.ts.
  */
 export function openDatabase(dbPath: string): Database.Database {
   mkdirSync(dirname(dbPath), { recursive: true })

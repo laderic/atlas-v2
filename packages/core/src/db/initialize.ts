@@ -1,12 +1,8 @@
 /**
- * Abertura lógica do banco (0.7.0): migrações, tabelas garantidas,
- * normalizações de bancos antigos e verificação de integridade — sem
- * depender de Node nem de better-sqlite3.
- *
- * No desktop, `openDatabase` (db/connection.ts) cria o arquivo com o
- * better-sqlite3 e chama `initializeDatabase`. No mobile, o adaptador
- * WASM abre o banco em memória (a partir dos bytes guardados no celular)
- * e chama a mesma função. O resultado é o mesmo esquema nos dois lados.
+ * Abertura lógica do banco: migrações, tabelas garantidas,
+ * normalizações de bancos antigos e verificação de integridade.
+ * `openDatabase` (db/connection.ts) cria o arquivo com o
+ * better-sqlite3 e chama `initializeDatabase`.
  */
 import type { SqliteDatabase } from './database'
 import {
@@ -27,6 +23,7 @@ import {
   ensure0648,
   ensure0650,
   ensure0652,
+  ensure0664,
   ensure061Tables,
   ensure062,
   ensure068,
@@ -143,7 +140,8 @@ export function initializeDatabase(db: SqliteDatabase): void {
   ensure0650(db)
   // Quadros livres dos cards (0.6.52).
   ensure0652(db)
-  ensure0652(db)
+  // Índices de leitura (0.6.64): depois de todas as tabelas existirem.
+  ensure0664(db)
   if (!checkIntegrity(db)) {
     throw new IntegrityError()
   }

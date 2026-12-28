@@ -502,6 +502,14 @@ CREATE INDEX IF NOT EXISTS idx_card_versions_card ON card_versions (card_id, cre
     version: 32,
     sql: `-- v32 (0.6.52): ver ensure0652 em migrations.ts.`,
   },
+  // v33 (0.6.64): índices de leitura (item 16 da análise) — quem
+  // cria é o `ensure0664`, em JS, na abertura, conferindo tabela e
+  // coluna antes (banco antigo hostil não quebra). Índice não entra
+  // no save nem no backup: ele se recria sozinho ao abrir.
+  {
+    version: 33,
+    sql: `-- v33 (0.6.64): ver ensure0664 em migrations.ts.`,
+  },
 ]
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version
@@ -2011,4 +2019,71 @@ export function ensure0652(db: SqliteDatabase): void {
   db.exec(`CREATE INDEX IF NOT EXISTS idx_card_boards_world ON card_boards (world_id, seq)`)
   db.exec(`CREATE INDEX IF NOT EXISTS idx_card_board_columns_board ON card_board_columns (board_id, seq)`)
   db.exec(`CREATE INDEX IF NOT EXISTS idx_card_board_cards_board ON card_board_cards (board_id, column_id, seq)`)
+}
+
+/**
+ * Índices de leitura (0.6.64, item 16 da análise): listar pins,
+ * carimbos, nós do quadro, eventos, documentos etc. varria a tabela
+ * inteira, e apagar mundo/mapa/quadro também (FK sem índice = busca
+ * linha a linha). Aqui entram os índices das buscas de sempre —
+ * por mundo, por mapa, por quadro, por card.
+ *
+ * Seguro em banco antigo hostil: só cria quando a tabela e todas as
+ * colunas existem; `IF NOT EXISTS` torna idempotente (roda em toda
+ * abertura, inclusive depois de restaurar backup/importar mundo,
+ * porque índice não viaja no save).
+ */
+export const ATLAS_INDEXES: { name: string; table: string; columns: string[] }[] = [
+  { name: 'idx_cards_world_updated', table: 'cards', columns: ['world_id', 'updated_at'] },
+  { name: 'idx_cards_type', table: 'cards', columns: ['type_id'] },
+  { name: 'idx_cards_folder', table: 'cards', columns: ['folder_id'] },
+  { name: 'idx_cards_cover', table: 'cards', columns: ['cover_media_id'] },
+  { name: 'idx_card_types_world', table: 'card_types', columns: ['world_id'] },
+  { name: 'idx_folders_world', table: 'folders', columns: ['world_id', 'scope', 'position'] },
+  { name: 'idx_media_world', table: 'media', columns: ['world_id'] },
+  { name: 'idx_card_links_source', table: 'card_links', columns: ['source_card_id', 'relation'] },
+  { name: 'idx_card_links_target', table: 'card_links', columns: ['target_card_id', 'relation'] },
+  { name: 'idx_maps_world', table: 'maps', columns: ['world_id'] },
+  { name: 'idx_map_pins_map', table: 'map_pins', columns: ['map_id'] },
+  { name: 'idx_map_pins_card', table: 'map_pins', columns: ['card_id'] },
+  { name: 'idx_map_stamps_map', table: 'map_stamps', columns: ['map_id'] },
+  { name: 'idx_map_regions_map', table: 'map_regions', columns: ['map_id'] },
+  { name: 'idx_map_paths_map', table: 'map_paths', columns: ['map_id'] },
+  { name: 'idx_boards_world', table: 'boards', columns: ['world_id'] },
+  { name: 'idx_board_nodes_board', table: 'board_nodes', columns: ['board_id'] },
+  { name: 'idx_board_nodes_card', table: 'board_nodes', columns: ['card_id'] },
+  { name: 'idx_board_edges_board', table: 'board_edges', columns: ['board_id'] },
+  { name: 'idx_board_node_edges_board', table: 'board_node_edges', columns: ['board_id'] },
+  { name: 'idx_books_world', table: 'books', columns: ['world_id'] },
+  { name: 'idx_chapters_book', table: 'chapters', columns: ['book_id', 'position'] },
+  { name: 'idx_chapter_revisions_chapter', table: 'chapter_revisions', columns: ['chapter_id'] },
+  { name: 'idx_chapter_images_chapter', table: 'chapter_images', columns: ['chapter_id'] },
+  { name: 'idx_timeline_events_world', table: 'timeline_events', columns: ['world_id'] },
+  { name: 'idx_timeline_events_card', table: 'timeline_events', columns: ['card_id'] },
+  { name: 'idx_quests_world', table: 'quests', columns: ['world_id'] },
+  { name: 'idx_quest_cards_card', table: 'quest_cards', columns: ['card_id'] },
+  { name: 'idx_sessions_world', table: 'sessions', columns: ['world_id'] },
+  { name: 'idx_documents_world', table: 'documents', columns: ['world_id'] },
+  { name: 'idx_character_sheets_world', table: 'character_sheets', columns: ['world_id'] },
+  { name: 'idx_language_words_world', table: 'language_words', columns: ['world_id'] },
+  { name: 'idx_language_letters_world', table: 'language_letters', columns: ['world_id'] },
+  { name: 'idx_wiki_blocks_card', table: 'wiki_blocks', columns: ['card_id', 'position'] },
+  { name: 'idx_roll_tables_world', table: 'roll_tables', columns: ['world_id'] },
+  { name: 'idx_dice_rolls_world', table: 'dice_rolls', columns: ['world_id', 'created_at'] },
+  { name: 'idx_contradiction_dismissals_world', table: 'contradiction_dismissals', columns: ['world_id'] },
+  { name: 'idx_card_board_cards_card', table: 'card_board_cards', columns: ['card_id'] },
+]
+
+export function ensure0664(db: SqliteDatabase): void {
+  const tables = new Set(
+    (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as { name: string }[]).map((r) => r.name),
+  )
+  for (const index of ATLAS_INDEXES) {
+    if (!tables.has(index.table)) continue
+    const cols = new Set((db.pragma(`table_info(${index.table})`) as { name: string }[]).map((c) => c.name))
+    if (!index.columns.every((c) => cols.has(c))) continue
+    db.exec(
+      `CREATE INDEX IF NOT EXISTS ${index.name} ON ${index.table} (${index.columns.join(', ')})`,
+    )
+  }
 }
