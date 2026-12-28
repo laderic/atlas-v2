@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { useT } from '../store/locale'
 import { useUi } from '../store/ui'
 import { AboutView } from './AboutView'
-import { ChangelogSection } from './ChangelogSection'
+import { ChangelogSection, CurrentVersionNews } from './ChangelogSection'
 import { Tabs } from './Fields'
 import { Import } from './Import'
 import { SettingsView } from './SettingsView'
@@ -77,11 +77,18 @@ export function SettingsSection({ tab, onTabChange }: { tab: SettingsTab; onTabC
       ) : (
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto">
           <AboutView />
+          <CurrentVersionNews />
           <section className="card-surface flex flex-col gap-2 p-5" aria-label={t('settings.tutorial.title')}>
             <h3 className="font-serif text-lg">{t('settings.tutorial.title')}</h3>
             <p className="text-sm text-muted">{t('settings.tutorial.description')}</p>
-            <div>
-              <button className="btn btn-primary btn-sm mt-1" onClick={startTutorial}>
+            <p className="text-xs font-medium uppercase tracking-wide text-muted">{t('settings.tutorial.trails')}</p>
+            <div className="flex flex-wrap gap-2">
+              {(['start', 'cards', 'maps', 'writing', 'table', 'files', 'focus', 'settings'] as const).map((trail) => (
+                <button key={trail} className="btn btn-ghost btn-sm" data-tutorial-trail-button={trail} onClick={() => startTutorial(trail)}>
+                  {t(`settings.tutorial.trail.${trail}`)}
+                </button>
+              ))}
+              <button className="btn btn-primary btn-sm" data-tutorial-full onClick={() => startTutorial('full')}>
                 {t('settings.tutorial.view')}
               </button>
             </div>

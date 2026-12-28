@@ -9,7 +9,8 @@ import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { LoadingState } from './LoadingState'
 import { useConfirm } from './ConfirmDialog'
-import { MediaLibrary } from './MediaLibrary'
+import { MediaPickerModal, isStillImage } from './MediaPickerModal'
+import { CardPickerRow } from './CardPicker'
 
 /**
  * Quadro (canvas livre, Fase 2, 0.3.0): mini-cards soltos num canvas
@@ -1255,6 +1256,19 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
     )
   }
 
+  /** Tamanho por botão (1.0.14, item 25): equivalente visível de arrastar a borda/canto. */
+  const resizeNodeBy = async (node: BoardNode, factor: number) => {
+    const width = Math.round(Math.min(900, Math.max(120, nodeWidth(node) * factor)))
+    const height = Math.round(Math.min(900, Math.max(60, nodeHeight(node) * factor)))
+    try {
+      const updated = await safeCall(t('board.node.resizeError'), () => window.atlas.boards.resizeNode(node.id, width, height))
+      setNodes((prev) => prev.map((n) => (n.id === updated.id ? updated : n)))
+      pushUndo({ kind: 'resizeNode', nodeId: node.id, from: { width: Math.round(nodeWidth(node)), height: Math.round(nodeHeight(node)) } })
+    } catch {
+      // O safeCall já mostrou o toast de erro.
+    }
+  }
+
   /** Duplo clique no nó (0.6.8): card abre, em branco/texto edita, imagem troca a foto. */
   const onNodeDoubleClick = (node: BoardNode) => {
     clearMenuTimer()
@@ -1348,7 +1362,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                     <span className="block truncate">{b.name}</span>
                   </button>
                   <button
-                    className="rounded px-2 py-1 text-muted opacity-0 hover:bg-raised hover:text-danger group-hover:opacity-100"
+                    className="rounded px-2 py-1 text-muted opacity-60 hover:bg-raised hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
                     title={t('board.deleteBoard', { name: b.name })}
                     aria-label={t('board.deleteBoardAria', { name: b.name })}
                     onClick={() => void removeBoard(b)}
@@ -1433,19 +1447,18 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                   const inBoard = nodes.some((n) => n.cardId === card.id)
                   return (
                     <li key={card.id}>
-                      <button
-                        className={`w-full rounded px-3 py-2 text-left text-sm ${inBoard ? 'bg-raised text-muted' : 'hover:bg-raised'}`}
+                      <CardPickerRow
+                        card={card}
+                        selected={inBoard}
+                        subtitle={`${typeOf(card)?.name ?? t('common.noType')}${inBoard ? ` · ${t('board.inBoard')}` : ''}`}
                         draggable
                         onDragStart={(e) => {
                           e.dataTransfer.setData('text/atlas-card-id', card.id)
                           e.dataTransfer.effectAllowed = 'copy'
                         }}
-                        onClick={() => void addNode(card.id)}
                         title={inBoard ? t('board.inBoard') : t('board.addToBoard')}
-                      >
-                        <span className="block truncate">{card.title}</span>
-                        <span className="block text-xs text-muted">{typeOf(card)?.name ?? t('common.noType')}</span>
-                      </button>
+                        onPick={() => void addNode(card.id)}
+                      />
                     </li>
                   )
                 })}
@@ -2064,6 +2077,16 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                 {menuNode.kind === 'blank' ? t('board.blank.addPhoto') : t('board.image.changePhoto')}
               </button>
             )}
+            {menuNode.kind !== 'card' && !playerMode && (
+              <>
+                <button className="block w-full px-3 py-2 text-left text-sm hover:bg-raised" data-board-node-bigger onClick={() => { setNodeMenu(null); void resizeNodeBy(menuNode, 1.25) }}>
+                  {t('board.nodeBigger')}
+                </button>
+                <button className="block w-full px-3 py-2 text-left text-sm hover:bg-raised" data-board-node-smaller onClick={() => { setNodeMenu(null); void resizeNodeBy(menuNode, 0.8) }}>
+                  {t('board.nodeSmaller')}
+                </button>
+              </>
+            )}
             <button
               className="block w-full px-3 py-2 text-left text-sm text-danger hover:bg-raised"
               onClick={() => {
@@ -2076,44 +2099,19 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
           </div>
         </>
       )}
-      {/* Seletor de foto da biblioteca (0.6.8): para um card em branco ou nó de imagem. */}
+      {/* Seletor de foto (1.0.8): o mesmo modal de miniaturas de todo o app. */}
       {imagePickerNodeId && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t('board.media.pickTitle')}
-          onClick={() => setImagePickerNodeId(null)}
-        >
-          <div
-            className="flex h-[85vh] w-[min(1024px,94vw)] flex-col gap-4 overflow-hidden rounded-xl border border-line bg-panel p-5 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex shrink-0 items-center justify-between gap-3">
-              <h2 className="font-serif text-xl">{t('board.media.pickTitle')}</h2>
-              <button
-                type="button"
-                className="rounded border border-line px-3 py-1.5 text-sm hover:bg-raised"
-                onClick={() => setImagePickerNodeId(null)}
-              >
-                {t('common.close')}
-              </button>
-            </div>
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              <MediaLibrary
-                onPick={(item) => {
-                  const nodeId = imagePickerNodeId
-                  setImagePickerNodeId(null)
-                  const node = nodes.find((n) => n.id === nodeId)
-                  if (!node) return
-                  // Vídeos e PDFs não viram nó de imagem.
-                  if (isVideoMedia(item) || isPdfMedia(item)) return
-                  void setNodeImage(node, item.id)
-                }}
-              />
-            </div>
-          </div>
-        </div>
+        <MediaPickerModal
+          title={t('board.media.pickTitle')}
+          pickable={isStillImage}
+          onPick={(item) => {
+            const nodeId = imagePickerNodeId
+            setImagePickerNodeId(null)
+            const node = nodes.find((n) => n.id === nodeId)
+            if (node && item) void setNodeImage(node, item.id)
+          }}
+          onClose={() => setImagePickerNodeId(null)}
+        />
       )}
     </div>
   )

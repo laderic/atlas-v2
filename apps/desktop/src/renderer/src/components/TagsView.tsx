@@ -42,6 +42,9 @@ export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) 
   const tagMeta = useWorkspace((s) => s.tagMeta)
   const setTagDescription = useWorkspace((s) => s.setTagDescription)
   const createTag = useWorkspace((s) => s.createTag)
+  const searchQuery = useWorkspace((s) => s.searchQuery)
+  const setSearchQuery = useWorkspace((s) => s.setSearchQuery)
+  const clearCardFilters = useWorkspace((s) => s.clearCardFilters)
   const readOnly = usePlayerMode()
   const [editing, setEditing] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState<string | null>(null)
@@ -185,6 +188,10 @@ export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) 
   }
 
   const selectedInfo = selected ? tags.find((item) => item.tag === selected) : undefined
+  // A busca dos Cards vale aqui também (1.0.10): filtra as tags pelo
+  // nome (com ou sem #) e continua valendo ao voltar para as outras visões.
+  const tagQuery = searchQuery.trim().replace(/^#/, '').toLowerCase()
+  const visibleTags = tagQuery ? tags.filter(({ tag }) => tag.toLowerCase().includes(tagQuery)) : tags
 
   return (
     <div className="flex flex-col gap-4">
@@ -195,6 +202,19 @@ export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) 
             {t('tags.intro')}
           </p>
         </div>
+        <input
+          className="min-w-44 rounded bg-panel px-3 py-2 text-sm text-ink outline-none"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder={t('cards.view.searchPlaceholder')}
+          aria-label={t('cards.view.searchAria')}
+          data-tags-search
+        />
+        {searchQuery.trim() !== '' && (
+          <button className="btn btn-ghost btn-sm" data-tags-clear onClick={clearCardFilters}>
+            {t('cards.view.clearFilters')}
+          </button>
+        )}
         {!readOnly && (
           <button
             className="shrink-0 rounded bg-accent px-4 py-2 font-medium text-accent-ink"
@@ -244,13 +264,13 @@ export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) 
         </div>
       )}
 
-      {tags.length === 0 && <p className="text-muted">{t('tags.empty')}</p>}
+      {visibleTags.length === 0 && <p className="text-muted">{t('tags.empty')}</p>}
 
       {mode === 'grid' ? (
         // Grade de cartõezinhos (opção 2 aprovada): colunas de cartões
         // baixos — tag, quantidade, descrição curta e Ver cards.
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3">
-          {tags.map(({ tag, count }) => {
+          {visibleTags.map(({ tag, count }) => {
             const desc = descriptionOf(tag)
             const active = selected === tag
             return (
@@ -299,7 +319,7 @@ export function TagsView({ onOpenTag, selectedTag }: { onOpenTag: (tag: string) 
         // mesma linha — a descrição completa fica no painel de cima
         // ao clicar. Em tela estreita vira uma coluna só.
         <ul className="grid grid-cols-1 gap-2 xl:grid-cols-2">
-          {tags.map(({ tag, count }) => {
+          {visibleTags.map(({ tag, count }) => {
             const desc = descriptionOf(tag)
             const active = selected === tag
             return (

@@ -9,6 +9,7 @@ import { useWorkspace } from '../store/workspace'
 import { ConfirmDialog } from './ConfirmDialog'
 import { PdfViewer } from './PdfViewer'
 import { SheetEditor } from './SheetEditor'
+import { CardPicker, CardPickerField } from './CardPicker'
 
 /**
  * Fichas de personagem (0.4.1, revista na 0.4.2): seção própria na barra
@@ -1439,25 +1440,19 @@ export function CharacterSheetsView({ worldId, openSheetId }: { worldId: string;
             )}
             <label className="flex items-center gap-2 text-sm">
               <span className="text-muted">{t('sheets.linkedCard')}</span>
-              <select
-                className="rounded bg-panel px-3 py-2 outline-none"
-                value={selected.cardId ?? ''}
-                onChange={(e) => {
-                  const cardId = e.target.value === '' ? null : e.target.value
+              <CardPickerField
+                cards={cards}
+                value={selected.cardId}
+                noneLabel={t('sheets.noCard')}
+                ariaLabel={t('sheets.linkedCardAria')}
+                dataAttr="sheet"
+                onPick={(picked) => {
                   void (async () => {
-                    const updated = await safeCall(t('sheets.linkCardError'), () => window.atlas.fichas.update(selected.id, { cardId }))
-                    setSheets((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))
+                    const updated = await safeCall(t('sheets.linkCardError'), () => window.atlas.fichas.update(selected.id, { cardId: picked?.id ?? null }))
+                    setSheets((prev) => prev.map((sh) => (sh.id === updated.id ? updated : sh)))
                   })()
                 }}
-                aria-label={t('sheets.linkedCardAria')}
-              >
-                <option value="">{t('sheets.noCard')}</option>
-                {cards.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.title}
-                  </option>
-                ))}
-              </select>
+              />
             </label>
             {selected.kind === 'simples' && <SimpleSheetEditor key={selected.id} sheet={selected} />}
             {selected.kind === 'planilha' && <SheetEditor key={selected.id} loadData={spreadsheetLoadData} saveData={spreadsheetSaveData} />}
@@ -1491,26 +1486,22 @@ export function CharacterSheetsView({ worldId, openSheetId }: { worldId: string;
           <div className="w-full max-w-lg rounded-lg bg-panel p-5 shadow-xl">
             <h2 className="font-serif text-xl">{t('sheets.copyDialogTitle', { name: copySource.name })}</h2>
             <p className="mt-1 text-sm text-muted">{t('sheets.copyDialogHint')}</p>
-            <div className="mt-3 flex max-h-72 flex-col gap-1 overflow-auto">
-              {cards.map((card) => {
-                const eligible = basesForCard(card.id).some((s) => s.id === copySource.id)
-                const typeName = cardTypeName(card.id)
-                return (
-                  <button
-                    key={card.id}
-                    className="rounded-lg border border-line bg-raised px-3 py-2 text-left hover:bg-panel disabled:opacity-40"
-                    disabled={!eligible}
-                    onClick={() => void copySheetForCard(card.id)}
-                  >
-                    <span className="block font-medium">{card.title}</span>
-                    <span className="block text-xs text-muted">
-                      {typeName ? t('sheets.copyDialog.cardType', { type: typeName }) : t('sheets.copyDialog.cardNoType')}
-                      {!eligible ? ` — ${t('sheets.copyDialog.notEligible')}` : ''}
-                    </span>
-                  </button>
-                )
-              })}
-              {cards.length === 0 && <p className="text-sm text-muted">{t('sheets.copyDialog.noCards')}</p>}
+            <div className="mt-3">
+              {cards.length === 0 ? (
+                <p className="text-sm text-muted">{t('sheets.copyDialog.noCards')}</p>
+              ) : (
+                <CardPicker
+                  cards={cards}
+                  dataAttr="sheet-copy"
+                  disabledIds={new Set(cards.filter((card) => !basesForCard(card.id).some((sh) => sh.id === copySource.id)).map((card) => card.id))}
+                  subtitleOf={(card) => {
+                    const typeName = cardTypeName(card.id)
+                    const eligible = basesForCard(card.id).some((sh) => sh.id === copySource.id)
+                    return `${typeName ? t('sheets.copyDialog.cardType', { type: typeName }) : t('sheets.copyDialog.cardNoType')}${!eligible ? ` — ${t('sheets.copyDialog.notEligible')}` : ''}`
+                  }}
+                  onPick={(picked) => { if (picked) void copySheetForCard(picked.id) }}
+                />
+              )}
             </div>
             <div className="mt-5 flex justify-end">
               <button className="rounded border border-line px-4 py-2" onClick={() => setCopySource(null)}>

@@ -4,6 +4,7 @@ import { isPdfMedia, isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { useT } from '../store/locale'
 import { MediaLibrary } from './MediaLibrary'
+import { isStillImage } from './MediaPickerModal'
 import { ColorField, Tabs } from './Fields'
 
 type Tab = 'library' | 'crop' | 'draw'
@@ -400,7 +401,7 @@ export function SymbolEditorModal({
             <p className="shrink-0 text-sm text-muted">{t('language.symbol.libraryHint')}</p>
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <MediaLibrary
-                pickable={(item) => item.type === 'image' && !isPdfMedia(item) && !isVideoMedia(item)}
+                pickable={isStillImage}
                 currentId={currentId}
                 onPick={(item) => {
                   setSource(item)

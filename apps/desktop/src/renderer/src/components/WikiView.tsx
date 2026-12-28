@@ -12,6 +12,8 @@ import { useAutoLinkIndex } from '../store/autoLink'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Tabs } from './Fields'
 import { MentionLink } from './MentionHover'
+import { MediaPickerModal, isStillImage } from './MediaPickerModal'
+import { CardPicker } from './CardPicker'
 
 /**
  * Wiki do mundo (Fase 3, 0.4.0; refeita na 0.4.1 no estilo da wiki do
@@ -647,7 +649,7 @@ function WikiInfobox({
             <div className="flex items-start justify-between gap-2">
               <BlockLabel>{block.label}</BlockLabel>
               {!readOnly && (
-                <span className="flex shrink-0 gap-0.5 text-muted opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+                <span className="flex shrink-0 gap-0.5 text-muted opacity-60 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
                   <button
                     className="rounded px-1 text-xs hover:bg-raised disabled:opacity-30"
                     title={t('wiki.block.moveUp')}
@@ -785,32 +787,18 @@ function WikiBlockForm({
   const [text, setText] = useState(block?.text ?? '')
   const [mediaId, setMediaId] = useState<string | null>(block?.mediaId ?? null)
   const [targetCardId, setTargetCardId] = useState<string | null>(block?.targetCardId ?? null)
-  const [images, setImages] = useState<MediaItem[] | null>(null)
-  const [cardQuery, setCardQuery] = useState('')
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [pickedImage, setPickedImage] = useState<MediaItem | null>(null)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    if (kind !== 'image' || images !== null) return
+    if (!mediaId || pickedImage?.id === mediaId) return
     let alive = true
-    window.atlas.media
-      .list(card.worldId)
-      .then((r) => {
-        if (!alive) return
-        const items = r.ok ? r.data.filter((i) => i.type !== 'document' && !isVideoMedia(i)) : []
-        setImages(items)
-      })
-      .catch(() => alive && setImages([]))
-    return () => {
-      alive = false
-    }
-  }, [kind, images, card.worldId])
+    window.atlas.media.get(mediaId).then((r) => { if (alive && r.ok) setPickedImage(r.data) }).catch(() => undefined)
+    return () => { alive = false }
+  }, [mediaId, pickedImage?.id])
 
-  const linkCandidates = useMemo(() => {
-    const q = cardQuery.trim().toLowerCase()
-    return cards
-      .filter((c) => c.id !== card.id && matchesCardQuery(c, q))
-      .slice(0, 30)
-  }, [cards, card.id, cardQuery])
+  const linkCandidates = useMemo(() => cards.filter((c) => c.id !== card.id), [cards, card.id])
 
   const canSave =
     label.trim() !== '' &&
@@ -893,55 +881,36 @@ function WikiBlockForm({
       {kind === 'image' && (
         <div className="flex flex-col gap-1">
           <span className="text-xs text-muted">{t('wiki.block.chooseImage')}</span>
-          {images === null ? (
-            <span className="text-sm text-muted">…</span>
-          ) : images.length === 0 ? (
-            <span className="text-sm text-muted">{t('wiki.block.noImages')}</span>
-          ) : (
-            <div className="grid max-h-56 grid-cols-3 gap-1.5 overflow-auto">
-              {images.map((item) => (
-                <button
-                  key={item.id}
-                  className={`overflow-hidden rounded-md border-2 ${mediaId === item.id ? 'border-accent' : 'border-transparent hover:border-line'}`}
-                  title={item.name}
-                  aria-label={item.name}
-                  aria-pressed={mediaId === item.id}
-                  onClick={() => setMediaId(item.id)}
-                >
-                  <img src={mediaUrl(item.filePath)} alt="" className="aspect-square w-full object-cover" loading="lazy" />
-                </button>
-              ))}
-            </div>
+          {pickedImage && mediaId === pickedImage.id && (
+            <img src={mediaUrl(pickedImage.filePath)} alt={pickedImage.name} className="max-h-40 w-full rounded-md border border-line object-cover" />
+          )}
+          <button type="button" className="rounded border border-line px-3 py-1.5 text-sm hover:bg-raised" data-wiki-image-picker onClick={() => setPickerOpen(true)}>
+            {t('wiki.block.chooseImage')}
+          </button>
+          {pickerOpen && (
+            <MediaPickerModal
+              title={t('wiki.block.chooseImage')}
+              currentId={mediaId}
+              pickable={isStillImage}
+              onPick={(item) => { if (item) { setMediaId(item.id); setPickedImage(item) } setPickerOpen(false) }}
+              onClose={() => setPickerOpen(false)}
+            />
           )}
         </div>
       )}
       {kind === 'link' && (
         <div className="flex flex-col gap-1">
           <span className="text-xs text-muted">{t('wiki.block.chooseCard')}</span>
-          <input
-            className="rounded border border-line bg-panel px-2 py-1.5 text-sm text-ink outline-none focus:border-accent"
-            value={cardQuery}
-            onChange={(e) => setCardQuery(e.target.value)}
+          <CardPicker
+            cards={linkCandidates}
+            value={targetCardId}
             placeholder={t('wiki.block.searchCard')}
-            aria-label={t('wiki.block.searchCard')}
+            ariaLabel={t('wiki.block.searchCard')}
+            limit={30}
+            showSecretLock
+            dataAttr="wiki-link"
+            onPick={(picked) => setTargetCardId(picked?.id ?? null)}
           />
-          <div className="flex max-h-44 flex-col overflow-auto rounded border border-line">
-            {linkCandidates.length === 0 ? (
-              <span className="px-2 py-1.5 text-sm text-muted">{t('wiki.block.noCards')}</span>
-            ) : (
-              linkCandidates.map((c) => (
-                <button
-                  key={c.id}
-                  className={`px-2 py-1.5 text-left text-sm ${targetCardId === c.id ? 'bg-raised font-medium text-accent-text' : 'hover:bg-raised'}`}
-                  aria-pressed={targetCardId === c.id}
-                  onClick={() => setTargetCardId(c.id)}
-                >
-                  {c.secret ? '🔒 ' : ''}
-                  {c.title}
-                </button>
-              ))
-            )}
-          </div>
         </div>
       )}
       <div className="flex justify-end gap-2">

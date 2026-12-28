@@ -49,7 +49,6 @@ import {
   removeRegionPoint,
   translateRegionPoints,
   type RegionEditHistory,
-  matchesCardQuery,
 } from '@atlas/core/browser'
 import { MAP_STAMP_CATEGORIES, stampUrl } from '../lib/mapStamps'
 import { drawMapPath, pathSvgD } from '../lib/mapPathsCanvas'
@@ -64,6 +63,8 @@ import { ImportByLink } from './ImportByLink'
 import { LoadingState } from './LoadingState'
 import { useConfirm } from './ConfirmDialog'
 import { ColorField, Tabs } from './Fields'
+import { MediaPickerModal, isStillImage } from './MediaPickerModal'
+import { CardPicker, CardPickerField } from './CardPicker'
 
 /** Uma ação desfeita pelo Ctrl+Z do mapa (0.3.4/0.6.20): terreno, caminho
  * criado/apagado e carimbos colocados, movidos/ajustados ou apagados —
@@ -170,6 +171,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   const [newMapName, setNewMapName] = useState('')
   const [createMode, setCreateMode] = useState<'drawn' | 'image' | null>(null)
   const [selectedBgId, setSelectedBgId] = useState<string>('')
+  const [bgPickerOpen, setBgPickerOpen] = useState(false)
   const [uploading, setUploading] = useState(false)
   // Tamanho do mapa desenhado (0.3.1, item 6): predefinições + personalizado.
   const [drawnSize, setDrawnSize] = useState<'small' | 'medium' | 'large' | 'huge' | 'custom'>('medium')
@@ -206,7 +208,6 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   // Modos de interação sobre o mapa.
   const [addPinMode, setAddPinMode] = useState(false)
   const [pendingPin, setPendingPin] = useState<{ x: number; y: number } | null>(null)
-  const [pinSearch, setPinSearch] = useState('')
   const [pinTypeFilter, setPinTypeFilter] = useState('')
   const [selectedStampAsset, setSelectedStampAsset] = useState<string | null>(null)
   const [stampCategory, setStampCategory] = useState(MAP_STAMP_CATEGORIES[0]?.id ?? '')
@@ -215,6 +216,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   // soma/tira da seleção e Shift+arrastar no fundo seleciona vários de
   // uma vez, para apagar juntos (Delete) com um Ctrl+Z trazendo todos.
   const [selectedStampIds, setSelectedStampIds] = useState<string[]>([])
+  const [stampMultiSelect, setStampMultiSelect] = useState(false)
   // Retângulo de seleção em andamento (Shift+arrastar), em coords do mapa.
   const [selectRect, setSelectRect] = useState<{ a: TerrainPoint; b: TerrainPoint } | null>(null)
   const selectDragRef = useRef<{ a: TerrainPoint } | null>(null)
@@ -325,17 +327,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   const mediaById = useMemo(() => new Map(media.map((m) => [m.id, m])), [media])
   const cardById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards])
   const backgroundMedia = activeMap?.backgroundMediaId ? mediaById.get(activeMap.backgroundMediaId) : undefined
-  const images = useMemo(() => media.filter((m) => m.type !== 'video'), [media])
 
-  /** Cards do seletor de pin (0.3.2): busca por texto + filtro por tipo. */
-  const pinCards = useMemo(() => {
-    const query = pinSearch.trim().toLowerCase()
-    return cards.filter((card) => {
-      if (query && !matchesCardQuery(card, query)) return false
-      if (pinTypeFilter && card.typeId !== pinTypeFilter) return false
-      return true
-    })
-  }, [cards, pinSearch, pinTypeFilter])
 
   const loadMaps = useCallback(async () => {
     setLoading(true)
@@ -1123,7 +1115,6 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     if (!point) return
     if (addPinMode) {
       setPendingPin(point)
-      setPinSearch('')
       setPinTypeFilter('')
       return
     }
@@ -1628,7 +1619,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     // cima dele.
     if (mapToolActive || regionDraft !== null || regionEdit !== null || fogTool) return
     e.stopPropagation()
-    stampDrag.current = { id: stamp.id, startX: e.clientX, startY: e.clientY, origX: stamp.x, origY: stamp.y, moved: false, shift: e.shiftKey }
+    stampDrag.current = { id: stamp.id, startX: e.clientX, startY: e.clientY, origX: stamp.x, origY: stamp.y, moved: false, shift: e.shiftKey || stampMultiSelect }
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
   }
 
@@ -1914,7 +1905,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                   <span className="block text-xs text-muted">{map.kind === 'drawn' ? t('maps.kind.drawn') : t('maps.kind.image')}</span>
                 </button>
                 <button
-                  className="rounded px-2 py-1 text-muted opacity-0 hover:bg-raised hover:text-danger group-hover:opacity-100"
+                  className="rounded px-2 py-1 text-muted opacity-60 hover:bg-raised hover:text-danger focus-visible:opacity-100 group-hover:opacity-100"
                   title={t('maps.deleteMap', { name: map.name })}
                   aria-label={t('maps.deleteMap', { name: map.name })}
                   onClick={() => void removeMap(map)}
@@ -2009,35 +2000,27 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
           {createMode === 'image' && (
             <div className="flex flex-col gap-2 rounded-lg bg-raised p-3">
               <p className="text-xs text-muted">{t('maps.backgroundHint')}</p>
-              {images.length === 0 ? (
-                <p className="text-xs text-muted">{t('maps.noImages')}</p>
-              ) : (
-                <>
-                  <div className="grid max-h-56 grid-cols-3 content-start gap-1.5 overflow-y-auto pr-1">
-                    {images.map((m) => (
-                      <button
-                        key={m.id}
-                        className={`overflow-hidden rounded-lg border text-left ${
-                          selectedBgId === m.id ? 'border-accent ring-2 ring-accent' : 'border-line hover:border-accent'
-                        }`}
-                        title={m.name}
-                        aria-label={t('maps.useAsBackground', { name: m.name })}
-                        aria-pressed={selectedBgId === m.id}
-                        onClick={() => setSelectedBgId(selectedBgId === m.id ? '' : m.id)}
-                      >
-                        <img src={mediaUrl(m.filePath)} alt={m.name} className="h-16 w-full object-cover" loading="lazy" />
-                        <span className="block truncate px-1 py-0.5 text-[10px] text-muted">{m.name}</span>
-                      </button>
-                    ))}
-                  </div>
-                  <button
-                    className="rounded bg-accent px-3 py-1.5 text-sm text-accent-ink disabled:opacity-50"
-                    disabled={!selectedBgId || !newMapName.trim()}
-                    onClick={() => void createImageMap(selectedBgId)}
-                  >
-                    {t('maps.createWithImage')}
-                  </button>
-                </>
+              {selectedBgId && mediaById.get(selectedBgId) && (
+                <img src={mediaUrl(mediaById.get(selectedBgId)!.filePath)} alt={mediaById.get(selectedBgId)!.name} className="h-28 w-full rounded-lg border border-line object-cover" />
+              )}
+              <button type="button" className="rounded border border-line px-3 py-1.5 text-sm" data-map-background-picker onClick={() => setBgPickerOpen(true)}>
+                {t('maps.backgroundHint')}
+              </button>
+              <button
+                className="rounded bg-accent px-3 py-1.5 text-sm text-accent-ink disabled:opacity-50"
+                disabled={!selectedBgId || !newMapName.trim()}
+                onClick={() => void createImageMap(selectedBgId)}
+              >
+                {t('maps.createWithImage')}
+              </button>
+              {bgPickerOpen && (
+                <MediaPickerModal
+                  title={t('maps.backgroundHint')}
+                  currentId={selectedBgId || null}
+                  pickable={isStillImage}
+                  onPick={(item) => { if (item) { addMediaItem(item); setSelectedBgId(item.id) } setBgPickerOpen(false) }}
+                  onClose={() => setBgPickerOpen(false)}
+                />
               )}
               <input
                 ref={fileRef}
@@ -2096,6 +2079,15 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                     </button>
                   ))}
                 </div>
+                <button
+                  className={`self-start rounded-full px-3 py-1.5 text-xs ${stampMultiSelect ? 'bg-accent font-medium text-accent-ink' : 'bg-raised text-muted hover:text-ink'}`}
+                  aria-pressed={stampMultiSelect}
+                  data-stamp-select-many
+                  onClick={() => setStampMultiSelect((v) => !v)}
+                >
+                  {t('maps.stamps.selectMany')}
+                </button>
+                {stampMultiSelect && <p className="text-xs text-muted">{t('maps.stamps.selectManyHint')}</p>}
                 <div className="grid max-h-72 grid-cols-3 content-start gap-1 overflow-y-auto pr-1">
                   {MAP_STAMP_CATEGORIES.find((c) => c.id === stampCategory)?.files.map((file) => {
                     const asset = `${stampCategory}/${file}`
@@ -2699,17 +2691,15 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                     onChange={(e) => setRegionName(e.target.value)}
                   />
                   <ColorField value={regionColor} onChange={setRegionColor} ariaLabel={t('maps.regions.title')} />
-                  <select
-                    className="rounded bg-raised px-2 py-1.5 outline-none"
-                    value={regionCardId}
-                    onChange={(e) => setRegionCardId(e.target.value)}
-                    aria-label={t('maps.regions.card')}
-                  >
-                    <option value="">{t('maps.regions.noCard')}</option>
-                    {cards.map((c) => (
-                      <option key={c.id} value={c.id}>{c.title}</option>
-                    ))}
-                  </select>
+                  <CardPickerField
+                    cards={cards}
+                    value={regionCardId || null}
+                    noneLabel={t('maps.regions.noCard')}
+                    ariaLabel={t('maps.regions.card')}
+                    dataAttr="region-create"
+                    className="flex min-w-44 items-center gap-2 rounded bg-raised px-2 py-1.5 text-left text-sm outline-none"
+                    onPick={(picked) => setRegionCardId(picked?.id ?? '')}
+                  />
                   <button
                     className="rounded bg-accent px-3 py-1.5 text-accent-ink disabled:opacity-50"
                     disabled={regionDraft.length < 3 || !regionName.trim()}
@@ -2811,20 +2801,18 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                   onBlur={() => void saveRegionPatch(regionEdit.id, { color: regionEdit.color })}
                   ariaLabel={t('maps.regions.title')}
                 />
-                <select
-                  className="rounded bg-raised px-2 py-1.5 outline-none"
-                  value={regionEdit.cardId}
-                  onChange={(e) => {
-                    setRegionEdit({ ...regionEdit, cardId: e.target.value })
-                    void saveRegionPatch(regionEdit.id, { cardId: e.target.value || null })
+                <CardPickerField
+                  cards={cards}
+                  value={regionEdit.cardId || null}
+                  noneLabel={t('maps.regions.noCard')}
+                  ariaLabel={t('maps.regions.card')}
+                  dataAttr="region-edit"
+                  className="flex min-w-44 items-center gap-2 rounded bg-raised px-2 py-1.5 text-left text-sm outline-none"
+                  onPick={(picked) => {
+                    setRegionEdit({ ...regionEdit, cardId: picked?.id ?? '' })
+                    void saveRegionPatch(regionEdit.id, { cardId: picked?.id ?? null })
                   }}
-                  aria-label={t('maps.regions.card')}
-                >
-                  <option value="">{t('maps.regions.noCard')}</option>
-                  {cards.map((c) => (
-                    <option key={c.id} value={c.id}>{c.title}</option>
-                  ))}
-                </select>
+                />
                 <button
                   data-region-undo-edit
                   className="rounded bg-raised px-3 py-1.5 disabled:opacity-50"
@@ -2965,43 +2953,26 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                   <p className="text-sm text-muted">{t('maps.pin.noCards')}</p>
                 ) : (
                   <>
-                    <div className="mb-2 flex gap-2">
-                      <input
-                        className="min-w-0 flex-1 rounded bg-raised px-3 py-1.5 text-sm outline-none"
-                        value={pinSearch}
-                        onChange={(e) => setPinSearch(e.target.value)}
-                        placeholder={t('maps.pin.searchPlaceholder')}
-                        aria-label={t('maps.pin.searchAria')}
-                      />
-                      <select
-                        className="rounded bg-raised px-2 py-1.5 text-sm outline-none"
-                        value={pinTypeFilter}
-                        onChange={(e) => setPinTypeFilter(e.target.value)}
-                        aria-label={t('maps.pin.typeFilter')}
-                      >
-                        <option value="">{t('maps.allTypes')}</option>
-                        {cardTypes.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    {pinCards.length === 0 ? (
-                      <p className="text-sm text-muted">{t('maps.pin.noMatch')}</p>
-                    ) : (
-                      <div className="flex max-h-40 flex-wrap gap-1 overflow-y-auto">
-                        {pinCards.map((card) => (
-                          <button
-                            key={card.id}
-                            className="rounded-full bg-raised px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-ink"
-                            onClick={() => void addPin(card.id)}
-                          >
-                            {card.title}
-                          </button>
-                        ))}
-                      </div>
-                    )}
+                    <CardPicker
+                      cards={pinTypeFilter ? cards.filter((c) => c.typeId === pinTypeFilter) : cards}
+                      placeholder={t('maps.pin.searchPlaceholder')}
+                      ariaLabel={t('maps.pin.searchAria')}
+                      dataAttr="pin"
+                      header={
+                        <select
+                          className="rounded bg-raised px-2 py-1.5 text-sm outline-none"
+                          value={pinTypeFilter}
+                          onChange={(e) => setPinTypeFilter(e.target.value)}
+                          aria-label={t('maps.pin.typeFilter')}
+                        >
+                          <option value="">{t('maps.allTypes')}</option>
+                          {cardTypes.map((ct) => (
+                            <option key={ct.id} value={ct.id}>{ct.name}</option>
+                          ))}
+                        </select>
+                      }
+                      onPick={(picked) => { if (picked) void addPin(picked.id) }}
+                    />
                   </>
                 )}
                 <button className="mt-2 text-sm text-muted hover:text-ink" onClick={() => setPendingPin(null)}>

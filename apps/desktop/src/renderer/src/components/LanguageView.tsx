@@ -8,6 +8,7 @@ import { usePlayerMode } from '../store/player'
 import { useWorkspace } from '../store/workspace'
 import { LoadingState } from './LoadingState'
 import { SymbolEditorModal } from './SymbolEditorModal'
+import { CardPickerField } from './CardPicker'
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
 
@@ -118,18 +119,13 @@ export function LanguageView({ worldId }: { worldId: string }) {
         <>
           <label className="flex items-center gap-2 text-sm">
             <span className="text-muted">{t('language.choose')}</span>
-            <select
-              className="rounded bg-panel px-3 py-2 outline-none"
-              value={cardId ?? ''}
-              onChange={(e) => setCardId(e.target.value)}
-              aria-label={t('language.choose')}
-            >
-              {languageCards.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.title}
-                </option>
-              ))}
-            </select>
+            <CardPickerField
+              cards={languageCards}
+              value={cardId}
+              ariaLabel={t('language.choose')}
+              dataAttr="language"
+              onPick={(picked) => { if (picked) setCardId(picked.id) }}
+            />
           </label>
 
           {loadFailed ? (

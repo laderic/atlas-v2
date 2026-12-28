@@ -26,6 +26,7 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { ColorField, Tabs } from './Fields'
 import { DateFieldInput } from './DateFieldInput'
 import { MediaPickerModal } from './MediaPickerModal'
+import { CardPickerField } from './CardPicker'
 import { TypeFallback } from '../lib/typeGlyphs'
 
 /** Cores prontas do evento (0.6.34) — tons que combinam com o pergaminho. */
@@ -623,19 +624,15 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-muted">{t('timeline.events.linkedCardLabel')}</span>
-            <select
-              className="rounded bg-raised px-3 py-2 outline-none"
-              value={cardId}
-              onChange={(e) => setCardId(e.target.value)}
-              aria-label={t('timeline.events.linkedCardAria')}
-            >
-              <option value="">{t('timeline.events.noCard')}</option>
-              {cards.map((c: Card) => (
-                <option key={c.id} value={c.id}>
-                  {c.title}
-                </option>
-              ))}
-            </select>
+            <CardPickerField
+              cards={cards}
+              value={cardId || null}
+              noneLabel={t('timeline.events.noCard')}
+              ariaLabel={t('timeline.events.linkedCardAria')}
+              dataAttr="event"
+              className="flex min-w-52 items-center gap-2 rounded bg-raised px-3 py-2 text-left text-sm outline-none"
+              onPick={(picked) => setCardId(picked?.id ?? '')}
+            />
           </label>
           <div className="flex flex-col gap-1 text-sm">
             <span className="text-muted">{t('timeline.events.coverLabel')}</span>

@@ -4,6 +4,7 @@ import { useUi } from '../store/ui'
 import type { OpenSection } from './IconNav'
 
 interface TutorialStep {
+  n: number
   title: string
   text: string
   /** A seção que o app abre ao chegar neste passo. */
@@ -31,6 +32,7 @@ interface TutorialStep {
  */
 function buildSteps(t: (key: string) => string): TutorialStep[] {
   const step = (n: number, section?: OpenSection, nav?: string): TutorialStep => ({
+    n,
     title: t(`tutorial.step.${n}.title`),
     text: t(`tutorial.step.${n}.text`),
     section,
@@ -73,9 +75,23 @@ function buildSteps(t: (key: string) => string): TutorialStep[] {
 }
 
 
+/** Trilhas curtas por assunto (1.0.12, item 13): números dos passos. */
+const TRAILS: Record<string, number[]> = {
+  start: [1, 2, 3, 31, 32],
+  cards: [3, 4, 5, 12, 13, 14, 24],
+  maps: [6, 7, 8, 9, 10, 15, 16],
+  writing: [17, 26],
+  table: [18, 19, 21, 22, 23, 25],
+  files: [20, 29, 30],
+  focus: [27, 28],
+  settings: [29, 30, 31, 32],
+}
+
 export function Tutorial({ onOpenSection }: { onOpenSection: (section: OpenSection) => void }) {
   const t = useT()
-  const STEPS = buildSteps(t)
+  const trail = useUi((s) => s.tutorialTrail)
+  const allSteps = buildSteps(t)
+  const STEPS = TRAILS[trail] ? allSteps.filter((step) => TRAILS[trail].includes(step.n)) : allSteps
   const open = useUi((s) => s.tutorialOpen)
   const closeTutorial = useUi((s) => s.closeTutorial)
   const [index, setIndex] = useState(0)
@@ -157,7 +173,7 @@ export function Tutorial({ onOpenSection }: { onOpenSection: (section: OpenSecti
   const last = index === STEPS.length - 1
 
   return (
-    <div className="fixed inset-0 z-50" role="dialog" aria-label={t('tutorial.title')} aria-modal="true">
+    <div className="fixed inset-0 z-50" role="dialog" aria-label={t('tutorial.title')} aria-modal="true" data-tutorial data-tutorial-trail={trail}>
       {/* Sem alvo, escurece a tela toda; com alvo, só a sombra do destaque escurece o resto — o botão fica claro. */}
       {!rect && <div className="absolute inset-0 bg-black/60" onClick={finish} aria-hidden="true" />}
       {rect && (
@@ -184,11 +200,11 @@ export function Tutorial({ onOpenSection }: { onOpenSection: (section: OpenSecti
           <button className="btn btn-ghost btn-sm" onClick={() => goTo(index - 1)} disabled={index === 0}>
             {t('common.back')}
           </button>
-          <button className="btn btn-ghost btn-sm" onClick={finish}>
+          <button className="btn btn-ghost btn-sm" data-tutorial-skip onClick={finish}>
             {t('common.skip')}
           </button>
           <span className="flex-1" />
-          <button className="btn btn-primary btn-sm" onClick={() => (last ? finish() : goTo(index + 1))}>
+          <button className="btn btn-primary btn-sm" data-tutorial-next onClick={() => (last ? finish() : goTo(index + 1))}>
             {last ? t('tutorial.finish') : t('tutorial.next')}
           </button>
         </div>

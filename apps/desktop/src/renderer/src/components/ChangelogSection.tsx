@@ -66,6 +66,29 @@ function ChangelogBlocks({ blocks }: { blocks: ChangelogBlock[] }) {
   )
 }
 
+export function CurrentVersionNews() {
+  const t = useT()
+  const entries = useMemo(() => filterChangelogHighlights(parseChangelog(changelogText)), [])
+  const [currentVersion, setCurrentVersion] = useState<string | null>(null)
+  useEffect(() => {
+    let alive = true
+    void window.atlas.app.version().then((result) => {
+      if (alive && result.ok) setCurrentVersion(result.data)
+    }).catch(() => undefined)
+    return () => { alive = false }
+  }, [])
+  const entry = entries.find((item) => item.version === currentVersion) ?? entries[0]
+  if (!entry) return null
+  return (
+    <section className="card-surface flex flex-col gap-2 border-accent p-5" aria-label={t('settings.news.title')} data-current-news>
+      <h3 className="font-serif text-lg">{t('settings.news.title')}{entry.version ? ` — ${entry.version}` : ''}</h3>
+      <p className="text-sm text-muted">{t('settings.news.description')}</p>
+      <p className="font-serif text-base font-medium">{entry.title}</p>
+      <ChangelogBlocks blocks={entry.blocks} />
+    </section>
+  )
+}
+
 export function ChangelogSection() {
   const t = useT()
   const locale = useLocale((s) => s.locale)

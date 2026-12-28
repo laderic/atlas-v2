@@ -11,6 +11,7 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { Tabs } from './Fields'
 import { MentionTextarea, backdropFromPlainText } from './MentionHover'
 import { RepeatedWordsPanel } from './RepeatedWordsPanel'
+import { CardPicker, CardPickerRow } from './CardPicker'
 
 // Diagramação e capa (0.6.17): carregada sob demanda — traz o pdf-lib
 // (medidor de fontes) e não pesa a abertura do editor.
@@ -58,6 +59,7 @@ function ChapterEditor({
   const textRef = useRef<HTMLTextAreaElement | null>(null)
   // Sugestão ao digitar @ ou # dentro do texto (0.4.1, mesmo padrão do CardEditor).
   const [trigger, setTrigger] = useState<TextTrigger | null>(null)
+  const [linkPicker, setLinkPicker] = useState(false)
   const [triggerIndex, setTriggerIndex] = useState(0)
   // Modo foco (0.6.18): dica discreta ao entrar, que some sozinha; e a
   // posição do cursor/rolagem guardada para entrar e sair sem perder o
@@ -171,7 +173,8 @@ function ChapterEditor({
   const knownTags = [...new Set(worldTags.map((t) => t.tag))]
   const triggerTags = trigger?.kind === 'tag' ? knownTags.filter((t) => t.toLowerCase().includes(trigger.query.toLowerCase())).slice(0, 8) : []
   const triggerTagCreate = trigger?.kind === 'tag' && normalizeTag(trigger.query) !== '' && !knownTags.includes(normalizeTag(trigger.query))
-  const triggerCount = trigger?.kind === 'mention' ? triggerCards.length : triggerTags.length + (triggerTagCreate ? 1 : 0)
+  const triggerCardCreate = trigger?.kind === 'mention' && trigger.query.trim() !== '' && !cards.some((c) => c.title.toLowerCase() === trigger.query.trim().toLowerCase() || (c.aliases ?? []).some((a) => a.toLowerCase() === trigger.query.trim().toLowerCase()))
+  const triggerCount = trigger?.kind === 'mention' ? triggerCards.length + (triggerCardCreate ? 1 : 0) : triggerTags.length + (triggerTagCreate ? 1 : 0)
 
   const insertTriggerMention = (target: Card) => {
     if (!trigger) return
@@ -181,6 +184,14 @@ function ChapterEditor({
     onTextChange(next)
     setTrigger(null)
     restoreCursor(trigger.start + target.title.length + 2)
+  }
+
+  const createAndLinkTriggerCard = async () => {
+    if (!trigger || trigger.kind !== 'mention') return
+    const title = trigger.query.trim()
+    if (!title) return
+    const created = await useWorkspace.getState().createCard({ title })
+    insertTriggerMention(created)
   }
 
   const insertTriggerTag = (tag: string) => {
@@ -215,6 +226,7 @@ function ChapterEditor({
       if (trigger.kind === 'mention') {
         const target = triggerCards[triggerIndex]
         if (target) insertTriggerMention(target)
+        else if (triggerCardCreate) void createAndLinkTriggerCard()
       } else {
         if (triggerIndex < triggerTags.length) insertTriggerTag(triggerTags[triggerIndex])
         else if (triggerTagCreate) insertTriggerTag(trigger.query)
@@ -231,7 +243,7 @@ function ChapterEditor({
       )}
       {focus && (
         <button
-          className="absolute right-2 top-2 z-10 rounded px-2 py-1 text-sm text-muted opacity-0 transition-opacity hover:opacity-100 focus:opacity-100"
+          className="absolute right-2 top-2 z-10 rounded px-2 py-1 text-sm text-muted opacity-70 transition-opacity hover:opacity-100 focus:opacity-100"
           title={t('writing.focus.hint')}
           aria-label={t('writing.focus.exit')}
           onMouseDown={(e) => e.preventDefault()}
@@ -261,6 +273,14 @@ function ChapterEditor({
             </span>
             <button
               className="shrink-0 rounded border border-line px-3 py-1.5 text-sm hover:bg-raised"
+              data-link-card-button
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setLinkPicker((v) => !v)}
+            >
+              {t('common.linkCard')}
+            </button>
+            <button
+              className="shrink-0 rounded border border-line px-3 py-1.5 text-sm hover:bg-raised"
               title={t('writing.focus.enterTitle')}
               aria-label={t('writing.focus.enterTitle')}
               onMouseDown={(e) => e.preventDefault()}
@@ -271,6 +291,19 @@ function ChapterEditor({
           </>
         )}
       </div>
+      {!focus && linkPicker && (
+        <div className="rounded-lg border border-line bg-panel p-2">
+          <CardPicker
+            cards={cards}
+            autoFocus
+            dataAttr="writing-link"
+            onPick={(picked) => {
+              setLinkPicker(false)
+              if (picked) insertAtCursor(`@${picked.title} `)
+            }}
+          />
+        </div>
+      )}
       {!focus && (
         <div className="flex items-start gap-3">
           <p className="flex-1 text-sm text-muted">
@@ -347,6 +380,20 @@ function ChapterEditor({
                     </button>
                   </li>
                 ))}
+                {triggerCardCreate && (
+                  <li>
+                    <button
+                      className={`w-full px-3 py-2 text-left text-sm font-medium ${triggerCards.length === triggerIndex ? 'bg-accent text-accent-ink' : 'hover:bg-panel'}`}
+                      data-create-link-card
+                      onMouseDown={(e) => {
+                        e.preventDefault()
+                        void createAndLinkTriggerCard()
+                      }}
+                    >
+                      {t('common.createAndLinkCard', { title: trigger.query.trim() })}
+                    </button>
+                  </li>
+                )}
               </ul>
             ) : (
               <ul>
@@ -495,13 +542,11 @@ function WorldPanel({ worldId, onInsert }: { worldId: string; onInsert: (text: s
         <ul className="flex flex-col gap-1">
           {filteredCards.map((card) => (
             <li key={card.id}>
-              <button
-                className="w-full rounded-lg border border-line bg-raised px-3 py-2 text-left text-sm hover:bg-panel"
+              <CardPickerRow
+                card={card}
                 title={t('writing.panel.insertCard', { title: card.title })}
-                onClick={() => onInsert(`@${card.title} `)}
-              >
-                <span className="block truncate">@{card.title}</span>
-              </button>
+                onPick={() => onInsert(`@${card.title} `)}
+              />
             </li>
           ))}
           {filteredCards.length === 0 && <li className="text-sm text-muted">{t('writing.panel.noCards')}</li>}

@@ -206,13 +206,17 @@ function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'list
   const t = useT()
   const locale = useLocale((s) => s.locale)
   const readOnly = usePlayerMode()
-  const { cards, cardTypes, tags, selectCard, patchCardLocal, ensureMediaItems, media, activeWorldId } = useWorkspace()
-
-  const [query, setQuery] = useState('')
-  // 'todos' | 'sem-tipo' | id do tipo — o mesmo desenho da Lista.
-  const [typeChoice, setTypeChoice] = useState('todos')
-  const [tagFilter, setTagFilter] = useState<string | null>(null)
-  const [statusFilter, setStatusFilter] = useState<CardStatus | null>(null)
+  const {
+    cards, cardTypes, folders, tags, selectCard, patchCardLocal, ensureMediaItems, media, activeWorldId,
+    searchQuery: query, setSearchQuery: setQuery, searchResults, runSearch,
+    typeFilter, setTypeFilter, folderFilter, setFolderFilter, tagFilter, setTagFilter,
+    statusFilter, setStatusFilter, clearCardFilters,
+  } = useWorkspace()
+  // Busca e filtros são os mesmos da Lista (1.0.10, item 10): trocar
+  // de visão não perde nada. 'todos' | 'sem-tipo' | id do tipo.
+  const typeChoice = typeFilter === null ? 'todos' : typeFilter === '' ? 'sem-tipo' : typeFilter
+  const setTypeChoice = (value: string) => setTypeFilter(value === 'todos' ? null : value === 'sem-tipo' ? '' : value)
+  const filtersActive = query.trim() !== '' || typeFilter !== null || folderFilter !== null || tagFilter !== null || statusFilter !== null
   const [sort, setSort] = useState<CardSort>({ key: 'title', direction: 'asc' })
   const [groupFieldKey, setGroupFieldKey] = useState<string | null>(null)
   const [shown, setShown] = useState(CARD_VIEW_PAGE_SIZE)
@@ -268,10 +272,18 @@ function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'list
     void ensureMediaItems(cards.map((c) => c.coverMediaId))
   }, [cards, media, ensureMediaItems])
 
+  // A busca é a mesma da Lista (texto inteiro): roda o FTS também
+  // daqui, para o resultado acompanhar a troca de visão.
+  useEffect(() => {
+    if (!query.trim()) return
+    const timer = window.setTimeout(() => void runSearch(query), 300)
+    return () => window.clearTimeout(timer)
+  }, [query, runSearch])
+
   // Filtro novo volta a paginação para o começo (mundo grande).
   useEffect(() => {
     setShown(CARD_VIEW_PAGE_SIZE)
-  }, [view, query, typeChoice, tagFilter, statusFilter, sort])
+  }, [view, query, typeChoice, folderFilter, tagFilter, statusFilter, sort])
 
   const selectedType = useMemo(
     () => (typeChoice !== 'todos' && typeChoice !== 'sem-tipo' ? cardTypes.find((ct) => ct.id === typeChoice) ?? null : null),
@@ -281,16 +293,18 @@ function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'list
   const cardsById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards])
   const ctx = useMemo(() => ({ types: cardTypes, cardsById }), [cardTypes, cardsById])
 
-  const filtered = useMemo(
-    () =>
-      filterCardsForView(cards, {
-        query,
-        typeId: typeChoice === 'todos' ? undefined : typeChoice === 'sem-tipo' ? null : typeChoice,
-        tag: tagFilter,
-        status: statusFilter,
-      }),
-    [cards, query, typeChoice, tagFilter, statusFilter],
-  )
+  const filtered = useMemo(() => {
+    // Com resultado do FTS (busca da Lista), a base é ele; sem ele,
+    // nome/apelido na hora, como antes.
+    const base = query.trim() && searchResults ? searchResults : cards
+    return filterCardsForView(base, {
+      query: query.trim() && searchResults ? '' : query,
+      typeId: typeFilter === null ? undefined : typeFilter === '' ? null : typeFilter,
+      tag: tagFilter,
+      status: statusFilter,
+      folderId: folderFilter === null ? undefined : folderFilter === '' ? null : folderFilter,
+    })
+  }, [cards, searchResults, query, typeFilter, folderFilter, tagFilter, statusFilter])
 
   const columns = useMemo(() => cardTableColumns(selectedType), [selectedType])
   const sorted = useMemo(
@@ -428,7 +442,7 @@ function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'list
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3" data-card-view={view}>
       {confirmDialog}
-      {/* Filtros: busca nome/apelido, tipo, tag e status — os mesmos nas três visões. */}
+      {/* Filtros compartilhados com a Lista (1.0.10): busca, tipo, pasta, tag e status. */}
       <div className="flex flex-wrap items-center gap-2">
         <input
           className="min-w-52 flex-1 rounded bg-panel px-3 py-2 text-ink outline-none sm:max-w-72"
@@ -478,6 +492,24 @@ function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'list
           <option value="canon">{t('cards.status.canon')}</option>
           <option value="rascunho">{t('cards.status.draft')}</option>
         </select>
+        <select
+          className="rounded bg-panel px-2 py-2 text-sm outline-none"
+          value={folderFilter === null ? 'todas' : folderFilter === '' ? 'sem-pasta' : folderFilter}
+          onChange={(e) => setFolderFilter(e.target.value === 'todas' ? null : e.target.value === 'sem-pasta' ? '' : e.target.value)}
+          aria-label={t('cards.folder.filterAria')}
+          data-card-view-folder
+        >
+          <option value="todas">{t('cards.folder.all')}</option>
+          <option value="sem-pasta">{t('cards.folder.none')}</option>
+          {folders.map((f) => (
+            <option key={f.id} value={f.id}>{f.name}</option>
+          ))}
+        </select>
+        {filtersActive && (
+          <button className="btn btn-ghost btn-sm" data-card-view-clear onClick={clearCardFilters}>
+            {t('cards.view.clearFilters')}
+          </button>
+        )}
         {view === 'quadro' && (
           <>
             <label className="flex items-center gap-2 text-sm text-muted">
@@ -970,6 +1002,22 @@ function BoardColumns({
                       )}
                     </span>
                     {showStatusBadge && <StatusBadge status={card.status} />}
+                    {!readOnly && columns.length > 1 && (
+                      <select
+                        className="shrink-0 rounded bg-raised px-1.5 py-1 text-xs outline-none"
+                        aria-label={t('common.moveTo')}
+                        data-card-move-to={card.id}
+                        value=""
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => { if (e.target.value !== '__stay__') onMoveCard(card, e.target.value) }}
+                      >
+                        <option value="">{t('common.moveTo')}</option>
+                        {columns.filter((c) => c.key !== column.key).map((c) => (
+                          <option key={c.key || '__sem__'} value={c.key}>{columnLabel(c)}</option>
+                        ))}
+                      </select>
+                    )}
                   </article>
                 </li>
               )

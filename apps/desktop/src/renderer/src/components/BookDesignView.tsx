@@ -26,6 +26,7 @@ import { safeCall } from '../lib/safeApi'
 import { useLocale, useT } from '../store/locale'
 import { useUi } from '../store/ui'
 import { ColorField, Tabs } from './Fields'
+import { MediaPickerModal, isStillImage } from './MediaPickerModal'
 
 /**
  * Diagramação e capa do livro (0.6.17, desktop): prévia fiel ao PDF —
@@ -250,99 +251,7 @@ function BarcodePreview({
   )
 }
 
-/* ---------------- seletor de imagem (biblioteca + importar) ---------------- */
-
 type PickerTarget = 'cover' | 'back' | 'chapter'
-
-function ImagePicker({
-  title,
-  items,
-  loading,
-  onPick,
-  onImport,
-  onClose,
-}: {
-  title: string
-  items: MediaItem[]
-  loading: boolean
-  onPick: (item: MediaItem) => void
-  onImport: (file: File) => void
-  onClose: () => void
-}) {
-  const t = useT()
-  const [query, setQuery] = useState('')
-  const fileRef = useRef<HTMLInputElement>(null)
-  const images = items.filter((item) => !isVideoMedia(item) && !isPdfMedia(item))
-  const q = query.trim().toLowerCase()
-  const shown = q === '' ? images : images.filter((item) => item.name.toLowerCase().includes(q))
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label={title} onPointerDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl bg-panel p-4 shadow-xl">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="font-serif text-xl">{title}</h2>
-          <button className={buttonClass} onClick={onClose}>
-            {t('common.close')}
-          </button>
-        </div>
-        <div className="mt-3 flex gap-2">
-          <input
-            className={`${inputClass} min-w-0 flex-1`}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('media.searchPlaceholder')}
-            aria-label={t('media.searchAria')}
-          />
-          <button className="shrink-0 rounded bg-accent px-3 py-1.5 text-sm font-medium text-accent-ink" onClick={() => fileRef.current?.click()}>
-            {t('writing.design.importImage')}
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            aria-label={t('writing.design.importImage')}
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              e.target.value = ''
-              if (file) onImport(file)
-            }}
-          />
-        </div>
-        <div className="mt-3 min-h-0 flex-1 overflow-auto">
-          {loading ? (
-            <p className="text-sm text-muted">{t('common.loading')}</p>
-          ) : shown.length === 0 ? (
-            <p className="text-sm text-muted">{images.length === 0 ? t('media.empty') : t('media.emptyFilter')}</p>
-          ) : (
-            <ul className="grid grid-cols-4 gap-2 sm:grid-cols-5">
-              {shown.map((item) => (
-                <li key={item.id}>
-                  <button
-                    className="group block w-full overflow-hidden rounded-lg border border-line bg-raised text-left hover:border-accent"
-                    title={item.name}
-                    onClick={() => onPick(item)}
-                  >
-                    <img src={mediaUrl(item.filePath)} alt={item.name} className="aspect-square w-full object-cover" loading="lazy" draggable={false} />
-                    <span className="block truncate px-1.5 py-1 text-xs text-muted group-hover:text-ink">{item.name}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-    </div>
-  )
-}
 
 /** Tamanho natural de uma imagem da biblioteca (para a proporção real). */
 function naturalSize(item: MediaItem): Promise<{ width: number; height: number }> {
@@ -446,14 +355,12 @@ export function BookDesignView({
   // editor não volta para a lista do pai, então a prop pode estar velha.
   const [chapters, setChapters] = useState<Chapter[]>(chaptersProp)
   const [imagesByChapter, setImagesByChapter] = useState<Record<string, ChapterImage[]>>({})
-  const [mediaItems, setMediaItems] = useState<MediaItem[]>([])
   const [mediaById, setMediaById] = useState<Record<string, MediaItem>>({})
   const [measure, setMeasure] = useState<TextMeasurer | null>(null)
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState<'miolo' | 'capa'>('miolo')
   const [scale, setScale] = useState(2.2) // px por mm
   const [picker, setPicker] = useState<PickerTarget | null>(null)
-  const [pickerLoading, setPickerLoading] = useState(false)
   const [imageChapterId, setImageChapterId] = useState<string>('')
   const [selectedImageId, setSelectedImageId] = useState<string | null>(null)
   const [captionDraft, setCaptionDraft] = useState('')
@@ -502,7 +409,6 @@ export function BookDesignView({
         setMeasure(() => measurer)
         setChapters(freshChapters)
         setImagesByChapter(images)
-        setMediaItems(media)
         const byId: Record<string, MediaItem> = {}
         for (const item of media) byId[item.id] = item
         setMediaById(byId)
@@ -906,26 +812,9 @@ export function BookDesignView({
 
   const rememberMedia = useCallback((item: MediaItem) => {
     setMediaById((prev) => ({ ...prev, [item.id]: item }))
-    setMediaItems((prev) => (prev.some((m) => m.id === item.id) ? prev : [item, ...prev]))
   }, [])
 
-  const openPicker = async (target: PickerTarget) => {
-    setPicker(target)
-    setPickerLoading(true)
-    try {
-      const media = await safeCall(t('writing.design.loadError'), () => window.atlas.media.list(worldId))
-      setMediaItems(media)
-      setMediaById((prev) => {
-        const next = { ...prev }
-        for (const item of media) next[item.id] = item
-        return next
-      })
-    } catch {
-      // Toast já mostrado; a grade mostra o que já tinha.
-    } finally {
-      setPickerLoading(false)
-    }
-  }
+  const openPicker = (target: PickerTarget) => setPicker(target)
 
   const setCoverArt = async (target: 'cover' | 'back', mediaId: string | null) => {
     if (target === 'cover') setCoverMediaId(mediaId)
@@ -1505,7 +1394,7 @@ export function BookDesignView({
           <p className="rounded-lg border border-dashed border-line px-2.5 py-2 text-sm text-muted">{t('writing.design.noImage')}</p>
         )}
         <div className="flex flex-wrap gap-1.5">
-          <button className={buttonClass} onClick={() => void openPicker(target)}>
+          <button className={buttonClass} onClick={() => openPicker(target)}>
             {t('writing.design.chooseImage')}
           </button>
           <button
@@ -1915,7 +1804,7 @@ export function BookDesignView({
                     ))}
                   </select>
                 </Field>
-                <button className="rounded bg-accent px-3 py-2 text-sm font-medium text-accent-ink" onClick={() => void openPicker('chapter')}>
+                <button className="rounded bg-accent px-3 py-2 text-sm font-medium text-accent-ink" onClick={() => openPicker('chapter')}>
                   {t('writing.design.addImage')}
                 </button>
                 <p className="text-xs text-muted">{t('writing.design.imageHint')}</p>
@@ -1982,7 +1871,7 @@ export function BookDesignView({
       />
 
       {picker && (
-        <ImagePicker
+        <MediaPickerModal
           title={
             picker === 'cover'
               ? t('writing.design.coverArt')
@@ -1990,10 +1879,12 @@ export function BookDesignView({
                 ? t('writing.design.backArt')
                 : t('writing.design.addImage')
           }
-          items={mediaItems}
-          loading={pickerLoading}
-          onPick={(item) => void pickImage(picker, item)}
-          onImport={(file) => void importImage(picker, file)}
+          currentId={picker === 'cover' ? coverMediaId : picker === 'back' ? backMediaId : null}
+          pickable={isStillImage}
+          onPick={(item) => {
+            if (item) void pickImage(picker, item)
+            else setPicker(null)
+          }}
           onClose={() => setPicker(null)}
         />
       )}

@@ -16,6 +16,7 @@ import { MediaPickerModal } from './MediaPickerModal'
 import { RepeatedWordsPanel } from './RepeatedWordsPanel'
 import { MentionLink, MentionTextarea } from './MentionHover'
 import { PrintSheet } from './PrintSheet'
+import { CardPicker, CardPickerField } from './CardPicker'
 
 /**
  * Editor de card — Fase 1.
@@ -50,7 +51,6 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
   const [mentions, setMentions] = useState<Card[]>([])
   const [backlinks, setBacklinks] = useState<Card[]>([])
   const [mentionPicker, setMentionPicker] = useState(false)
-  const [mentionQuery, setMentionQuery] = useState('')
   const [newTag, setNewTag] = useState('')
   const [newFolderName, setNewFolderName] = useState('')
   // Sugestão ao digitar @ ou # dentro do texto (0.2.1).
@@ -256,7 +256,6 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
   const addMentionTo = async (target: Card) => {
     stageContent(addMention(doc, target.id, target.title))
     setMentionPicker(false)
-    setMentionQuery('')
     await loadLinks()
   }
 
@@ -265,7 +264,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
     await loadLinks()
   }
 
-  const otherCards = cards.filter((c) => c.id !== card.id && matchesCardQuery(c, mentionQuery))
+  const otherCardsAll = cards.filter((c) => c.id !== card.id)
 
   /* ---- sugestão ao digitar @ (card) ou # (tag) dentro do texto ---- */
 
@@ -275,7 +274,10 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
   const knownTags = [...new Set([...worldTags.map((t) => t.tag), ...tags])]
   const triggerTags = trigger?.kind === 'tag' ? knownTags.filter((t) => t.toLowerCase().includes(trigger.query.toLowerCase())).slice(0, 8) : []
   const triggerTagCreate = trigger?.kind === 'tag' && normalizeTag(trigger.query) !== '' && !knownTags.includes(normalizeTag(trigger.query))
-  const triggerCount = trigger?.kind === 'mention' ? triggerCards.length : triggerTags.length + (triggerTagCreate ? 1 : 0)
+  // Criar card novo a partir do @ (1.0.13, item 24): só quando o nome
+  // digitado ainda não é título nem apelido de card existente.
+  const triggerCardCreate = trigger?.kind === 'mention' && trigger.query.trim() !== '' && !cards.some((c) => c.title.toLowerCase() === trigger.query.trim().toLowerCase() || (c.aliases ?? []).some((a) => a.toLowerCase() === trigger.query.trim().toLowerCase()))
+  const triggerCount = trigger?.kind === 'mention' ? triggerCards.length + (triggerCardCreate ? 1 : 0) : triggerTags.length + (triggerTagCreate ? 1 : 0)
 
   const restoreCursor = (pos: number) => {
     requestAnimationFrame(() => {
@@ -306,6 +308,14 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
     setTrigger(null)
     restoreCursor(pos)
     await loadLinks()
+  }
+
+  const createAndLinkTriggerCard = async () => {
+    if (!trigger || trigger.kind !== 'mention') return
+    const title = trigger.query.trim()
+    if (!title) return
+    const created = await useWorkspace.getState().createCard({ title })
+    await insertTriggerMention(created)
   }
 
   const insertTriggerTag = (tag: string) => {
@@ -383,6 +393,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
       if (trigger.kind === 'mention') {
         const target = triggerCards[triggerIndex]
         if (target) void insertTriggerMention(target)
+        else if (triggerCardCreate) void createAndLinkTriggerCard()
       } else {
         if (triggerIndex < triggerTags.length) insertTriggerTag(triggerTags[triggerIndex])
         else if (triggerTagCreate) insertTriggerTag(trigger.query)
@@ -665,20 +676,14 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
                     onChange={(e) => onPropertyChange(field.key, e.target.value === '' ? undefined : Number(e.target.value))}
                   />
                 ) : field.kind === 'card' ? (
-                  <select
-                    className="rounded bg-panel px-3 py-2 outline-none"
-                    value={typeof properties[field.key] === 'string' ? String(properties[field.key]) : ''}
-                    onChange={(e) => onPropertyChange(field.key, e.target.value || undefined)}
-                  >
-                    <option value="">—</option>
-                    {cards
-                      .filter((c) => c.id !== card.id)
-                      .map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.title}
-                        </option>
-                      ))}
-                  </select>
+                  <CardPickerField
+                    cards={cards.filter((c) => c.id !== card.id)}
+                    value={typeof properties[field.key] === 'string' ? String(properties[field.key]) : null}
+                    noneLabel="—"
+                    ariaLabel={field.label}
+                    dataAttr={`field-${field.key}`}
+                    onPick={(picked) => onPropertyChange(field.key, picked?.id)}
+                  />
                 ) : field.kind === 'chips' ? (
                   <input
                     className="rounded bg-panel px-3 py-2 outline-none"
@@ -848,6 +853,20 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
                     </button>
                   </li>
                 ))}
+                {triggerCardCreate && (
+                  <li>
+                    <button
+                      className={`w-full px-3 py-2 text-left text-sm font-medium ${triggerCards.length === triggerIndex ? 'bg-accent text-accent-ink' : 'hover:bg-panel'}`}
+                      data-create-link-card
+                      onMouseDown={(e) => {
+                        e.preventDefault()
+                        void createAndLinkTriggerCard()
+                      }}
+                    >
+                      {t('common.createAndLinkCard', { title: trigger.query.trim() })}
+                    </button>
+                  </li>
+                )}
               </ul>
             ) : (
               <ul>
@@ -1000,31 +1019,22 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
             </span>
           ))}
           {!readOnly && (
-            <button className="rounded-full border border-line px-3 py-1 text-sm" onClick={() => setMentionPicker((v) => !v)}>
+            <button className="rounded-full border border-line px-3 py-1 text-sm" data-link-card-button onClick={() => setMentionPicker((v) => !v)}>
               {t('cardeditor.addMention')}
             </button>
           )}
         </div>
         {!readOnly && mentionPicker && (
-          <div className="mt-2 rounded-lg border border-line bg-panel p-2">
-            <input
-              className="w-full rounded bg-raised px-3 py-2 text-sm outline-none"
-              value={mentionQuery}
-              onChange={(e) => setMentionQuery(e.target.value)}
+          <div className="mt-2">
+            <CardPicker
+              cards={otherCardsAll}
               placeholder={t('cardeditor.mentionSearchPlaceholder')}
-              aria-label={t('cardeditor.mentionSearchAria')}
+              ariaLabel={t('cardeditor.mentionSearchAria')}
+              limit={8}
               autoFocus
+              dataAttr="mention"
+              onPick={(picked) => { if (picked) void addMentionTo(picked) }}
             />
-            <ul className="mt-1 max-h-40 overflow-auto">
-              {otherCards.slice(0, 8).map((c) => (
-                <li key={c.id}>
-                  <button className="w-full rounded px-3 py-2 text-left text-sm hover:bg-raised" onClick={() => void addMentionTo(c)}>
-                    {c.title}
-                  </button>
-                </li>
-              ))}
-              {otherCards.length === 0 && <li className="px-3 py-2 text-sm text-muted">{t('cardeditor.mentionNone')}</li>}
-            </ul>
           </div>
         )}
       </div>
@@ -1076,27 +1086,19 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
           )}
         </div>
         {!readOnly && inventoryPickerOpen && (
-          <div className="mt-2 rounded-lg border border-line bg-panel p-2">
+          <div className="mt-2">
             {candidates.length === 0 ? (
-              <p className="px-3 py-2 text-sm text-muted">
-                {t('cardeditor.noItemsAvailable')}
-              </p>
+              <p className="rounded-lg border border-line bg-panel px-3 py-2 text-sm text-muted">{t('cardeditor.noItemsAvailable')}</p>
             ) : (
-              <ul className="max-h-40 overflow-auto">
-                {candidates.map((c) => (
-                  <li key={c.id}>
-                    <button
-                      className="w-full rounded px-3 py-2 text-left text-sm hover:bg-raised"
-                      onClick={() => {
-                        setInventory([...inventory, c.id])
-                        setInventoryPickerOpen(false)
-                      }}
-                    >
-                      {c.title}
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <CardPicker
+                cards={candidates}
+                dataAttr="inventory"
+                onPick={(picked) => {
+                  if (!picked) return
+                  setInventory([...inventory, picked.id])
+                  setInventoryPickerOpen(false)
+                }}
+              />
             )}
           </div>
         )}

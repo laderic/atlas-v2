@@ -4,6 +4,7 @@ import { safeCall } from '../lib/safeApi'
 import { useLocale, useT } from '../store/locale'
 import { useWorkspace } from '../store/workspace'
 import { ConfirmDialog } from './ConfirmDialog'
+import { CardPickerField } from './CardPicker'
 
 /**
  * Eventos (Fase 3, 0.4.0): quests da campanha (ativa / concluída / falhada,
@@ -258,21 +259,15 @@ export function QuestsView({ worldId, onOpenCard }: { worldId: string; onOpenCar
                     {(questCards[selectedQuest.id] ?? []).length === 0 && <span className="text-sm text-muted">{t('quests.cards.empty')}</span>}
                   </div>
                   <div className="mt-2 flex gap-2">
-                    <select
-                      className="min-w-0 flex-1 rounded bg-raised px-3 py-2 text-sm outline-none"
-                      value={linkCardId}
-                      onChange={(e) => setLinkCardId(e.target.value)}
-                      aria-label={t('quests.cards.selectAria')}
-                    >
-                      <option value="">{t('quests.cards.linkPlaceholder')}</option>
-                      {cards
-                        .filter((c) => !(questCards[selectedQuest.id] ?? []).includes(c.id))
-                        .map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.title}
-                          </option>
-                        ))}
-                    </select>
+                    <CardPickerField
+                      cards={cards.filter((c) => !(questCards[selectedQuest.id] ?? []).includes(c.id))}
+                      value={linkCardId || null}
+                      noneLabel={t('quests.cards.linkPlaceholder')}
+                      ariaLabel={t('quests.cards.selectAria')}
+                      dataAttr="quest"
+                      className="flex min-w-0 flex-1 items-center gap-2 rounded bg-raised px-3 py-2 text-left text-sm outline-none"
+                      onPick={(picked) => setLinkCardId(picked?.id ?? '')}
+                    />
                     <button
                       className="rounded border border-line px-3 py-2 text-sm disabled:opacity-40"
                       disabled={linkCardId === ''}

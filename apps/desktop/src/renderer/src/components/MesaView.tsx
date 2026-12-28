@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CombatState, Combatant, GameTableTab, QuickMonster } from '@atlas/core'
-import { GAME_TABLE_TABS, matchesCardQuery } from '@atlas/core/browser'
+import { GAME_TABLE_TABS } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
 import { useDice } from '../store/dice'
 import { useT } from '../store/locale'
@@ -12,6 +12,7 @@ import { Tabs } from './Fields'
 import { DiceView } from './DiceSystem'
 import { LoadingState } from './LoadingState'
 import { QuestsView } from './QuestsView'
+import { CardPicker } from './CardPicker'
 
 /**
  * Mesa de RPG (0.6.46, pedido do laderic: ferramentas de mesa numa aba
@@ -86,7 +87,6 @@ function CombatPanel({ worldId }: { worldId: string }) {
   const [bonus, setBonus] = useState('0')
   const [hp, setHp] = useState('10')
   const [condition, setCondition] = useState('')
-  const [cardSearch, setCardSearch] = useState('')
 
   useEffect(() => {
     let alive = true
@@ -120,9 +120,6 @@ function CombatPanel({ worldId }: { worldId: string }) {
   if (!state) return <LoadingState label={t('mesa.combat.title')} lines={4} />
 
   const current = state.combatants.find((c) => c.id === state.currentCombatantId) ?? null
-  const matchingCards = cards
-    .filter((c) => matchesCardQuery(c, cardSearch))
-    .slice(0, 8)
 
   const addManual = async () => {
     if (!name.trim()) return
@@ -235,30 +232,21 @@ function CombatPanel({ worldId }: { worldId: string }) {
 
         <section className="card-surface flex flex-col gap-3 p-5" aria-label={t('mesa.combat.addFromCard')}>
           <h3 className="font-serif text-lg">{t('mesa.combat.addFromCard')}</h3>
-          <input
-            className="input"
-            value={cardSearch}
-            onChange={(e) => setCardSearch(e.target.value)}
-            placeholder={t('mesa.combat.cardSearch')}
-            aria-label={t('mesa.combat.cardSearch')}
-          />
-          {matchingCards.length === 0 ? (
+          {cards.length === 0 ? (
             <p className="text-sm text-muted">{t('mesa.combat.noCards')}</p>
           ) : (
-            <div className="flex flex-col gap-1">
-              {matchingCards.map((card) => (
-                <button
-                  key={card.id}
-                  className="rounded px-3 py-2 text-left text-sm hover:bg-raised"
-                  onClick={async () => {
-                    const next = await run(() => window.atlas.mesa.addCombatantFromCard(worldId, card.id))
-                    if (next) useUi.getState().showToast(t('mesa.combat.addedToast', { name: card.title }))
-                  }}
-                >
-                  {card.title}
-                </button>
-              ))}
-            </div>
+            <CardPicker
+              cards={cards}
+              placeholder={t('mesa.combat.cardSearch')}
+              ariaLabel={t('mesa.combat.cardSearch')}
+              limit={8}
+              dataAttr="mesa-combat"
+              onPick={async (picked) => {
+                if (!picked) return
+                const next = await run(() => window.atlas.mesa.addCombatantFromCard(worldId, picked.id))
+                if (next) useUi.getState().showToast(t('mesa.combat.addedToast', { name: picked.title }))
+              }}
+            />
           )}
         </section>
       </div>

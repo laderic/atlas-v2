@@ -36,6 +36,7 @@ export function CardList({ hideCreateButton = false }: { hideCreateButton?: bool
     setTagFilter,
     statusFilter,
     setStatusFilter,
+    clearCardFilters,
     selectedCardId,
     selectCard,
     patchCardLocal,
@@ -253,6 +254,7 @@ export function CardList({ hideCreateButton = false }: { hideCreateButton?: bool
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder={t('cards.search.placeholder')}
           aria-label={t('cards.search.aria')}
+          data-card-list-search
         />
         {!hideCreateButton && <CreateCardButton folderId={folderFilter || undefined} />}
         {!readOnly && (
@@ -333,6 +335,7 @@ export function CardList({ hideCreateButton = false }: { hideCreateButton?: bool
         </select>
         <select
           className="rounded bg-panel px-2 py-1.5 text-sm outline-none"
+          data-card-list-status
           value={statusFilter ?? 'todos'}
           onChange={(e) => setStatusFilter(e.target.value === 'todos' ? null : (e.target.value as 'canon' | 'rascunho'))}
           aria-label={t('cards.status.filterAria')}
@@ -342,6 +345,15 @@ export function CardList({ hideCreateButton = false }: { hideCreateButton?: bool
           <option value="rascunho">{t('cards.status.draft')}</option>
         </select>
       </div>
+
+      {filtering && (
+        <div className="flex items-center gap-2 text-xs text-muted">
+          <span>{t('cards.view.filtersKept')}</span>
+          <button className="btn btn-ghost btn-sm" data-card-list-clear onClick={clearCardFilters}>
+            {t('cards.view.clearFilters')}
+          </button>
+        </div>
+      )}
 
       {filtering ? (
         <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto pr-1">
