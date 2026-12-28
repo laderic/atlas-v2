@@ -393,6 +393,24 @@ export default function App() {
         }
       >
         <MiniPomodoro onOpenSection={openSection} />
+        {activeWorld && !focusMode && !playerMode && (
+          <label className="flex min-w-0 items-center gap-2">
+            <span className="hidden text-sm text-muted sm:inline">{t('home.worldLabel')}</span>
+            <select
+              id="world-select"
+              aria-label={t('home.worldLabel')}
+              className="max-w-[220px] truncate rounded bg-raised px-3 py-1.5 text-sm outline-none"
+              value={activeWorld.id}
+              onChange={(e) => setActiveWorld(e.target.value)}
+            >
+              {worlds.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <span className="min-w-0 flex-1" />
         {activeWorld && !focusMode && !playerMode && (
           <button
@@ -424,33 +442,12 @@ export default function App() {
         </div>
       )}
       <main key={playerEpoch} className={focusMode ? 'flex min-w-0 flex-1 flex-col overflow-hidden' : 'flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-6'}>
-        {section === 'cards' && activeWorld && (
-          <div className="flex items-center gap-2">
-            <label className="text-sm text-muted" htmlFor="world-select">
-              {t('home.worldLabel')}
-            </label>
-            <select
-              id="world-select"
-              className="rounded bg-panel px-3 py-2 text-sm outline-none"
-              value={activeWorld.id}
-              onChange={(e) => setActiveWorld(e.target.value)}
-            >
-              {worlds.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
         {activeWorld ? (
           <>
-            {/* O banner do mundo não aparece na Biblioteca (0.2.6): ele
-                ocupava ~180px e empurrava a linha da grade para baixo, de
-                modo que a prévia da mídia selecionada não cabia na altura
-                da janela e ficava cortada. Sem ele, a grade e a prévia
-                ganham esse espaço. */}
-            {section !== 'cards' && section !== 'biblioteca' && section !== 'documentos' && section !== 'mesa' && section !== 'estatisticas' && section !== 'revisao' && section !== 'idiomas' && (
+            {/* Banner só na home do mundo (0.6.60): ele ocupava ~180px
+                em 13 telas. Nas outras, o nome do mundo fica no seletor
+                fixo da barra do topo. */}
+            {section === 'mundos' && !selectedCard && (
               <div className={focusMode ? 'hidden' : 'contents'}>
                 <WorldBanner world={activeWorld} />
               </div>
