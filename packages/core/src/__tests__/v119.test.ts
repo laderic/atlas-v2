@@ -146,9 +146,9 @@ describe('1.0.19 — Fase 4 item 22: registro único das tabelas', () => {
   })
 
   it('versão 1.0.19 nos campos do app', () => {
-    expect(JSON.parse(read('package.json')).version).toBe('1.0.22')
+    expect(JSON.parse(read('package.json')).version).toBe('1.0.23')
     const lock = JSON.parse(read('package-lock.json'))
-    expect(lock.version).toBe('1.0.22')
-    expect(lock.packages[''].version).toBe('1.0.22')
+    expect(lock.version).toBe('1.0.23')
+    expect(lock.packages[''].version).toBe('1.0.23')
   })
 })
