@@ -18,6 +18,7 @@ import { useT } from '../store/locale'
 import { usePlayerMode } from '../store/player'
 import { useWorkspace } from '../store/workspace'
 import { useAutoLinkIndex } from '../store/autoLink'
+import { useCardRename } from './RenameCard'
 
 /**
  * Menção em linha com cartãozinho no hover (0.6.31, pedido do laderic
@@ -55,23 +56,39 @@ function popupPosition(rect: DOMRect, tall: boolean): { left: number; top: numbe
 function QuickEdit({ card }: { card: Card }) {
   const t = useT()
   const patchCardLocal = useWorkspace((s) => s.patchCardLocal)
-  const { stage } = useCardAutosave(card.id)
+  const { stage, flush } = useCardAutosave(card.id)
   const [title, setTitle] = useState(card.title)
+  const [savedTitle, setSavedTitle] = useState(card.title)
+  const rename = useCardRename({
+    cardId: card.id,
+    worldId: card.worldId,
+    flush,
+    onRenamed: (renamed) => {
+      setTitle(renamed.title)
+      setSavedTitle(renamed.title)
+      patchCardLocal(renamed.id, renamed)
+    },
+    onCancel: () => setTitle(savedTitle),
+  })
   const [text, setText] = useState(() => docText(card.content))
   return (
     <div className="flex flex-col gap-2">
       <input
         className="rounded bg-raised px-2.5 py-1.5 font-serif text-base text-ink outline-none"
         value={title}
+        data-quick-title
         aria-label={t('mention.editTitleAria')}
-        onChange={(e) => {
-          setTitle(e.target.value)
-          if (e.target.value.trim()) {
-            stage({ title: e.target.value })
-            patchCardLocal(card.id, { title: e.target.value })
-          }
+        onChange={(e) => setTitle(e.target.value)}
+        onBlur={() => {
+          if (title.trim() && title.trim() !== savedTitle) rename.requestRename(title)
+          else setTitle(savedTitle)
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur()
+          if (e.key === 'Escape') setTitle(savedTitle)
         }}
       />
+      {rename.dialog}
       <textarea
         className="min-h-28 resize-y rounded bg-raised px-2.5 py-2 font-serif text-sm leading-relaxed text-ink outline-none"
         value={text}

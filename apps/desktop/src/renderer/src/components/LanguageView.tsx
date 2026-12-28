@@ -8,6 +8,7 @@ import { usePlayerMode } from '../store/player'
 import { useWorkspace } from '../store/workspace'
 import { LoadingState } from './LoadingState'
 import { SymbolEditorModal } from './SymbolEditorModal'
+import { ScriptRenderButton } from './ScriptRenderModal'
 import { CardPickerField } from './CardPicker'
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
@@ -248,6 +249,9 @@ export function LanguageView({ worldId }: { worldId: string }) {
                       })}
                     </p>
                   )}
+                  <div className="mt-3">
+                    <ScriptRenderButton worldId={worldId} text={phrase} />
+                  </div>
                   <div className="mt-4 border-t border-line pt-3">
                     <div className="flex items-center gap-3">
                       <h4 className="font-serif">{t('language.names')}</h4>

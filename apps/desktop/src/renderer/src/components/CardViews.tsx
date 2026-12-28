@@ -30,6 +30,7 @@ import { usePlayerMode } from '../store/player'
 import { useWorkspace } from '../store/workspace'
 import { useConfirm } from './ConfirmDialog'
 import { CreateCardButton } from './CreateCardButton'
+import { GuidedBuildersButton } from './GuidedBuilders'
 import { TagsView } from './TagsView'
 import { Tabs } from './Fields'
 import { VirtualGrid } from './VirtualList'
@@ -135,6 +136,7 @@ export function CardsSection({ children, selectedTag, openTagsSignal }: { childr
           }))}
         />
         <span className="flex-1" />
+        <GuidedBuildersButton />
         <CreateCardButton />
       </div>
       {effective === 'lista' ? (

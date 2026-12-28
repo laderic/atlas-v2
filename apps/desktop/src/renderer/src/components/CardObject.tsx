@@ -1,5 +1,6 @@
 import type { CardSummary, CardType, MediaItem } from '@atlas/core'
-import { cardBaseImagePath } from '@atlas/core/browser'
+import { cardBaseImagePath, cardDecorOf, decorStickerPath } from '@atlas/core/browser'
+import { decorStyle } from '../lib/cardDecorStyle'
 import { isVideoMedia, mediaUrl, thumbUrl } from '../lib/media'
 import { useT } from '../store/locale'
 import { TypeFallback } from '../lib/typeGlyphs'
@@ -34,13 +35,26 @@ export function CardObject({
   layout?: 'row' | 'grid'
 }) {
   const t = useT()
+  const decor = cardDecorOf(card.properties)
+  const sticker = decorStickerPath(decor.sticker)
   const initial = card.title.trim().charAt(0).toUpperCase() || '?'
   return (
     <article
-      className={`card-surface flex flex-col overflow-hidden text-left ${
+      className={`card-surface relative flex flex-col overflow-hidden text-left ${
         layout === 'grid' ? '' : 'w-full'
       } ${selected ? 'ring-2 ring-accent' : ''}`}
+      style={decorStyle(decor)}
+      data-card-decor={decor.frame !== 'none' || decor.background !== 'none' || sticker ? '' : undefined}
     >
+      {sticker && (
+        <img
+          src={sticker}
+          alt=""
+          aria-hidden
+          data-card-sticker
+          className="pointer-events-none absolute right-1 top-1 h-8 w-8 object-contain opacity-90"
+        />
+      )}
       <div className="flex min-w-0 flex-1 items-stretch gap-3 p-3">
         {cover ? (
           isVideoMedia(cover) ? (

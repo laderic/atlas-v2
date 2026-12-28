@@ -14,6 +14,7 @@ import { FormatToolbar } from './FormatToolbar'
 import { RepeatedWordsPanel } from './RepeatedWordsPanel'
 import { CardPickerRow } from './CardPicker'
 import { FindReplaceBar } from './FindReplaceBar'
+import { ScriptRenderButton } from './ScriptRenderModal'
 import { FontSizeControl } from './FontSizeControl'
 import { useScreenFontSize } from '../store/fontSize'
 import { useLastOpened } from '../store/lastOpened'
@@ -303,6 +304,7 @@ function ChapterEditor({
             >
               {t('find.open')}
             </button>
+            <ScriptRenderButton worldId={worldId} text={text} />
             {!readOnly && <FormatToolbar editorRef={textRef} text={text} selection={textSelection} />}
             <FontSizeControl screen="chapter" />
           </>

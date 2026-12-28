@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { useT } from '../store/locale'
+import { characterTemplates, docFromText, type CharacterTemplate } from '@atlas/core/browser'
+import { useLocale, useT } from '../store/locale'
 import { usePlayerMode } from '../store/player'
 import { useWorkspace } from '../store/workspace'
 import { TypePicker } from './TypePicker'
@@ -26,9 +27,22 @@ export function CreateCardButton({
   label?: string
 }) {
   const t = useT()
+  const locale = useLocale((s) => s.locale)
   const readOnly = usePlayerMode()
   const { cardTypes, createCard, selectCard } = useWorkspace()
   const [showTypePicker, setShowTypePicker] = useState(false)
+  const [templateTypeId, setTemplateTypeId] = useState<string | null>(null)
+
+  const createWithTemplate = async (typeId: string, template: CharacterTemplate) => {
+    setTemplateTypeId(null)
+    const card = await createCard({ title: t('cards.newCardTitle'), typeId, folderId })
+    if (template.contentText) {
+      await window.atlas.cards.update(card.id, { content: docFromText(template.contentText) })
+      const worldId = useWorkspace.getState().activeWorldId
+      if (worldId) await useWorkspace.getState().loadWorldData(worldId)
+    }
+    selectCard(card.id)
+  }
 
   if (readOnly) return null
 
@@ -43,10 +57,57 @@ export function CreateCardButton({
           onClose={() => setShowTypePicker(false)}
           onPick={async (typeId) => {
             setShowTypePicker(false)
+            // Personagem (1.0.36): ao lado do simples, modelos mais
+            // profundos — segundo passo só para esse tipo.
+            const type = cardTypes.find((candidate) => candidate.id === typeId)
+            if (type?.icon === 'user' && typeId) {
+              setTemplateTypeId(typeId)
+              return
+            }
             const card = await createCard({ title: t('cards.newCardTitle'), typeId: typeId ?? undefined, folderId })
             selectCard(card.id)
           }}
         />
+      )}
+      {templateTypeId && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('chartemplate.title')}
+          data-char-template-modal
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setTemplateTypeId(null)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setTemplateTypeId(null)
+          }}
+        >
+          <div className="max-h-[90vh] w-full max-w-lg overflow-auto rounded-xl border border-line bg-panel p-5 shadow-xl">
+            <div className="mb-2 flex items-center justify-between">
+              <h2 className="font-serif text-xl">{t('chartemplate.title')}</h2>
+              <button className="rounded px-2 py-1 text-muted hover:text-ink" onClick={() => setTemplateTypeId(null)} aria-label={t('common.close')}>
+                ×
+              </button>
+            </div>
+            <p className="text-sm text-muted">{t('chartemplate.intro')}</p>
+            <div className="mt-4 flex flex-col gap-2">
+              {characterTemplates(locale).map((template) => (
+                <button
+                  key={template.id}
+                  className="rounded-xl border border-line bg-raised px-4 py-3 text-left hover:border-accent"
+                  data-char-template={template.id}
+                  onClick={() => void createWithTemplate(templateTypeId, template)}
+                >
+                  <span className="font-serif text-lg">
+                    {template.icon} {template.title}
+                  </span>
+                  <span className="mt-0.5 block text-sm text-muted">{template.description}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
     </>
   )

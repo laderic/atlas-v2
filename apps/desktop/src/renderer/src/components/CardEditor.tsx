@@ -22,6 +22,11 @@ import { CardPicker, CardPickerField } from './CardPicker'
 import { FindReplaceBar } from './FindReplaceBar'
 import { FontSizeControl } from './FontSizeControl'
 import { useScreenFontSize } from '../store/fontSize'
+import { useCardRename } from './RenameCard'
+import { ScriptRenderButton } from './ScriptRenderModal'
+import { CardDecorButton } from './CardDecorPicker'
+import { cardDecorOf, decorStickerPath, hasDecor } from '@atlas/core/browser'
+import { decorStyle } from '../lib/cardDecorStyle'
 
 /**
  * Editor de card — Fase 1.
@@ -49,6 +54,22 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
   const [textSelection, setTextSelection] = useState({ start: 0, end: 0 })
 
   const [title, setTitle] = useState(card.title)
+  // Título gravado (1.0.32): editar o campo não salva direto — sair
+  // do campo pede a confirmação do renomear propagando.
+  const [savedTitle, setSavedTitle] = useState(card.title)
+  const rename = useCardRename({
+    cardId: card.id,
+    worldId: card.worldId,
+    flush,
+    onRenamed: (renamed) => {
+      setTitle(renamed.title)
+      setSavedTitle(renamed.title)
+      setAliasesText(formatAliases(renamed.aliases))
+      setDoc(renamed.content)
+      patchCardLocal(renamed.id, renamed)
+    },
+    onCancel: () => setTitle(savedTitle),
+  })
   // Apelidos (0.6.48): texto do campo como foi digitado; o que salva
   // é a lista limpa (separada por vírgula).
   const [aliasesText, setAliasesText] = useState(() => formatAliases(card.aliases))
@@ -160,6 +181,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
 
   useEffect(() => {
     setTitle(card.title)
+    setSavedTitle(card.title)
     setAliasesText(formatAliases(card.aliases))
     setDoc(card.content)
     setProperties(card.properties)
@@ -473,13 +495,42 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
     setTagSuggestIndex(0)
   }
 
+  const decor = cardDecorOf(properties)
+  const decorSticker = decorStickerPath(decor.sticker)
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto pr-1">
+    <div
+      className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-auto rounded-xl p-3 pr-1"
+      style={decorStyle(decor, true)}
+      data-card-editor-decor={hasDecor(decor) ? '' : undefined}
+    >
+      {decorSticker && (
+        <img
+          src={decorSticker}
+          alt=""
+          aria-hidden
+          data-card-sticker
+          className="pointer-events-none absolute right-3 top-10 z-10 h-16 w-16 object-contain opacity-90"
+        />
+      )}
       <div className="flex items-center justify-between gap-2">
         <button className="text-sm text-muted hover:text-ink" onClick={onClose}>
           {t('cardeditor.backHome')}
         </button>
         <span className="flex items-center gap-3">
+          {!readOnly && (
+            <CardDecorButton
+              decor={cardDecorOf(properties)}
+              onChange={(decor) => {
+                const next = { ...properties }
+                if (hasDecor(decor)) next.decor = decor
+                else delete next.decor
+                setProperties(next)
+                stage({ properties: next })
+                patchCardLocal(card.id, { properties: next })
+              }}
+            />
+          )}
+          <ScriptRenderButton worldId={card.worldId} text={`${title}\n${docText(doc)}`} />
           <button className="rounded border border-line px-3 py-1.5 text-sm" onClick={() => setShowPrint(true)}>
             {t('cardeditor.printSheet')}
           </button>
@@ -498,12 +549,16 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
           <input
             className="rounded-lg bg-panel px-4 py-3 font-serif text-2xl text-ink outline-none"
             value={title}
-            onChange={(e) => {
-              setTitle(e.target.value)
-              if (e.target.value.trim()) {
-                stage({ title: e.target.value })
-                patchCardLocal(card.id, { title: e.target.value })
-              }
+            data-card-title
+            onChange={(e) => setTitle(e.target.value)}
+            onBlur={() => {
+              if (readOnly) return
+              if (title.trim() && title.trim() !== savedTitle) rename.requestRename(title)
+              else setTitle(savedTitle)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur()
+              if (e.key === 'Escape') setTitle(savedTitle)
             }}
             aria-label={t('cardeditor.titleAria')}
             readOnly={readOnly}
@@ -1219,7 +1274,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
                       <p className="whitespace-pre-wrap text-sm">{docText(v.content) || t('cardeditor.noText')}</p>
                       {Object.keys(v.properties).length > 0 && (
                         <ul className="mt-2 flex flex-col gap-1 text-xs text-muted">
-                          {Object.entries(v.properties).map(([key, value]) => (
+                          {Object.entries(v.properties).filter(([key]) => key !== 'decor').map(([key, value]) => (
                             <li key={key}>
                               {key}: {String(value ?? '')}
                             </li>
@@ -1256,6 +1311,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
         />
       </div>)}
 
+      {rename.dialog}
       {showPrint && (
         <PrintSheet
           card={{ ...card, title, content: doc, properties }}
