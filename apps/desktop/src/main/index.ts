@@ -160,6 +160,7 @@ import {
   listBooks,
   listBirthdays,
   listCards,
+  listCardSummaries,
   listCardTypes,
   listCardVersions,
   listChapters,
@@ -700,7 +701,18 @@ function registerIpc(): void {
   })
   handle(CHANNELS.cardsList, (_e, worldId: string, filters?: Parameters<typeof listCards>[2]) => {
     try {
-      return ok(listCards(db, worldId, filters, poW(worldId)))
+      // Resumo leve (1.0.18, item 19): abrir o mundo não carrega o
+      // texto de todos os cards para a tela.
+      return ok(listCardSummaries(db, worldId, filters, poW(worldId)))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.cardsGet, (_e, id: string) => {
+    try {
+      // Card completo, com texto — só quando abre. No modo jogador o
+      // filtro é na origem: card secreto devolve null.
+      return ok(getCard(db, id, po()))
     } catch (err) {
       return fail(err)
     }
@@ -2847,9 +2859,41 @@ function registerMediaProtocol(): void {
       const abs = join(mediaDir(), rel)
       const root = mediaDir() + sep
       if (!abs.startsWith(root)) return new Response('proibido', { status: 403 })
+      // Miniatura (1.0.17, Fase 4 item 18): `?thumb=<largura>` serve a
+      // versão pequena, gerada uma vez e guardada em `thumbs/` (fora
+      // da pasta de mídia: não entra em backup nem save, regenera
+      // sozinha). Grade/lista não carrega mais a imagem cheia para
+      // mostrar pequena. GIF/vídeo/PDF e imagem já pequena voltam
+      // como estão; qualquer falha cai para o arquivo original.
+      const thumbParam = Number(url.searchParams.get('thumb'))
+      const ext = extname(abs).toLowerCase()
+      if (thumbParam > 0 && ['.png', '.jpg', '.jpeg', '.webp', '.avif', '.bmp'].includes(ext)) {
+        const bucket = [128, 256, 384, 512, 768, 1024].find((w) => w >= thumbParam) ?? 1024
+        const outExt = ext === '.jpg' || ext === '.jpeg' ? '.jpg' : '.png'
+        const cachePath = join(dataDir(), 'thumbs', String(bucket), `${rel}${outExt}`)
+        try {
+          if (existsSync(cachePath)) {
+            return new Response(new Uint8Array(readFileSync(cachePath)), {
+              headers: { 'Content-Type': MIME[outExt], 'Cache-Control': 'private, max-age=31536000, immutable' },
+            })
+          }
+          const image = nativeImage.createFromBuffer(readFileSync(abs))
+          if (!image.isEmpty() && image.getSize().width > bucket) {
+            const resized = image.resize({ width: bucket, quality: 'good' })
+            const bytes = outExt === '.jpg' ? resized.toJPEG(82) : resized.toPNG()
+            mkdirSync(join(cachePath, '..'), { recursive: true })
+            writeFileSync(cachePath, bytes)
+            return new Response(new Uint8Array(bytes), {
+              headers: { 'Content-Type': MIME[outExt], 'Cache-Control': 'private, max-age=31536000, immutable' },
+            })
+          }
+        } catch {
+          // Miniatura é otimização: falhou, serve o original abaixo.
+        }
+      }
       const buffer = readFileSync(abs)
       return new Response(new Uint8Array(buffer), {
-        headers: { 'Content-Type': MIME[extname(abs).toLowerCase()] ?? 'application/octet-stream' },
+        headers: { 'Content-Type': MIME[ext] ?? 'application/octet-stream' },
       })
     } catch {
       return new Response('não encontrado', { status: 404 })
@@ -3007,8 +3051,6 @@ app.whenReady().then(async () => {
   } catch {
     startupBackupReminder = null
   }
-  // Backup automático ao abrir.
-  await autoBackup(db, dataDir()).catch(() => undefined)
   registerIpc()
   // Atualização do app (0.6.13): handlers da seção Atualização e a
   // verificação discreta alguns segundos depois de abrir — só avisa,
@@ -3017,6 +3059,14 @@ app.whenReady().then(async () => {
   registerMediaProtocol()
   registerAudioProtocol()
   createWindow()
+  // Backup automático ao abrir (1.0.16, Fase 4 item 17): a janela
+  // abre primeiro e o backup roda depois, sem segurar a abertura —
+  // antes ele era aguardado aqui e mundo com muita mídia demorava
+  // para mostrar a tela. Continua existindo e restaurável; se o app
+  // fechar no meio, o backup de fechamento entra na fila atrás dele.
+  setTimeout(() => {
+    void autoBackup(db, dataDir()).catch(() => undefined)
+  }, 1500)
   scheduleStartupUpdateCheck()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
