@@ -12,6 +12,17 @@ export function mediaUrl(filePath: string): string {
   return `atlas-media://media/${filePath}`
 }
 
+/**
+ * Miniatura da mídia (1.0.17, Fase 4 item 18): grade e lista pedem a
+ * versão pequena (`?thumb=<largura>`) em vez da imagem cheia — o
+ * processo principal gera uma vez, guarda em cache fora da pasta de
+ * mídia (não entra em backup/save) e serve a pequena. GIF, vídeo e
+ * PDF voltam como estão; imagem já pequena também.
+ */
+export function thumbUrl(filePath: string, width = 384): string {
+  return `atlas-media://media/${filePath}?thumb=${width}`
+}
+
 const VIDEO_EXTS = new Set(['.mp4', '.webm', '.mov', '.m4v'])
 
 /** Vídeo (e não imagem) — pelo `type` gravado ou pela extensão do arquivo. */
