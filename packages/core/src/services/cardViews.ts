@@ -63,14 +63,17 @@ export interface CardViewFilters {
   tag?: string | null
   /** Canon/Rascunho, ou null/undefined = os dois. */
   status?: CardStatus | null
+  /** Pasta: undefined = todas, null = sem pasta, string = a pasta. */
+  folderId?: string | null
 }
 
-/** Aplica busca + tipo + tag + status, preservando a ordem recebida. */
+/** Aplica busca + tipo + tag + status + pasta, preservando a ordem recebida. */
 export function filterCardsForView(cards: readonly Card[], filters: CardViewFilters): Card[] {
   const query = (filters.query ?? '').trim()
   return cards.filter((card) => {
     if (filters.typeId !== undefined && card.typeId !== filters.typeId) return false
     if (filters.status && card.status !== filters.status) return false
+    if (filters.folderId !== undefined && card.folderId !== filters.folderId) return false
     if (filters.tag && !extractTags(card.content).includes(filters.tag)) return false
     if (query && !matchesCardQuery(card, query)) return false
     return true
