@@ -198,6 +198,9 @@ import {
   discardTrashFor,
   emptyTrash,
   listTrash,
+  previewRenameCard,
+  renameCard,
+  undoRenameCard,
   removeTrashForever,
   restoreTrash,
   trashCard,
@@ -704,6 +707,29 @@ function registerIpc(): void {
       // Voltou pelo Desfazer: o retrato da lixeira não é mais preciso.
       discardTrashFor(db, 'card', snapshot.card.id)
       return ok(snapshot.card)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Renomear propagando (1.0.32): prévia, aplicar e desfazer — só do
+  // mestre, canais recusados no modo jogador.
+  handle(CHANNELS.cardsRenamePreview, (_e, id: string, newTitle: string) => {
+    try {
+      return ok(previewRenameCard(db, id, newTitle))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.cardsRename, (_e, id: string, newTitle: string) => {
+    try {
+      return ok(renameCard(db, id, newTitle))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.cardsRenameUndo, (_e, undo: Parameters<typeof undoRenameCard>[1]) => {
+    try {
+      return ok(undoRenameCard(db, undo))
     } catch (err) {
       return fail(err)
     }
