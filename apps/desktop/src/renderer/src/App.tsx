@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { translateError } from '@atlas/core/locales'
 import { gameTableTabForSection } from '@atlas/core/browser'
-import type { GameTableTab } from '@atlas/core'
+import type { Card, GameTableTab } from '@atlas/core'
 import { useUi } from './store/ui'
 import { tNow, useLocale, useT } from './store/locale'
 import { usePomodoro } from './store/pomodoro'
@@ -251,6 +251,29 @@ export default function App() {
     }
   }, [playerWorldId, activeWorldId, setPlayerWorld])
   const selectedCard = useWorkspace((s) => s.cards.find((c) => c.id === s.selectedCardId)) ?? null
+  // A lista guarda resumo leve (1.0.18, item 19); o texto completo
+  // só vem quando o card abre, pelo `cards.get` (filtrado na origem
+  // no modo jogador). Enquanto busca, o painel mostra carregando —
+  // nunca o editor com texto vazio ou de outro card.
+  const [fullCard, setFullCard] = useState<Card | null>(null)
+  useEffect(() => {
+    if (!selectedCardId) {
+      setFullCard(null)
+      return
+    }
+    let alive = true
+    window.atlas.cards
+      .get(selectedCardId)
+      .then((result) => {
+        if (alive) setFullCard(result.ok ? result.data : null)
+      })
+      .catch(() => {
+        if (alive) setFullCard(null)
+      })
+    return () => {
+      alive = false
+    }
+  }, [selectedCardId])
 
   // Tema do mundo ativo (dark/light/parchment) vira o tema do app.
   useEffect(() => {
@@ -286,10 +309,10 @@ export default function App() {
           <CardList hideCreateButton={inCardsSection} />
         </section>
       <section className="flex min-w-0 flex-1 flex-col rounded-xl border border-line bg-panel p-5" aria-label={t('home.detailsAria')}>
-        {selectedCard ? (
+        {selectedCard && fullCard?.id === selectedCard.id ? (
           <CardEditor
             key={selectedCard.id}
-            card={selectedCard}
+            card={fullCard}
             onClose={() => selectCard(null)}
             onOpenCard={(id) => selectCard(id)}
             onOpenSheet={(sheetId) => {
@@ -303,6 +326,8 @@ export default function App() {
               openTags()
             }}
           />
+        ) : selectedCard ? (
+          <LoadingState label={t('home.loading')} lines={4} />
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
             <p className="font-serif text-2xl">{t('home.noCard.title')}</p>
