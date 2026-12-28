@@ -53,6 +53,7 @@ const api: AtlasApi = {
     tags: (worldId) => ipcRenderer.invoke(CHANNELS.cardsTags, worldId),
     tagsMeta: (worldId) => ipcRenderer.invoke(CHANNELS.tagsMetaList, worldId),
     setTagDescription: (worldId, tag, description) => ipcRenderer.invoke(CHANNELS.tagsMetaSet, worldId, tag, description),
+    createTag: (worldId, name, description) => ipcRenderer.invoke(CHANNELS.tagsCreate, worldId, name, description),
     updateSync: (id, patch) => ipcRenderer.sendSync(CHANNELS.cardsUpdateSync, id, patch) as boolean,
     versions: (cardId) => ipcRenderer.invoke(CHANNELS.cardVersionsList, cardId),
     restoreVersion: (versionId) => ipcRenderer.invoke(CHANNELS.cardVersionsRestore, versionId),
