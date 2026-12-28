@@ -43,12 +43,13 @@ import { MediaPickerModal, isStillImage } from './MediaPickerModal'
 import { CardPicker, CardPickerField } from './CardPicker'
 import { MapPathShape } from './maps/MapPathShape'
 import { MapScalePanel } from './maps/MapScalePanel'
-import { PathsPanel, StampPalettePanel, TerrainPanel } from './maps/MapsToolPanels'
+import { MapBrushPreviews, PathsPanel, ScatterBrushPanel, StampPalettePanel, TerrainPanel } from './maps/MapsToolPanels'
 import { exportMapPng } from './maps/mapExport'
 import type { MapDragPos, MapUndoAction, MarkShape, PinClickState, PinMenuState, RegionEditDrag, RegionEditState, ScaleDraft } from './maps/mapsTypes'
 import { useMapPinsStamps } from './maps/useMapPinsStamps'
 import { useMapRegionEdit } from './maps/useMapRegionEdit'
 import { useMapScale } from './maps/useMapScale'
+import { useScatterBrush } from './maps/useScatterBrush'
 
 /** Uma ação desfeita pelo Ctrl+Z do mapa (0.3.4/0.6.20): terreno, caminho
 /**
@@ -177,16 +178,6 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   const [measureMode, setMeasureMode] = useState<'ruler' | 'calibrate' | null>(null)
   const [measurePoints, setMeasurePoints] = useState<{ x: number; y: number }[]>([])
   const [calibrateKnown, setCalibrateKnown] = useState('')
-  /** Uma ferramenta de desenho está na mão (0.3.6): pins, carimbos e
-      caminhos não podem roubar o clique — o clique vai para o mapa. */
-  const mapToolActive =
-    pathStyle !== null ||
-    selectedStampAsset !== null ||
-    terrainKind !== null ||
-    terrainEraser ||
-    terrainTool === 'bucket' ||
-    terrainTool === 'mark' ||
-    measureMode !== null
   const terrainCanvasRef = useRef<HTMLCanvasElement>(null)
   // Posição otimista enquanto um pin/carimbo é arrastado.
   // Mapa aninhado, regiões e névoa (0.6.39): trilha mundo > cidade >
@@ -218,6 +209,38 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
   const [dragPos, setDragPos] = useState<MapDragPos | null>(null)
 
   const activeMap = maps.find((m) => m.id === activeMapId) ?? null
+
+  // Pincéis de espalhar floresta e montanha (1.0.23, maps/useScatterBrush.ts).
+  const {
+    scatterBrush, scatterBrushPx, setScatterBrushPx, scatterDensity, setScatterDensity,
+    selectScatterBrush, resetScatterBrush, startScatterStroke, moveScatterStroke, finishScatterStroke,
+  } = useScatterBrush({
+    t, readOnly, activeMap, setStamps, setMapUndo,
+    otherToolActive: !!(
+      selectedStampAsset || terrainKind || terrainEraser || terrainTool !== 'brush' ||
+      pathStyle || addPinMode || fogTool || regionDraft !== null || measureMode
+    ),
+    clearOtherTools: () => {
+      setSelectedStampAsset(null); setTerrainKind(null); setTerrainEraser(false)
+      setTerrainTool('brush'); setPathStyle(null); setAddPinMode(false); setPendingPin(null)
+      setFogTool(null); setRegionDraft(null); setRegionUndone([])
+      setRegionEdit(null); setRegionEditDragPoints(null)
+      setMeasureMode(null); setMeasurePoints([]); setMarkPoints([]); setMarkUndone([])
+    },
+  })
+
+  /** Uma ferramenta de desenho está na mão (0.3.6): pins, carimbos e
+      caminhos não podem roubar o clique — o clique vai para o mapa. */
+  const mapToolActive =
+    pathStyle !== null ||
+    selectedStampAsset !== null ||
+    scatterBrush !== null ||
+    terrainKind !== null ||
+    terrainEraser ||
+    terrainTool === 'bucket' ||
+    terrainTool === 'mark' ||
+    measureMode !== null
+
   const mediaById = useMemo(() => new Map(media.map((m) => [m.id, m])), [media])
   const cardById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards])
   const backgroundMedia = activeMap?.backgroundMediaId ? mediaById.get(activeMap.backgroundMediaId) : undefined
@@ -323,6 +346,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     setDraftGrid(null)
     paintRef.current = null
     stampBrushRef.current = null
+    resetScatterBrush()
     setMapUndo([])
     setPinMenu(null)
     setRegionDraft(null)
@@ -673,6 +697,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
       terrainKind: !!terrainKind,
       terrainEraser,
       selectedStamp: !!selectedStampAsset,
+      scatterBrush: !!scatterBrush && !readOnly,
     })
     if (action === 'middle-pan') {
       e.preventDefault()
@@ -762,6 +787,13 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
         placeStampInBrush(selectedStampAsset, point)
         ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
         return
+      } else if (action === 'scatter' && scatterBrush && !readOnly) {
+        // Pincel de floresta/montanha (1.0.23): o clique espalha o
+        // primeiro centro; arrastar espalha ao longo do caminho.
+        const point = pointFromEvent(e)
+        if (!point || !startScatterStroke(point)) return
+        ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+        return
       }
     }
     // Shift+arrastar no fundo, sem ferramenta na mão (0.6.20): retângulo
@@ -783,7 +815,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
     // Ponto sob o cursor: a prévia do carimbo e a da marcação seguem o mouse.
     // A prévia da marcação sempre aparece com a ferramenta ativa (0.3.6):
     // o terreno da marcação nunca é null (`areaTerrainCode`).
-    if (activeMap && (selectedStampAsset || terrainTool === 'mark' || terrainKind || terrainEraser || measureMode)) {
+    if (activeMap && (selectedStampAsset || scatterBrush || terrainTool === 'mark' || terrainKind || terrainEraser || measureMode)) {
       const hover = pointFromEvent(e)
       if (hover) setHoverPoint(hover)
     }
@@ -820,6 +852,16 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
       paint.lastRow = row
       setDraftGrid({ ...paint.grid })
       return
+    }
+    if (activeMap && scatterBrush && !readOnly) {
+      // Passada de floresta/montanha em andamento (1.0.23): fora do
+      // mapa não espalha; dentro, centros a cada espaçamento.
+      const rect = mapRef.current?.getBoundingClientRect()
+      const inside = !!(
+        rect && e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom
+      )
+      const point = pointFromEvent(e)
+      if (point && moveScatterStroke(point, inside)) return
     }
     const brush = stampBrushRef.current
     if (brush && activeMap && selectedStampAsset) {
@@ -886,6 +928,10 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
           }
         })()
       }
+      return
+    }
+    if (finishScatterStroke()) {
+      // Fim da passada de floresta/montanha (1.0.23): um Ctrl+Z tira tudo.
       return
     }
     if (stampBrushRef.current) {
@@ -1381,6 +1427,13 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
             </div>
           )}
         </div>
+
+        <ScatterBrushPanel
+          t={t} activeMap={activeMap} readOnly={readOnly} scatterBrush={scatterBrush}
+          onSelectScatterBrush={selectScatterBrush}
+          scatterBrushPx={scatterBrushPx} setScatterBrushPx={setScatterBrushPx}
+          scatterDensity={scatterDensity} setScatterDensity={setScatterDensity}
+        />
 
         <StampPalettePanel
           t={t}
@@ -1912,7 +1965,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                   height: activeMap.height,
                   transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
                   transformOrigin: '0 0',
-                  cursor: addPinMode || selectedStampAsset || terrainKind || terrainEraser || measureMode ? 'crosshair' : 'grab',
+                  cursor: addPinMode || selectedStampAsset || scatterBrush || terrainKind || terrainEraser || measureMode ? 'crosshair' : 'grab',
                   ...(activeMap.kind === 'drawn'
                     ? {
                         backgroundColor: '#e9dcbd',
@@ -1924,6 +1977,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                 onPointerDown={onMapPointerDown}
                 onPointerMove={onMapPointerMove}
                 onPointerUp={onMapPointerUp}
+                onPointerCancel={() => finishScatterStroke()}
                 onPointerLeave={() => setHoverPoint(null)}
                 onMouseDown={(e) => {
                   // Cinto e suspensórios contra o autoscroll do clique do
@@ -1959,25 +2013,19 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                   />
                 )}
 
-                {/* Prévia do pincel de terreno (0.6.19): anel do tamanho
-                    exato da pincelada, seguindo o mouse — dá para mirar a
-                    costa antes de pintar. */}
-                {activeMap.kind === 'drawn' &&
-                  hoverPoint &&
-                  (terrainKind || terrainEraser) &&
-                  terrainTool === 'brush' && (
-                    <div
-                      className="pointer-events-none absolute z-[7] rounded-full border-2 border-[#4a3428]/70 bg-white/20"
-                      style={{
-                        left: `${hoverPoint.x * 100}%`,
-                        top: `${hoverPoint.y * 100}%`,
-                        width: brushPx,
-                        height: brushPx,
-                        transform: 'translate(-50%, -50%)',
-                      }}
-                      aria-hidden
-                    />
-                  )}
+                {/* Prévias dos pincéis seguindo o mouse (terreno e floresta/montanha). */}
+                {activeMap.kind === 'drawn' && (
+                  <MapBrushPreviews
+                    hoverPoint={hoverPoint}
+                    terrainKind={terrainKind}
+                    terrainEraser={terrainEraser}
+                    terrainTool={terrainTool}
+                    brushPx={brushPx}
+                    scatterBrush={scatterBrush}
+                    scatterBrushPx={scatterBrushPx}
+                    readOnly={readOnly}
+                  />
+                )}
 
                 {/* Caminhos e prévia da marcação (0.3.4) */}
                 {(paths.length > 0 || draftPath || markPoints.length > 0) && (
