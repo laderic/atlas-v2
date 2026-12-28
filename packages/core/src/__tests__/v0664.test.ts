@@ -32,8 +32,8 @@ describe('0.6.64 — índices de leitura', () => {
     const db = new Database(':memory:')
     db.pragma('foreign_keys = ON')
     initializeDatabase(db)
-    expect(LATEST_VERSION).toBe(33)
-    expect(currentVersion(db)).toBe(33)
+    expect(LATEST_VERSION).toBe(34)
+    expect(currentVersion(db)).toBe(34)
     const names = indexNames(db)
     for (const index of ATLAS_INDEXES) {
       expect(names.has(index.name), index.name).toBe(true)
@@ -80,8 +80,8 @@ describe('0.6.64 — índices de leitura', () => {
       version: string
       packages: Record<string, { version: string }>
     }
-    expect(pkg.version).toBe('1.0.23')
-    expect(lock.version).toBe('1.0.23')
-    expect(lock.packages[''].version).toBe('1.0.23')
+    expect(pkg.version).toBe('1.0.29')
+    expect(lock.version).toBe('1.0.29')
+    expect(lock.packages[''].version).toBe('1.0.29')
   })
 })

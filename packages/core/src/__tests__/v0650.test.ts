@@ -334,11 +334,11 @@ describe('0.6.50 — molde Amazon KDP', () => {
 
 describe('0.6.50 — banco, save e modo jogador', () => {
   it('migração v31: banco antigo sem as colunas abre sem ISBN/ficha e o ensure é idempotente', () => {
-    expect(LATEST_VERSION).toBe(33)
+    expect(LATEST_VERSION).toBe(34)
     const db = new Database(':memory:')
     db.pragma('foreign_keys = ON')
     initializeDatabase(db)
-    expect(currentVersion(db)).toBe(33)
+    expect(currentVersion(db)).toBe(34)
     const world = createWorld(db, { name: 'Asthalia' })
     const book = createBook(db, world.id, { title: 'Livro' })
     expect(book.isbn).toBe('')
@@ -444,8 +444,8 @@ describe('0.6.50 — textos, tutorial e versão', () => {
       version: string
       packages: Record<string, { version: string }>
     }
-    expect(pkg.version).toBe('1.0.23')
-    expect(lock.version).toBe('1.0.23')
-    expect(lock.packages[''].version).toBe('1.0.23')
+    expect(pkg.version).toBe('1.0.29')
+    expect(lock.version).toBe('1.0.29')
+    expect(lock.packages[''].version).toBe('1.0.29')
   })
 })

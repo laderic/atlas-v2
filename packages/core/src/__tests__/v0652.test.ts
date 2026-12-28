@@ -247,15 +247,15 @@ describe('0.6.52 — modo jogador, save e banco antigo', () => {
   })
 
   it('migração v32 e versão do pacote', () => {
-    expect(LATEST_VERSION).toBe(33)
+    expect(LATEST_VERSION).toBe(34)
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf-8')) as { version: string }
     const lock = JSON.parse(readFileSync(join(ROOT, 'package-lock.json'), 'utf-8')) as {
       version: string
       packages: Record<string, { version: string }>
     }
-    expect(pkg.version).toBe('1.0.23')
-    expect(lock.version).toBe('1.0.23')
-    expect(lock.packages[''].version).toBe('1.0.23')
+    expect(pkg.version).toBe('1.0.29')
+    expect(lock.version).toBe('1.0.29')
+    expect(lock.packages[''].version).toBe('1.0.29')
   })
 
   it('textos pt/en dos quadros livres e tutorial atualizado', () => {

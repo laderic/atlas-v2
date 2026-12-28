@@ -53,7 +53,7 @@ const LONG_PARA = Array(50).fill('a antiga estrada de pedra cortava o reino perd
 
 describe('0.6.17 — design do livro', () => {
   it('migração v18 e padrões completos para livro antigo', () => {
-    expect(LATEST_VERSION).toBe(33)
+    expect(LATEST_VERSION).toBe(34)
     const db = openTestDb()
     const world = createWorld(db, { name: 'Asthalia' })
     const book = createBook(db, world.id, { title: 'Estrela do Caos' })
