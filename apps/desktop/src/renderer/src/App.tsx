@@ -121,6 +121,9 @@ export default function App() {
   const [focusMapId, setFocusMapId] = useState<string | null>(null)
   // Capítulo a abrir na Escrita, vindo do "Continuar de onde parou" (1.0.27).
   const [focusChapterId, setFocusChapterId] = useState<string | null>(null)
+  // Livro a abrir na Escrita, vindo da prateleira da home (1.0.29). O
+  // nonce faz clicar na mesma lombada de novo abrir o livro outra vez.
+  const [focusBook, setFocusBook] = useState<{ id: string; nonce: number } | null>(null)
   const saveStatus = useUi((s) => s.saveStatus)
   // Modo foco da escrita (0.6.18): esconde o entorno todo — barra de
   // ícones, Rádio, banner, tutorial — menos o mini Pomodoro, que fica
@@ -162,6 +165,14 @@ export default function App() {
   useEffect(() => {
     void loadLastOpened()
   }, [loadLastOpened])
+
+  // Prateleira "Seus livros" (1.0.29): lombada ou livro recém-criado
+  // pelo "+" abre direto na Escrita, no primeiro capítulo dele.
+  const openBook = (bookId: string) => {
+    setFocusChapterId(null)
+    setFocusBook((prev) => ({ id: bookId, nonce: (prev?.nonce ?? 0) + 1 }))
+    setSection('escrita')
+  }
 
   const openMap = (mapId: string) => {
     if (mapId) setFocusMapId(mapId)
@@ -271,6 +282,7 @@ export default function App() {
       selectCard(entry.id)
       setSection('cards')
     } else if (entry.kind === 'chapter') {
+      setFocusBook(null)
       setFocusChapterId(entry.id)
       setSection('escrita')
     } else {
@@ -577,6 +589,7 @@ export default function App() {
               <WritingView
                 worldId={activeWorld.id}
                 focusChapterId={focusChapterId}
+                focusBook={focusBook}
                 onOpenCard={(id) => {
                   selectCard(id)
                   setSection('cards')
@@ -670,6 +683,7 @@ export default function App() {
                 }}
                 onOpenMap={openMap}
                 onContinue={openContinue}
+                onOpenBook={openBook}
               />
             ) : (
               section === 'cards' ? (
