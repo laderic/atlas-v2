@@ -16,8 +16,7 @@ import {
 
 /**
  * Desenha a grade de terreno num canvas 2D — o mesmo desenho serve para a
- * tela do mapa e para o Exportar PNG. O mobile tem a cópia gêmea em
- * `apps/mobile/src/lib/drawnMap.ts`; a geometria vem do núcleo
+ * tela do mapa e para o Exportar PNG. A geometria vem do núcleo
  * (`terrainCoast.ts`), então os dois desenham a mesma costa.
  *
  * Costa automática (0.6.19): pintar terra faz a ilha se montar sozinha.
