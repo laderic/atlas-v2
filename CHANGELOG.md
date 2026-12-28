@@ -12,6 +12,36 @@ Configurações → Sobre e novidades mostra só as novidades — subseções `#
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 1.0.22 — Modo jogador blindado contra esquecimento (2026-12-28)
+
+### Alterado
+
+- **Fase 5 da otimização, item 35**: todos os **243 canais** entre a tela e o processo principal agora têm uma classificação explícita no núcleo (`PLAYER_CHANNEL_CLASS` em `ipc.ts`): **65 de leitura filtrada** (o segredo é filtrado na origem antes de responder), **148 recusados no modo jogador** (escrita e a Mesa do mestre) e **30 permitidos no jogador** (rolar dado e tabela, medir com a régua, ligar/desligar o modo, Rádio, configurações e atualização). A trava é **fail-closed**: no modo jogador, canal sem classificação é recusado — e canal novo sem classificar quebra a compilação, então função nova nunca vaza segredo por esquecimento. A lista antiga de canais recusados que morava no processo principal foi apagada; vale uma classificação só, e os canais de atualização (que eram registrados por fora) passaram pela mesma trava. **Nada muda para quem usa**: o jogador continua rolando dado e tabela, medindo e lendo sem segredo; escrita continua recusada; desligar volta tudo. Três furos achados na auditoria foram fechados do lado seguro: rolar numa tabela devolvia o item sorteado cru (trecho secreto do item aparecia na tela — agora sai limpo, igual à lista de tabelas), reconstruir o índice de busca escrevia no banco com o modo ligado (agora recusado) e a lista de mundos mostrava trecho secreto do nome de outro mundo (agora sai limpa com o modo ligado). Mesmo save, mesma tela, nenhum texto novo.
+
+### Testes
+
+- Núcleo **998/998** (9 novos em `v122.test.ts`: exaustividade da classificação — canal novo sem classe quebra o teste —, contagem por classe, canal fictício sem classificação recusado no modo jogador, o que o jogador podia fazer continua podendo e escrita/Mesa/autosave continuam recusados, trava única no processo principal e no atualizador, segredo fora de lista/card/busca/cópia do jogador, rolagem de tabela limpa e dado rolando), typecheck e `build:core` verdes. Sonda no app empacotado (tema escuro) com cliques reais: ligar o modo jogador, segredo some da tela e da busca, tentar escrever não tem efeito, dado ainda rola e desligar volta tudo.
+
+## 1.0.21 — Um motor de conta só (2026-12-28)
+
+### Alterado
+
+- **Fase 5 da otimização, item 34**: a calculadora da planilha (`=SOMA(A1:A3)`) e a do campo calculado da ficha (`10 + Destreza`, `[Bônus de ataque]`) eram dois motores separados e viraram **um motor só** (`services/calcEngine.ts`): um tokenizador, uma precedência e um avaliador, com as duas sintaxes como dialetos. `formula.ts` e `sheetCalc.ts` ficaram adaptadores finos (o `=` e a grade com referência circular de um lado; achar o campo pelo nome e o valor de cada tipo de campo do outro). **Nada muda para quem usa**: toda conta já escrita dá o mesmo resultado nas duas sintaxes — valores, precedência, funções, referências e intervalos, nomes com colchetes, célula vazia em branco, campo vazio/texto e os erros explicados em português (e inglês onde já existia), com os mesmos códigos de antes. Mesmo save, mesma tela, nenhum texto novo.
+
+### Testes
+
+- Núcleo **989/989** (14 novos em `v121.test.ts` capturando o comportamento das duas sintaxes como era antes da junção — rodados contra o código antigo primeiro — e provando idêntico depois, incluindo divisão por zero, ciclo, erro duplo e a mesma conta nas duas sintaxes), typecheck e `build:core` verdes. Sonda no app empacotado (tema escuro) com cliques reais: planilha com fórmula calculando e ficha com campo calculado calculando.
+
+## 1.0.20 — Telas gigantes quebradas em partes menores (2026-12-28)
+
+### Alterado
+
+- **Fase 5 da otimização, item 33**: as telas maiores do app foram quebradas em arquivos menores, só organização interna — **nada muda para quem usa**: mesmos botões, mesmos textos, mesmo comportamento, mesmo save. **Mapas** (era o maior arquivo, 3630 linhas) virou a tela mais as partes em `components/maps/`: tipos partilhados, traço de caminho, seções da barra lateral (carimbos, terreno e caminhos), painel de escala/régua, e os manipuladores de escala/régua, edição de zona, pins/carimbos e exportação PNG em arquivos próprios — a tela em si ficou com 2545 linhas. **Fichas de personagem** (1534 linhas) virou a tela mais as partes em `components/sheets/`: inputs dos campos, editor da ficha simples, painel do PDF e impressão — a tela em si ficou com 464 linhas. Quadro (2118), Livro (1893) e Linha do tempo (1488) ficaram para uma próxima fatia: são um componente único muito entrelaçado, e quebrar sem risco pede uma passagem própria para cada um.
+
+### Testes
+
+- Núcleo **975/975** (4 novos em `v120.test.ts` provando a estrutura nova, a redução das telas, a superfície de Mapas preservada nas partes e a versão), typecheck e `build:core` verdes. Sonda no app empacotado (tema escuro) clicando em Mapas: pin, zona, terreno, carimbo e régua.
+
 ## 1.0.19 — Registro único das tabelas (2026-12-28)
 
 ### Alterado
