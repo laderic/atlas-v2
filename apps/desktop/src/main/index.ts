@@ -195,13 +195,18 @@ import {
   removeBoardNodeEdge,
   removeBoardNode,
   removeBook,
-  removeCard,
+  discardTrashFor,
+  emptyTrash,
+  listTrash,
+  removeTrashForever,
+  restoreTrash,
+  trashCard,
+  trashFolder,
+  trashMap,
   removeCardType,
   removeCardVersion,
   removeCharacterSheet,
   removeChapter,
-  removeFolder,
-  removeMap,
   removeMapPath,
   removeMapPin,
   removeMapStamp,
@@ -634,7 +639,7 @@ function registerIpc(): void {
   })
   handle(CHANNELS.foldersRemove, (_e, id: string) => {
     try {
-      removeFolder(db, id)
+      trashFolder(db, id)
       return ok(undefined)
     } catch (err) {
       return fail(err)
@@ -682,8 +687,9 @@ function registerIpc(): void {
   handle(CHANNELS.cardsRemove, (_e, id: string) => {
     try {
       // Fotografa antes de excluir: o undo usa ids estáveis, nunca rowid.
+      // E o card vai para a lixeira do mundo (1.0.25), não some de vez.
       lastDeletedCard = snapshotCardDelete(db, id)
-      removeCard(db, id)
+      trashCard(db, id)
       return ok(undefined)
     } catch (err) {
       return fail(err)
@@ -695,7 +701,40 @@ function registerIpc(): void {
       const snapshot = lastDeletedCard
       lastDeletedCard = null
       restoreCardDelete(db, snapshot)
+      // Voltou pelo Desfazer: o retrato da lixeira não é mais preciso.
+      discardTrashFor(db, 'card', snapshot.card.id)
       return ok(snapshot.card)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  // Lixeira do mundo (1.0.25): só do mestre — os canais são
+  // recusados no modo jogador, nem o nome do apagado vaza.
+  handle(CHANNELS.trashList, (_e, worldId: string) => {
+    try {
+      return ok(listTrash(db, worldId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.trashRestore, (_e, trashId: string) => {
+    try {
+      return ok(restoreTrash(db, trashId))
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.trashRemove, (_e, trashId: string) => {
+    try {
+      removeTrashForever(db, trashId)
+      return ok(undefined)
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  handle(CHANNELS.trashEmpty, (_e, worldId: string) => {
+    try {
+      return ok(emptyTrash(db, worldId))
     } catch (err) {
       return fail(err)
     }
@@ -1548,7 +1587,7 @@ function registerIpc(): void {
   })
   handle(CHANNELS.mapsRemove, (_e, id: string) => {
     try {
-      removeMap(db, id)
+      trashMap(db, id)
       return ok(undefined)
     } catch (err) {
       return fail(err)
