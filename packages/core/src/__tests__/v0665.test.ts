@@ -78,14 +78,14 @@ describe('0.6.65 — apagar mídia com a regra completa', () => {
     expect(media).toContain('return mediaUsage(db, id).length > 0')
   })
 
-  it('versão raiz 1.0.15', () => {
+  it('versão raiz 1.0.17', () => {
     const pkg = JSON.parse(readSource('package.json')) as { version: string }
     const lock = JSON.parse(readSource('package-lock.json')) as {
       version: string
       packages: Record<string, { version: string }>
     }
-    expect(pkg.version).toBe('1.0.15')
-    expect(lock.version).toBe('1.0.15')
-    expect(lock.packages[''].version).toBe('1.0.15')
+    expect(pkg.version).toBe('1.0.19')
+    expect(lock.version).toBe('1.0.19')
+    expect(lock.packages[''].version).toBe('1.0.19')
   })
 })

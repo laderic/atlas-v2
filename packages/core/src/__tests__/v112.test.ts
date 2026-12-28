@@ -4,12 +4,12 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { translate } from '@atlas/core/locales'
 
-/** 1.0.15 — Fase 3, item 13: trilhas curtas + Novidades desta versão. */
+/** 1.0.17 — Fase 3, item 13: trilhas curtas + Novidades desta versão. */
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 const readSource = (...parts: string[]) => readFileSync(join(ROOT, ...parts), 'utf8').replace(/\r\n/g, '\n')
 const COMPONENTS = 'apps/desktop/src/renderer/src/components'
 
-describe('1.0.15 — tutorial em trilhas e novidades da versão', () => {
+describe('1.0.17 — tutorial em trilhas e novidades da versão', () => {
   it('trilhas por assunto nos dois idiomas', () => {
     for (const trail of ['start', 'cards', 'maps', 'writing', 'table', 'files', 'focus', 'settings']) {
       expect(translate('pt-BR', `settings.tutorial.trail.${trail}` as never)).toBeTruthy()
@@ -43,13 +43,13 @@ describe('1.0.15 — tutorial em trilhas e novidades da versão', () => {
     expect(translate('en', 'tutorial.step.32.text')).toContain('short trail')
   })
 
-  it('versão raiz 1.0.15', () => {
+  it('versão raiz 1.0.17', () => {
     const pkg = JSON.parse(readSource('package.json')) as { version: string }
     const lock = JSON.parse(readSource('package-lock.json')) as { version: string; packages: Record<string, { version: string }> }
-    expect(pkg.version).toBe('1.0.15')
-    expect(lock.version).toBe('1.0.15')
-    expect(lock.packages[''].version).toBe('1.0.15')
-    expect(readSource('CHANGELOG.md')).toContain('## 1.0.15')
-    expect(readSource('README.md')).toContain('Versão atual: **1.0.15**')
+    expect(pkg.version).toBe('1.0.19')
+    expect(lock.version).toBe('1.0.19')
+    expect(lock.packages[''].version).toBe('1.0.19')
+    expect(readSource('CHANGELOG.md')).toContain('## 1.0.17')
+    expect(readSource('README.md')).toContain('Versão atual: **1.0.19**')
   })
 })

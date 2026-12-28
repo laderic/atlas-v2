@@ -6,7 +6,7 @@ import { translate } from '@atlas/core/locales'
 import { filterCardsForView } from '@atlas/core/services/cardViews'
 import type { Card } from '@atlas/core'
 
-/** 1.0.15 — Fase 3, item 10: busca e filtros preservados entre visões. */
+/** 1.0.17 — Fase 3, item 10: busca e filtros preservados entre visões. */
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 const readSource = (...parts: string[]) => readFileSync(join(ROOT, ...parts), 'utf8').replace(/\r\n/g, '\n')
 const COMPONENTS = 'apps/desktop/src/renderer/src/components'
@@ -14,7 +14,7 @@ const COMPONENTS = 'apps/desktop/src/renderer/src/components'
 const card = (id: string, folderId: string | null): Card =>
   ({ id, title: id, folderId, typeId: null, status: 'canon', content: { type: 'doc', content: [] }, aliases: [] }) as unknown as Card
 
-describe('1.0.15 — filtros dos Cards em todas as visões', () => {
+describe('1.0.17 — filtros dos Cards em todas as visões', () => {
   it('filtro de pasta entra no filtro das visões', () => {
     const cards = [card('a', 'p1'), card('b', null), card('c', 'p2')]
     expect(filterCardsForView(cards, {}).map((c) => c.id)).toEqual(['a', 'b', 'c'])
@@ -47,13 +47,13 @@ describe('1.0.15 — filtros dos Cards em todas as visões', () => {
     expect(translate('en', 'tutorial.step.3.text')).toContain('switching tabs keeps')
   })
 
-  it('versão raiz 1.0.15', () => {
+  it('versão raiz 1.0.17', () => {
     const pkg = JSON.parse(readSource('package.json')) as { version: string }
     const lock = JSON.parse(readSource('package-lock.json')) as { version: string; packages: Record<string, { version: string }> }
-    expect(pkg.version).toBe('1.0.15')
-    expect(lock.version).toBe('1.0.15')
-    expect(lock.packages[''].version).toBe('1.0.15')
-    expect(readSource('CHANGELOG.md')).toContain('## 1.0.15')
-    expect(readSource('README.md')).toContain('Versão atual: **1.0.15**')
+    expect(pkg.version).toBe('1.0.19')
+    expect(lock.version).toBe('1.0.19')
+    expect(lock.packages[''].version).toBe('1.0.19')
+    expect(readSource('CHANGELOG.md')).toContain('## 1.0.17')
+    expect(readSource('README.md')).toContain('Versão atual: **1.0.19**')
   })
 })

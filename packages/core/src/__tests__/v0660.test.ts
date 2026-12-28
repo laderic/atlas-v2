@@ -64,14 +64,14 @@ describe('0.6.60 — barra lateral arrumada', () => {
     expect(translate('pt-BR', 'tutorial.step.3.text')).not.toContain('Quadro (colunas')
   })
 
-  it('versão raiz 1.0.15', () => {
+  it('versão raiz 1.0.17', () => {
     const pkg = JSON.parse(readSource('package.json')) as { version: string }
     const lock = JSON.parse(readSource('package-lock.json')) as {
       version: string
       packages: Record<string, { version: string }>
     }
-    expect(pkg.version).toBe('1.0.15')
-    expect(lock.version).toBe('1.0.15')
-    expect(lock.packages[''].version).toBe('1.0.15')
+    expect(pkg.version).toBe('1.0.19')
+    expect(lock.version).toBe('1.0.19')
+    expect(lock.packages[''].version).toBe('1.0.19')
   })
 })

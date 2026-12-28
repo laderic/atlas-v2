@@ -4,12 +4,12 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { translate } from '@atlas/core/locales'
 
-/** 1.0.15 — correções do uso real: Fechar da família e capítulo sem + Ligar card. */
+/** 1.0.17 — correções do uso real: Fechar da família e capítulo sem + Ligar card. */
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 const readSource = (...parts: string[]) => readFileSync(join(ROOT, ...parts), 'utf8').replace(/\r\n/g, '\n')
 const COMPONENTS = 'apps/desktop/src/renderer/src/components'
 
-describe('1.0.15 — Fechar do seletor de família e capítulo sem + Ligar card', () => {
+describe('1.0.17 — Fechar do seletor de família e capítulo sem + Ligar card', () => {
   it('o modal do seletor de card sai do <label> por portal', () => {
     const picker = readSource(COMPONENTS, 'CardPicker.tsx')
     // Dentro do label, o clique no Fechar/fundo era repassado ao botão
@@ -39,14 +39,14 @@ describe('1.0.15 — Fechar do seletor de família e capítulo sem + Ligar card'
     expect(translate('en', 'cardeditor.addMention')).toBe('+ Link card')
   })
 
-  it('versão raiz 1.0.15', () => {
+  it('versão raiz 1.0.17', () => {
     const pkg = JSON.parse(readSource('package.json')) as { version: string }
     const lock = JSON.parse(readSource('package-lock.json')) as { version: string; packages: Record<string, { version: string }> }
-    expect(pkg.version).toBe('1.0.15')
-    expect(lock.version).toBe('1.0.15')
-    expect(lock.packages[''].version).toBe('1.0.15')
-    expect(readSource('CHANGELOG.md')).toContain('## 1.0.15')
-    expect(readSource('README.md')).toContain('Versão atual: **1.0.15**')
-    expect(readSource('README.md')).toContain('Current version: **1.0.15**')
+    expect(pkg.version).toBe('1.0.19')
+    expect(lock.version).toBe('1.0.19')
+    expect(lock.packages[''].version).toBe('1.0.19')
+    expect(readSource('CHANGELOG.md')).toContain('## 1.0.17')
+    expect(readSource('README.md')).toContain('Versão atual: **1.0.19**')
+    expect(readSource('README.md')).toContain('Current version: **1.0.19**')
   })
 })

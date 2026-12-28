@@ -81,7 +81,7 @@ describe('0.6.63 — uma leitura só dos cards', () => {
   it('nenhum caminho relê todos os cards à toa', () => {
     const store = readSource('packages', 'core', 'src', 'services', 'store.ts')
     const statsBlock = store.slice(store.indexOf('export function getWorldStats'), store.indexOf('/* ---------------- tipos de card'))
-    expect(statsBlock.match(/listCards\(db/g)).toHaveLength(1)
+    expect(statsBlock.match(/listCardSummaries\(db/g)).toHaveLength(1)
     const statistics = readSource('packages', 'core', 'src', 'services', 'statistics.ts')
     expect(statistics).toContain('countCardTags(cards)')
     expect(statistics).toContain('buildWorldGraph(db, worldId, opts, { cards, types })')
@@ -91,14 +91,14 @@ describe('0.6.63 — uma leitura só dos cards', () => {
     expect(workspace).not.toContain('window.atlas.cards.tags(')
   })
 
-  it('versão raiz 1.0.15', () => {
+  it('versão raiz 1.0.17', () => {
     const pkg = JSON.parse(readSource('package.json')) as { version: string }
     const lock = JSON.parse(readSource('package-lock.json')) as {
       version: string
       packages: Record<string, { version: string }>
     }
-    expect(pkg.version).toBe('1.0.15')
-    expect(lock.version).toBe('1.0.15')
-    expect(lock.packages[''].version).toBe('1.0.15')
+    expect(pkg.version).toBe('1.0.19')
+    expect(lock.version).toBe('1.0.19')
+    expect(lock.packages[''].version).toBe('1.0.19')
   })
 })

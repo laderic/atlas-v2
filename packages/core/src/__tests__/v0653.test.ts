@@ -47,9 +47,9 @@ describe('0.6.53 — Documentos em Grade/Lista', () => {
     expect(docs).toContain("t('documents.viewModeAria')")
     expect(docs).toContain("mode === 'grid'")
     // Grade com miniatura da imagem; lista fininha.
-    expect(docs).toContain('minmax(220px,1fr)')
+    expect(docs).toContain('minItemWidth={220}')
     expect(docs).toContain('object-cover')
-    expect(docs).toContain('gap-1.5')
+    expect(docs).toContain('gap={6}')
     // As ações de sempre (consultar, renomear, apagar) vêm do mesmo
     // bloco nos dois modos, e o modo jogador continua sem escrever.
     expect(docs.match(/\{actions\(doc\)\}/g)).toHaveLength(2)
@@ -73,8 +73,8 @@ describe('0.6.53 — Documentos em Grade/Lista', () => {
   it('versão raiz atual', () => {
     const pkg = JSON.parse(readSource('package.json'))
     const lock = JSON.parse(readSource('package-lock.json'))
-    expect(pkg.version).toBe('1.0.15')
-    expect(lock.version).toBe('1.0.15')
-    expect(lock.packages[''].version).toBe('1.0.15')
+    expect(pkg.version).toBe('1.0.19')
+    expect(lock.version).toBe('1.0.19')
+    expect(lock.packages[''].version).toBe('1.0.19')
   })
 })
