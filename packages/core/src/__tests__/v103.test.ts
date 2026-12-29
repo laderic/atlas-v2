@@ -50,10 +50,10 @@ describe('1.0.3 — Foco numa seção só', () => {
   it('versão raiz 1.0.17', () => {
     const pkg = JSON.parse(readSource('package.json')) as { version: string }
     const lock = JSON.parse(readSource('package-lock.json')) as { version: string; packages: Record<string, { version: string }> }
-    expect(pkg.version).toBe('1.0.37')
-    expect(lock.version).toBe('1.0.37')
-    expect(lock.packages[''].version).toBe('1.0.37')
+    expect(pkg.version).toBe('1.0.38')
+    expect(lock.version).toBe('1.0.38')
+    expect(lock.packages[''].version).toBe('1.0.38')
     expect(readSource('CHANGELOG.md')).toContain('## 1.0.3')
-    expect(readSource('README.md')).toContain('Versão atual: **1.0.37**')
+    expect(readSource('README.md')).toContain('Versão atual: **1.0.38**')
   })
 })

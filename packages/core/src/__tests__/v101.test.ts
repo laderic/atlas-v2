@@ -74,10 +74,10 @@ describe('1.0.1 — botão + Card em todas as visões dos Cards', () => {
       version: string
       packages: Record<string, { version: string }>
     }
-    expect(pkg.version).toBe('1.0.37')
-    expect(lock.version).toBe('1.0.37')
-    expect(lock.packages[''].version).toBe('1.0.37')
+    expect(pkg.version).toBe('1.0.38')
+    expect(lock.version).toBe('1.0.38')
+    expect(lock.packages[''].version).toBe('1.0.38')
     expect(readSource('CHANGELOG.md')).toContain('## 1.0.1')
-    expect(readSource('README.md')).toContain('Versão atual: **1.0.37**')
+    expect(readSource('README.md')).toContain('Versão atual: **1.0.38**')
   })
 })

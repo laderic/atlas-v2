@@ -64,11 +64,11 @@ describe('1.0.26 — botão Aa nas três telas', () => {
 
 describe('1.0.26 — versão', () => {
   it('package, lock, README e CHANGELOG na 1.0.26', () => {
-    expect(JSON.parse(read('package.json')).version).toBe('1.0.37')
+    expect(JSON.parse(read('package.json')).version).toBe('1.0.38')
     const lock = JSON.parse(read('package-lock.json'))
-    expect(lock.version).toBe('1.0.37')
-    expect(lock.packages[''].version).toBe('1.0.37')
-    expect(read('README.md')).toContain('Versão atual: **1.0.37**')
+    expect(lock.version).toBe('1.0.38')
+    expect(lock.packages[''].version).toBe('1.0.38')
+    expect(read('README.md')).toContain('Versão atual: **1.0.38**')
     expect(read('CHANGELOG.md')).toContain('## 1.0.26')
   })
 })

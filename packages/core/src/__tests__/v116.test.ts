@@ -112,11 +112,11 @@ describe('1.0.17 — backup depois da janela, só o que falta, com teto', () => 
       version: string
       packages: Record<string, { version: string }>
     }
-    expect(pkg.version).toBe('1.0.37')
-    expect(lock.version).toBe('1.0.37')
-    expect(lock.packages[''].version).toBe('1.0.37')
+    expect(pkg.version).toBe('1.0.38')
+    expect(lock.version).toBe('1.0.38')
+    expect(lock.packages[''].version).toBe('1.0.38')
     expect(readSource('CHANGELOG.md')).toContain('## 1.0.17')
-    expect(readSource('README.md')).toContain('Versão atual: **1.0.37**')
-    expect(readSource('README.md')).toContain('Current version: **1.0.37**')
+    expect(readSource('README.md')).toContain('Versão atual: **1.0.38**')
+    expect(readSource('README.md')).toContain('Current version: **1.0.38**')
   })
 })
