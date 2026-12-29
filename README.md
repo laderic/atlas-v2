@@ -11,7 +11,7 @@ fichas, tudo ligado e guardado num só lugar.
 - **Gratuito:** o Atlas é grátis, e continua grátis — ver
   [Licença](#licença).
 
-Versão atual: **1.0.41** — interface em português e inglês.
+Versão atual: **1.0.42** — interface em português e inglês.
 
 _English? See [Atlas in English](#atlas-in-english) below._
 
@@ -71,17 +71,21 @@ Windows). Você pode trocar a pasta de dados em Configurações — ver
   escrito em cards, capítulos e Wiki — e só troca com a sua
   confirmação. O nome antigo fica como apelido (busca e @ continuam
   achando) e o aviso traz **Desfazer**.
-- **Construtores guiados (1.0.33; um para cada tipo na 1.0.40):** ao
-  lado do **+ Card**, guias por perguntas — **um para cada tipo de
-  card** (Personagem, Lugar, Facção, Item, Criatura, Lendas,
-  Conhecimentos, Magia, Doença, Idioma, Flora, Artefatos, Profissão
-  e Religião) mais os temas **ecossistema, cultura, panteão e
-  facções** — um de cada vez, podendo pular e voltar. As respostas
-  preenchem as **propriedades do tipo** e no fim nascem **cards
-  ligados** (planta e animal do ecossistema, líder e rival da
-  facção…); nas perguntas de card ligado dá para **escolher um card
-  que já existe** (busca, foto e tipo) ou escrever um nome curto e
-  nasce um novo ligado.
+- **Construtores guiados (1.0.33; um para cada tipo na 1.0.40;
+  abrangendo tudo na 1.0.42):** ao lado do **+ Card**, guias por
+  perguntas em **etapas — básico, detalhes, história e ligações** —
+  **um para cada tipo de card** (Personagem, Lugar, Facção, Item,
+  Criatura, Lendas, Conhecimentos, Magia, Doença, Idioma, Flora,
+  Artefatos, Profissão e Religião) mais os temas **ecossistema,
+  cultura, panteão e facções** — um de cada vez, podendo pular
+  pergunta ou **etapa inteira** e voltar. Cada guia abrange **todas
+  as propriedades da ficha** (no Personagem, título, idade,
+  nascimento e morte no calendário do mundo, pai, mãe, cônjuge,
+  arco, passado, hábitos e comportamento) e as **seções de texto**
+  do tipo (história, aparência, segredos, relações…), e no fim
+  nascem **cards ligados e completos**; nas perguntas de card ligado
+  dá para **escolher um card que já existe** (busca, foto e tipo) ou
+  escrever um nome curto e nasce um novo ligado.
 - **Texto na escrita inventada (1.0.34):** no card e no capítulo, o
   botão **Ver na escrita** desenha o texto com os símbolos da língua
   do mundo — palavra do dicionário com símbolo próprio vira um glifo
@@ -775,7 +779,7 @@ books and character sheets, all linked and stored in one place.
 - **Your data stays on your computer:** nothing is sent to any server.
 - **Free:** Atlas is free, and it stays free — see [License](#license).
 
-Current version: **1.0.41** — the interface is available in Portuguese and
+Current version: **1.0.42** — the interface is available in Portuguese and
 English.
 
 ### Download and install
@@ -828,16 +832,21 @@ Drive, with no account and no server.
   in cards, chapters and Wiki — and only changes after you confirm.
   The old name stays as an alias (search and @ keep finding it) and the
   notice offers **Undo**.
-- **Guided builders (1.0.33; one for each type in 1.0.40):** next to
-  **+ Card**, question guides — **one for each card type** (Character,
-  Place, Faction, Item, Creature, Legends, Lore, Magic, Disease,
-  Language, Flora, Artifacts, Profession and Religion) plus the
-  **ecosystem, culture, pantheon and factions** themes — one at a
-  time, with skip and back. Answers fill the **type properties** and
-  at the end **linked cards** are born (the ecosystem's plant and
-  animal, the faction's leader and rival…); on linked-card questions
-  you can **pick a card that already exists** (search, photo and
-  type) or write a short name and a new linked card is born.
+- **Guided builders (1.0.33; one for each type in 1.0.40; covering
+  everything in 1.0.42):** next to **+ Card**, question guides in
+  **stages — basics, details, history and links** — **one for each
+  card type** (Character, Place, Faction, Item, Creature, Legends,
+  Lore, Magic, Disease, Language, Flora, Artifacts, Profession and
+  Religion) plus the **ecosystem, culture, pantheon and factions**
+  themes — one at a time, and you can skip a question or a **whole
+  stage** and go back. Each guide covers **every property on the
+  sheet** (for a Character, title, age, birth and death on the world
+  calendar, father, mother, spouse, arc, past, habits and behavior)
+  and the type's **text sections** (history, appearance, secrets,
+  relationships…), and at the end **complete linked cards** are born;
+  on linked-card questions you can **pick a card that already
+  exists** (search, photo and type) or write a short name and a new
+  linked card is born.
 - **Text in the invented script (1.0.34):** on a card and a chapter,
   the **View in the script** button draws the text with the symbols of
   the world language — a dictionary word with its own symbol becomes a
