@@ -68,12 +68,12 @@ describe('1.0.28 — painel e motor gerado', () => {
 
 describe('1.0.28 — versão', () => {
   it('package, lock, README e CHANGELOG na 1.0.28', () => {
-    expect(JSON.parse(read('package.json')).version).toBe('1.0.41')
+    expect(JSON.parse(read('package.json')).version).toBe('1.0.42')
     const lock = JSON.parse(read('package-lock.json'))
-    expect(lock.version).toBe('1.0.41')
-    expect(lock.packages[''].version).toBe('1.0.41')
-    expect(read('README.md')).toContain('Versão atual: **1.0.41**')
-    expect(read('README.md')).toContain('Current version: **1.0.41**')
+    expect(lock.version).toBe('1.0.42')
+    expect(lock.packages[''].version).toBe('1.0.42')
+    expect(read('README.md')).toContain('Versão atual: **1.0.42**')
+    expect(read('README.md')).toContain('Current version: **1.0.42**')
     expect(read('CHANGELOG.md')).toContain('## 1.0.28')
   })
 })

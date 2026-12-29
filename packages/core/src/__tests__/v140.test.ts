@@ -79,7 +79,7 @@ describe('1.0.40 — plano de cada tipo', () => {
       ocupacao: 'Capitã do porto',
       motivacao: 'Proteger a torre',
       medo: 'O mar aberto',
-      familia: 'Tomás Sino',
+      pai: 'Tomás Sino',
       onde: 'Torre dos Sinos',
     })
     expect(plan.main.typeIcon).toBe('user')
@@ -169,10 +169,10 @@ describe('1.0.40 — tela, textos e versão', () => {
   it('versão 1.0.40 no pacote, no lock (só campos do app) e no README', () => {
     const pkg = JSON.parse(read('package.json'))
     const lock = JSON.parse(read('package-lock.json'))
-    expect(pkg.version).toBe('1.0.41')
-    expect(lock.version).toBe('1.0.41')
-    expect(lock.packages[''].version).toBe('1.0.41')
-    expect(read('README.md')).toContain('Versão atual: **1.0.41**')
-    expect(read('README.md')).toContain('Current version: **1.0.41**')
+    expect(pkg.version).toBe('1.0.42')
+    expect(lock.version).toBe('1.0.42')
+    expect(lock.packages[''].version).toBe('1.0.42')
+    expect(read('README.md')).toContain('Versão atual: **1.0.42**')
+    expect(read('README.md')).toContain('Current version: **1.0.42**')
   })
 })
