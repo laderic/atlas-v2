@@ -89,8 +89,8 @@ describe('0.6.58 — ligação rápida pelos "+" no quadro', () => {
   it('versão raiz 1.0.17', () => {
     const pkg = JSON.parse(readSource('package.json'))
     const lock = JSON.parse(readSource('package-lock.json'))
-    expect(pkg.version).toBe('1.0.36')
-    expect(lock.version).toBe('1.0.36')
-    expect(lock.packages[''].version).toBe('1.0.36')
+    expect(pkg.version).toBe('1.0.37')
+    expect(lock.version).toBe('1.0.37')
+    expect(lock.packages[''].version).toBe('1.0.37')
   })
 })

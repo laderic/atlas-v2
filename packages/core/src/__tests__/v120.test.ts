@@ -62,12 +62,12 @@ describe('1.0.20 — Fase 5 item 33: telas gigantes quebradas em partes menores'
   })
 
   it('versão 1.0.20 nos campos do app', () => {
-    expect(JSON.parse(read('package.json')).version).toBe('1.0.36')
+    expect(JSON.parse(read('package.json')).version).toBe('1.0.37')
     const lock = JSON.parse(read('package-lock.json'))
-    expect(lock.version).toBe('1.0.36')
-    expect(lock.packages[''].version).toBe('1.0.36')
-    expect(read('README.md')).toContain('Versão atual: **1.0.36**')
-    expect(read('README.md')).toContain('Current version: **1.0.36**')
+    expect(lock.version).toBe('1.0.37')
+    expect(lock.packages[''].version).toBe('1.0.37')
+    expect(read('README.md')).toContain('Versão atual: **1.0.37**')
+    expect(read('README.md')).toContain('Current version: **1.0.37**')
     expect(read('CHANGELOG.md')).toContain('## 1.0.21')
     expect(existsSync(join(root, 'apps/desktop/package.json'))).toBe(false)
   })
