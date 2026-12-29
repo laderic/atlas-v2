@@ -27,6 +27,7 @@ import { ColorField, Tabs } from './Fields'
 import { DateFieldInput } from './DateFieldInput'
 import { MediaPickerModal } from './MediaPickerModal'
 import { CardPickerField } from './CardPicker'
+import { CommaListInput } from './CommaListInput'
 import { TypeFallback } from '../lib/typeGlyphs'
 
 /** Cores prontas do evento (0.6.34) — tons que combinam com o pergaminho. */
@@ -365,13 +366,11 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
           </div>
           <div>
             <span className="text-sm text-muted">{t('timeline.calendar.weekdaysLabel')}</span>
-            <input
+            <CommaListInput
               className="mt-1 w-full rounded bg-raised px-3 py-2 text-sm outline-none"
-              value={calendarDraft.weekdays.join(', ')}
-              onChange={(e) =>
-                setCalendarDraft({ ...calendarDraft, weekdays: e.target.value.split(',').map((w) => w.trim()).filter((w) => w !== '') })
-              }
-              aria-label={t('timeline.calendar.weekdaysAria')}
+              value={calendarDraft.weekdays}
+              onChange={(weekdays) => setCalendarDraft({ ...calendarDraft, weekdays })}
+              ariaLabel={t('timeline.calendar.weekdaysAria')}
             />
           </div>
           <div>

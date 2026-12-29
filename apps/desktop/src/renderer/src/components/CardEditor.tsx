@@ -19,6 +19,7 @@ import { RichTextEditor, type RichEditorHandle } from './RichTextEditor'
 import { FormatToolbar } from './FormatToolbar'
 import { PrintSheet } from './PrintSheet'
 import { CardPicker, CardPickerField } from './CardPicker'
+import { CommaListInput } from './CommaListInput'
 import { FindReplaceBar } from './FindReplaceBar'
 import { FontSizeControl } from './FontSizeControl'
 import { useScreenFontSize } from '../store/fontSize'
@@ -712,16 +713,17 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
                     onPick={(picked) => onPropertyChange(field.key, picked?.id)}
                   />
                 ) : field.kind === 'chips' ? (
-                  <input
+                  <CommaListInput
                     className="rounded bg-panel px-3 py-2 outline-none"
-                    value={Array.isArray(properties[field.key]) ? (properties[field.key] as string[]).join(', ') : String(properties[field.key] ?? '')}
-                    placeholder={t('cardeditor.chipsPlaceholder')}
-                    onChange={(e) =>
-                      onPropertyChange(
-                        field.key,
-                        e.target.value.split(',').map((s) => s.trim()).filter(Boolean),
-                      )
+                    value={
+                      Array.isArray(properties[field.key])
+                        ? (properties[field.key] as string[])
+                        : properties[field.key]
+                          ? [String(properties[field.key])]
+                          : []
                     }
+                    placeholder={t('cardeditor.chipsPlaceholder')}
+                    onChange={(items) => onPropertyChange(field.key, items)}
                   />
                 ) : field.kind === 'date' ? (
                   <DateFieldInput calendar={calendar} value={properties[field.key]} onChange={(v) => onPropertyChange(field.key, v)} />
