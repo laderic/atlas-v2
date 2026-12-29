@@ -11,7 +11,7 @@ fichas, tudo ligado e guardado num só lugar.
 - **Gratuito:** o Atlas é grátis, e continua grátis — ver
   [Licença](#licença).
 
-Versão atual: **1.0.37** — interface em português e inglês.
+Versão atual: **1.0.38** — interface em português e inglês.
 
 _English? See [Atlas in English](#atlas-in-english) below._
 
@@ -765,7 +765,7 @@ books and character sheets, all linked and stored in one place.
 - **Your data stays on your computer:** nothing is sent to any server.
 - **Free:** Atlas is free, and it stays free — see [License](#license).
 
-Current version: **1.0.37** — the interface is available in Portuguese and
+Current version: **1.0.38** — the interface is available in Portuguese and
 English.
 
 ### Download and install

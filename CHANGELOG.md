@@ -12,6 +12,16 @@ Configurações → Sobre e novidades mostra só as novidades — subseções `#
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 1.0.38 — Escrever sem segurar o mouse (2026-12-28)
+
+### Corrigido
+
+- **Só dava para escrever segurando o mouse** (achado pelo laderic no editor de texto, com print): clicar no texto do card e soltar entregava o foco ao botão **Marcar trecho secreto**, então as letras não entravam; com o botão do mouse pressionado o foco ainda estava no editor, por isso segurar funcionava. A causa: o editor morava dentro de um `<label>` junto dos botões da barra, e o navegador entrega o clique solto ao primeiro botão do label. Agora card e capítulo usam uma caixa comum em volta do editor: **clicar, soltar e digitar** funciona, inclusive no meio do texto, com Enter e duplo clique para selecionar. O **Enter no fim do texto** também ficou: a linha vazia final não some mais e a próxima linha não gruda na anterior. Menção, tag, cartãozinho no hover, procurar e substituir, trecho secreto, Ctrl+Z e corretor continuam como estavam.
+
+### Testes
+
+- Núcleo 1123/1123 com testes novos em `v138.test.ts` (editor do card e do capítulo fora de label, linha vazia final guardada, versão), typecheck e `build:core` verdes; sonda no app empacotado 25/25 clicando, soltando o mouse e digitando frase inteira no card e no capítulo, com clique no meio, Enter, duplo clique, menção, tag, hover, procurar e substituir, segredo e Ctrl+Z.
+
 ## 1.0.37 — Vírgula que não entrava (2026-12-28)
 
 ### Corrigido
