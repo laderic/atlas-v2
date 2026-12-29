@@ -4,6 +4,7 @@ import { useLocale, useT } from '../../store/locale'
 import type { CharacterSheet, SheetField, SheetFieldKind, SheetTableColumnKind, SimpleSheetData } from '@atlas/core'
 import { evaluateSheetFormula, formatSheetNumber, sheetFieldNumericValue } from '@atlas/core/browser'
 import { DotsInput, FIELD_KINDS, ROLL_DICE, ResourceInput, TableInput, UsesInput, fieldKindLabel } from './sheetFieldInputs'
+import { CommaListInput } from '../CommaListInput'
 
 /** Editor da ficha simples, extraído da tela de Fichas na 1.0.20 (Fase 5, item 33) sem mudar comportamento. */
 
@@ -379,20 +380,13 @@ export function SimpleSheetEditor({ sheet }: { sheet: CharacterSheet }) {
                   {kind === 'select' && (
                     <label className="flex min-w-0 flex-1 items-center gap-1">
                       {t('sheets.simple.optionsLabel')}
-                      <input
+                      <CommaListInput
                         className="min-w-0 flex-1 rounded bg-raised px-2 py-1 text-xs outline-none"
-                        value={(field.options ?? []).join(', ')}
-                        onChange={(e) =>
-                          updateField(si, fi, {
-                            options: e.target.value
-                              .split(',')
-                              .map((o) => o.trim())
-                              .filter((o) => o !== '')
-                              .slice(0, 20),
-                          })
-                        }
+                        value={field.options ?? []}
+                        maxItems={20}
+                        onChange={(options) => updateField(si, fi, { options })}
                         placeholder={t('sheets.simple.optionsPlaceholder')}
-                        aria-label={t('sheets.simple.optionsAria', { label: field.label })}
+                        ariaLabel={t('sheets.simple.optionsAria', { label: field.label })}
                       />
                     </label>
                   )}
