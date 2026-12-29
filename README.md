@@ -11,7 +11,7 @@ fichas, tudo ligado e guardado num só lugar.
 - **Gratuito:** o Atlas é grátis, e continua grátis — ver
   [Licença](#licença).
 
-Versão atual: **1.0.40** — interface em português e inglês.
+Versão atual: **1.0.41** — interface em português e inglês.
 
 _English? See [Atlas in English](#atlas-in-english) below._
 
@@ -160,7 +160,11 @@ ano opcional), que alimenta os aniversários da linha do tempo.
   apagar versões. São guardadas **até 5 versões por card** — na 6ª, a mais
   antiga sai.
 - **Capa:** todo card pode ter uma capa (imagem, GIF ou vídeo). Dá para
-  enviar do PC, escolher da biblioteca ou importar por link.
+  enviar do PC, escolher da biblioteca ou importar por link. Com foto,
+  o botão **🖼️ Ajustar capa** deixa **arrastar a foto e dar zoom**
+  para enquadrar a parte importante (1.0.41) — o ajuste vale onde a
+  capa aparece (card, lista, galeria, home e Wiki), com
+  **Centralizar** para voltar ao corte de sempre.
   Card sem foto mostra a **imagem base do tipo dele** (estátua dourada
   em pergaminho, uma para cada tipo) — colocar foto troca, tirar volta
   a base.
@@ -771,7 +775,7 @@ books and character sheets, all linked and stored in one place.
 - **Your data stays on your computer:** nothing is sent to any server.
 - **Free:** Atlas is free, and it stays free — see [License](#license).
 
-Current version: **1.0.40** — the interface is available in Portuguese and
+Current version: **1.0.41** — the interface is available in Portuguese and
 English.
 
 ### Download and install
@@ -839,6 +843,11 @@ Drive, with no account and no server.
   the world language — a dictionary word with its own symbol becomes a
   single glyph, a letter without a symbol shows faded — and **exports
   the image as PNG** (handout, inscription, cover).
+- **Adjust the cover (1.0.41):** with a cover photo, **🖼️ Adjust
+  cover** lets you **drag the photo and zoom** to frame the important
+  part — the framing applies wherever the cover shows (card, list,
+  gallery, home and Wiki), with **Center** to go back to the usual
+  crop.
 - **Decorate the card (1.0.35):** on the open card, **🎨 Decorate**
   adds a **frame, background color and sticker** (Atlas's original
   stamps), picked **from the thumbnail grid**, with a live preview. In

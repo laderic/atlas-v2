@@ -12,6 +12,20 @@ Configurações → Sobre e novidades mostra só as novidades — subseções `#
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 1.0.41 — Ajustar a capa do card (2026-12-29)
+
+### Adicionado
+
+- **Ajustar o enquadramento da foto de capa** (pedido do laderic: "a foto da capa dos card poder ser redimensionada para ficar mais correta"): no card aberto, embaixo da capa, o botão **🖼️ Ajustar capa** abre uma janela onde dá para **arrastar a foto** para escolher o foco (o arrasto segue o dedo) e **dar zoom** pelo controle ou pela **roda do mouse**, com prévia no formato da capa e mini prévias da lista (quadrada) e da galeria/Wiki (larga). **Salvar** grava, **Cancelar**/Esc volta como estava e **Centralizar** reseta para o corte de sempre. O ajuste **vale onde a capa aparece** — card aberto, lista, galeria, home, Wiki (banner e caixa), quadro, cartãozinho da menção, seletor de card, linha do tempo, pin do mapa, família, grafo e ficha impressa — mesmo foco em todo lugar, sem deformar a foto. Trocar a foto limpa o enquadramento antigo; capa de vídeo não ajusta; sem foto, nada muda. Save antigo abre igual (sem ajuste é o corte do meio de sempre), o ajuste viaja no save/backup/exportar e o modo jogador só vê a capa enquadrada, sem botão. Tutorial atualizado no passo dos cards.
+
+### Limitações
+
+- No grafo, o foco vira o alinhamento mais perto (esquerda/centro/direita) — o círculo é pequeno demais para o ajuste fino fazer diferença. A capa própria de um evento da linha do tempo não ajusta (o ajuste é do card; quando o evento usa a capa do card ligado, ela vem enquadrada).
+
+### Testes
+
+- Núcleo 1153/1153 com testes novos em `v141.test.ts` (valores e faixa, arrastar seguindo o dedo, sobra da foto, salvar com e sem tipo, padrão não ocupando o save, jogador vendo enquadrado e secreto fora, grafo e família carregando o ajuste, telas, textos pt/en, tutorial e versão), typecheck e `build:core` verdes; sonda no app empacotado 17/17 com gestos reais: foto com o assunto fora de centro, arrastar + zoom pela roda, salvar e conferir o foco novo no card, na lista, na galeria e na Wiki, cancelar e Esc sem mudar, centralizar limpando e modo jogador sem botão vendo a capa enquadrada.
+
 ## 1.0.40 — Construtor para cada tipo de card (2026-12-29)
 
 ### Adicionado
