@@ -4,6 +4,7 @@
  * celular saiu do projeto. Nada aqui importa Electron, Node ou DOM.
  */
 import type { Locale } from './locales'
+import type { CoverAdjust } from './services/coverAdjust'
 
 export type WorldTheme = 'dark' | 'light' | 'parchment'
 
@@ -498,6 +499,8 @@ export interface GraphNode {
   typeId: string | null
   /** Capa do card (mídia) — null usa a imagem base do tipo/ponto colorido. */
   coverMediaId: string | null
+  /** Enquadramento da capa (1.0.41): foco e zoom escolhidos no card. */
+  coverAdjust: CoverAdjust
   /** Card secreto (selo 🔒 no modo do mestre; fora no modo jogador). */
   secret: boolean
   /** Quantas ligações o nó tem (tamanho do nó e corte em mundo grande). */
@@ -754,6 +757,8 @@ export interface FamilyNode {
   cardId: string
   title: string
   coverMediaId: string | null
+  /** Enquadramento da capa (1.0.41). */
+  coverAdjust: CoverAdjust
   typeId: string | null
   birthYear: number | null
   deathYear: number | null
