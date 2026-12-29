@@ -12,6 +12,16 @@ Configurações → Sobre e novidades mostra só as novidades — subseções `#
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 1.0.40 — Construtor para cada tipo de card (2026-12-29)
+
+### Adicionado
+
+- **Um construtor guiado para cada tipo de card** (pedido do laderic: "um para cada tipo de card e n só aqueles"): ao lado do **+ Card**, os **Construtores guiados** agora listam **Por tipo de card** — **Personagem, Lugar, Facção, Item, Criatura, Lendas, Conhecimentos, Magia, Doença, Idioma, Flora, Artefatos, Profissão e Religião** — e **Temas de mundo**, com os quatro de sempre (**ecossistema, cultura, panteão e facções**) funcionando igual. Cada guia faz perguntas boas para o seu tipo (magia pergunta tipo, elemento, efeito, custo e dificuldade; doença pergunta sintomas, transmissão, cura e letalidade…), podendo **pular e voltar**, com **revisão** no fim. As respostas **preenchem as propriedades que o tipo já tem** — inclusive número (população, valor, nível de perigo) e escolha (raridade, Único/Muitos) — e o resto vira seções no texto do card. Nas perguntas de card ligado (líder, sede, habitat, dono, família…) dá para **escolher um card que já existe** pelo seletor de sempre, com busca, foto e tipo — aí o construtor **liga nele sem criar outro nem mexer no texto dele** — ou escrever um nome curto e **nasce um novo ligado** por menção real. Família do Personagem guarda o card de verdade no campo Pai. Modo jogador continua sem construtor, e save antigo abre igual. Tutorial atualizado no passo dos cards.
+
+### Testes
+
+- Núcleo 1143/1143 com testes novos em `v140.test.ts` (14 tipos + 4 temas pt/en com as mesmas perguntas, cada tipo nascendo no tipo fixo certo, propriedades só em campos que o tipo já tem, plano de Personagem/Magia/Lugar/Item, pular tudo, temáticos iguais, lista agrupada e escolher existente na tela, textos, tutorial e versão), typecheck e `build:core` verdes; sonda no app empacotado 16/16 com gestos reais: lista com os 18 construtores, Magia do começo ao fim (opções, propriedades e ligados novos), Personagem com família nova e lugar existente escolhido no seletor sem duplicar, Criatura com habitat existente e perigo numérico, e modo jogador sem construtor.
+
 ## 1.0.39 — Sugestão do @ não reabre depois de aceitar (2026-12-28)
 
 ### Corrigido
