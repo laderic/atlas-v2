@@ -45,10 +45,10 @@ describe('1.0.17 — seletor de imagem unificado', () => {
   it('versão raiz 1.0.17', () => {
     const pkg = JSON.parse(readSource('package.json')) as { version: string }
     const lock = JSON.parse(readSource('package-lock.json')) as { version: string; packages: Record<string, { version: string }> }
-    expect(pkg.version).toBe('1.0.40')
-    expect(lock.version).toBe('1.0.40')
-    expect(lock.packages[''].version).toBe('1.0.40')
+    expect(pkg.version).toBe('1.0.41')
+    expect(lock.version).toBe('1.0.41')
+    expect(lock.packages[''].version).toBe('1.0.41')
     expect(readSource('CHANGELOG.md')).toContain('## 1.0.17')
-    expect(readSource('README.md')).toContain('Versão atual: **1.0.40**')
+    expect(readSource('README.md')).toContain('Versão atual: **1.0.41**')
   })
 })

@@ -265,12 +265,12 @@ describe('1.0.23 — ferramenta no mapa', () => {
 
 describe('1.0.23 — versão', () => {
   it('package, lock, README e CHANGELOG na 1.0.23', () => {
-    expect(JSON.parse(read('package.json')).version).toBe('1.0.40')
+    expect(JSON.parse(read('package.json')).version).toBe('1.0.41')
     const lock = JSON.parse(read('package-lock.json'))
-    expect(lock.version).toBe('1.0.40')
-    expect(lock.packages[''].version).toBe('1.0.40')
-    expect(read('README.md')).toContain('Versão atual: **1.0.40**')
-    expect(read('README.md')).toContain('Current version: **1.0.40**')
+    expect(lock.version).toBe('1.0.41')
+    expect(lock.packages[''].version).toBe('1.0.41')
+    expect(read('README.md')).toContain('Versão atual: **1.0.41**')
+    expect(read('README.md')).toContain('Current version: **1.0.41**')
     expect(read('CHANGELOG.md')).toContain('## 1.0.23')
     expect(existsSync(join(root, 'apps/desktop/package.json'))).toBe(false)
   })

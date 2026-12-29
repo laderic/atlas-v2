@@ -141,9 +141,9 @@ describe('0.6.30 — Grafo de relações', () => {
   it('filtro por tipo, vizinhos, busca e corte em mundo grande', () => {
     const graph: WorldGraph = {
       nodes: [
-        { id: 'a', title: 'Amryn', typeId: 'personagem', coverMediaId: null, secret: false, degree: 2 },
-        { id: 'b', title: 'Bramhall', typeId: 'lugar', coverMediaId: null, secret: false, degree: 1 },
-        { id: 'c', title: 'Sem Tipo', typeId: null, coverMediaId: null, secret: false, degree: 1 },
+        { id: 'a', title: 'Amryn', typeId: 'personagem', coverMediaId: null, coverAdjust: { x: 50, y: 50, zoom: 1 }, secret: false, degree: 2 },
+        { id: 'b', title: 'Bramhall', typeId: 'lugar', coverMediaId: null, coverAdjust: { x: 50, y: 50, zoom: 1 }, secret: false, degree: 1 },
+        { id: 'c', title: 'Sem Tipo', typeId: null, coverMediaId: null, coverAdjust: { x: 50, y: 50, zoom: 1 }, secret: false, degree: 1 },
       ],
       edges: [
         { sourceId: 'a', targetId: 'b', kinds: ['mention'] },
@@ -168,6 +168,7 @@ describe('0.6.30 — Grafo de relações', () => {
         title: `Card ${String(i).padStart(4, '0')}`,
         typeId: null,
         coverMediaId: null,
+        coverAdjust: { x: 50, y: 50, zoom: 1 },
         secret: false,
         degree: i,
       })),
@@ -188,6 +189,7 @@ describe('0.6.30 — Grafo de relações', () => {
       title: `Card ${i}`,
       typeId: null,
       coverMediaId: null,
+      coverAdjust: { x: 50, y: 50, zoom: 1 },
       secret: false,
       degree: 2,
     }))
