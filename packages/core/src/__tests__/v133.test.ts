@@ -17,9 +17,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..
 const read = (rel: string) => readFileSync(join(root, rel), 'utf8').replace(/\r\n/g, '\n')
 
 describe('1.0.33 — construtores: guias', () => {
-  it('quatro guias pt/en com as mesmas perguntas e tipos existentes', () => {
-    const pt = worldBuilders('pt-BR')
-    const en = worldBuilders('en')
+  it('quatro guias temáticos pt/en com as mesmas perguntas e tipos existentes', () => {
+    const pt = worldBuilders('pt-BR').filter((b) => b.group === 'tema')
+    const en = worldBuilders('en').filter((b) => b.group === 'tema')
     expect(pt.map((b) => b.id)).toEqual(['ecossistema', 'cultura', 'panteao', 'faccoes'])
     expect(en.map((b) => b.id)).toEqual(pt.map((b) => b.id))
     for (let i = 0; i < pt.length; i++) {
@@ -95,10 +95,10 @@ describe('1.0.33 — telas, textos e versão', () => {
   it('versão 1.0.33 no pacote, no lock (só campos do app) e no README', () => {
     const pkg = JSON.parse(read('package.json'))
     const lock = JSON.parse(read('package-lock.json'))
-    expect(pkg.version).toBe('1.0.39')
-    expect(lock.version).toBe('1.0.39')
-    expect(lock.packages[''].version).toBe('1.0.39')
-    expect(read('README.md')).toContain('Versão atual: **1.0.39**')
-    expect(read('README.md')).toContain('Current version: **1.0.39**')
+    expect(pkg.version).toBe('1.0.40')
+    expect(lock.version).toBe('1.0.40')
+    expect(lock.packages[''].version).toBe('1.0.40')
+    expect(read('README.md')).toContain('Versão atual: **1.0.40**')
+    expect(read('README.md')).toContain('Current version: **1.0.40**')
   })
 })

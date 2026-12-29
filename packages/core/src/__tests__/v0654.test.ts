@@ -148,8 +148,8 @@ describe('0.6.54 — campo de recurso atual/máximo', () => {
   it('versão raiz atual', () => {
     const pkg = JSON.parse(readSource('package.json'))
     const lock = JSON.parse(readSource('package-lock.json'))
-    expect(pkg.version).toBe('1.0.39')
-    expect(lock.version).toBe('1.0.39')
-    expect(lock.packages[''].version).toBe('1.0.39')
+    expect(pkg.version).toBe('1.0.40')
+    expect(lock.version).toBe('1.0.40')
+    expect(lock.packages[''].version).toBe('1.0.40')
   })
 })

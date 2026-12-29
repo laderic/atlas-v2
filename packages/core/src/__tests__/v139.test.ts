@@ -101,8 +101,8 @@ describe('1.0.39 — sugestão do @ não reabre depois de aceitar', () => {
   it('versão 1.0.39 no package e no lock (só campos do app)', () => {
     const pkg = JSON.parse(read('package.json'))
     const lock = JSON.parse(read('package-lock.json'))
-    expect(pkg.version).toBe('1.0.39')
-    expect(lock.version).toBe('1.0.39')
-    expect(lock.packages[''].version).toBe('1.0.39')
+    expect(pkg.version).toBe('1.0.40')
+    expect(lock.version).toBe('1.0.40')
+    expect(lock.packages[''].version).toBe('1.0.40')
   })
 })

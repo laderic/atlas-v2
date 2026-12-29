@@ -63,11 +63,11 @@ describe('1.0.27 — home e registro nas telas', () => {
 
 describe('1.0.27 — versão', () => {
   it('package, lock, README e CHANGELOG na 1.0.27', () => {
-    expect(JSON.parse(read('package.json')).version).toBe('1.0.39')
+    expect(JSON.parse(read('package.json')).version).toBe('1.0.40')
     const lock = JSON.parse(read('package-lock.json'))
-    expect(lock.version).toBe('1.0.39')
-    expect(lock.packages[''].version).toBe('1.0.39')
-    expect(read('README.md')).toContain('Versão atual: **1.0.39**')
+    expect(lock.version).toBe('1.0.40')
+    expect(lock.packages[''].version).toBe('1.0.40')
+    expect(read('README.md')).toContain('Versão atual: **1.0.40**')
     expect(read('CHANGELOG.md')).toContain('## 1.0.27')
   })
 })
