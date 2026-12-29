@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Card } from '@atlas/core'
 import {
@@ -310,40 +310,43 @@ export function useHoverPopup() {
   // nunca abrir no uso real (0.6.32, print do laderic). A sonda antiga
   // posicionava o mouse de uma vez e esperava parado, por isso passava.
   const pendingKey = useRef<string | null>(null)
-  const targetKey = (target: MentionTarget) => (target.kind === 'card' ? target.cardId : `#${target.tag}`)
   // Mouse dentro do cartão: o "sair da menção" pode chegar depois do
   // "entrar no cartão" (o cartão é portal, fora do texto) — sem esta
   // trava, mover o mouse para dentro do cartão fechava ele.
   const insidePopup = useRef(false)
-  const clear = () => window.clearTimeout(timer.current)
-  const scheduleOpen = (target: MentionTarget, rect: DOMRect, delay = 160) => {
-    const key = targetKey(target)
+  // Callbacks estáveis (1.0.38): o editor fecha o cartão ao desmontar
+  // com useEffect(..., [closeNow]); se closeNow mudasse a cada render,
+  // a limpeza rodava no render seguinte e cancelava o cartão agendado
+  // — o hover no editor nunca abria.
+  const clear = useCallback(() => window.clearTimeout(timer.current), [])
+  const scheduleOpen = useCallback((target: MentionTarget, rect: DOMRect, delay = 160) => {
+    const key = target.kind === 'card' ? target.cardId : `#${target.tag}`
     if (pendingKey.current === key) return
     pendingKey.current = key
     clear()
     timer.current = window.setTimeout(() => setOpen({ target, rect }), delay)
-  }
-  const scheduleClose = (delay = 300) => {
+  }, [clear])
+  const scheduleClose = useCallback((delay = 300) => {
     pendingKey.current = null
     clear()
     timer.current = window.setTimeout(() => {
       if (!insidePopup.current) setOpen(null)
     }, delay)
-  }
-  const enterPopup = () => {
+  }, [clear])
+  const enterPopup = useCallback(() => {
     insidePopup.current = true
     clear()
-  }
-  const leavePopup = () => {
+  }, [clear])
+  const leavePopup = useCallback(() => {
     insidePopup.current = false
     scheduleClose()
-  }
-  const closeNow = () => {
+  }, [scheduleClose])
+  const closeNow = useCallback(() => {
     clear()
     pendingKey.current = null
     insidePopup.current = false
     setOpen(null)
-  }
+  }, [clear])
   useEffect(() => () => window.clearTimeout(timer.current), [])
   return { open, scheduleOpen, scheduleClose, closeNow, cancel: clear, enterPopup, leavePopup }
 }

@@ -152,7 +152,10 @@ function plainTextOf(root: HTMLElement): string {
     if (node.nodeType === Node.TEXT_NODE) {
       out += node.textContent ?? ''
     } else if (node.nodeName === 'BR') {
-      out += '\n'
+      // O <br> final é só apoio visual da última quebra (1.0.38):
+      // sem ele o Chromium digita ANTES da quebra final e a linha
+      // nova gruda na anterior. Ele não é uma quebra a mais.
+      if (!(node as HTMLElement).dataset?.trailingBreak) out += '\n'
     } else if (node.nodeName === 'DIV' || node.nodeName === 'P') {
       if (out !== '' && !out.endsWith('\n')) out += '\n'
       node.childNodes.forEach(walk)
@@ -440,6 +443,11 @@ export const RichTextEditor = forwardRef<RichEditorHandle, RichTextEditorProps>(
       }
       if (run.secret) span.classList.add('rounded-sm', 'bg-raised')
       children.push(span)
+    }
+    if (value.endsWith('\n')) {
+      const br = document.createElement('br')
+      br.dataset.trailingBreak = '1'
+      children.push(br)
     }
     root.replaceChildren(...children)
     root.dataset.empty = value === '' ? 'true' : 'false'

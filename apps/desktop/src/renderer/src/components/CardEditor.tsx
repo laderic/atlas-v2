@@ -823,7 +823,11 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
         <FindReplaceBar textareaRef={textRef} text={docText(doc)} onClose={() => setFindOpen(false)} />
       )}
       {!readOnly && (
-      <label className="relative flex flex-col gap-1 text-sm">
+      // Não é <label> (1.0.38): com botões e editor dentro, soltar o
+      // clique no texto entregava o foco ao primeiro botão do label
+      // (Marcar trecho secreto) e só dava para escrever segurando o
+      // mouse. O editor já tem aria-label próprio.
+      <div className="relative flex flex-col gap-1 text-sm">
         <span className="flex flex-wrap items-center gap-2">
           <span className="text-muted">{t('cardeditor.text')}</span>
           <button
@@ -946,7 +950,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
             )}
           </div>
         )}
-      </label>
+      </div>
       )}
 
       {!readOnly && <p className="-mt-2 text-xs text-muted">{t('cardeditor.readingHint')}</p>}

@@ -320,7 +320,10 @@ function ChapterEditor({
         </div>
       )}
       {findOpen && <FindReplaceBar textareaRef={textRef} text={text} onClose={() => setFindOpen(false)} />}
-      <label className="relative flex min-h-0 flex-1 flex-col">
+      {/* Não é <label> (1.0.38): o clique no editor não pode ser
+          entregue a outro controle ao soltar o mouse; o editor já
+          tem aria-label próprio. */}
+      <div className="relative flex min-h-0 flex-1 flex-col">
         {/* Texto único (0.6.31): menção azul e tag laranja no próprio
             texto, cartãozinho no hover — sem leitura repetida embaixo. */}
         <RichTextEditor
@@ -434,7 +437,7 @@ function ChapterEditor({
             )}
           </div>
         )}
-      </label>
+      </div>
       {focus && (
         <p className="flex items-center justify-between px-2 pt-2 text-xs text-muted opacity-50 transition-opacity hover:opacity-100">
           <span>
