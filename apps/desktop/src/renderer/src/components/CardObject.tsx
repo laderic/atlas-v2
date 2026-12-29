@@ -1,6 +1,7 @@
 import type { CardSummary, CardType, MediaItem } from '@atlas/core'
 import { cardBaseImagePath, cardDecorOf, decorStickerPath } from '@atlas/core/browser'
 import { decorStyle } from '../lib/cardDecorStyle'
+import { coverStyleOf } from '../lib/coverAdjustStyle'
 import { isVideoMedia, mediaUrl, thumbUrl } from '../lib/media'
 import { useT } from '../store/locale'
 import { TypeFallback } from '../lib/typeGlyphs'
@@ -60,7 +61,9 @@ export function CardObject({
           isVideoMedia(cover) ? (
             <video src={mediaUrl(cover.filePath)} className="h-14 w-14 shrink-0 rounded-md object-cover" preload="metadata" muted />
           ) : (
-            <img src={thumbUrl(cover.filePath, 128)} alt="" className="h-14 w-14 shrink-0 rounded-md object-cover" loading="lazy" />
+            <span className="relative h-14 w-14 shrink-0 overflow-hidden rounded-md">
+              <img src={thumbUrl(cover.filePath, 128)} alt="" className="absolute inset-0 h-full w-full object-cover" style={coverStyleOf(card.properties)} loading="lazy" data-card-cover />
+            </span>
           )
         ) : cardBaseImagePath(type) ? (
           /* Sem foto: a imagem base do tipo (0.6.25). */

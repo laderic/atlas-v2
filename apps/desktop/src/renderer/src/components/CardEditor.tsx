@@ -26,8 +26,10 @@ import { useScreenFontSize } from '../store/fontSize'
 import { useCardRename } from './RenameCard'
 import { ScriptRenderButton } from './ScriptRenderModal'
 import { CardDecorButton } from './CardDecorPicker'
-import { cardDecorOf, decorStickerPath, hasDecor } from '@atlas/core/browser'
+import { cardDecorOf, coverAdjustOf, decorStickerPath, hasCoverAdjust, hasDecor, type CoverAdjust } from '@atlas/core/browser'
 import { decorStyle } from '../lib/cardDecorStyle'
+import { coverStyleOf } from '../lib/coverAdjustStyle'
+import { CoverAdjustModal } from './CoverAdjustModal'
 
 /**
  * Editor de card — Fase 1.
@@ -90,6 +92,8 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
   // Capa do card (0.2.2): imagem, gif ou vídeo da biblioteca de mídia.
   const [coverItem, setCoverItem] = useState<MediaItem | null>(null)
   const [showCoverLibrary, setShowCoverLibrary] = useState(false)
+  // Ajustar o enquadramento da capa (1.0.41): arrastar o foco e zoom.
+  const [showCoverAdjust, setShowCoverAdjust] = useState(false)
   const coverFileRef = useRef<HTMLInputElement>(null)
   // Esc fecha o modal de escolher capa (0.6.2).
   useEffect(() => {
@@ -187,6 +191,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
     setDoc(card.content)
     setProperties(card.properties)
     setShowCoverLibrary(false)
+    setShowCoverAdjust(false)
     setInventoryPickerOpen(false)
     setSheetPickerOpen(false)
     setShowVersions(false)
@@ -233,9 +238,23 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
   }, [card.worldId, hasDateField])
 
   const setCover = (mediaId: string | null) => {
-    stage({ coverMediaId: mediaId })
-    patchCardLocal(card.id, { coverMediaId: mediaId })
+    // Foto nova (ou nenhuma): o enquadramento antigo não vale mais.
+    const props = { ...properties }
+    delete props.coverAdjust
+    setProperties(props)
+    stage({ coverMediaId: mediaId, properties: props })
+    patchCardLocal(card.id, { coverMediaId: mediaId, properties: props })
     setShowCoverLibrary(false)
+  }
+
+  const saveCoverAdjust = (adjust: CoverAdjust) => {
+    const props = { ...properties }
+    if (hasCoverAdjust(adjust)) props.coverAdjust = adjust
+    else delete props.coverAdjust
+    setProperties(props)
+    stage({ properties: props })
+    patchCardLocal(card.id, { properties: props })
+    setShowCoverAdjust(false)
   }
 
   const uploadCover = async (file: File) => {
@@ -273,6 +292,9 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
     // Trocar o tipo descarta as propriedades do tipo antigo (a validação no
     // banco faria o mesmo); o editor já mostra os campos do tipo novo.
     const nextProps: Record<string, unknown> = {}
+    // Decoração e enquadramento da capa não são do tipo: ficam.
+    if (properties.decor !== undefined) nextProps.decor = properties.decor
+    if (properties.coverAdjust !== undefined) nextProps.coverAdjust = properties.coverAdjust
     setProperties(nextProps)
     stage({ typeId: nextTypeId, properties: nextProps })
     patchCardLocal(card.id, { typeId: nextTypeId, properties: nextProps })
@@ -753,7 +775,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
               isVideoMedia(coverItem) ? (
                 <video src={mediaUrl(coverItem.filePath)} className="h-72 w-full object-cover" controls preload="metadata" />
               ) : (
-                <img src={mediaUrl(coverItem.filePath)} alt={`Capa de ${card.title}`} className="h-72 w-full object-cover" />
+                <img src={mediaUrl(coverItem.filePath)} alt={`Capa de ${card.title}`} className="h-72 w-full object-cover" style={coverStyleOf(properties)} data-card-cover />
               )
             ) : cardBaseImagePath(type) ? (
               /* Sem foto: a imagem base do tipo (0.6.25); colocar foto troca. */
@@ -781,6 +803,11 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
           <button className="rounded bg-raised px-3 py-1.5 text-sm" onClick={() => setShowCoverLibrary((v) => !v)}>
             {t('cardeditor.chooseFromLibrary')}
           </button>
+          {coverItem && !isVideoMedia(coverItem) && (
+            <button className="rounded bg-raised px-3 py-1.5 text-sm" data-adjust-cover onClick={() => setShowCoverAdjust(true)}>
+              {t('cardeditor.adjustCover')}
+            </button>
+          )}
           {coverItem && (
             <button className="rounded border border-line px-3 py-1.5 text-sm text-muted hover:text-danger" onClick={() => setCover(null)}>
               {t('cardeditor.removeCover')}
@@ -808,6 +835,14 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
           era renderizada espremida numa faixinha de 320px dentro do
           editor (a grade de 5 colunas, a barra de pastas de 288px e o
           importar-por-link não cabiam e ficavam cortados). */}
+      {showCoverAdjust && coverItem && !isVideoMedia(coverItem) && (
+        <CoverAdjustModal
+          src={mediaUrl(coverItem.filePath)}
+          initial={coverAdjustOf(properties)}
+          onSave={saveCoverAdjust}
+          onClose={() => setShowCoverAdjust(false)}
+        />
+      )}
       {showCoverLibrary && (
         <MediaPickerModal
           title={t('cardeditor.coverLibraryTitle')}

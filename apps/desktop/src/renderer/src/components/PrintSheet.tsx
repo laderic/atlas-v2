@@ -4,6 +4,7 @@ import type { Card, CardSummary, MediaItem } from '@atlas/core'
 import { docText, extractTags, isFantasyDateValue } from '@atlas/core/browser'
 import { isVideoMedia, mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
+import { coverStyleOf } from '../lib/coverAdjustStyle'
 import { useT } from '../store/locale'
 import { useWorkspace } from '../store/workspace'
 
@@ -98,7 +99,9 @@ export function PrintSheet({ card, onClose }: { card: Card; onClose: () => void 
         </header>
 
         {coverItem && !isVideoMedia(coverItem) && (
-          <img src={mediaUrl(coverItem.filePath)} alt={t('print.coverAlt', { title: card.title })} className="mt-4 max-h-72 w-full rounded object-cover" />
+          <span className="relative mt-4 block max-h-72 w-full overflow-hidden rounded">
+            <img src={mediaUrl(coverItem.filePath)} alt={t('print.coverAlt', { title: card.title })} className="h-72 w-full object-cover" style={coverStyleOf(card.properties)} data-card-cover />
+          </span>
         )}
 
         {type && type.schema.length > 0 && (

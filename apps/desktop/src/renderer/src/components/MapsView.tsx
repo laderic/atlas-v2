@@ -31,6 +31,7 @@ import {
 import { MAP_STAMP_CATEGORIES, stampUrl } from '../lib/mapStamps'
 import { mediaUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
+import { coverStyleOf } from '../lib/coverAdjustStyle'
 import { drawTerrainGrid } from '../lib/terrainGridCanvas'
 import { useLocale, useT } from '../store/locale'
 import { useWorkspace } from '../store/workspace'
@@ -2397,7 +2398,7 @@ export function MapsView({ worldId, onOpenCard, focusMapId }: { worldId: string;
                         }}
                       >
                         {coverImage ? (
-                          <img src={mediaUrl(coverImage.filePath)} alt="" className="h-full w-full object-cover" draggable={false} />
+                          <img src={mediaUrl(coverImage.filePath)} alt="" className="h-full w-full object-cover" style={coverStyleOf(card.properties)} draggable={false} data-card-cover />
                         ) : baseImage ? (
                           <img src={baseImage} alt="" data-card-base-image className="h-full w-full object-cover" draggable={false} />
                         ) : (

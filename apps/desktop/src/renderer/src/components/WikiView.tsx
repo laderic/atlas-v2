@@ -4,6 +4,7 @@ import { asDoc, cardBaseImagePath, docText, extractTags, isFantasyDateValue, mat
 import { isVideoMedia, mediaUrl } from '../lib/media'
 import { TypeGlyphIcon, typeIconKind } from '../lib/typeGlyphs'
 import { safeCall } from '../lib/safeApi'
+import { coverStyleOf } from '../lib/coverAdjustStyle'
 import { useLocale, useT } from '../store/locale'
 import { usePlayerMode } from '../store/player'
 import { useUi } from '../store/ui'
@@ -436,7 +437,7 @@ function WikiArticle({
       {/* Banner de capa com título sobreposto e degradê para o fundo. */}
       <header className="relative h-60 overflow-hidden">
         {bannerSrc ? (
-          <img src={bannerSrc} alt="" className="absolute inset-0 h-full w-full object-cover" />
+          <img src={bannerSrc} alt="" className="absolute inset-0 h-full w-full object-cover" style={coverItem && !coverIsVideo ? coverStyleOf(card.properties) : undefined} data-card-cover={coverItem && !coverIsVideo ? '' : undefined} />
         ) : (
           <div className="absolute inset-0 bg-gradient-to-br from-raised to-panel" aria-hidden="true">
             {iconKind === 'glyph' && (
@@ -645,11 +646,15 @@ function WikiInfobox({
               preload="metadata"
             />
           ) : bannerSrc ? (
-            <img
-              src={bannerSrc}
-              alt={t('wiki.infobox.imageAlt', { title: card.title })}
-              className="mt-2 aspect-[4/3] w-full rounded-md object-cover"
-            />
+            <span className="relative mt-2 block aspect-[4/3] w-full overflow-hidden rounded-md">
+              <img
+                src={bannerSrc}
+                alt={t('wiki.infobox.imageAlt', { title: card.title })}
+                className="absolute inset-0 h-full w-full object-cover"
+                style={coverItem && !isVideoMedia(coverItem) ? coverStyleOf(card.properties) : undefined}
+                data-card-cover={coverItem && !isVideoMedia(coverItem) ? '' : undefined}
+              />
+            </span>
           ) : null}
         </div>
       )}

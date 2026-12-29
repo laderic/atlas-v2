@@ -4,6 +4,7 @@ import { cardBaseImagePath, matchesCardQuery, stripSecretText } from '@atlas/cor
 import type { CardSummary } from '@atlas/core'
 import { isVideoMedia, mediaUrl, thumbUrl } from '../lib/media'
 import { TypeFallback } from '../lib/typeGlyphs'
+import { coverStyleOf } from '../lib/coverAdjustStyle'
 import { useT } from '../store/locale'
 import { useWorkspace } from '../store/workspace'
 
@@ -34,7 +35,9 @@ function CardPhoto({ card, size = 40 }: { card: CardSummary; size?: number }) {
     return isVideoMedia(cover) ? (
       <video src={mediaUrl(cover.filePath)} className={ring} style={style} preload="metadata" muted draggable={false} />
     ) : (
-      <img src={thumbUrl(cover.filePath, 128)} alt="" className={ring} style={style} loading="lazy" draggable={false} />
+      <span className="relative shrink-0 overflow-hidden rounded-full border border-line" style={style}>
+        <img src={thumbUrl(cover.filePath, 128)} alt="" className="absolute inset-0 h-full w-full object-cover" style={coverStyleOf(card.properties)} loading="lazy" draggable={false} data-card-cover />
+      </span>
     )
   }
   if (base) return <img src={base} alt="" data-card-base-image className={ring} style={style} loading="lazy" draggable={false} />

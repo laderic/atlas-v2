@@ -29,6 +29,7 @@ import { MediaPickerModal } from './MediaPickerModal'
 import { CardPickerField } from './CardPicker'
 import { CommaListInput } from './CommaListInput'
 import { TypeFallback } from '../lib/typeGlyphs'
+import { coverStyleOf } from '../lib/coverAdjustStyle'
 
 /** Cores prontas do evento (0.6.34) — tons que combinam com o pergaminho. */
 const EVENT_COLORS = ['#b5542d', '#c9a227', '#5d7a4a', '#3e6b7e', '#6b4e8e', '#8e3b54', '#4a4a55']
@@ -826,12 +827,16 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
                         {cover && isVideoMedia(cover) ? (
                           <video src={mediaUrl(cover.filePath)} className="h-36 w-full object-cover" preload="metadata" muted />
                         ) : (
-                          <img
-                            src={cover ? thumbUrl(cover.filePath, 512) : baseImage!}
-                            alt=""
-                            className="h-36 w-full object-cover"
-                            loading="lazy"
-                          />
+                          <span className="relative block h-36 w-full overflow-hidden">
+                            <img
+                              src={cover ? thumbUrl(cover.filePath, 512) : baseImage!}
+                              alt=""
+                              className="absolute inset-0 h-full w-full object-cover"
+                              style={!event.coverMediaId && linked ? coverStyleOf(linked.properties) : undefined}
+                              loading="lazy"
+                              data-card-cover={!event.coverMediaId && linked ? '' : undefined}
+                            />
+                          </span>
                         )}
                       </button>
                     )}
@@ -1385,7 +1390,9 @@ export function TimelineView({ worldId, onOpenCard }: { worldId: string; onOpenC
                               onClick={() => onOpenCard(b.cardId)}
                             >
                               {cover && !isVideoMedia(cover) ? (
-                                <img src={thumbUrl(cover.filePath, 128)} alt="" className="h-6 w-6 shrink-0 rounded-full object-cover" loading="lazy" />
+                                <span className="relative h-6 w-6 shrink-0 overflow-hidden rounded-full">
+                                  <img src={thumbUrl(cover.filePath, 128)} alt="" className="absolute inset-0 h-full w-full object-cover" style={coverStyleOf(card?.properties)} loading="lazy" data-card-cover />
+                                </span>
                               ) : baseImage ? (
                                 <img src={baseImage} alt="" className="h-6 w-6 shrink-0 rounded-full object-cover" loading="lazy" />
                               ) : (

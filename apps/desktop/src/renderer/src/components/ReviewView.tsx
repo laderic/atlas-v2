@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Contradiction, FamilyNode, FamilyTree } from '@atlas/core'
 import { thumbUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
+import { coverAdjustStyle } from '../lib/coverAdjustStyle'
 import { useT } from '../store/locale'
 import { usePlayerMode } from '../store/player'
 import { useWorkspace } from '../store/workspace'
@@ -278,7 +279,9 @@ function FamilyTreeView({ tree, onOpenCard }: { tree: FamilyTree; onOpenCard: (i
                 title={node.title}
               >
                 {cover ? (
-                  <img src={thumbUrl(cover.filePath, 128)} alt="" className="h-11 w-11 shrink-0 rounded-full object-cover" />
+                  <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-full">
+                    <img src={thumbUrl(cover.filePath, 128)} alt="" className="absolute inset-0 h-full w-full object-cover" style={coverAdjustStyle(node.coverAdjust)} data-card-cover />
+                  </span>
                 ) : (
                   <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-panel font-serif text-lg text-accent" aria-hidden>
                     {node.title.charAt(0).toUpperCase()}

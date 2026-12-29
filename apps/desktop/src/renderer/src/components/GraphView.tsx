@@ -533,13 +533,21 @@ export function GraphView({ worldId, onOpenCard, embedded = false }: { worldId: 
                     )}
                     <circle r={radius} fill={color} stroke="var(--panel)" strokeWidth={2 / view.k} />
                     {image && (
+                      /* Enquadramento da capa (1.0.41): no SVG o foco
+                         vira o alinhamento mais perto (esquerda/centro/
+                         direita) e o zoom amplia a partir do foco. */
                       <image
                         href={image}
                         x={-radius}
                         y={-radius}
                         width={radius * 2}
                         height={radius * 2}
-                        preserveAspectRatio="xMidYMid slice"
+                        preserveAspectRatio={`${cover && !isVideoMedia(cover) ? (node.coverAdjust.x < 34 ? 'xMin' : node.coverAdjust.x > 66 ? 'xMax' : 'xMid') : 'xMid'}${cover && !isVideoMedia(cover) ? (node.coverAdjust.y < 34 ? 'YMin' : node.coverAdjust.y > 66 ? 'YMax' : 'YMid') : 'YMid'} slice`}
+                        transform={
+                          cover && !isVideoMedia(cover) && node.coverAdjust.zoom !== 1
+                            ? `translate(${(node.coverAdjust.x / 50 - 1) * radius} ${(node.coverAdjust.y / 50 - 1) * radius}) scale(${node.coverAdjust.zoom}) translate(${-(node.coverAdjust.x / 50 - 1) * radius} ${-(node.coverAdjust.y / 50 - 1) * radius})`
+                            : undefined
+                        }
                         clipPath={`url(#graph-clip-${node.id})`}
                         pointerEvents="none"
                       />

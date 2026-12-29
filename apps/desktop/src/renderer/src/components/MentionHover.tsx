@@ -14,6 +14,7 @@ import {
 } from '@atlas/core/browser'
 import { useCardAutosave } from '../lib/autosave'
 import { isVideoMedia, mediaUrl, thumbUrl } from '../lib/media'
+import { coverStyleOf } from '../lib/coverAdjustStyle'
 import { useT } from '../store/locale'
 import { usePlayerMode } from '../store/player'
 import { useWorkspace } from '../store/workspace'
@@ -191,7 +192,9 @@ export function MentionPopup({
               isVideoMedia(cover) ? (
                 <video src={mediaUrl(cover.filePath)} className="h-16 w-16 shrink-0 rounded-lg object-cover" preload="metadata" muted />
               ) : (
-                <img src={thumbUrl(cover.filePath, 128)} alt="" className="h-16 w-16 shrink-0 rounded-lg object-cover" />
+                <span className="relative h-16 w-16 shrink-0 overflow-hidden rounded-lg">
+                  <img src={thumbUrl(cover.filePath, 128)} alt="" className="absolute inset-0 h-full w-full object-cover" style={coverStyleOf(card?.properties)} data-card-cover />
+                </span>
               )
             ) : baseImage ? (
               <img src={baseImage} alt="" data-card-base-image className="h-16 w-16 shrink-0 rounded-lg object-cover" />

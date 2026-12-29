@@ -25,6 +25,7 @@ import type { CardSummary, CardStatus, CardType, CustomBoardsData, IpcResult } f
 import { isVideoMedia, mediaUrl, thumbUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
 import { TypeFallback } from '../lib/typeGlyphs'
+import { coverStyleOf } from '../lib/coverAdjustStyle'
 import { useLocale, useT } from '../store/locale'
 import { usePlayerMode } from '../store/player'
 import { useWorkspace } from '../store/workspace'
@@ -169,7 +170,9 @@ function CardPhoto({ card, type, size = 44 }: { card: CardSummary; type?: CardTy
     return isVideoMedia(cover) ? (
       <video src={mediaUrl(cover.filePath)} className={ring} style={style} preload="metadata" muted draggable={false} />
     ) : (
-      <img src={thumbUrl(cover.filePath, 128)} alt="" className={ring} style={style} loading="lazy" draggable={false} />
+      <span className="relative shrink-0 overflow-hidden rounded-full border-2 border-line" style={style}>
+        <img src={thumbUrl(cover.filePath, 128)} alt="" className="absolute inset-0 h-full w-full object-cover" style={coverStyleOf(card.properties)} loading="lazy" draggable={false} data-card-cover />
+      </span>
     )
   }
   const base = cardBaseImagePath(type)
@@ -843,7 +846,7 @@ function CardViewsBody({ view, onOpenCard }: { view: Exclude<CardViewMode, 'list
                         isVideoMedia(cover) ? (
                           <video src={mediaUrl(cover.filePath)} className="absolute inset-0 h-full w-full object-cover" preload="metadata" muted />
                         ) : (
-                          <img src={thumbUrl(cover.filePath, 512)} alt="" className="absolute inset-0 h-full w-full object-cover" loading="lazy" />
+                          <img src={thumbUrl(cover.filePath, 512)} alt="" className="absolute inset-0 h-full w-full object-cover" style={coverStyleOf(card.properties)} loading="lazy" data-card-cover />
                         )
                       ) : cardBaseImagePath(type) ? (
                         <img src={cardBaseImagePath(type)!} alt="" data-card-base-image className="absolute inset-0 h-full w-full object-cover" loading="lazy" />

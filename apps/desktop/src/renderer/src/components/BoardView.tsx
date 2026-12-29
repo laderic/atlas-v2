@@ -3,6 +3,7 @@ import type { Board, BoardEdge, BoardNode, BoardNodeEdge, Card, CardSummary, Med
 import { BOARD_NODE_SIZE_LIMITS, cardBaseImagePath, matchesCardQuery } from '@atlas/core/browser'
 import { isPdfMedia, isVideoMedia, mediaUrl, thumbUrl } from '../lib/media'
 import { safeCall } from '../lib/safeApi'
+import { coverStyleOf } from '../lib/coverAdjustStyle'
 import { useLocale, useT } from '../store/locale'
 import { usePlayerMode } from '../store/player'
 import { useUi } from '../store/ui'
@@ -1867,7 +1868,7 @@ export function BoardView({ worldId, onOpenCard }: { worldId: string; onOpenCard
                             <div className="overflow-hidden rounded-xl border border-line bg-panel shadow">
                               <div className="relative h-14 w-full overflow-hidden bg-raised">
                                 {cover ? (
-                                  <img src={thumbUrl(cover.filePath, 384)} alt="" className="absolute inset-0 h-full w-full object-cover" draggable={false} loading="lazy" />
+                                  <img src={thumbUrl(cover.filePath, 384)} alt="" className="absolute inset-0 h-full w-full object-cover" style={coverStyleOf(card.properties)} draggable={false} loading="lazy" data-card-cover />
                                 ) : cardBaseImagePath(typeOf(card)) ? (
                                   <img src={cardBaseImagePath(typeOf(card))!} alt="" data-card-base-image className="absolute inset-0 h-full w-full object-cover" draggable={false} loading="lazy" />
                                 ) : (
