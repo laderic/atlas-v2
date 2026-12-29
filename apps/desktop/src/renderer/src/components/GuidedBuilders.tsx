@@ -1,22 +1,26 @@
-import { useMemo, useState } from 'react'
-import { addMention, docFromText, planBuilder, worldBuilders, type BuilderDef, type BuilderId } from '@atlas/core/browser'
+import { useEffect, useMemo, useState } from 'react'
+import { addMention, builderDateFromAnswer, docFromText, planBuilder, worldBuilders, type BuilderDef, type BuilderId, type WorldCalendar } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
 import { useLocale, useT } from '../store/locale'
 import { usePlayerMode } from '../store/player'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
 import { CardPickerField } from './CardPicker'
+import { DateFieldInput } from './DateFieldInput'
 
 /**
  * Construtores guiados (1.0.33; um para cada tipo de card na
- * 1.0.40): botão ao lado do + Card abre o guia por perguntas — os
- * 14 tipos fixos e os temas de mundo (ecossistema, cultura, panteão,
- * facções). Um guia de cada vez, pular e voltar pode; pergunta de
+ * 1.0.40; refeitos abrangendo tudo na 1.0.42): botão ao lado do
+ * + Card abre o guia por perguntas em etapas — básico, detalhes,
+ * história e ligações — cobrindo todas as propriedades do tipo e
+ * as seções de texto dele, mais os temas de mundo. Um guia de cada
+ * vez, pular pergunta ou etapa inteira e voltar pode; pergunta de
  * card ligado pode escolher um card que já existe (seletor com
- * busca, foto e tipo) ou escrever um nome curto e nasce um novo. No
- * fim, revisão e os cards nascem ligados por menções reais, com as
- * propriedades do tipo preenchidas. Modo jogador: o botão não
- * aparece (criar é do mestre).
+ * busca, foto e tipo) ou escrever um nome curto e nasce um novo;
+ * pergunta de data usa o calendário do mundo. No fim, revisão e os
+ * cards nascem ligados por menções reais, com as propriedades do
+ * tipo preenchidas. Modo jogador: o botão não aparece (criar é do
+ * mestre).
  */
 export function GuidedBuildersButton() {
   const t = useT()
@@ -48,11 +52,28 @@ function GuidedBuilderModal({ onClose }: { onClose: () => void }) {
   const builders = useMemo(() => worldBuilders(locale), [locale])
   const cards = useWorkspace((s) => s.cards)
   const cardTypes = useWorkspace((s) => s.cardTypes)
+  const activeWorldId = useWorkspace((s) => s.activeWorldId)
   const [builderId, setBuilderId] = useState<BuilderId | null>(null)
   const [step, setStep] = useState(0)
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [picked, setPicked] = useState<Record<string, PickedCard>>({})
   const [busy, setBusy] = useState(false)
+  const [calendar, setCalendar] = useState<WorldCalendar | null>(null)
+
+  // Calendário do mundo para as perguntas de data (nascimento/morte
+  // do Personagem): os meses são os do mundo, como no card.
+  useEffect(() => {
+    if (!activeWorldId) return
+    let alive = true
+    safeCall(t('builder.error'), () => window.atlas.calendar.get(activeWorldId))
+      .then((cal) => {
+        if (alive) setCalendar(cal)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [activeWorldId])
 
   const def = builders.find((b) => b.id === builderId) ?? null
   const reviewing = def !== null && step >= def.questions.length
@@ -69,6 +90,18 @@ function GuidedBuilderModal({ onClose }: { onClose: () => void }) {
     setAnswers({})
     setPicked({})
   }
+
+  // Pular a etapa inteira: vai para a primeira pergunta da próxima
+  // etapa (ou para a revisão), sem apagar o que já foi respondido.
+  const skipStage = () => {
+    if (!def || !question) return
+    const next = def.questions.findIndex((item, index) => index > step && item.stage !== question.stage)
+    setStep(next === -1 ? def.questions.length : next)
+  }
+  const hasNextStage =
+    def !== null &&
+    question !== null &&
+    def.questions.some((item, index) => index > step && item.stage !== question.stage)
 
   const create = async () => {
     if (!def || !plan || busy) return
@@ -177,8 +210,14 @@ function GuidedBuilderModal({ onClose }: { onClose: () => void }) {
 
         {def && question && (
           <div data-builder-question={question.id}>
-            <p className="text-xs text-muted">
-              {t('builder.step', { step: step + 1, total: def.questions.length })}
+            <p className="flex items-center gap-2 text-xs text-muted">
+              <span
+                className="rounded-full bg-raised px-2 py-0.5 font-medium text-ink"
+                data-builder-stage={question.stage}
+              >
+                {t(`builder.stage.${question.stage}`)}
+              </span>
+              <span>{t('builder.step', { step: step + 1, total: def.questions.length })}</span>
             </p>
             <div className="mt-1 h-1.5 overflow-hidden rounded bg-raised" aria-hidden>
               <div
@@ -189,6 +228,7 @@ function GuidedBuilderModal({ onClose }: { onClose: () => void }) {
             <label className="mt-4 block font-serif text-lg" htmlFor="builder-answer">
               {question.label}
             </label>
+            {question.hint && <p className="mt-0.5 text-xs text-muted">{question.hint}</p>}
             {question.options && (
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {question.options.map((option) => (
@@ -210,6 +250,20 @@ function GuidedBuilderModal({ onClose }: { onClose: () => void }) {
                 ))}
               </div>
             )}
+            {question.date ? (
+              <div className="mt-3" data-builder-date>
+                <DateFieldInput
+                  calendar={calendar}
+                  value={builderDateFromAnswer(answers[question.id] ?? '') ?? undefined}
+                  onChange={(value) =>
+                    setAnswers((prev) => ({
+                      ...prev,
+                      [question.id]: value ? JSON.stringify(value) : '',
+                    }))
+                  }
+                />
+              </div>
+            ) : (
             <textarea
               id="builder-answer"
               className="mt-3 min-h-24 w-full rounded bg-raised px-3 py-2 outline-none"
@@ -230,6 +284,7 @@ function GuidedBuilderModal({ onClose }: { onClose: () => void }) {
                 })
               }}
             />
+            )}
             {relatedDef && (
               <div className="mt-3 rounded-lg border border-line p-3" data-builder-pick-existing>
                 <p className="text-sm font-medium">{t('builder.pickExisting')}</p>
@@ -265,6 +320,15 @@ function GuidedBuilderModal({ onClose }: { onClose: () => void }) {
                 {t('builder.back')}
               </button>
               <span className="flex-1" />
+              {hasNextStage && (
+                <button
+                  className="rounded px-4 py-2 text-muted hover:text-ink"
+                  data-builder-skip-stage
+                  onClick={skipStage}
+                >
+                  {t('builder.skipStage')}
+                </button>
+              )}
               <button
                 className="rounded px-4 py-2 text-muted hover:text-ink"
                 data-builder-skip
