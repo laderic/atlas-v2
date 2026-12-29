@@ -513,8 +513,23 @@ export interface TextTrigger {
  * - `#` abre sugestão/criação de tag: a consulta não pode ter espaços.
  * O gatilho só vale se o @ ou # estiver no início do texto ou logo depois
  * de um espaço/quebra de linha (evita disparar em e-mail, por exemplo).
+ *
+ * `knownMentions` (títulos e apelidos dos cards, 1.0.39): menção já
+ * completa seguida de texto comum NÃO reabre a sugestão. Depois de
+ * escolher `@A chama` com Enter/clique/Tab, o texto fica `@A chama ` e
+ * continuar escrevendo (`@A chama ssssss`) é frase comum — sem isto, a
+ * consulta relia tudo depois do @ e oferecia criar um card novo com a
+ * frase inteira. A exceção é título conhecido mais longo que ainda pode
+ * estar sendo digitado (`@A chama f` com um card `A chama forte`): aí a
+ * sugestão continua aberta para escolher o título maior. Quem chama só
+ * passa os nomes quando a sugestão estava fechada; com ela aberta e a
+ * pessoa digitando um nome novo com espaços, criar continua possível.
  */
-export function findTrigger(text: string, cursor: number): TextTrigger | null {
+export function findTrigger(
+  text: string,
+  cursor: number,
+  knownMentions?: readonly string[],
+): TextTrigger | null {
   const before = text.slice(0, Math.max(0, Math.min(cursor, text.length)))
   const lineStart = before.lastIndexOf('\n') + 1
   const line = before.slice(lineStart)
@@ -535,6 +550,23 @@ export function findTrigger(text: string, cursor: number): TextTrigger | null {
   // Tag não aceita espaço na consulta; menção aceita (título com espaços).
   if (kind === 'tag' && /[\s]/.test(query)) return null
   if (query.length > 80) return null
+  // Menção completa + texto comum depois do espaço: a sugestão já foi
+  // aceita (ou já estava no texto) e o que vem depois é frase, não
+  // consulta — não reabre nem oferece criar card com a frase (1.0.39).
+  if (kind === 'mention' && knownMentions && knownMentions.length > 0) {
+    const completed = knownMentions.some(
+      (name) =>
+        name !== '' &&
+        query.startsWith(name) &&
+        // Espaço depois do nome completo: já aceitou (ou desfez até
+        // aqui com Ctrl+Z) — com ou sem frase depois, não reabre.
+        /^\s/.test(query.slice(name.length)),
+    )
+    const stillTypingLonger = knownMentions.some(
+      (name) => name.length > query.length && name.startsWith(query),
+    )
+    if (completed && !stillTypingLonger) return null
+  }
   return { kind, query, start: lineStart + idx, end: cursor }
 }
 
