@@ -75,8 +75,8 @@ describe('0.6.61 — caixinhas do app num jeito só', () => {
       version: string
       packages: Record<string, { version: string }>
     }
-    expect(pkg.version).toBe('1.0.38')
-    expect(lock.version).toBe('1.0.38')
-    expect(lock.packages[''].version).toBe('1.0.38')
+    expect(pkg.version).toBe('1.0.39')
+    expect(lock.version).toBe('1.0.39')
+    expect(lock.packages[''].version).toBe('1.0.39')
   })
 })

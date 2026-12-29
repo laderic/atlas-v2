@@ -43,11 +43,11 @@ describe('1.0.38 — foco do editor ao soltar o mouse', () => {
     expect(docText(docFromText(''))).toBe('')
   })
 
-  it('versão 1.0.38 no package e no lock (só campos do app)', () => {
+  it('versão 1.0.39 no package e no lock (só campos do app)', () => {
     const pkg = JSON.parse(read('package.json'))
     const lock = JSON.parse(read('package-lock.json'))
-    expect(pkg.version).toBe('1.0.38')
-    expect(lock.version).toBe('1.0.38')
-    expect(lock.packages[''].version).toBe('1.0.38')
+    expect(pkg.version).toBe('1.0.39')
+    expect(lock.version).toBe('1.0.39')
+    expect(lock.packages[''].version).toBe('1.0.39')
   })
 })
