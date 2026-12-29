@@ -12,6 +12,16 @@ Configurações → Sobre e novidades mostra só as novidades — subseções `#
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 1.0.39 — Sugestão do @ não reabre depois de aceitar (2026-12-28)
+
+### Corrigido
+
+- **Depois de escolher o card no @ e apertar Enter, continuar escrevendo ficava querendo fazer card novo** (achado pelo laderic no editor, com print: "Silká, criado pela @A chama ssssss"): a menção entrava certa, mas ao digitar o resto da frase a sugestão voltava oferecendo criar um card com a frase inteira. A causa: a consulta do `@` aceita espaços (título de card tem espaços), então ela relia a menção completa mais o texto seguinte como se fosse um nome novo sendo digitado. Agora **menção conhecida completa seguida de texto comum não reabre a sugestão** — vale aceitando com **Enter, Tab ou clique**, criando card novo pelo `@` e também para menção que já estava no texto; o que vem depois é frase comum. Digitar um nome novo com espaços com a sugestão aberta continua podendo criar, título conhecido mais longo ainda sendo digitado mantém a sugestão aberta, e uma nova menção `@` ou tag `#` depois abre normalmente. Tag aceita e continuar escrevendo também não reabre. Menção, tag, cartãozinho no hover, procurar e substituir, trecho secreto e Ctrl+Z continuam como estavam, no card e no capítulo.
+
+### Testes
+
+- Núcleo 1132/1132 com testes novos em `v139.test.ts` (caso do print, apelido completo, digitando o nome, título mais longo, nome novo com espaços, nova menção/tag depois, tag aceita, card e capítulo ligados, versão), typecheck e `build:core` verdes; sonda no app empacotado digitando de verdade: `@` + nome, Enter para escolher, continuar a frase sem a sugestão reabrir nem oferecer card novo, e o mesmo aceitando com clique e Tab, criando pelo `@` e com `#tag`.
+
 ## 1.0.38 — Escrever sem segurar o mouse (2026-12-28)
 
 ### Corrigido
