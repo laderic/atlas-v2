@@ -1,17 +1,22 @@
 import { useMemo, useState } from 'react'
-import { addMention, docFromText, planBuilder, worldBuilders, type BuilderId } from '@atlas/core/browser'
+import { addMention, docFromText, planBuilder, worldBuilders, type BuilderDef, type BuilderId } from '@atlas/core/browser'
 import { safeCall } from '../lib/safeApi'
 import { useLocale, useT } from '../store/locale'
 import { usePlayerMode } from '../store/player'
 import { useUi } from '../store/ui'
 import { useWorkspace } from '../store/workspace'
+import { CardPickerField } from './CardPicker'
 
 /**
- * Construtores guiados (1.0.33): botão ao lado do + Card abre o guia
- * por perguntas (ecossistema, cultura, panteão, facções). Um guia de
- * cada vez, pular e voltar pode; no fim, revisão e os cards nascem
- * ligados por menções reais, nos tipos fixos que já existem.
- * Modo jogador: o botão não aparece (criar é do mestre).
+ * Construtores guiados (1.0.33; um para cada tipo de card na
+ * 1.0.40): botão ao lado do + Card abre o guia por perguntas — os
+ * 14 tipos fixos e os temas de mundo (ecossistema, cultura, panteão,
+ * facções). Um guia de cada vez, pular e voltar pode; pergunta de
+ * card ligado pode escolher um card que já existe (seletor com
+ * busca, foto e tipo) ou escrever um nome curto e nasce um novo. No
+ * fim, revisão e os cards nascem ligados por menções reais, com as
+ * propriedades do tipo preenchidas. Modo jogador: o botão não
+ * aparece (criar é do mestre).
  */
 export function GuidedBuildersButton() {
   const t = useT()
@@ -32,19 +37,38 @@ export function GuidedBuildersButton() {
   )
 }
 
+interface PickedCard {
+  id: string
+  title: string
+}
+
 function GuidedBuilderModal({ onClose }: { onClose: () => void }) {
   const t = useT()
   const locale = useLocale((s) => s.locale)
   const builders = useMemo(() => worldBuilders(locale), [locale])
+  const cards = useWorkspace((s) => s.cards)
+  const cardTypes = useWorkspace((s) => s.cardTypes)
   const [builderId, setBuilderId] = useState<BuilderId | null>(null)
   const [step, setStep] = useState(0)
   const [answers, setAnswers] = useState<Record<string, string>>({})
+  const [picked, setPicked] = useState<Record<string, PickedCard>>({})
   const [busy, setBusy] = useState(false)
 
   const def = builders.find((b) => b.id === builderId) ?? null
   const reviewing = def !== null && step >= def.questions.length
   const question = def && !reviewing ? def.questions[step] : null
   const plan = def ? planBuilder(locale, def.id, answers) : null
+  const relatedDef = def && question ? def.related.find((r) => r.questionId === question.id) ?? null : null
+  const pickCandidates = relatedDef
+    ? cards.filter((card) => cardTypes.find((type) => type.id === card.typeId)?.icon === relatedDef.typeIcon)
+    : []
+
+  const start = (builder: BuilderDef) => {
+    setBuilderId(builder.id)
+    setStep(0)
+    setAnswers({})
+    setPicked({})
+  }
 
   const create = async () => {
     if (!def || !plan || busy) return
@@ -56,23 +80,37 @@ function GuidedBuilderModal({ onClose }: { onClose: () => void }) {
       const typeIdOf = (icon: string) => state.cardTypes.find((type) => type.icon === icon)?.id ?? null
 
       const main = await state.createCard({ title: plan.main.title, typeId: typeIdOf(plan.main.typeIcon) })
-      const relatedCards = []
+      const mainProperties: Record<string, unknown> = { ...plan.main.properties }
+      const linkedCards: PickedCard[] = []
+      let created = 1
       for (const rel of plan.related) {
+        const existing = rel.questionId ? picked[rel.questionId] : undefined
+        if (existing) {
+          // Card que já existe: só liga — não cria outro nem mexe no
+          // texto dele.
+          linkedCards.push(existing)
+          if (rel.propertyKey) {
+            mainProperties[rel.propertyKey] = rel.propertyKind === 'card' ? existing.id : existing.title
+          }
+          continue
+        }
         const card = await state.createCard({ title: rel.title, typeId: typeIdOf(rel.typeIcon) })
+        created += 1
         const content = addMention(docFromText(rel.contentText), main.id, main.title)
         await safeCall(t('builder.error'), () =>
           window.atlas.cards.update(card.id, { content, properties: rel.properties }),
         )
-        relatedCards.push(card)
+        linkedCards.push(card)
+        if (rel.propertyKey && rel.propertyKind === 'card') mainProperties[rel.propertyKey] = card.id
       }
       let mainContent = docFromText(plan.main.contentText)
-      for (const card of relatedCards) mainContent = addMention(mainContent, card.id, card.title)
+      for (const card of linkedCards) mainContent = addMention(mainContent, card.id, card.title)
       await safeCall(t('builder.error'), () =>
-        window.atlas.cards.update(main.id, { content: mainContent, properties: plan.main.properties }),
+        window.atlas.cards.update(main.id, { content: mainContent, properties: mainProperties }),
       )
       await state.loadWorldData(worldId)
       state.selectCard(main.id)
-      useUi.getState().showToast(t('builder.created', { count: 1 + relatedCards.length }))
+      useUi.getState().showToast(t('builder.created', { count: created }))
       onClose()
     } catch {
       useUi.getState().showToast(t('builder.error'))
@@ -80,6 +118,30 @@ function GuidedBuilderModal({ onClose }: { onClose: () => void }) {
       setBusy(false)
     }
   }
+
+  const choiceGrid = (group: BuilderDef['group'], heading: string) => (
+    <>
+      <h3 className="mt-5 font-serif text-base text-muted" data-builder-group={group}>
+        {heading}
+      </h3>
+      <div className="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+        {builders
+          .filter((builder) => builder.group === group)
+          .map((builder) => (
+            <button
+              key={builder.id}
+              className="rounded-xl border border-line bg-raised px-3.5 py-3 text-left hover:border-accent"
+              data-builder-choice={builder.id}
+              onClick={() => start(builder)}
+            >
+              <span className="text-xl" aria-hidden>{builder.icon}</span>
+              <span className="mt-0.5 block font-serif text-base">{builder.title}</span>
+              <span className="mt-0.5 block text-xs text-muted">{builder.description}</span>
+            </button>
+          ))}
+      </div>
+    </>
+  )
 
   return (
     <div
@@ -95,7 +157,7 @@ function GuidedBuilderModal({ onClose }: { onClose: () => void }) {
         if (e.key === 'Escape') onClose()
       }}
     >
-      <div className="max-h-[90vh] w-full max-w-lg overflow-auto rounded-xl border border-line bg-panel p-5 shadow-xl">
+      <div className="max-h-[90vh] w-full max-w-2xl overflow-auto rounded-xl border border-line bg-panel p-5 shadow-xl">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="font-serif text-xl">
             {def ? `${def.icon} ${def.title}` : t('builder.title')}
@@ -108,24 +170,8 @@ function GuidedBuilderModal({ onClose }: { onClose: () => void }) {
         {!def && (
           <>
             <p className="text-sm text-muted">{t('builder.intro')}</p>
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              {builders.map((builder) => (
-                <button
-                  key={builder.id}
-                  className="rounded-xl border border-line bg-raised px-4 py-4 text-left hover:border-accent"
-                  data-builder-choice={builder.id}
-                  onClick={() => {
-                    setBuilderId(builder.id)
-                    setStep(0)
-                    setAnswers({})
-                  }}
-                >
-                  <span className="text-2xl" aria-hidden>{builder.icon}</span>
-                  <span className="mt-1 block font-serif text-lg">{builder.title}</span>
-                  <span className="mt-1 block text-sm text-muted">{builder.description}</span>
-                </button>
-              ))}
-            </div>
+            {choiceGrid('tipo', t('builder.byType'))}
+            {choiceGrid('tema', t('builder.byTheme'))}
           </>
         )}
 
@@ -150,7 +196,14 @@ function GuidedBuilderModal({ onClose }: { onClose: () => void }) {
                     key={option}
                     className={`rounded-full px-3 py-1 text-sm ${answers[question.id] === option ? 'bg-accent text-accent-ink' : 'bg-raised'}`}
                     data-builder-option={option}
-                    onClick={() => setAnswers((prev) => ({ ...prev, [question.id]: option }))}
+                    onClick={() => {
+                      setAnswers((prev) => ({ ...prev, [question.id]: option }))
+                      setPicked((prev) => {
+                        const next = { ...prev }
+                        delete next[question.id]
+                        return next
+                      })
+                    }}
                   >
                     {option}
                   </button>
@@ -161,11 +214,47 @@ function GuidedBuilderModal({ onClose }: { onClose: () => void }) {
               id="builder-answer"
               className="mt-3 min-h-24 w-full rounded bg-raised px-3 py-2 outline-none"
               data-builder-answer
+              inputMode={question.numeric ? 'numeric' : undefined}
               placeholder={question.placeholder ?? t('builder.answerPlaceholder')}
               value={answers[question.id] ?? ''}
               autoFocus
-              onChange={(e) => setAnswers((prev) => ({ ...prev, [question.id]: e.target.value }))}
+              onChange={(e) => {
+                setAnswers((prev) => ({ ...prev, [question.id]: e.target.value }))
+                // Escrever à mão desfaz a escolha de card existente:
+                // nome escrito = card novo ligado.
+                setPicked((prev) => {
+                  if (!prev[question.id]) return prev
+                  const next = { ...prev }
+                  delete next[question.id]
+                  return next
+                })
+              }}
             />
+            {relatedDef && (
+              <div className="mt-3 rounded-lg border border-line p-3" data-builder-pick-existing>
+                <p className="text-sm font-medium">{t('builder.pickExisting')}</p>
+                <p className="mt-0.5 text-xs text-muted">{t('builder.pickExistingHint')}</p>
+                <div className="mt-2">
+                  <CardPickerField
+                    cards={pickCandidates}
+                    value={picked[question.id]?.id ?? null}
+                    noneLabel={t('builder.pickExisting')}
+                    ariaLabel={t('builder.pickExisting')}
+                    dataAttr={`builder-${question.id}`}
+                    onPick={(card) => {
+                      if (!card) return
+                      setPicked((prev) => ({ ...prev, [question.id]: { id: card.id, title: card.title } }))
+                      setAnswers((prev) => ({ ...prev, [question.id]: card.title }))
+                    }}
+                  />
+                </div>
+                {picked[question.id] && (
+                  <p className="mt-2 text-xs text-muted" data-builder-picked>
+                    {picked[question.id].title} · {t('builder.existing')}
+                  </p>
+                )}
+              </div>
+            )}
             <div className="mt-4 flex items-center gap-2">
               <button
                 className="rounded border border-line px-4 py-2 disabled:opacity-40"
@@ -181,6 +270,11 @@ function GuidedBuilderModal({ onClose }: { onClose: () => void }) {
                 data-builder-skip
                 onClick={() => {
                   setAnswers((prev) => ({ ...prev, [question.id]: '' }))
+                  setPicked((prev) => {
+                    const next = { ...prev }
+                    delete next[question.id]
+                    return next
+                  })
                   setStep((s) => s + 1)
                 }}
               >
@@ -199,7 +293,7 @@ function GuidedBuilderModal({ onClose }: { onClose: () => void }) {
 
         {def && reviewing && plan && (
           <div data-builder-review>
-            <h3 className="font-serif text-lg">{t('builder.reviewTitle')}</h3>
+            <h3 className="font-serif text-lg">{t('builder.reviewTitleAll')}</h3>
             <ul className="mt-3 flex flex-col gap-2">
               <li className="rounded-lg bg-raised px-3 py-2">
                 <span className="font-serif font-medium">{plan.main.title}</span>
@@ -208,7 +302,10 @@ function GuidedBuilderModal({ onClose }: { onClose: () => void }) {
               {plan.related.map((rel) => (
                 <li key={`${rel.typeIcon}-${rel.title}`} className="rounded-lg bg-raised px-3 py-2">
                   <span className="font-serif font-medium">{rel.title}</span>
-                  <span className="text-sm text-muted"> · {rel.role}</span>
+                  <span className="text-sm text-muted">
+                    {' '}· {rel.role}
+                    {rel.questionId && picked[rel.questionId] ? ` · ${t('builder.existing')}` : ''}
+                  </span>
                 </li>
               ))}
             </ul>
