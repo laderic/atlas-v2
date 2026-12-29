@@ -10,6 +10,7 @@ import { createCardVersion, getCardVersion, latestCardVersion, maybeCreateCardVe
 import type { Card, CardContent, CardField, CardFilters, CardPatch, CardSummary, CardType, CardTypeInput, Folder, FolderInput, World, WorldStats, WorldTheme } from '../types'
 import { cardsToSummaries } from './cardSummary'
 import { cleanCardDecor, hasDecor } from './cardDecor'
+import { cleanCoverAdjust, hasCoverAdjust } from './coverAdjust'
 
 export function newId(): string {
   return crypto.randomUUID()
@@ -898,9 +899,18 @@ export function cleanProperties(db: SqliteDatabase, card: Card, properties: Reco
     const decor = cleanCardDecor(properties.decor)
     if (hasDecor(decor)) out.decor = decor
   }
-  if (!typeId) return { ...properties, ...out }
+  // Enquadramento da capa (1.0.41): foco e zoom validados; no
+  // padrão (centro, sem zoom) não ocupa o save.
+  if (properties.coverAdjust !== undefined) {
+    const adjust = cleanCoverAdjust(properties.coverAdjust)
+    if (hasCoverAdjust(adjust)) out.coverAdjust = adjust
+  }
+  // Sem tipo (ou tipo sumido): as chaves do usuário ficam, mas decor
+  // e enquadramento só entram validados (em `out`), nunca crus.
+  const { decor: _decor, coverAdjust: _coverAdjust, ...userProps } = properties
+  if (!typeId) return { ...userProps, ...out }
   const row = db.prepare(`SELECT schema FROM card_types WHERE id = ?`).get(typeId) as { schema: string } | undefined
-  if (!row) return { ...properties, ...out }
+  if (!row) return { ...userProps, ...out }
   const schema = parseJson<CardType['schema']>(row.schema, [])
   for (const field of schema) {
     const value = properties[field.key]

@@ -24,6 +24,7 @@ import { daysPerYear, fantasyDayNumber, isValidFantasyDate, parseBirthdayValue }
 import { docText, extractMentions } from './content'
 import { type PlayerViewOptions } from './secrets'
 import { listBooks, listChapters } from './books'
+import { coverAdjustOf } from './coverAdjust'
 import { listCards, listCardTypes } from './store'
 import { getCalendar, listTimelineEvents } from './timeline'
 
@@ -390,6 +391,7 @@ export function buildFamilyTree(db: SqliteDatabase, worldId: string, opts?: Play
       cardId: card.id,
       title: card.title,
       coverMediaId: card.coverMediaId,
+      coverAdjust: coverAdjustOf(card.properties),
       typeId: card.typeId,
       birthYear: dateProp(card, 'nascimento')?.year ?? null,
       deathYear: dateProp(card, 'morte')?.year ?? null,
