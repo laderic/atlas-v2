@@ -69,8 +69,10 @@ export function docText(content: CardContent | TiptapNode | null | undefined): s
       .join('')
     lines.push(text)
   }
-  // Remove linhas vazias finais (o doc vazio tem um parágrafo vazio).
-  while (lines.length > 1 && lines[lines.length - 1] === '') lines.pop()
+  // Linha vazia final fica (1.0.38): é o Enter no fim do texto —
+  // removê-la fazia a quebra sumir e a próxima linha grudar na
+  // anterior. Só o doc vazio (um parágrafo vazio) vira texto vazio.
+  if (lines.length === 1 && lines[0] === '') return ''
   return lines.join('\n')
 }
 
@@ -663,7 +665,7 @@ export function docInlineSegments(
     }
     lines.push(line)
   }
-  while (lines.length > 1 && lines[lines.length - 1]!.length === 0) lines.pop()
+  // Espelha o docText (1.0.38): linha vazia final é o Enter no fim.
   const out: InlineSegment[] = []
   lines.forEach((line, i) => {
     if (i > 0) out.push({ kind: 'text', text: '\n' })
