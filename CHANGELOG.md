@@ -12,6 +12,16 @@ Configurações → Sobre e novidades mostra só as novidades — subseções `#
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 1.0.37 — Vírgula que não entrava (2026-12-28)
+
+### Corrigido
+
+- **Campo "separados por vírgula" engolia a vírgula** (achado pelo laderic no calendário, com print): em **Dias da semana (separados por vírgula)**, digitar `Deh,` voltava para `Deh` na hora e o próximo dia não entrava — só ficavam as vírgulas que já estavam lá. A causa: o campo fazia split/trim/filter e **re-juntava a lista a cada tecla**, apagando a vírgula recém-digitada no fim. Agora o **texto fica cru enquanto digita** (vírgula no fim, espaço a mais, item vazio no meio) e só se arruma ao sair do campo; a lista limpa continua salvando a cada tecla. O mesmo conserto vale para os campos irmãos com o mesmo bug: **chips do card** e **opções do campo de escolha da ficha**. Apelidos e assuntos da ficha catalográfica já guardavam o texto cru e não tinham o problema.
+
+### Testes
+
+- Núcleo com testes novos em `v137.test.ts` (`Deh, Ronuh, Kel` guarda os três, vírgula no fim não vira item, teto de itens, os três campos usando o componente novo, versão), typecheck e `build:core` verdes; sonda no app empacotado digitando de verdade no campo do calendário.
+
 ## 1.0.36 — Modelos de personagem mais profundos (2026-12-28)
 
 ### Adicionado
