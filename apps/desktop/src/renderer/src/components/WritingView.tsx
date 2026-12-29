@@ -344,7 +344,14 @@ function ChapterEditor({
           onTextChange={(next, cursor) => {
             onTextChange(next)
             cursorRef.current = { start: cursor, end: cursor, scrollTop: textRef.current?.getScrollTop() ?? 0, hadFocus: true }
-            const found = findTrigger(next, cursor)
+            // Sugestão fechada + menção completa no texto: continuar
+            // escrevendo é frase comum e não reabre o @ (1.0.39).
+            // Com a sugestão aberta, digitando nome novo com espaços,
+            // criar card pelo @ continua possível.
+            const knownMentions = trigger
+              ? undefined
+              : cards.flatMap((c) => [c.title, ...(c.aliases ?? [])])
+            const found = findTrigger(next, cursor, knownMentions)
             setTrigger(found)
             setTriggerIndex(0)
           }}
@@ -371,7 +378,7 @@ function ChapterEditor({
           aria-label={t('writing.editor.textAria')}
         />
         {trigger && triggerCount > 0 && (
-          <div className={`absolute left-0 z-20 max-h-48 w-full overflow-auto rounded-lg border border-line bg-raised shadow-lg ${focus ? 'bottom-2' : 'top-full mt-1'}`}>
+          <div data-trigger-suggestions className={`absolute left-0 z-20 max-h-48 w-full overflow-auto rounded-lg border border-line bg-raised shadow-lg ${focus ? 'bottom-2' : 'top-full mt-1'}`}>
             {trigger.kind === 'mention' ? (
               <ul>
                 {triggerCards.map((c, i) => (

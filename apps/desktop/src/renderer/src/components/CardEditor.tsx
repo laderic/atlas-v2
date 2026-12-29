@@ -870,7 +870,14 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
           value={docText(doc)}
           onTextChange={(text, cursor) => {
             onBodyChange(text)
-            const found = findTrigger(text, cursor)
+            // Sugestão fechada + menção completa no texto: continuar
+            // escrevendo é frase comum e não reabre o @ (1.0.39).
+            // Com a sugestão aberta, digitando nome novo com espaços,
+            // criar card pelo @ continua possível.
+            const knownMentions = trigger
+              ? undefined
+              : cards.flatMap((c) => [c.title, ...(c.aliases ?? [])])
+            const found = findTrigger(text, cursor, knownMentions)
             setTrigger(found)
             setTriggerIndex(0)
           }}
@@ -884,7 +891,7 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
           aria-label={t('cardeditor.textAria')}
         />
         {trigger && triggerCount > 0 && (
-          <div className="absolute left-0 top-full z-20 mt-1 max-h-48 w-full overflow-auto rounded-lg border border-line bg-raised shadow-lg">
+          <div data-trigger-suggestions className="absolute left-0 top-full z-20 mt-1 max-h-48 w-full overflow-auto rounded-lg border border-line bg-raised shadow-lg">
             {trigger.kind === 'mention' ? (
               <ul>
                 {triggerCards.map((c, i) => (
