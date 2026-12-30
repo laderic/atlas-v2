@@ -11,7 +11,7 @@ fichas, tudo ligado e guardado num só lugar.
 - **Gratuito:** o Atlas é grátis, e continua grátis — ver
   [Licença](#licença).
 
-Versão atual: **1.0.43** — interface em português e inglês.
+Versão atual: **1.0.44** — interface em português e inglês.
 
 _English? See [Atlas in English](#atlas-in-english) below._
 
@@ -82,7 +82,8 @@ Windows). Você pode trocar a pasta de dados em Configurações — ver
   as propriedades da ficha** (no Personagem, título, idade,
   nascimento e morte no calendário do mundo, pai, mãe, cônjuge,
   arco, passado, hábitos e comportamento) e as **seções de texto**
-  do tipo (história, aparência, segredos, relações…), e no fim
+  do tipo — resposta de propriedade vai **só para a ficha**, sem
+  despejar no texto do card (1.0.44) — e no fim
   nascem **cards ligados e completos**; nas perguntas de card ligado
   dá para **escolher um card que já existe** (busca, foto e tipo) ou
   escrever um nome curto e nasce um novo ligado. Card que já
@@ -785,7 +786,7 @@ books and character sheets, all linked and stored in one place.
 - **Your data stays on your computer:** nothing is sent to any server.
 - **Free:** Atlas is free, and it stays free — see [License](#license).
 
-Current version: **1.0.43** — the interface is available in Portuguese and
+Current version: **1.0.44** — the interface is available in Portuguese and
 English.
 
 ### Download and install
@@ -848,8 +849,9 @@ Drive, with no account and no server.
   stage** and go back. Each guide covers **every property on the
   sheet** (for a Character, title, age, birth and death on the world
   calendar, father, mother, spouse, arc, past, habits and behavior)
-  and the type's **text sections** (history, appearance, secrets,
-  relationships…), and at the end **complete linked cards** are born;
+  and the type's **text sections** — a property answer goes **only
+  to the sheet**, never dumped into the card text (1.0.44) — and at
+  the end **complete linked cards** are born;
   on linked-card questions you can **pick a card that already
   exists** (search, photo and type) or write a short name and a new
   linked card is born. An existing card can also **run through

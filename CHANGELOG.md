@@ -12,6 +12,16 @@ Configurações → Sobre e novidades mostra só as novidades — subseções `#
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 1.0.44 — Propriedade na ficha, sem despejar no textão (2026-12-30)
+
+### Corrigido
+
+- **Construtor não manda mais resposta de propriedade para o texto do card** (achado do laderic testando o Passar pelo construtor: "ao refazer ele manda para parte de historia tudo ate oq era para ir para as propriedades" e "nos que ja começam tambem manda as coisas da propriedades para a parte do textao"): pergunta de propriedade — aparência, passado, segredo, efeito, custo e as outras — agora vai **só para a ficha**, nos dois caminhos, **criando card novo e passando card existente**; **seção de texto é só para pergunta de seção** (descrição, história do lugar, limites da magia…). Card antigo que já tinha a **seção duplicada** da propriedade (ex.: `# História` repetindo o passado da ficha) ganha, ao passar pelo construtor, a **remoção dessa seção como item marcável** na revisão — nada entra direto, como ele pediu — e resposta que **só estava na seção migra para a ficha**, também marcável. Seção com texto diferente do da ficha é texto da pessoa e fica intacta, sem proposta. A exceção continua sendo a propriedade curta da cultura, onde a ficha guarda o nome curto da região e a seção guarda o texto inteiro. Tutorial atualizado no passo dos cards.
+
+### Testes
+
+- Núcleo 1191/1191 com testes novos em `v144.test.ts` (personagem novo sem propriedade no texto, nenhum guia despejando propriedade em seção, seção de verdade continuando seção, propriedade curta da cultura, refazer propondo só ficha + limpeza marcável, desmarcar mantendo a seção, duplicada antiga limpa sem mudar resposta, migração da seção para a ficha, seção diferente intacta, seção do lugar na seção certa, versão) e testes da 1.0.42/1.0.43 ajustados ao comportamento certo; typecheck e `build:core` verdes; sonda no app empacotado 13/13 com gestos reais provando os dois caminhos: Personagem novo pelo construtor com ficha cheia e textão só com cards ligados, passar o mesmo card pelo construtor mudando idade/segredo/passado com a revisão propondo só propriedades, card antigo duplicado ganhando só a limpeza marcável das seções e Lugar novo com população na ficha e Descrição/História nas seções.
+
 ## 1.0.43 — Passar card existente pelo construtor, escolhendo (2026-12-29)
 
 ### Adicionado
