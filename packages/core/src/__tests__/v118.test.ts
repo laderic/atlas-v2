@@ -115,9 +115,9 @@ describe('1.0.18 — Fase 4 item 19: resumo leve de card', () => {
   })
 
   it('versão 1.0.18 nos campos do app', () => {
-    expect(JSON.parse(read('package.json')).version).toBe('1.0.42')
+    expect(JSON.parse(read('package.json')).version).toBe('1.0.43')
     const lock = JSON.parse(read('package-lock.json'))
-    expect(lock.version).toBe('1.0.42')
-    expect(lock.packages[''].version).toBe('1.0.42')
+    expect(lock.version).toBe('1.0.43')
+    expect(lock.packages[''].version).toBe('1.0.43')
   })
 })

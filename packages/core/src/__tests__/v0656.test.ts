@@ -137,8 +137,8 @@ describe('0.6.56 — campo calculado', () => {
   it('versão raiz atual', () => {
     const pkg = JSON.parse(readSource('package.json'))
     const lock = JSON.parse(readSource('package-lock.json'))
-    expect(pkg.version).toBe('1.0.42')
-    expect(lock.version).toBe('1.0.42')
-    expect(lock.packages[''].version).toBe('1.0.42')
+    expect(pkg.version).toBe('1.0.43')
+    expect(lock.version).toBe('1.0.43')
+    expect(lock.packages[''].version).toBe('1.0.43')
   })
 })

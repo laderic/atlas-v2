@@ -56,8 +56,8 @@ describe('0.6.62 — índice de ligação não reconstrói ao digitar', () => {
       version: string
       packages: Record<string, { version: string }>
     }
-    expect(pkg.version).toBe('1.0.42')
-    expect(lock.version).toBe('1.0.42')
-    expect(lock.packages[''].version).toBe('1.0.42')
+    expect(pkg.version).toBe('1.0.43')
+    expect(lock.version).toBe('1.0.43')
+    expect(lock.packages[''].version).toBe('1.0.43')
   })
 })
