@@ -80,8 +80,8 @@ describe('0.6.64 — índices de leitura', () => {
       version: string
       packages: Record<string, { version: string }>
     }
-    expect(pkg.version).toBe('1.0.43')
-    expect(lock.version).toBe('1.0.43')
-    expect(lock.packages[''].version).toBe('1.0.43')
+    expect(pkg.version).toBe('1.0.44')
+    expect(lock.version).toBe('1.0.44')
+    expect(lock.packages[''].version).toBe('1.0.44')
   })
 })

@@ -123,10 +123,12 @@ describe('1.0.42 — plano completo', () => {
       ['Rui Maré', 'conjuge', 'card'],
       ['Torre dos Sinos', undefined, undefined],
     ])
-    // Seções nomeadas no texto, sem duplicar propriedade simples.
-    expect(plan.main.contentText).toContain('# História\nNasceu no porto')
-    expect(plan.main.contentText).toContain('# Aparência\nCabelo grisalho')
-    expect(plan.main.contentText).toContain('# Segredo\nEsconde o irmão')
+    // Propriedade vai só para a ficha, sem despejar no textão
+    // (1.0.44): no texto só a lista de cards ligados.
+    expect(plan.main.contentText).not.toContain('# História')
+    expect(plan.main.contentText).not.toContain('# Aparência')
+    expect(plan.main.contentText).not.toContain('# Segredo')
+    expect(plan.main.contentText).not.toContain('Nasceu no porto, perdeu')
     expect(plan.main.contentText).toContain('# Cards ligados\nPai: Tomás Sino')
     expect(plan.main.contentText).not.toContain('Capitã do Porto\n')
     expect(plan.main.contentText).not.toContain('# Título')
@@ -208,10 +210,10 @@ describe('1.0.42 — tela, textos e versão', () => {
   it('versão 1.0.42 no pacote, no lock (só campos do app) e no README', () => {
     const pkg = JSON.parse(read('package.json'))
     const lock = JSON.parse(read('package-lock.json'))
-    expect(pkg.version).toBe('1.0.43')
-    expect(lock.version).toBe('1.0.43')
-    expect(lock.packages[''].version).toBe('1.0.43')
-    expect(read('README.md')).toContain('Versão atual: **1.0.43**')
-    expect(read('README.md')).toContain('Current version: **1.0.43**')
+    expect(pkg.version).toBe('1.0.44')
+    expect(lock.version).toBe('1.0.44')
+    expect(lock.packages[''].version).toBe('1.0.44')
+    expect(read('README.md')).toContain('Versão atual: **1.0.44**')
+    expect(read('README.md')).toContain('Current version: **1.0.44**')
   })
 })

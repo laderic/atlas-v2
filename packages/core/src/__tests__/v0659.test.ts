@@ -68,8 +68,8 @@ describe('0.6.59 — foco só no PC, celular fora do projeto', () => {
       version: string
       packages: Record<string, { version: string }>
     }
-    expect(pkg.version).toBe('1.0.43')
-    expect(lock.version).toBe('1.0.43')
-    expect(lock.packages[''].version).toBe('1.0.43')
+    expect(pkg.version).toBe('1.0.44')
+    expect(lock.version).toBe('1.0.44')
+    expect(lock.packages[''].version).toBe('1.0.44')
   })
 })

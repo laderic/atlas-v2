@@ -144,7 +144,7 @@ describe('1.0.43 — guia abre preenchido com o que o card tem', () => {
 describe('1.0.43 — escolher mudança por mudança, nada direto', () => {
   const baseline = builderPrefillFromCard('pt-BR', 'personagem', vera, existing)
 
-  it('só pergunta que mudou propõe item; propriedade e seção são itens separados', () => {
+  it('só pergunta que mudou propõe item; propriedade vai só para a ficha', () => {
     const answers = {
       ...baseline.answers,
       idade: '35',
@@ -158,21 +158,39 @@ describe('1.0.43 — escolher mudança por mudança, nada direto', () => {
       picked: baseline.picked,
     })
     const ids = changes.map((change) => change.id).sort()
-    expect(ids).toEqual(['prop:idade', 'prop:passado', 'prop:segredo', 'secao:passado', 'secao:segredo'])
+    // segredo é propriedade: nada de seção nova no textão (1.0.44).
+    // secao:passado/secao:aparencia são a limpeza marcável das
+    // seções duplicadas antigas, não resposta nova no texto.
+    expect(ids).toEqual([
+      'prop:idade',
+      'prop:passado',
+      'prop:segredo',
+      'secao:aparencia',
+      'secao:passado',
+    ])
+    expect(changes.find((change) => change.id === 'secao:passado')?.after).toBe('')
     const idade = changes.find((change) => change.id === 'prop:idade')
     expect(idade?.before).toBe('34')
     expect(idade?.after).toBe('35')
     expect(idade?.propertyValue).toBe(35)
   })
 
-  it('pular (resposta igual à de hoje) não propõe nada e não apaga', () => {
+  it('pular (resposta igual à de hoje) não propõe mudança de resposta', () => {
     const changes = planBuilderUpdate('pt-BR', 'personagem', {
       current: vera,
       baseline,
       answers: baseline.answers,
       picked: baseline.picked,
     })
-    expect(changes).toEqual([])
+    // Só a limpeza marcável das seções duplicadas antigas
+    // (Aparência e História repetem a ficha) — nada entra direto.
+    expect(changes.map((change) => change.id).sort()).toEqual([
+      'secao:aparencia',
+      'secao:passado',
+    ])
+    expect(changes.every((change) => change.after === '')).toBe(true)
+    const applied = applyBuilderUpdate('pt-BR', 'personagem', vera, changes, [])
+    expect(applied).toEqual(vera)
   })
 
   it('só o marcado entra: desmarcado fica como estava, texto próprio intacto', () => {
@@ -188,25 +206,22 @@ describe('1.0.43 — escolher mudança por mudança, nada direto', () => {
       answers,
       picked: baseline.picked,
     })
-    // Marca só a idade e a seção de segredo; história e propriedade
-    // de passado/segredo ficam desmarcadas.
+    // Marca só a idade e a propriedade de segredo; passado e a
+    // limpeza das seções duplicadas ficam desmarcados.
     const applied = applyBuilderUpdate('pt-BR', 'personagem', vera, changes, [
       'prop:idade',
-      'secao:segredo',
+      'prop:segredo',
     ])
     expect(applied.properties.idade).toBe(35)
     expect(applied.properties.passado).toBe(vera.properties.passado)
-    expect(applied.properties.segredo).toBeUndefined()
-    expect(applied.contentText).toContain('# Segredo\nEsconde o irmão foragido.')
+    expect(applied.properties.segredo).toBe('Esconde o irmão foragido.')
+    // Propriedade não despeja no textão: nada de seção de segredo.
+    expect(applied.contentText).not.toContain('# Segredo')
     expect(applied.contentText).toContain('# História\nNasceu no porto e subiu de grumete a capitã.')
     expect(applied.contentText).not.toContain('História nova')
     // Texto próprio fora das seções, no começo e no fim, intacto.
     expect(applied.contentText).toContain('Anotação minha que não é do construtor: ela odeia chá frio.')
     expect(applied.contentText).toContain('Outra anotação própria no fim, fora de seção.')
-    // Seção nova entra antes da de cards ligados, sem duplicar papel.
-    expect(applied.contentText.indexOf('# Segredo')).toBeLessThan(
-      applied.contentText.indexOf('# Cards ligados'),
-    )
     expect(applied.contentText.match(/Pai: Tomás Sino/g)).toHaveLength(1)
   })
 
@@ -231,14 +246,17 @@ describe('1.0.43 — escolher mudança por mudança, nada direto', () => {
       answers,
       picked: baseline.picked,
     })
-    expect(changes.map((change) => change.id).sort()).toEqual(['prop:aparencia', 'secao:aparencia'])
-    const applied = applyBuilderUpdate(
-      'pt-BR',
-      'personagem',
-      vera,
-      changes,
-      changes.map((change) => change.id),
-    )
+    expect(changes.map((change) => change.id).sort()).toEqual([
+      'prop:aparencia',
+      'secao:aparencia',
+      'secao:passado',
+    ])
+    // Marca só a remoção da aparência; a limpeza da História fica
+    // desmarcada e a seção continua lá.
+    const applied = applyBuilderUpdate('pt-BR', 'personagem', vera, changes, [
+      'prop:aparencia',
+      'secao:aparencia',
+    ])
     expect(applied.properties.aparencia).toBeUndefined()
     expect(applied.contentText).not.toContain('# Aparência')
     expect(applied.contentText).toContain('# História')
@@ -278,10 +296,10 @@ describe('1.0.43 — escolher mudança por mudança, nada direto', () => {
       answers,
       picked,
     })
-    expect(changes).toHaveLength(1)
-    expect(changes[0].before).toBe('Torre dos Sinos')
-    expect(changes[0].after).toBe('Porto das Marés')
-    expect(changes[0].pickedId).toBe('porto-id')
+    const link = changes.find((change) => change.kind === 'link')
+    expect(link?.before).toBe('Torre dos Sinos')
+    expect(link?.after).toBe('Porto das Marés')
+    expect(link?.pickedId).toBe('porto-id')
     const applied = applyBuilderUpdate('pt-BR', 'personagem', vera, changes, ['ligacao:onde'], {
       onde: { id: 'porto-id', title: 'Porto das Marés' },
     })
@@ -297,8 +315,7 @@ describe('1.0.43 — escolher mudança por mudança, nada direto', () => {
       answers,
       picked: baseline.picked,
     })
-    expect(changes).toHaveLength(1)
-    expect(changes[0].kind).toBe('title')
+    expect(changes.find((change) => change.id === 'nome')?.kind).toBe('title')
     expect(applyBuilderUpdate('pt-BR', 'personagem', vera, changes, []).title).toBe('Vera Sino')
     expect(applyBuilderUpdate('pt-BR', 'personagem', vera, changes, ['nome']).title).toBe(
       'Vera do Sino',
@@ -353,10 +370,10 @@ describe('1.0.43 — tela, textos e versão', () => {
   it('versão 1.0.43 no pacote, no lock (só campos do app) e no README', () => {
     const pkg = JSON.parse(read('package.json'))
     const lock = JSON.parse(read('package-lock.json'))
-    expect(pkg.version).toBe('1.0.43')
-    expect(lock.version).toBe('1.0.43')
-    expect(lock.packages[''].version).toBe('1.0.43')
-    expect(read('README.md')).toContain('Versão atual: **1.0.43**')
-    expect(read('README.md')).toContain('Current version: **1.0.43**')
+    expect(pkg.version).toBe('1.0.44')
+    expect(lock.version).toBe('1.0.44')
+    expect(lock.packages[''].version).toBe('1.0.44')
+    expect(read('README.md')).toContain('Versão atual: **1.0.44**')
+    expect(read('README.md')).toContain('Current version: **1.0.44**')
   })
 })

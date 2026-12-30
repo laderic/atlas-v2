@@ -63,11 +63,11 @@ describe('1.0.17 — miniatura nas grades e só o visível desenhado', () => {
       version: string
       packages: Record<string, { version: string }>
     }
-    expect(pkg.version).toBe('1.0.43')
-    expect(lock.version).toBe('1.0.43')
-    expect(lock.packages[''].version).toBe('1.0.43')
+    expect(pkg.version).toBe('1.0.44')
+    expect(lock.version).toBe('1.0.44')
+    expect(lock.packages[''].version).toBe('1.0.44')
     expect(readSource('CHANGELOG.md')).toContain('## 1.0.17')
-    expect(readSource('README.md')).toContain('Versão atual: **1.0.43**')
-    expect(readSource('README.md')).toContain('Current version: **1.0.43**')
+    expect(readSource('README.md')).toContain('Versão atual: **1.0.44**')
+    expect(readSource('README.md')).toContain('Current version: **1.0.44**')
   })
 })
