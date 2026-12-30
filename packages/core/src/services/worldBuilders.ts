@@ -22,6 +22,11 @@
  * de propriedade preenche a propriedade de verdade (número vira
  * número, escolha vira escolha, data vira data de fantasia) e o
  * resto vira seção nomeada no texto do card.
+ *
+ * Na 1.0.43, card já criado também passa pelo construtor de novo:
+ * o guia abre preenchido com o que o card tem e cada mudança
+ * proposta é marcável por si na revisão — nada entra direto, só o
+ * que a pessoa marcar (pedido do laderic).
  */
 
 export type BuilderId =
@@ -931,4 +936,544 @@ export function planBuilder(
     },
     related,
   }
+}
+
+/* ---------------- passar card existente pelo construtor (1.0.43) ---------------- */
+
+/**
+ * Card já criado passando pelo construtor de novo (pedido do
+ * laderic: "os construtores criam novos cards e eles ja criados n
+ * da para passar os construtorres denovo" + "coloca para poder
+ * escolher ta, n ser direto"): o guia do tipo abre já preenchido
+ * com o que o card tem hoje — propriedades nas perguntas, seções
+ * de texto reconhecíveis de volta nas respostas, ligações atuais
+ * marcadas — e no fim NADA entra direto: cada mudança proposta
+ * (nome, propriedade, seção de texto, ligação) vira um item que a
+ * pessoa marca ou desmarca na revisão, e só o marcado é aplicado,
+ * no mesmo card. Pergunta pulada (resposta igual à de hoje) não
+ * propõe mudança e não apaga nada; texto próprio fora das seções
+ * do construtor fica intacto.
+ */
+
+export interface BuilderExistingCard {
+  id: string
+  title: string
+  /** Ícone do tipo do card, para casar a ligação pelo tipo certo. */
+  typeIcon?: string | null
+}
+
+export interface BuilderCardSnapshot {
+  title: string
+  contentText: string
+  properties: Record<string, unknown>
+}
+
+export interface BuilderPrefill {
+  answers: Record<string, string>
+  picked: Record<string, { id: string; title: string }>
+}
+
+/** Construtor do tipo de um card existente, pelo ícone do tipo. */
+export function builderForTypeIcon(
+  locale: BuilderLocale,
+  typeIcon: string | null | undefined,
+): BuilderDef | null {
+  if (!typeIcon) return null
+  return (
+    worldBuilders(locale).find((b) => b.group === 'tipo' && b.mainTypeIcon === typeIcon) ?? null
+  )
+}
+
+const normalizeLoose = (value: string): string =>
+  value
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .trim()
+    .toLowerCase()
+
+interface TextSectionRange {
+  title: string
+  /** Início da linha do título. */
+  start: number
+  /** Início do corpo (logo depois da linha do título). */
+  bodyStart: number
+  /** Fim da seção (início da próxima, ou fim do texto). */
+  end: number
+  body: string
+}
+
+/** Seções `# Título` do texto, com os intervalos para trocar só o corpo. */
+function parseTextSections(text: string): TextSectionRange[] {
+  const sections: TextSectionRange[] = []
+  const heading = /^#{1,3}\s+(.+?)\s*$/gm
+  let match: RegExpExecArray | null
+  const found: { title: string; start: number; bodyStart: number }[] = []
+  while ((match = heading.exec(text)) !== null) {
+    found.push({ title: match[1], start: match.index, bodyStart: match.index + match[0].length })
+  }
+  for (let i = 0; i < found.length; i++) {
+    const end = i + 1 < found.length ? found[i + 1].start : text.length
+    sections.push({
+      ...found[i],
+      end,
+      body: text.slice(found[i].bodyStart, end).trim(),
+    })
+  }
+  return sections
+}
+
+/** Títulos de seção de uma pergunta nos dois idiomas. */
+function sectionTitlesOf(id: BuilderId, questionId: string): string[] {
+  const titles = new Set<string>()
+  for (const locale of ['pt-BR', 'en'] as BuilderLocale[]) {
+    const question = worldBuilder(locale, id).questions.find((item) => item.id === questionId)
+    if (question?.section) titles.add(normalizeLoose(question.section))
+  }
+  return [...titles]
+}
+
+function findSection(
+  sections: TextSectionRange[],
+  id: BuilderId,
+  questionId: string,
+): TextSectionRange | null {
+  const titles = sectionTitlesOf(id, questionId)
+  if (titles.length === 0) return null
+  return sections.find((section) => titles.includes(normalizeLoose(section.title))) ?? null
+}
+
+const LINKED_HEADINGS = ['cards ligados', 'linked cards']
+
+function linkedSection(sections: TextSectionRange[]): TextSectionRange | null {
+  return sections.find((section) => LINKED_HEADINGS.includes(normalizeLoose(section.title))) ?? null
+}
+
+/** Linhas `Papel: Título` da seção de cards ligados. */
+function linkedLines(body: string): { role: string; title: string }[] {
+  const lines: { role: string; title: string }[] = []
+  for (const line of body.split('\n')) {
+    const match = line.match(/^\s*(.+?):\s*(.+?)\s*$/)
+    if (!match) continue
+    // As menções reais dos ligados moram grudadas no fim da última
+    // linha ("Onde vive: Torre @Tomás @Torre") — título é só o
+    // pedaço antes do primeiro @.
+    const title = match[2].split(/\s+@/)[0].trim()
+    if (title) lines.push({ role: match[1], title })
+  }
+  return lines
+}
+
+function roleNamesOf(id: BuilderId, questionId: string): string[] {
+  const roles = new Set<string>()
+  for (const locale of ['pt-BR', 'en'] as BuilderLocale[]) {
+    const relDef = worldBuilder(locale, id).related.find((item) => item.questionId === questionId)
+    if (relDef) roles.add(normalizeLoose(relDef.role))
+  }
+  return [...roles]
+}
+
+function matchExistingCard(
+  existing: BuilderExistingCard[],
+  title: string,
+  typeIcon?: string,
+): BuilderExistingCard | null {
+  const wanted = normalizeLoose(title)
+  if (!wanted) return null
+  const byTitle = existing.filter((card) => normalizeLoose(card.title) === wanted)
+  if (byTitle.length === 0) return null
+  return byTitle.find((card) => card.typeIcon === typeIcon) ?? byTitle[0]
+}
+
+/**
+ * Respostas de hoje de um card existente, para o guia abrir
+ * preenchido: nome, propriedades, seções reconhecíveis (nos dois
+ * idiomas) e ligações atuais (propriedade de card/nome ou linha da
+ * seção de cards ligados), com o card ligado já marcado quando ele
+ * existe no mundo.
+ */
+export function builderPrefillFromCard(
+  locale: BuilderLocale,
+  id: BuilderId,
+  card: BuilderCardSnapshot,
+  existing: BuilderExistingCard[] = [],
+): BuilderPrefill {
+  const def = worldBuilder(locale, id)
+  const sections = parseTextSections(card.contentText)
+  const linked = linkedSection(sections)
+  const lines = linked ? linkedLines(linked.body) : []
+  const answers: Record<string, string> = { nome: card.title }
+  const picked: Record<string, { id: string; title: string }> = {}
+
+  for (const question of def.questions) {
+    if (question.id === 'nome') continue
+    const relDef = def.related.find((item) => item.questionId === question.id)
+    if (relDef) {
+      if (relDef.propertyKey && relDef.propertyKind === 'card') {
+        const savedId = card.properties[relDef.propertyKey]
+        const found =
+          typeof savedId === 'string' ? existing.find((item) => item.id === savedId) : undefined
+        if (found) {
+          answers[question.id] = found.title
+          picked[question.id] = { id: found.id, title: found.title }
+          continue
+        }
+      }
+      if (relDef.propertyKey && relDef.propertyKind !== 'card') {
+        const savedName = card.properties[relDef.propertyKey]
+        if (typeof savedName === 'string' && savedName.trim()) {
+          answers[question.id] = savedName.trim()
+          const found = matchExistingCard(existing, savedName, relDef.typeIcon)
+          if (found) picked[question.id] = { id: found.id, title: found.title }
+          continue
+        }
+      }
+      const roles = roleNamesOf(id, question.id)
+      const line = lines.find((item) => roles.includes(normalizeLoose(item.role)))
+      if (line) {
+        answers[question.id] = line.title
+        const found = matchExistingCard(existing, line.title, relDef.typeIcon)
+        if (found) picked[question.id] = { id: found.id, title: found.title }
+      }
+      continue
+    }
+
+    const propertyKey = def.propertyMap?.[question.id]
+    const saved = propertyKey ? card.properties[propertyKey] : undefined
+    if (saved !== undefined && saved !== null && saved !== '') {
+      if (question.date && typeof saved === 'object') {
+        const date = builderDateFromAnswer(JSON.stringify(saved))
+        if (date) {
+          answers[question.id] = JSON.stringify(date)
+          continue
+        }
+      } else if (typeof saved === 'string' || typeof saved === 'number') {
+        answers[question.id] = String(saved)
+        continue
+      }
+    }
+    const section = findSection(sections, id, question.id)
+    if (section && section.body) answers[question.id] = section.body
+  }
+  return { answers, picked }
+}
+
+export type BuilderChangeKind = 'title' | 'property' | 'section' | 'link'
+
+export interface BuilderChange {
+  /** Estável para a tela marcar/desmarcar: `prop:idade`, `secao:passado`… */
+  id: string
+  kind: BuilderChangeKind
+  questionId: string
+  /** Rótulo para a revisão (pergunta, papel da ligação…). */
+  label: string
+  /** Como está hoje (vazio = ainda não tinha). */
+  before: string
+  /** Como fica se marcar (vazio = apagar o que tinha). */
+  after: string
+  propertyKey?: string
+  /** Valor já convertido; `undefined` com propertyKey = apagar a propriedade. */
+  propertyValue?: unknown
+  sectionTitle?: string
+  /** Corpo novo da seção; vazio = tirar a seção do texto. */
+  sectionText?: string
+  /** Ligação: plano do card ligado (criar ou ligar no escolhido). */
+  related?: BuilderCardPlan
+  /** Ligação já escolhida entre os cards que existem. */
+  pickedId?: string
+}
+
+export interface BuilderUpdateInput {
+  current: BuilderCardSnapshot
+  /** Respostas de hoje (o prefill) — pergunta igual a isto não propõe nada. */
+  baseline: BuilderPrefill
+  answers: Record<string, string>
+  picked: Record<string, { id: string; title: string }>
+}
+
+const sameAnswer = (a: string, b: string): boolean => a.trim() === b.trim()
+
+function displayValue(question: BuilderQuestion, answer: string): string {
+  const clean = answer.trim()
+  if (!clean) return ''
+  if (question.date) {
+    const date = builderDateFromAnswer(clean)
+    if (date) return date.year ? `${date.day}/${date.month + 1}/${date.year}` : `${date.day}/${date.month + 1}`
+  }
+  return clean
+}
+
+/**
+ * Mudanças propostas ao passar o card pelo construtor de novo: só
+ * pergunta cuja resposta mudou em relação a hoje vira item, e cada
+ * item é marcável por si na revisão — propriedade e seção da mesma
+ * pergunta são itens separados. Apagar a resposta de propriedade ou
+ * seção propõe a remoção (também marcável); apagar a de ligação
+ * não propõe nada (desligar continua sendo no card, sem risco de
+ * sumir menção do texto próprio).
+ */
+export function planBuilderUpdate(
+  locale: BuilderLocale,
+  id: BuilderId,
+  input: BuilderUpdateInput,
+): BuilderChange[] {
+  const def = worldBuilder(locale, id)
+  const sections = parseTextSections(input.current.contentText)
+  const plan = planBuilder(locale, id, input.answers)
+  const changes: BuilderChange[] = []
+
+  for (const question of def.questions) {
+    const answer = (input.answers[question.id] ?? '').trim()
+    const beforeAnswer = (input.baseline.answers[question.id] ?? '').trim()
+    const pickedNow = input.picked[question.id]
+    const pickedBefore = input.baseline.picked[question.id]
+    const answerChanged = !sameAnswer(answer, beforeAnswer)
+    const pickedChanged = (pickedNow?.id ?? null) !== (pickedBefore?.id ?? null)
+    if (!answerChanged && !pickedChanged) continue
+
+    if (question.id === 'nome') {
+      const after = answer.replace(/\s+/g, ' ').slice(0, 120).trim()
+      if (after && after !== input.current.title) {
+        changes.push({
+          id: 'nome',
+          kind: 'title',
+          questionId: question.id,
+          label: question.label,
+          before: input.current.title,
+          after,
+        })
+      }
+      continue
+    }
+
+    const relDef = def.related.find((item) => item.questionId === question.id)
+    if (relDef) {
+      if (!answer) continue
+      const title = pickedNow?.title ?? builderTitleFromAnswer(answer)
+      if (!title) continue
+      if (pickedNow && pickedBefore && pickedNow.id === pickedBefore.id) continue
+      changes.push({
+        id: `ligacao:${question.id}`,
+        kind: 'link',
+        questionId: question.id,
+        label: relDef.role,
+        before: pickedBefore?.title ?? beforeAnswer,
+        after: title,
+        related: plan.related.find((item) => item.questionId === question.id),
+        pickedId: pickedNow?.id,
+      })
+      continue
+    }
+
+    const propertyKey = def.propertyMap?.[question.id]
+    if (propertyKey) {
+      const beforeRaw = input.current.properties[propertyKey]
+      const before =
+        beforeRaw === undefined || beforeRaw === null
+          ? ''
+          : question.date && typeof beforeRaw === 'object'
+            ? displayValue(question, JSON.stringify(beforeRaw))
+            : String(beforeRaw)
+      if (!answer) {
+        if (before) {
+          changes.push({
+            id: `prop:${question.id}`,
+            kind: 'property',
+            questionId: question.id,
+            label: question.label,
+            before,
+            after: '',
+            propertyKey,
+            propertyValue: undefined,
+          })
+        }
+      } else {
+        const value = plan.main.properties[propertyKey]
+        // Número/data inválido não vira mudança: mantém o que tinha.
+        if (value !== undefined && String(value) !== before) {
+          changes.push({
+            id: `prop:${question.id}`,
+            kind: 'property',
+            questionId: question.id,
+            label: question.label,
+            before,
+            after: displayValue(question, answer),
+            propertyKey,
+            propertyValue: value,
+          })
+        }
+      }
+    }
+
+    if (question.section) {
+      const existing = findSection(sections, id, question.id)
+      const beforeBody = existing?.body ?? ''
+      if (!sameAnswer(answer, beforeBody)) {
+        changes.push({
+          id: `secao:${question.id}`,
+          kind: 'section',
+          questionId: question.id,
+          label: question.section,
+          before: beforeBody,
+          after: answer,
+          sectionTitle: question.section,
+          sectionText: answer,
+        })
+      }
+    } else if (!propertyKey) {
+      // Pergunta sem propriedade nem seção nomeada (não acontece nos
+      // guias de hoje): vira seção com o título da pergunta, como no
+      // plano de criar.
+      const heading = question.label.replace(/\?$/, '')
+      const existing = sections.find(
+        (section) => normalizeLoose(section.title) === normalizeLoose(heading),
+      )
+      const beforeBody = existing?.body ?? ''
+      if (!sameAnswer(answer, beforeBody)) {
+        changes.push({
+          id: `secao:${question.id}`,
+          kind: 'section',
+          questionId: question.id,
+          label: heading,
+          before: beforeBody,
+          after: answer,
+          sectionTitle: heading,
+          sectionText: answer,
+        })
+      }
+    }
+  }
+  return changes
+}
+
+/**
+ * Aplica só as mudanças marcadas no retrato do card: propriedades
+ * gravam/apagam, seções são trocadas no lugar (ou nascem no fim,
+ * antes da seção de cards ligados), linhas de ligação entram sem
+ * duplicar e o texto próprio fora das seções fica intacto.
+ * `resolvedLinks` traz o card de verdade de cada ligação marcada
+ * (escolhido ou recém-criado pela tela) para a propriedade guardar
+ * nome ou id. O título novo volta em `title` — quem grava é a tela,
+ * pelo renomear que propaga às menções.
+ */
+export function applyBuilderUpdate(
+  locale: BuilderLocale,
+  id: BuilderId,
+  current: BuilderCardSnapshot,
+  changes: BuilderChange[],
+  acceptedIds: Iterable<string>,
+  resolvedLinks: Record<string, { id: string; title: string }> = {},
+): BuilderCardSnapshot {
+  const accepted = new Set(acceptedIds)
+  const chosen = changes.filter((change) => accepted.has(change.id))
+  const properties: Record<string, unknown> = { ...current.properties }
+  let title = current.title
+  let text = current.contentText
+
+  for (const change of chosen) {
+    if (change.kind === 'title') title = change.after
+    if (change.kind === 'property' && change.propertyKey) {
+      if (change.propertyValue === undefined) delete properties[change.propertyKey]
+      else properties[change.propertyKey] = change.propertyValue
+    }
+    if (change.kind === 'link') {
+      const resolved = resolvedLinks[change.questionId]
+      const relDef = worldBuilder(locale, id).related.find(
+        (item) => item.questionId === change.questionId,
+      )
+      if (relDef?.propertyKey) {
+        if (relDef.propertyKind === 'card') {
+          if (resolved) properties[relDef.propertyKey] = resolved.id
+        } else {
+          properties[relDef.propertyKey] = resolved?.title ?? change.after
+        }
+      }
+    }
+  }
+
+  // Seções: troca/remove de trás para frente para os intervalos
+  // continuarem valendo; seção nova entra depois, de uma vez.
+  const sectionChanges = chosen.filter((change) => change.kind === 'section')
+  const appends: { title: string; body: string }[] = []
+  const edits: { start: number; end: number; replacement: string }[] = []
+  for (const change of sectionChanges) {
+    const sections = parseTextSections(text)
+    const existing =
+      findSection(sections, id, change.questionId) ??
+      sections.find(
+        (section) => normalizeLoose(section.title) === normalizeLoose(change.sectionTitle ?? ''),
+      )
+    if (!existing) {
+      if (change.sectionText) {
+        appends.push({ title: change.sectionTitle ?? change.label, body: change.sectionText })
+      }
+      continue
+    }
+    if (!change.sectionText) {
+      // Tira a seção inteira; sendo a última, leva junto a linha em
+      // branco que a separava do texto anterior.
+      let { start, end } = existing
+      if (end >= text.length) {
+        end = text.length
+        if (start >= 2 && text.slice(start - 2, start) === '\n\n') start -= 2
+        else if (start >= 1 && text[start - 1] === '\n') start -= 1
+      }
+      edits.push({ start, end, replacement: '' })
+    } else {
+      const headingLine = text.slice(existing.start, existing.bodyStart)
+      const rest = text.slice(existing.end)
+      const separator = rest.trim() ? '\n\n' : '\n'
+      edits.push({
+        start: existing.start,
+        end: existing.end,
+        replacement: `${headingLine}\n${change.sectionText}${separator}`,
+      })
+    }
+  }
+  edits.sort((a, b) => b.start - a.start)
+  for (const edit of edits) {
+    text = text.slice(0, edit.start) + edit.replacement + text.slice(edit.end)
+  }
+  if (appends.length > 0) {
+    const block = appends.map((item) => `# ${item.title}\n${item.body}`).join('\n\n')
+    const linked = linkedSection(parseTextSections(text))
+    if (linked) {
+      const before = text.slice(0, linked.start).replace(/\n+$/, '')
+      text = `${before ? `${before}\n\n` : ''}${block}\n\n${text.slice(linked.start)}`
+    } else {
+      const before = text.replace(/\n+$/, '')
+      text = before ? `${before}\n\n${block}\n` : `${block}\n`
+    }
+  }
+
+  // Linhas de ligação na seção de cards ligados, sem duplicar papel.
+  const linkChanges = chosen.filter((change) => change.kind === 'link')
+  if (linkChanges.length > 0) {
+    const sections = parseTextSections(text)
+    const linked = linkedSection(sections)
+    const lines = linked ? linkedLines(linked.body) : []
+    for (const change of linkChanges) {
+      const resolved = resolvedLinks[change.questionId]
+      const lineTitle = resolved?.title ?? change.after
+      const roles = roleNamesOf(id, change.questionId)
+      const at = lines.findIndex((line) => roles.includes(normalizeLoose(line.role)))
+      if (at >= 0) lines[at] = { role: lines[at].role, title: lineTitle }
+      else lines.push({ role: change.label, title: lineTitle })
+    }
+    const body = lines.map((line) => `${line.role}: ${line.title}`).join('\n')
+    if (linked) {
+      const headingLine = text.slice(linked.start, linked.bodyStart)
+      const rest = text.slice(linked.end)
+      const separator = rest.trim() ? '\n\n' : '\n'
+      text =
+        text.slice(0, linked.start) +
+        `${headingLine}\n${body}${separator}` +
+        text.slice(linked.end)
+    } else {
+      const heading = locale === 'en' ? '# Linked cards' : '# Cards ligados'
+      const before = text.replace(/\n+$/, '')
+      text = before ? `${before}\n\n${heading}\n${body}\n` : `${heading}\n${body}\n`
+    }
+  }
+
+  return { title, contentText: text, properties }
 }
