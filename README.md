@@ -11,7 +11,7 @@ fichas, tudo ligado e guardado num só lugar.
 - **Gratuito:** o Atlas é grátis, e continua grátis — ver
   [Licença](#licença).
 
-Versão atual: **1.0.42** — interface em português e inglês.
+Versão atual: **1.0.43** — interface em português e inglês.
 
 _English? See [Atlas in English](#atlas-in-english) below._
 
@@ -85,7 +85,13 @@ Windows). Você pode trocar a pasta de dados em Configurações — ver
   do tipo (história, aparência, segredos, relações…), e no fim
   nascem **cards ligados e completos**; nas perguntas de card ligado
   dá para **escolher um card que já existe** (busca, foto e tipo) ou
-  escrever um nome curto e nasce um novo ligado.
+  escrever um nome curto e nasce um novo ligado. Card que já
+  existe também **passa pelo construtor de novo** (1.0.43): no card
+  aberto, **🧭 Passar pelo construtor** abre o guia do tipo já
+  preenchido com o que o card tem hoje e, na revisão, você **marca
+  mudança por mudança** o que entra — nada é aplicado sem você
+  escolher, pular mantém o que já tinha e o texto próprio fora das
+  seções fica intacto.
 - **Texto na escrita inventada (1.0.34):** no card e no capítulo, o
   botão **Ver na escrita** desenha o texto com os símbolos da língua
   do mundo — palavra do dicionário com símbolo próprio vira um glifo
@@ -779,7 +785,7 @@ books and character sheets, all linked and stored in one place.
 - **Your data stays on your computer:** nothing is sent to any server.
 - **Free:** Atlas is free, and it stays free — see [License](#license).
 
-Current version: **1.0.42** — the interface is available in Portuguese and
+Current version: **1.0.43** — the interface is available in Portuguese and
 English.
 
 ### Download and install
@@ -846,7 +852,13 @@ Drive, with no account and no server.
   relationships…), and at the end **complete linked cards** are born;
   on linked-card questions you can **pick a card that already
   exists** (search, photo and type) or write a short name and a new
-  linked card is born.
+  linked card is born. An existing card can also **run through
+  the builder again** (1.0.43): on the open card, **🧭 Run through
+  the builder** opens the type guide filled in with what the card
+  has today and, in the review, you **mark change by change** what
+  goes in — nothing is applied without you choosing, skipping
+  keeps what was already there and your own text outside the
+  sections stays untouched.
 - **Text in the invented script (1.0.34):** on a card and a chapter,
   the **View in the script** button draws the text with the symbols of
   the world language — a dictionary word with its own symbol becomes a

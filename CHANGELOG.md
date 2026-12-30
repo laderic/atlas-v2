@@ -12,6 +12,20 @@ Configurações → Sobre e novidades mostra só as novidades — subseções `#
 `### Adicionado`, `### Corrigido`, `### Alterado` e `### Confirmado`
 (variantes com parêntese valem). O resto é bastidor e o app esconde.
 
+## 1.0.43 — Passar card existente pelo construtor, escolhendo (2026-12-29)
+
+### Adicionado
+
+- **Card já criado passa pelo construtor de novo, escolhendo o que entra** (pedido do laderic: "os construtores criam novos cards e eles ja criados n da para passar os construtorres denovo" + "coloca para poder escolher ta, n ser direto"): no card aberto, o botão **🧭 Passar pelo construtor** abre o **guia do tipo daquele card já preenchido com o que ele tem hoje** — propriedades atuais nas perguntas, seções de texto reconhecíveis de volta nas respostas (nos dois idiomas) e ligações atuais marcadas (pai/mãe/cônjuge pelo card guardado, as outras pela propriedade ou pela seção de cards ligados). Vale para os **14 tipos**; os temas de mundo continuam criando. **Nada entra direto:** na revisão, **cada mudança proposta** — nome, propriedade, seção de texto e ligação, com antes/depois — tem sua **caixinha para marcar ou desmarcar** (nada marcado de saída, com **Marcar tudo**/**Desmarcar tudo** e o botão de aplicar travado sem marcação), e **só o marcado é aplicado, no mesmo card**. Propriedade e seção da mesma pergunta são itens separados: dá para aceitar uma e recusar a outra. **Pular pergunta ou etapa mantém o que o card já tinha** e não apaga nada; apagar uma resposta de propósito propõe a remoção como item marcável. Ligação marcada liga no card escolhido ou nasce um novo ligado; desmarcada não cria nem liga nada, e ligação que já existia não duplica. O **texto próprio fora das seções do construtor fica intacto**, nome novo marcado entra pelo renomear que propaga às menções (o antigo fica como apelido) e cancelar na revisão não muda nada. Modo jogador continua sem botão e save antigo abre igual. Tutorial atualizado no passo dos cards.
+
+### Limitações
+
+- Apagar a resposta de uma ligação no guia não desliga o card (para não sumir menção do texto próprio sem querer) — desligar continua sendo no próprio card. Seção de texto com título muito diferente do que o construtor escreve não é reconhecida de volta na pergunta; ela fica intacta no texto e a resposta nova, se marcada, entra como seção nova.
+
+### Testes
+
+- Núcleo 1180/1180 com testes novos em `v143.test.ts` (construtor pelo ícone de cada tipo, prefill de propriedades/data/seções/ligações, linha de ligados com menções grudadas, seção em inglês reconhecida, ida e volta sem mudança, só pergunta alterada propondo item, propriedade e seção separadas, pular sem apagar, só o marcado entrando com texto próprio intacto, nada marcado nada mudando, remoção marcável, ligação nova/trocada sem duplicar, nome marcável, tela/textos/tutorial/versão), typecheck e `build:core` verdes; sonda no app empacotado 31/31 com gestos reais: card existente com texto próprio fora das seções, guia abrindo preenchido (nome, idade, passado e ligações marcadas), revisão com nada marcado de saída e aplicar travado, marcando só idade/seção da história/mãe e conferindo o mesmo card atualizado, propriedade desmarcada intacta, aliado desmarcado sem nascer, nada duplicado, marcar/desmarcar tudo, cancelar sem mudar e modo jogador sem botão.
+
 ## 1.0.42 — Construtores abrangendo tudo (2026-12-29)
 
 ### Alterado
