@@ -30,6 +30,7 @@ import { cardDecorOf, coverAdjustOf, decorStickerPath, hasCoverAdjust, hasDecor,
 import { decorStyle } from '../lib/cardDecorStyle'
 import { coverStyleOf } from '../lib/coverAdjustStyle'
 import { CoverAdjustModal } from './CoverAdjustModal'
+import { GuidedBuilderForCardButton } from './GuidedBuilders'
 
 /**
  * Editor de card — Fase 1.
@@ -550,6 +551,27 @@ export function CardEditor({ card, onClose, onOpenCard, onOpenTag, onOpenSheet }
                 setProperties(next)
                 stage({ properties: next })
                 patchCardLocal(card.id, { properties: next })
+              }}
+            />
+          )}
+          {!readOnly && (
+            <GuidedBuilderForCardButton
+              key={card.id}
+              cardId={card.id}
+              worldId={card.worldId}
+              title={savedTitle}
+              doc={doc}
+              properties={properties}
+              typeIcon={type?.icon ?? null}
+              onBeforeOpen={flush}
+              onApplied={(updated) => {
+                setTitle(updated.title)
+                setSavedTitle(updated.title)
+                setAliasesText(formatAliases(updated.aliases))
+                setDoc(updated.content)
+                setProperties(updated.properties)
+                patchCardLocal(updated.id, updated)
+                void loadLinks()
               }}
             />
           )}
