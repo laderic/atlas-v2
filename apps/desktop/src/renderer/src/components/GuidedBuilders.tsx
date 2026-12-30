@@ -46,6 +46,12 @@ import { DateFieldInput } from './DateFieldInput'
  * propriedade, seção de texto, ligação) é marcável por si — nada
  * entra direto, só o que a pessoa marcar, no mesmo card (pedido
  * do laderic: "coloca para poder escolher ta, n ser direto").
+ *
+ * Na 1.0.44, correção achada por ele testando: resposta de
+ * propriedade estava indo também para o textão, criando e
+ * refazendo. Agora propriedade vai só para a ficha; card antigo
+ * com a seção duplicada ganha a remoção dela como item marcável
+ * na revisão.
  */
 export function GuidedBuildersButton() {
   const t = useT()
