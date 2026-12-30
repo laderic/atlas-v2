@@ -27,6 +27,16 @@
  * o guia abre preenchido com o que o card tem e cada mudança
  * proposta é marcável por si na revisão — nada entra direto, só o
  * que a pessoa marcar (pedido do laderic).
+ *
+ * Na 1.0.44, correção achada pelo laderic testando: resposta de
+ * propriedade estava indo também para o textão ("manda para parte
+ * de historia tudo ate oq era para ir para as propriedades" e "nos
+ * que ja começam tambem manda as coisas da propriedades para a
+ * parte do textao"). Agora propriedade vai só para a ficha, nos
+ * dois caminhos (criar novo e passar existente); seção de texto é
+ * só para pergunta de seção. Card antigo com a seção duplicada da
+ * propriedade ganha, no refazer, a remoção dela como item marcável
+ * — e se a resposta só estava na seção, ela migra para a ficha.
  */
 
 export type BuilderId =
@@ -900,18 +910,22 @@ export function planBuilder(
     })
   }
 
-  // Seções nomeadas no texto: pergunta com seção sempre vira seção;
-  // pergunta que já virou propriedade ou card ligado não duplica no
-  // texto (a ficha e a lista de ligados já mostram).
+  // Seções nomeadas no texto: só pergunta de seção vira seção.
+  // Resposta de propriedade vai só para a ficha, sem despejar no
+  // textão (1.0.44, achado do laderic) — exceção é a propriedade
+  // curta (cultura: a ficha guarda o nome curto e a seção, o texto
+  // inteiro). Card ligado também não duplica: a lista de ligados
+  // já mostra.
   const sections: string[] = []
   for (const question of def.questions) {
     if (question.id === 'nome') continue
     const answer = clean(question.id)
     if (!answer) continue
+    const isProperty = def.propertyMap?.[question.id] !== undefined
+    if (isProperty && !def.shortProperties?.includes(question.id)) continue
     if (!question.section) {
-      const isProperty = def.propertyMap?.[question.id] !== undefined
       const isRelated = def.related.some((r) => r.questionId === question.id)
-      if (isProperty || isRelated) continue
+      if (isRelated) continue
       sections.push(`# ${question.label.replace(/\?$/, '')}\n${answer}`)
     } else if (question.date) {
       const date = builderDateFromAnswer(answer)
@@ -1205,11 +1219,18 @@ function displayValue(question: BuilderQuestion, answer: string): string {
 /**
  * Mudanças propostas ao passar o card pelo construtor de novo: só
  * pergunta cuja resposta mudou em relação a hoje vira item, e cada
- * item é marcável por si na revisão — propriedade e seção da mesma
- * pergunta são itens separados. Apagar a resposta de propriedade ou
- * seção propõe a remoção (também marcável); apagar a de ligação
- * não propõe nada (desligar continua sendo no card, sem risco de
- * sumir menção do texto próprio).
+ * item é marcável por si na revisão. Resposta de propriedade vai
+ * só para a ficha, sem seção no textão (1.0.44); seção de texto é
+ * só para pergunta de seção. Card antigo com a seção duplicada da
+ * propriedade (construtor de antes despejava nos dois) ganha a
+ * remoção dessa seção como item marcável, mesmo sem mudar a
+ * resposta — e se a resposta só estava na seção, ela é proposta
+ * para a ficha (migração), também marcável. Seção com texto
+ * diferente do da ficha é texto da pessoa: fica intacta, sem
+ * proposta. Apagar a resposta de propriedade ou seção propõe a
+ * remoção (também marcável); apagar a de ligação não propõe nada
+ * (desligar continua sendo no card, sem risco de sumir menção do
+ * texto próprio).
  */
 export function planBuilderUpdate(
   locale: BuilderLocale,
@@ -1228,7 +1249,13 @@ export function planBuilderUpdate(
     const pickedBefore = input.baseline.picked[question.id]
     const answerChanged = !sameAnswer(answer, beforeAnswer)
     const pickedChanged = (pickedNow?.id ?? null) !== (pickedBefore?.id ?? null)
-    if (!answerChanged && !pickedChanged) continue
+    // Pergunta de propriedade com seção (passado/História, aparência…)
+    // entra mesmo sem mudar a resposta: pode haver seção duplicada
+    // antiga para limpar ou resposta só na seção para migrar à ficha.
+    const propertyKey = def.propertyMap?.[question.id]
+    const propSection =
+      !!propertyKey && !!question.section && !def.shortProperties?.includes(question.id)
+    if (!answerChanged && !pickedChanged && !propSection) continue
 
     if (question.id === 'nome') {
       const after = answer.replace(/\s+/g, ' ').slice(0, 120).trim()
@@ -1264,7 +1291,6 @@ export function planBuilderUpdate(
       continue
     }
 
-    const propertyKey = def.propertyMap?.[question.id]
     if (propertyKey) {
       const beforeRaw = input.current.properties[propertyKey]
       const before =
@@ -1273,6 +1299,8 @@ export function planBuilderUpdate(
           : question.date && typeof beforeRaw === 'object'
             ? displayValue(question, JSON.stringify(beforeRaw))
             : String(beforeRaw)
+      const propertyEmpty = beforeRaw === undefined || beforeRaw === null || beforeRaw === ''
+      let value: unknown
       if (!answer) {
         if (before) {
           changes.push({
@@ -1287,8 +1315,10 @@ export function planBuilderUpdate(
           })
         }
       } else {
-        const value = plan.main.properties[propertyKey]
+        value = plan.main.properties[propertyKey]
         // Número/data inválido não vira mudança: mantém o que tinha.
+        // Resposta igual à de hoje mas só na seção antiga (ficha
+        // vazia) também entra: é a migração para a propriedade.
         if (value !== undefined && String(value) !== before) {
           changes.push({
             id: `prop:${question.id}`,
@@ -1301,6 +1331,34 @@ export function planBuilderUpdate(
             propertyValue: value,
           })
         }
+      }
+      if (propSection) {
+        // Seção duplicada antiga: o corpo é o mesmo texto da ficha
+        // de hoje, ou a resposta que só estava nela. Propõe tirar a
+        // seção do textão como item marcável — nunca direto. Seção
+        // com texto diferente é da pessoa e fica intacta.
+        const existing = findSection(sections, id, question.id)
+        const body = existing?.body ?? ''
+        const duplicate =
+          !!existing &&
+          !!body &&
+          (sameAnswer(body, before) || (propertyEmpty && sameAnswer(body, beforeAnswer)))
+        // Sem valor válido para a ficha, não propõe tirar a seção:
+        // a resposta não pode sumir do card.
+        const stranded = propertyEmpty && !!answer && value === undefined
+        if (duplicate && !stranded) {
+          changes.push({
+            id: `secao:${question.id}`,
+            kind: 'section',
+            questionId: question.id,
+            label: question.section!,
+            before: body,
+            after: '',
+            sectionTitle: question.section,
+            sectionText: '',
+          })
+        }
+        continue
       }
     }
 
